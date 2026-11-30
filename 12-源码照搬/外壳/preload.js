@@ -80,10 +80,22 @@ contextBridge.exposeInMainWorld('app', {
   sceneProjects: (scene, panelId) => ipcRenderer.invoke('scene:projects', scene, panelId),
   sceneSwitchProject: (scene, panelId, root) => ipcRenderer.invoke('scene:switch-project', scene, panelId, root),
   sceneAddProject: (scene, panelId) => ipcRenderer.invoke('scene:add-project', scene, panelId),
+  // 项目登记 CRUD（2026-11-30）：改名 / 别名 / 路径 / 归属 + 取消登记（只删登记，不动磁盘与记忆）
+  sceneProjectSave: (req) => ipcRenderer.invoke('scene:project-save', req),
+  sceneProjectUnregister: (req) => ipcRenderer.invoke('scene:project-unregister', req),
   // ---- 场景内多会话（2026-11-13）：面板标题栏的「会话」条用它 ----
   // 缺这两个 = 主进程/preload 还是旧的 ⇒ 面板里不挂会话条（不会半残：按钮直接不出现）。
   sceneSessions: (scene, panelId) => ipcRenderer.invoke('scene:sessions', scene, panelId),
   sceneNewSession: (scene, panelId, purpose) => ipcRenderer.invoke('scene:new-session', scene, panelId, purpose),
+  // ---- 一个 agent 一条主会话（2026-11-30）：人格场景左侧「对话」列表 ----
+  // 缺这些 = 主进程/preload 还是旧的 ⇒ 列表显示「需重启工作台」，不假装能用。
+  newMainSession: () => ipcRenderer.invoke('session:new-main'),
+  switchMainSession: (id) => ipcRenderer.invoke('session:switch-main', id),
+  archiveMainSession: (id) => ipcRenderer.invoke('session:archive-main', id),
+  mainSessionInfo: () => ipcRenderer.invoke('session:main-info'),
+  // 一个 agent 多工位：告诉主进程「现在在哪个工位」。引擎侧场景记忆按它注入场景卡与该工位的 §〇，
+  // 会话还是同一条 —— 换工位只换工作面，不换人。
+  setActiveScene: (id) => ipcRenderer.invoke('scene:active', id),
   // ---- 社交场景 · 消息流（2026-11-13）----
   // 缺这个命名空间 = 主进程/preload 还是旧的 ⇒ so-msg 面板显示「重启一次工作台」，不会假装有数据。
   social: {
@@ -103,6 +115,29 @@ contextBridge.exposeInMainWorld('app', {
     relationPreview: (args) => ipcRenderer.invoke('social:relation-preview', args || {}),
     moodSet: (args) => ipcRenderer.invoke('social:mood-set', args || {}),
     moodReset: () => ipcRenderer.invoke('social:mood-reset')
+  },
+  // ---- 程序开发 · 需求记录（2026-11-30）----
+  // 独立 SQLite 台账（外壳\data\需求库.db），不接工作台记忆；缺这个命名空间 = preload/主进程还是旧的。
+  req: {
+    meta: () => ipcRenderer.invoke('req:meta'),
+    list: (args) => ipcRenderer.invoke('req:list', args || {}),
+    get: (id) => ipcRenderer.invoke('req:get', Number(id) || 0),
+    parseSql: (sql) => ipcRenderer.invoke('req:parse-sql', String(sql || '')),
+    create: (payload) => ipcRenderer.invoke('req:create', payload || {}),
+    save: (payload) => ipcRenderer.invoke('req:save', payload || {}),
+    remove: (id) => ipcRenderer.invoke('req:delete', Number(id) || 0),
+    stats: () => ipcRenderer.invoke('req:stats'),
+    analytics: (args) => ipcRenderer.invoke('req:analytics', args || {}),
+    draftSave: (p) => ipcRenderer.invoke('req:draft-save', p || {}),
+    draftFlush: (p) => ipcRenderer.send('req:draft-flush', p || {}),
+    draftGet: (key) => ipcRenderer.invoke('req:draft-get', String(key || '')),
+    draftState: () => ipcRenderer.invoke('req:draft-state'),
+    draftClear: (key) => ipcRenderer.invoke('req:draft-clear', String(key || '')),
+    // UI 参考图（可选）：选图 / 拖进来 / 粘贴截图；按需求编号复制进 外壳\data\需求附件\<编号> 后返回带缩略图的条目
+    pickImages: (folder) => ipcRenderer.invoke('req:pick-images', String(folder || '')),
+    attachImages: (paths, folder) => ipcRenderer.invoke('req:attach-images', Array.isArray(paths) ? paths : [], String(folder || '')),
+    pasteImage: (folder) => ipcRenderer.invoke('req:paste-image', String(folder || '')),
+    copy: (text) => ipcRenderer.invoke('clipboard:write', String(text || ''))
   },
   // ---- QQ 私聊 / 群聊独立会话（2026-11-19）----
   // 缺这个命名空间 = preload/主进程还是旧的 ⇒ QQ 卡片显示「重启一次工作台」，不假装能配。
@@ -139,8 +174,16 @@ contextBridge.exposeInMainWorld('app', {
     search: (args) => ipcRenderer.invoke('archive:search', args || {}),
     quote: (args) => ipcRenderer.invoke('archive:quote', args || {}),
     daily: (args) => ipcRenderer.invoke('archive:daily', args || {}),
+    replyStatus: (args) => ipcRenderer.invoke('archive:reply-status', args || {}),
     memories: (args) => ipcRenderer.invoke('archive:memories', args || {}),
-    memoryAdd: (args) => ipcRenderer.invoke('archive:memory-add', args || {})
+    memoryAdd: (args) => ipcRenderer.invoke('archive:memory-add', args || {}),
+    // 管理面（2026-11-30）：导出到 <dsh>\社交档案\导出，删除先备份再记墓碑，保留策略按天数
+    exportData: (args) => ipcRenderer.invoke('archive:export', args || {}),
+    rangePreview: (args) => ipcRenderer.invoke('archive:range-preview', args || {}),
+    remove: (args) => ipcRenderer.invoke('archive:delete', args || {}),
+    retentionPreview: (args) => ipcRenderer.invoke('archive:retention-preview', args || {}),
+    retentionApply: (args) => ipcRenderer.invoke('archive:retention-apply', args || {}),
+    deletedRanges: (args) => ipcRenderer.invoke('archive:deleted-ranges', args || {})
   },
   // ---- QQ 个人号桥接（SnowLuma，2026-11-13）----
   // 随壳启动/退出；面板上的齿轮按钮用它确认"起没起"，没起就先拉起再开窗口。
@@ -199,6 +242,13 @@ contextBridge.exposeInMainWorld('app', {
     settingsSet: (patch) => ipcRenderer.invoke('pet:settings-set', patch),
     logTail: (n) => ipcRenderer.invoke('pet:log-tail', n),
     bodyStatus: () => ipcRenderer.invoke('pet:body-status'),
+    bodyCheck: () => ipcRenderer.invoke('pet:body-check'),
+    bodyRestart: () => ipcRenderer.invoke('pet:body-restart'),
+    bodyOpenSettings: () => ipcRenderer.invoke('pet:body-open-settings'),
+    appearanceGet: () => ipcRenderer.invoke('pet:appearance-get'),
+    appearanceSet: (patch) => ipcRenderer.invoke('pet:appearance-set', patch || {}),
+    bodyPersonaStatus: () => ipcRenderer.invoke('pet:persona-status'),
+    bodyPersonaSync: () => ipcRenderer.invoke('pet:persona-sync'),
     bodySay: (args) => ipcRenderer.invoke('pet:body-say', args || {}),
     voiceGet: () => ipcRenderer.invoke('pet:voice-get'),
     voiceSet: (args) => ipcRenderer.invoke('pet:voice-set', args || {}),
@@ -251,6 +301,26 @@ contextBridge.exposeInMainWorld('app', {
   // 缺这个命名空间 = 主进程还是旧的 ⇒ 抽屉会提示「重启一次工作台」。
   memInject: {
     get: (opt) => ipcRenderer.invoke('mem-inject:get', opt || {})
+  },
+  // ---- 记忆代谢（2026-11-27）：记忆场景「记忆代谢」抽屉用；读报告 / 改参数 / 记一次想起 ----
+  // 缺这个命名空间 = 主进程/预加载还是旧的 ⇒ 抽屉提示「重启一次工作台」。
+  memDecay: {
+    get: (opt) => ipcRenderer.invoke('mem-decay:get', opt || {}),
+    set: (patch) => ipcRenderer.invoke('mem-decay:set', patch || {}),
+    review: (opt) => ipcRenderer.invoke('mem-decay:review', opt || {})
+  },
+  // ---- 记忆待复核（2026-11-26）：记忆场景「待复核」抽屉用；列 / 确认（keep|restore）/ 打开 ----
+  // 缺这个命名空间 = 主进程还是旧的 ⇒ 抽屉提示「重启一次工作台」。
+  memReview: {
+    list: () => ipcRenderer.invoke('mem-review:list'),
+    act: (o) => ipcRenderer.invoke('mem-review:act', o || {}),
+    open: (o) => ipcRenderer.invoke('mem-review:open', o || {})
+  },
+  // ---- 技能进化（2026-11-26）：记忆场景「技能进化台」抽屉用 ----
+  // 一个 call(action, opt) 走完所有动作（动作白名单在主进程，渲染层不能传任意命令）。
+  // 缺这个命名空间 = 主进程/预加载还是旧的 ⇒ 抽屉提示「重启一次工作台」。
+  skills: {
+    call: (action, opt) => ipcRenderer.invoke('skills:call', action, opt || {})
   },
     // ---- 本机系统信息（2026-10-06 新增；本地电脑场景（原名电脑清理）用）：磁盘分区容量 ----
     // 缺这个命名空间 = 主进程还是旧的 ⇒ 要重启一次 GUI 才有（面板会先显示提示，不会白屏）。
@@ -324,7 +394,12 @@ contextBridge.exposeInMainWorld('app', {
     drop: (id) => ipcRenderer.invoke('dispatch:drop', id),
     // 定时触发（Trigger）：到点自动派；confirm 级照样进待批准
     timers: () => ipcRenderer.invoke('dispatch:timers'),
-    timerToggle: (id, on) => ipcRenderer.invoke('dispatch:timerToggle', id, on)
+    timerToggle: (id, on) => ipcRenderer.invoke('dispatch:timerToggle', id, on),
+    // 定时任务增改删 / 立即执行 / 历史（2026-11-30）
+    timerSave: (req) => ipcRenderer.invoke('dispatch:timerSave', req || {}),
+    timerRemove: (id) => ipcRenderer.invoke('dispatch:timerRemove', id),
+    timerRun: (id) => ipcRenderer.invoke('dispatch:timerRun', id),
+    timerHistory: (limit) => ipcRenderer.invoke('dispatch:timerHistory', limit)
   },
   // 2026-10-28 客户「<客户>」：把工业软件窗口内置成面板（owner-overlay）
   appwin: {
@@ -379,11 +454,20 @@ contextBridge.exposeInMainWorld('app', {
     all: () => ipcRenderer.invoke('scene:abil:all'),
     find: (text) => ipcRenderer.invoke('scene:abil:find', text)
   },
-  // ---- 自我复盘场景：本地 md 文档树（只读；根＝<工作台>\自我复盘，路径由主进程夹在本目录内）----
+  // ---- 自我复盘场景：本地文档树（根＝<工作台>\自我复盘，路径由主进程夹在本目录内）----
+  // 读：root / files / read；写：create / write / rename / delete（进回收站）/ trash / restore / purge
   review: {
     root: () => ipcRenderer.invoke('review:root'),
     files: (rel) => ipcRenderer.invoke('review:files', rel),
-    read: (rel) => ipcRenderer.invoke('review:read', rel)
+    read: (rel) => ipcRenderer.invoke('review:read', rel),
+    create: (args) => ipcRenderer.invoke('review:create', args || {}),
+    write: (args) => ipcRenderer.invoke('review:write', args || {}),
+    rename: (args) => ipcRenderer.invoke('review:rename', args || {}),
+    remove: (args) => ipcRenderer.invoke('review:delete', args || {}),
+    trash: () => ipcRenderer.invoke('review:trash'),
+    restore: (id) => ipcRenderer.invoke('review:restore', id),
+    purge: (id) => ipcRenderer.invoke('review:purge', id),
+    emptyTrash: () => ipcRenderer.invoke('review:empty-trash')
   },
   // ---- 股票助手：本地存储（记忆 / 聊天 / 行情缓存）----
   stock: {
@@ -542,8 +626,6 @@ contextBridge.exposeInMainWorld('app', {
   // 顶栏状态区（2026-10-16 新增，只给 renderer\topbar-status.js 用；老宿主没这组 IPC 时那边自动不显示）
   topbar: {
     pressure: () => ipcRenderer.invoke('topbar:pressure'),
-    // 会话用量（2026-11-11）：只读，口径见 外壳\用量.js；渲染层是 renderer\用量面板.js
-    usage: () => ipcRenderer.invoke('usage:list'),
     pending: () => ipcRenderer.invoke('topbar:pending'),
     petTodo: (args) => ipcRenderer.invoke('topbar:pet-todo', args || {}),
     snapshots: () => ipcRenderer.invoke('topbar:snapshots'),
