@@ -1,0 +1,25 @@
+{
+  "name": "@workbench/dsh-workbench-tool-policy",
+  "version": "0.1.0",
+  "private": true,
+  "description": "工作台场景工具白名单：把场景继承的工具收窄成 allow/deny 掩码",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": {
+      "default": "./index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "*",
+    "@deepseek-ai/dsh-tools": "*"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "*"
+  }
+}

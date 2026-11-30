@@ -1,0 +1,19 @@
+{
+  "name": "@workbench/dsh-workbench-memory",
+  "version": "0.1.0",
+  "private": true,
+  "description": "工作台场景记忆：§〇 进 section，_近期.md 进 context",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js"
+  ],
+  "engines": {
+    "dsh": "^0.2.2-rc.5"
+  },
+  "license": "MIT"
+}

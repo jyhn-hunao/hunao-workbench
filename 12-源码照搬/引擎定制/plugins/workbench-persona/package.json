@@ -1,0 +1,28 @@
+{
+  "name": "@workbench/dsh-workbench-persona",
+  "version": "0.1.0",
+  "private": true,
+  "description": "工作台人格卡：从设置.json 动态渲染人格，注册进人格场景的 scope",
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "dsh": "^0.2.2-rc.5"
+  },
+  "exports": {
+    ".": {
+      "default": "./index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "*",
+    "@deepseek-ai/dsh-system-prompt": "*"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "*"
+  }
+}

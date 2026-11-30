@@ -1,0 +1,141 @@
+# 工作台 agent preset（workbench profile 的 patch 层）
+#
+# 2026-11-30：整台工作台只有一个 agent preset（pet）；8 个 UI 场景共用它。
+# 一个 preset = 一个 `@deepseek-ai/dsh-agent-preset` 声明；场景只是壳的界面分组 + 记忆工位。
+# 能力 = 该 preset 的 `plugins` 清单 —— 不再是外壳里的一份文字台账，
+# 而是代码级的装配：挂什么工具，这个 agent 就能做什么。
+#
+# 两条分工，落在机制上而不是文本纪律上：
+#
+#   人格  归**全局**（本文件顶部的 workbench-persona）。
+#         整台工作台只有一只饭团，所有场景、所有面板说话都是它，只是各自干的活不同。
+#         `dsh-system-prompt` 自带一句通用人格（You are a coding agent…），
+#         这里把它清空，再由 workbench-persona 从设置.json 动态渲染——
+#         改人格卡下一轮生效，不必重启，也不必逐个场景同步。
+#
+#   能力  归**唯一 agent**（pet preset 的 plugins）。
+#         2026-11-30 删掉 7 个「手」preset 与 delegation 组后，8 个 UI 场景共用 pet 的全套工具；
+#         场景只决定界面分组与记忆工位，不再决定工具面，也不再有子 Agent 派活工具。
+#         不挂 workbench-tool-policy —— 0.2.2 的 tools.restrict() 屏蔽不了别人，
+#         见下方各段 2026-11-26 的记录。
+#
+# ⛔ 2026-11-26 两条实测结论（都踩过）：
+#
+#   一、`allow: []` 不是「只封全局、保留本场景」。restrict 的 admits() 对空 allow 恒 false，
+#      而 agent 看到的每个工具都要过 scope 链上的 admits() —— 于是 preset 自己注册的
+#      pwsh / fs / todo 一起被隐掉。模型拿到一份「什么都不能做」的工具表，DeepSeek 就把
+#      tool call 写成原文（`<|DSML|invoke name="bash">…`）直接漏进用户正文。
+#      这就是「程序开发场景回了一堆看不懂的代码」的真正原因。
+#
+#   二、`deny: [...]` 写派活工具名会当场让 preset 变 broken：
+#      报 `tools.restrict() names unknown global tools "subagent", …; known global tools: working_directory`。
+#      原因是 global 层只有 working_directory 一个工具；base 的 pwsh / fs / subagent
+#      实际注册在 agent scope 与 preset scope，restrict 既看不见、也管不到。
+#
+#   所以：场景级工具屏蔽这条路在当前引擎上走不通，别再写 tool-policy。
+#
+# 路径一律读环境变量（外壳启动时注入），不在这里写死盘符。
+
+# ── 清掉上游那句通用人格，人格改由 workbench-persona 提供 ──
+- id: system-prompt
+  config:
+    personaPrefix: ''
+
+# ── 模型：跟 web profile 显式对齐（不依赖 base 的默认值） ──
+# 2026-11-26：workbench 是新建 profile，原先没继承 web 的这条，
+# 落到 base 默认的 deepseek-flash 且丢了 reasoningEffort: high。
+# 后果是模型思考深度不足、工具调用更容易退化成原文格式（<|DSML|invoke>）。
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+  config:
+    provider: deepseek-official
+    model: deepseek-flash
+    reasoningEffort: high
+
+- id: agent-preset-registry
+  config:
+    default: pet
+
+- insert:
+    # ───────────────────── 全局：整台工作台的人格卡 ─────────────────────
+    - id: workbench-persona
+      name: '@workbench/dsh-workbench-persona'
+      config:
+        settingsPath: !!js process.env.WORKBENCH_PET_SETTINGS ?? ''
+        sceneName: 胡闹的大肥鱼
+
+    # ─────────────── 全局：把「每个场景能做什么」导出给壳 ───────────────
+    - id: workbench-capability
+      name: '@workbench/dsh-workbench-capability'
+      config:
+        out: !!js process.env.WORKBENCH_CAPABILITY_OUT ?? ''
+        engineVersion: !!js process.env.DSH_ENGINE_VERSION ?? ''
+        # 2026-11-30：引擎只剩一个 agent preset（pet），8 个 UI 场景共用它。
+        # 上游的 standard/ptc/minimal/cordis 仍会在导出的「其他预设」里留名，便于对账。
+        scenes:
+          - pet
+
+    # ───────────────────────────── 大脑 ─────────────────────────────
+    - id: preset-pet
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: pet
+        name: 胡闹的大肥鱼
+        order: 1
+        description: 大脑。决定看什么、学什么、派谁做；能派活，也能自己动手。
+        plugins:
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              # 2026-11-26：0.2.2 里这个开关是必填（漏了整条 preset 挂载失败）
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-schedule
+            name: '@deepseek-ai/dsh-tool-schedule'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              # 2026-11-26：必填（同 tool-fs-search，漏了让整条 preset 挂载失败）
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: compaction
+            name: cordis:group
+            group: true
+            # 2026-11-26：必须 isolate（同下面 7 个手；本段多挂了一条 command-compact，
+            # 批量替换没命中它，单独补）
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'

@@ -1,0 +1,19 @@
+{
+  "name": "@workbench/dsh-workbench-capability",
+  "version": "0.1.0",
+  "private": true,
+  "description": "能力清单导出：把每个场景的工具面导出成 JSON，供外壳读取",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js"
+  ],
+  "engines": {
+    "dsh": "^0.2.2-rc.5"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "dsh-workbench-profile",
+  "version": "0.2.2-rc.5",
+  "private": true,
+  "description": "胡闹工作台：以 dsh-base + dsh-web-app 为底座，叠工作台场景预设",
+  "dsh": {
+    "profile": {
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-ai/dsh-web-app"
+      ]
+    }
+  }
+}
