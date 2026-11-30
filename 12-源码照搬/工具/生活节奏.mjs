@@ -12,7 +12,7 @@
 //   browse  什么时候刷：from / to（HH:MM，清醒时段）、minEnergy（劲儿门槛）、growPerHour、cost
 //   comment 什么时候能评论：enabled（总开关）、hourMax、dayMax、cooldownSec、videoCooldownDays
 //   hail    刷到喜欢的喊不喊你：enabled、perDay、channel（auto / 微信 / QQ / 飞书）
-//   每天刷几次 / 跳过概率 / 深读几条仍在 内容源.json（内容源面板改），这里不重复。
+//   每天刷几次 / 深读几条仍在 内容源.json（内容源面板改），这里不重复。
 //
 // 用法：node 12-源码照搬\工具\生活节奏.mjs 查 [--json]
 // 读：  import { load } from './生活节奏.mjs'
@@ -126,7 +126,7 @@ function cmdShow() {
   console.log('· 评论：' + (cfg.comment.enabled ? '开' : '关') + ' · ' + cfg.comment.hourMax + ' 次/时 · '
     + cfg.comment.dayMax + ' 次/天 · 间隔 ' + cfg.comment.cooldownSec + ' 秒 · 同视频 ' + cfg.comment.videoCooldownDays + ' 天一次');
   console.log('· 喊你：' + (cfg.hail.enabled ? '开' : '关') + ' · 每天最多 ' + cfg.hail.perDay + ' 次 · 通道 ' + cfg.hail.channel);
-  console.log('· 每天刷几次 / 跳过概率 / 深读几条 在 内容源.json（生活设置面板）');
+  console.log('· 每天刷几次 / 深读几条 在 内容源.json（生活设置面板）；跳过由她自己定');
   return 0;
 }
 

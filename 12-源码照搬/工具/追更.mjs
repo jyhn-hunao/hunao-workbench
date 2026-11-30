@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @功能台 {"name":"追更学习","group":"社交","freq":"daily","plain":"追一个 B站 UP/系列：查更新、把新一期深读后投给她学、落学习笔记；每天默认学 1 条。","why":"主人 2026-11-25 要求关注「大肥鱼小课堂」并每天学一期：系列要能自己发现更新、自己学、留下可回看的笔记。","label":"追更学习","timeout":900000}
+// @功能台 {"name":"追更学习","group":"社交","freq":"daily","plain":"追一个 B站 UP/系列：查更新、列出新一期候选；她点名哪期才取素材投给她学并落笔记。","why":"主人 2026-11-25 要求关注「大肥鱼小课堂」并每天学一期：系列要能自己发现更新；学哪期由她定，手不替脑挑。","label":"追更学习","timeout":900000}
 // 追更.mjs —— 生活场景「追一个系列，每天学一期」（2026-11-25）
 //
 // 与 刷内容.mjs 的分工：
@@ -10,7 +10,8 @@
 // 用法：
 //   node 工具\追更.mjs 查                         看追了谁、关注状态、最新几期、学过几期
 //   node 工具\追更.mjs 取 [--条 1] [--系列 id]    取一期新素材打到屏幕上（她自己学，最常用；定时任务走这条）
-//   node 工具\追更.mjs 学 [--dry] [--条 1] [--系列 id] [--timeout 600]   投给决策者「胡闹的大肥鱼」写笔记（决策者空闲时用）
+//   node 工具\追更.mjs 学 [--系列 id]                 只列新出的候选（学哪期由她定，不替她挑）
+//   node 工具\追更.mjs 学 --bv BV1xx [--dry] [--timeout 600]   她点名后，取这一期素材投给她写笔记
 //   node 工具\追更.mjs 材料 --bv BV1xx            只打印一期的深读素材（补看旧期）
 //   node 工具\追更.mjs 记 --bv BV1xx --笔记 <路径>   写完笔记后标记这一期已学
 //
@@ -239,19 +240,22 @@ async function cmdTake() {
   return 0;
 }
 
-// 7. 学：投给决策者（人格）并等它写完（要求它此刻空闲；它正在跑这条命令时不要用，改用 取）
+// 7. 学：默认只列「新出的候选」，学哪期由决策者（人格）自己点名；
+//    --bv 点名后手才取那一期素材投过去 —— 手不替脑挑，也不替脑布置作业。
 async function cmdLearn() {
   const dry = has('--dry');
   const only = String(val('--系列', '')) || '';
-  const cap = Math.max(1, Math.min(MAX_PER_DAY, Number(val('--条', '1')) || 1));
+  const bv = String(val('--bv', '')).trim();
   const timeoutSec = Number(val('--timeout', '600')) || 600;
 
   const cfg = loadConfig();
   const list = picked(cfg, only);
   const todo = [];
+  let skipped = 0;
   for (const s of list) {
     if (s.lastCheckAt && Date.now() - Number(s.lastCheckAt) < CHECK_MIN && !has('--强查')) {
       say('· ' + s.name + '：1 小时内刚查过，跳过抓取');
+      skipped++;
       continue;
     }
     const items = await latestOf(s, 10);
@@ -261,47 +265,62 @@ async function cmdLearn() {
     for (const it of unseen) todo.push({ series: s, item: it });
     await sleep(1200);
   }
-  if (!todo.length) { say('✓ 没有新的一期，今天不用学'); return 0; }
-
-  const batch = todo.slice(0, cap);
-  if (dry) {
-    for (const t of batch) {
-      const m = await materialOf(t.item);
-      say('---\n' + studyPrompt(t.series, t.item, m, 'dry') + '\n---');
-    }
-    say('--dry：不投递、不记账（待学 ' + todo.length + ' 期）');
+  if (!todo.length) {
+    if (skipped) say('✓ 1 小时内刚查过，没重复抓（要强制重查：加 --强查）');
+    else say('✓ 没有新的一期，今天不用学');
     return 0;
   }
 
-  // 口径（2026-11-25）：生活只取素材与记录，学什么由决策者（人格）定 → 投给「胡闹的大肥鱼」写笔记
+  // 1. 没点名学哪期：只给候选清单，不替她选、不布置任务
+  if (!bv) {
+    say('新出的（学哪期你自己定，不用全学；一天最多 ' + MAX_PER_DAY + ' 期）：');
+    for (const t of todo.slice(0, 10)) {
+      say('· ' + t.series.name + ' · ' + t.item.title + '（' + bvOf(t.item) + '）');
+    }
+    say('想学哪期：node 工具\\追更.mjs 学 --bv BVxxx（只把那一期的素材投过去）');
+    return 0;
+  }
+
+  // 2. 点名了：只处理这一期，不在待学列表就明说，不偷偷换一期
+  const pick = todo.find((t) => bvOf(t.item) === bv);
+  if (!pick) {
+    say('✗ 这期不在待学列表（可能已经学过，或还没抓到）：' + bv);
+    return 2;
+  }
+  if (dry) {
+    const m = await materialOf(pick.item);
+    say('---\n' + studyPrompt(pick.series, pick.item, m, 'dry') + '\n---');
+    say('--dry：不投递、不记账');
+    return 0;
+  }
+
+  // 3. 口径（2026-11-25，2026-11-30 收紧）：生活只取素材与记录，学哪期由决策者（人格）定
   const sessions = loadSessions();
   const to = resolveSession(sessions, DECIDER);
   if (!to) { say('✗ 找不到决策者会话「' + DECIDER + '」：先在工作台开着，或引擎没在跑'); return 2; }
   const cookie = await getCookie();
 
-  for (const t of batch) {
-    const material = await materialOf(t.item);
-    const marker = 'study-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex');
-    const prompt = studyPrompt(t.series, t.item, material, marker);
-    say('学：投给「' + (to.title || to.id) + '」→《' + t.item.title + '》');
-    await promptSession(to.id, prompt, cookie);
-    const started = Date.now();
-    let body = '';
-    while (Date.now() - started <= timeoutSec * 1000) {
-      const ev = readEvents(transcriptOf(to.id));
-      const turn = locateTurn(ev, marker);
-      if (turn != null) {
-        body = String(finalTextOf(ev, turn) || '').replace(/\r\n/g, '\n').trim();
-        if (body) break;
-      }
-      await sleep(5000);
+  const material = await materialOf(pick.item);
+  const marker = 'study-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex');
+  const prompt = studyPrompt(pick.series, pick.item, material, marker);
+  say('学：投给「' + (to.title || to.id) + '」→《' + pick.item.title + '》');
+  await promptSession(to.id, prompt, cookie);
+  const started = Date.now();
+  let body = '';
+  while (Date.now() - started <= timeoutSec * 1000) {
+    const ev = readEvents(transcriptOf(to.id));
+    const turn = locateTurn(ev, marker);
+    if (turn != null) {
+      body = String(finalTextOf(ev, turn) || '').replace(/\r\n/g, '\n').trim();
+      if (body) break;
     }
-    if (!body) { say('✗ 超过 ' + timeoutSec + ' 秒没等到她写完（不记已学，下轮再试）'); return 1; }
-    const file = saveNote(t.series, t.item, body, material);
-    markLearned(cfg, t.series, t.item, file);
-    saveConfig(cfg);
-    say('✓ 学完一期（' + body.length + ' 字）→ ' + path.relative(ROOT, file));
+    await sleep(5000);
   }
+  if (!body) { say('✗ 超过 ' + timeoutSec + ' 秒没等到她写完（不记已学，下轮再试）'); return 1; }
+  const file = saveNote(pick.series, pick.item, body, material);
+  markLearned(cfg, pick.series, pick.item, file);
+  saveConfig(cfg);
+  say('✓ 学完一期（' + body.length + ' 字）→ ' + path.relative(ROOT, file));
   return 0;
 }
 
@@ -358,7 +377,7 @@ function cmdMark() {
 
 const table = { 查: cmdCheck, 取: cmdTake, 学: cmdLearn, 材料: cmdMaterial, 记: cmdMark };
 if (!table[cmd]) {
-  say('用法：node 工具\\追更.mjs 查 ｜ 取 [--条 N] ｜ 学 [--dry] [--条 N] ｜ 材料 --bv BV1xx ｜ 记 --bv BV1xx --笔记 路径');
+  say('用法：node 工具\\追更.mjs 查 ｜ 取 [--条 N] ｜ 学 [--bv BV1xx] [--dry] ｜ 材料 --bv BV1xx ｜ 记 --bv BV1xx --笔记 路径');
   process.exit(2);
 }
 Promise.resolve(table[cmd]()).then((code) => process.exit(code)).catch((e) => {
