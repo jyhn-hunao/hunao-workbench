@@ -27,6 +27,7 @@ const GROUPS = [
   { id: 'memory', title: '记忆维护', plain: '近期记忆 / 人格记忆 / 通道记忆 / 场景记忆体检与收工 —— 原来全在命令行' },
   { id: 'auto', title: '自动维护', plain: '自动换会话 / 记忆整理 / 巡检 / 退出清缓存 / 孤儿 staging / 崩溃回滚：开关、阈值、上次与下次' },
   { id: 'guard', title: '自检与发布', plain: '发布前红线、各层自检、引擎升级后接线核对（只读，跑完看输出）' },
+  { id: 'pet', title: '桌宠', plain: '桌面身体、形象 / 动作素材上游更新（只读，跑完看输出）' },
   { id: 'flow', title: '协作与通道', plain: '人格引用同步、跨场景发消息、会话改名' },
 ];
 
@@ -111,7 +112,7 @@ const BASE_FEATURES = [
   },
   {
     id: 'social-policy', group: 'switch', name: '社交策略（插件）',
-    plain: '把 dsh-social-policy 装进 web profile：给已登记的社交会话每轮注入一张回复卡（语气 / 边界 / 频率）。',
+    plain: '把 dsh-social-policy 装进 web profile：给已登记的社交会话每轮注入一张回复卡（表情 / 边界 / 频率）。',
     why: '回复风格写在 外壳\\data\\社交回复.json，但「让她照着说」要靠插件在引擎侧注入；装完必须重启整壳。',
     script: '工具\\社交策略.mjs', restart: true, statusArgs: ['--check'],
     actions: [
@@ -329,7 +330,7 @@ const BASE_FEATURES = [
   },
   {
     id: 'usage-selftest', group: 'guard', name: '用量自检',
-    plain: '验 外壳\\用量.js 的算法 + 用量面板能跑到末尾（不开窗口也能跑）。',
+    plain: '验 外壳\\用量.js 的算法（不开窗口也能跑）。',
     script: '外壳\\scripts\\用量自检.mjs', timeout: 180000,
     actions: [{ id: 'run', label: '跑一遍', args: () => [] }],
   },
@@ -628,7 +629,7 @@ const INTERNAL = [
   '同步桥接路由.mjs', '消息流.mjs', '自动记忆整理.mjs',
   // 壳维护 / 面板按钮 / 调试用：入口在顶栏或场景里，不重复占功能台
   'check-gui.mjs', '备份清单.mjs', 'restore-gui.mjs', 'backup-gui.mjs', '接入项目.mjs',
-  '换会话.mjs', '建会话.mjs', '归档会话.mjs', '项目切换自检.mjs', '环境适配.mjs',
+  '换会话.mjs', '建会话.mjs', '归档会话.mjs', '主会话绑.mjs', '项目切换自检.mjs', '环境适配.mjs',
   '图标库.mjs', 'pc-scan.mjs', '刷新面板.mjs',
 ];
 
@@ -912,12 +913,12 @@ const NEXT = {
 
 // 3d. 同一个能力在别处也有入口（写清楚，免得以为界面上是两套数据）
 const ALSO = {
-  'usage-ledger': '顶栏「用量」面板：同一套算法，按面板钉的会话看得更细',
+  'usage-ledger': '命令行账本：同一套算法，按面板钉的会话看得更细',
   'scene-mem-check': '顶栏 ⋯ 体检：只读快照；这里是真跑 check',
   'shell-test': '命令行 `npm test` 同效（CI 里跑这条）',
   'usage-selftest': '顶栏「用量」面板自带自检入口',
   'chat-archive': '社交「通道」的「聊天档案库」按钮：同一份库的只读浏览视图；这里管插件装没装、什么模式',
-  'social-policy': '社交「回复风格」面板：策略内容（语气 / 边界 / 频率）在那边改；这里管插件装没装、什么模式',
+  'social-policy': '社交「回复风格」面板：策略内容（表情 / 边界 / 频率）在那边改；这里管插件装没装、什么模式',
   'outbound-selftest': '社交「外发设置」面板：启用 / 关闭与每类规则的动作在那边改；这里只跑用例',
   'patrol': '引擎就绪 60 秒后每天最多自动跑一次；这里手动补跑',
 };
