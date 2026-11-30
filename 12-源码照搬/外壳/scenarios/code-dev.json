@@ -101,6 +101,20 @@
         },
         {
           "kind": "call",
+          "label": "派活",
+          "icon": "send",
+          "open": "openDispatchNew",
+          "title": "把一条任务派给另一个会话：壳内起进程自带引擎 token，回执回到派发方"
+        },
+        {
+          "kind": "call",
+          "label": "派发",
+          "icon": "list-checks",
+          "open": "openDispatchBoard",
+          "title": "派发巡检：待批准 / 定时触发 / 超时未回执 / 补投（弹窗）"
+        },
+        {
+          "kind": "call",
           "label": "能力",
           "icon": "sparkles",
           "open": "scene-abil:code-dev",
