@@ -50,7 +50,7 @@ const abil = require(path.join(ROOT, '外壳', '场景能力.js'))({
   reviewDir: '',
 })
 const scenes = abil.all()
-const { preview, capOf } = await import(pathToFileURL(path.join(ROOT, '插件', '记忆回响', 'index.js')).href)
+const { preview, capOf, DEV_SCENES } = await import(pathToFileURL(path.join(ROOT, '插件', '记忆回响', 'index.js')).href)
 
 // 3. 主会话：7 个工位的 mainSessionId 里出现次数最多的那条
 //    ⛔ 不猜、不写死 id：换机器 / 换会话后自动跟上
@@ -131,8 +131,10 @@ function probeSeat(s) {
   const recent = seg((p) => p.title.includes('近期') || p.title.includes('答应没办'))
   const related = seg((p) => p.title.includes('相关条目'))
   const project = seg((p) => p.title.includes('项目记忆'))
-  // 规范段（2026-11-27 加）：跨项目跟人走的铁律 + 偏好卡 + 栈纲要，业务工位和人格工位都该有
+  // 规范段（2026-11-27 加）：跨项目跟人走的铁律 + 偏好卡 + 栈纲要。
+  // 2026-11-30 懒注入：只有开发工位注全文，其余工位改「可查上下文」索引（段里给 规范卡.mjs 的读法）。
   const spec = seg((p) => p.title.startsWith('个人规范'))
+  const index = seg((p) => p.title.startsWith('可查上下文'))
   // 预算不写死：跟插件 capOf 同一份真源（改上限只改插件一处，探针不会误报超预算）
   const budget = capOf({ scene: String(s.memoryDir || '') })
   // 串味判据只看注入头：正文里本来就会提到别的工作位（「手有什么」让人去读人格层索引，
@@ -146,14 +148,17 @@ function probeSeat(s) {
   if (head && head !== s.memoryDir) probs.push({ hard: true, why: '注错了桌子：注入头写「' + head + '」，本该是「' + s.memoryDir + '」' })
   if (pv.text && !seat) probs.push({ hard: true, why: '没有「当前工位」段（模型不知道自己在哪张桌子）' })
   if (pv.text && !zero) probs.push({ hard: true, why: '没有 §〇 段（工位记忆接不上）' })
-  if (pv.text && !spec) probs.push({ hard: true, why: '没有「个人规范」段（规范没注进来，新项目就又要手写 AGENTS.md）' })
+  const devSeat = DEV_SCENES.has(String(s.memoryDir || ''))
+  if (pv.text && devSeat && !spec) probs.push({ hard: true, why: '开发工位没有「个人规范」段（该注全文的地方注空了）' })
+  if (pv.text && !devSeat && !index) probs.push({ hard: true, why: '非开发工位没有「可查上下文」段（规范 / §〇 全文都没给读法，等于断供）' })
+  if (pv.text && !devSeat && index && !String(pv.text).includes('规范卡.mjs')) probs.push({ hard: true, why: '可查索引里缺规范读法（模型不知道规范去哪拿）' })
   if (zero && zero.chars < 120) probs.push({ hard: false, why: '§〇 只有 ' + zero.chars + ' 字，偏空' })
   // 面板交接缺失不是错：这几个工位从来没写过（只有 程序开发 / 胡闹的大肥鱼 有）。
   // 但要说出来 —— 切过去时新会话没有「上次做到哪」可接。
   if (pv.text && !handoff) notes.push('面板交接\\' + (s.mainPanel || '?') + '.md 还没写过：切到这个工位没有「上次做到哪」可接')
   // 「近期」只注入「答应没办」，业务场景没有这一节很正常，不算问题
   if (pv.truncated) probs.push({ hard: false, why: '超预算被截断（' + pv.chars + ' 字 / 上限 ' + budget + '）' })
-  return { s, dir, exists, pv: { chars: pv.chars, bytes: pv.bytes, truncated: pv.truncated }, seat, zero, handoff, recent, related, project, spec, budget, probs, notes }
+  return { s, dir, exists, pv: { chars: pv.chars, bytes: pv.bytes, truncated: pv.truncated }, seat, zero, handoff, recent, related, project, spec, index, budget, probs, notes }
 }
 
 // 7. 真实流水：哪些工位真跑过、有没有失败（重启整壳后才有内容）
@@ -194,11 +199,12 @@ const pad = (s, n) => {
 const segLine = (x) => {
   const p = []
   p.push('§〇 ' + (x.zero ? x.zero.chars : 0))
-  p.push('规范 ' + (x.spec ? x.spec.chars : 0))
+  p.push('规范 ' + (x.spec ? x.spec.chars : (x.index ? '查' : 0)))
   p.push('交接 ' + (x.handoff ? x.handoff.chars : 0))
   p.push('近期 ' + (x.recent ? x.recent.chars : 0))
   p.push('工位卡 ' + (x.seat ? x.seat.chars : 0))
   p.push('相关 ' + (x.related ? x.related.chars : 0))
+  if (x.index) p.push('可查 ' + x.index.chars)
   if (x.project) p.push('项目 ' + x.project.chars)
   return p.join(' · ')
 }
