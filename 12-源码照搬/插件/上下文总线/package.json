@@ -1,0 +1,8 @@
+{
+  "name": "dsh-context-bus",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "description": "把各插件每轮注入合并成一条 user 消息：统一排序、总预算、统一台账；提供 ctx.provide('context-bus')"
+}
