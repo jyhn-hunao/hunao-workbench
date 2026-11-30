@@ -22,10 +22,11 @@ const { transcriptOf, readEvents } = require('./社交');
 
 const SCENARIOS_DIR = path.join(__dirname, 'scenarios');
 
-// 时间窗口：说话 8s / 收听 6s / 思考 60s（四态沿用）；工具 5min / 结果 5s / 成功 10s / 出错 60s / 审批 30min（六态）
+// 时间窗口：说话 8s / 收听 6s / 思考 60s（四态沿用）；工具 5min / 结果 5s / 成功 15s / 出错 60s / 审批 30min（六态）
+// 成功窗口从 10s 放宽到 15s：主进程任务完成 watcher 也按 15s 判，避免桌宠正在说上一段时错过本轮正文。
 const WIN = {
   speak: 8000, listen: 6000, think: 60000,
-  tool: 5 * 60 * 1000, result: 5000, success: 10000, error: 60000, approval: 30 * 60 * 1000,
+  tool: 5 * 60 * 1000, result: 5000, success: 15000, error: 60000, approval: 30 * 60 * 1000,
 };
 
 // 优先级照 dsh-pet 的口径：waiting > error > working > thinking > result > success；idle 最后。
@@ -64,11 +65,34 @@ function textOf(data) {
   }
   return '';
 }
+// 1.1 一轮的最终正文：assistant/message 里所有 text 段拼起来（过滤 reasoning / tool-call）。
+//     只取 turn 对得上的最后一条，避免把中间步骤的说明当成最终回复。
+function finalTextOf(events, turn) {
+  if (!events || !turn) return '';
+  const msgs = events.filter((e) => e && e.type === 'assistant/message' && Number(e.data && e.data.turn) === turn);
+  const last = msgs[msgs.length - 1];
+  if (!last) return '';
+  const c = (last.data && last.data.message && last.data.message.content) || [];
+  return c.filter((x) => x && x.type === 'text' && x.text).map((x) => String(x.text)).join('\n').trim();
+}
 function short(s, n) {
   const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
   const max = n || 40;
   const a = Array.from(t);
   return a.length > max ? a.slice(0, max - 1).join('') + '…' : t;
+}
+// 气泡里去 Markdown：桌宠只显示人话，星号 / 井号 / 表格竖线 / 引用符不让人看见
+function plainText(s) {
+  return String(s == null ? '' : s)
+    .replace(/```[a-zA-Z0-9_-]*\s*/g, '')
+    .replace(/```/g, '')
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/^>\s*/gm, '')
+    .replace(/^\s*[-+]\s+/gm, '')
+    .replace(/[*_`]/g, '')
+    .replace(/\|/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 function firstLine(s) { return String(s == null ? '' : s).split(/\r?\n/)[0]; }
 function baseName(p) { return String(p == null ? '' : p).split(/[\\/]/).pop() || ''; }
@@ -100,14 +124,16 @@ function toolTask(name, args) {
 // 4. 一条会话的事件 → 六态 + 任务文案
 function scan(events, nowMs) {
   const now = nowMs || Date.now();
-  const out = { state: 'idle', task: '', lastAt: 0 };
+  const out = { state: 'idle', task: '', lastAt: 0, lastTurn: 0, lastTurnEnd: 0, lastEndKind: '', lastText: '', lastUserText: '', lastUserAt: 0 };
   if (!events || !events.length) return out;
 
   let lastTurnStart = 0;
   let lastTurnEnd = 0;
+  let lastTurn = 0;
   let lastEndKind = '';
   let lastEndError = '';
   let lastUserText = '';
+  let lastUserAt = 0;
   let lastAsst = 0;
   let lastToolCall = 0;
   let lastToolResult = 0;
@@ -127,6 +153,7 @@ function scan(events, nowMs) {
         break;
       case 'turn/end': {
         lastTurnEnd = t;
+        lastTurn = Number((e.data && e.data.turn) || 0);
         const r = (e.data && e.data.reason) || {};
         lastEndKind = String(r.kind || '');
         const er = r.error || {};
@@ -136,7 +163,7 @@ function scan(events, nowMs) {
       case 'user/message':
         if (e.data && e.data.source && e.data.source.kind === 'user') {
           const tx = textOf(e.data);
-          if (tx) lastUserText = tx;
+          if (tx) { lastUserText = tx; lastUserAt = t; }
         }
         break;
       case 'assistant/message':
@@ -162,6 +189,12 @@ function scan(events, nowMs) {
   }
 
   const freshTurn = lastTurnStart > lastTurnEnd;
+  out.lastTurn = lastTurn;
+  out.lastTurnEnd = lastTurnEnd;
+  out.lastEndKind = lastEndKind;
+  out.lastText = finalTextOf(events, lastTurn);
+  out.lastUserText = lastUserText;
+  out.lastUserAt = lastUserAt;
   const waiting = apAsk.time > 0 && apAsk.time >= apDecide.time && (now - apAsk.time < WIN.approval);
 
   if (waiting) {
@@ -191,7 +224,8 @@ function scan(events, nowMs) {
   }
   if (lastTurnEnd && !freshTurn && lastEndKind === 'completed' && now - lastTurnEnd < WIN.success) {
     out.state = 'success';
-    out.task = '这一轮完成了';
+    // 不再只显示「这一轮完成了」：优先用本轮最终正文做预览，长文由主进程分段说完整
+    out.task = short(plainText(out.lastText), 40) || '这轮没有文字输出';
     return out;
   }
   return out;
@@ -270,6 +304,12 @@ function stateAll(dshHome, opts) {
     task: top.task || '',
     scene: top.scene || '',
     sessionId: top.sessionId || '',
+    lastTurn: top.lastTurn || 0,
+    lastTurnEnd: top.lastTurnEnd || 0,
+    lastEndKind: top.lastEndKind || '',
+    lastText: top.lastText || '',
+    lastUserText: top.lastUserText || '',
+    lastUserAt: top.lastUserAt || 0,
     sessions: rows,
     pendingApprovals: pending,
     at: now,

@@ -1,0 +1,81 @@
+{
+  // 工作台默认（2026-11-27）：dsh-pet 独立模式的用户配置模板。
+  // 只在 <DSH_HOME>\dsh-pet\main-config.jsonc 不存在时由 外壳\桌宠进程.js 播种；
+  // 已有用户配置绝不覆盖。这里只是默认（一只 main / desktop），不限制多宠或显示方式。
+  "pets": [
+    {
+      "id": "main",
+      "name": "胡闹的大肥鱼",
+      "size": 462,
+      "balanceEnabled": false,
+      "whisperEnabled": false,
+      "workStatusEnabled": true,
+      "fixedEnabled": false,
+      "display": "desktop",
+      "whisperPrompt": "你是工作台桌面上的助手形象。说话自然、简短（20字以内），只陈述当前状态或提醒，不卖萌、不扮演女仆、不解释自己是 AI。",
+      "workStatusTexts": [
+        ["在想下一步", "整理一下思路", "正在判断怎么做"],
+        ["正在处理", "这一步进行中", "正在执行任务"],
+        ["这一步完成了", "继续下一步", "阶段结果已出"],
+        ["需要你确认", "等你决定", "这里需要你拍板"],
+        ["这一轮完成", "任务完成", "可以收尾了"],
+        ["这一步没跑通", "遇到问题", "这里卡住了，需要处理"]
+      ],
+      "sleepStartTexts": ["先休息一会儿。", "我去休眠，有事再叫。"],
+      "sleepEndTexts": ["已恢复。", "醒了，继续。"],
+      "sleepRefuseTexts": ["正在休眠，稍后再叫。", "先让我休息一会儿。", "休眠中，暂不响应。"],
+      "position": {
+        "corner": "top-right",
+        "marginX": 24,
+        "marginY": 100
+      }
+    }
+  ],
+  "notificationsEnabled": false,
+  "speechProvider": "dsh",
+  "notifyWhenFocused": false,
+  "clickSoundEnabled": true,
+  "whisperImageEnabled": true,
+  "chatImageEnabled": true,
+  "chatAnimationEnabled": true,
+  "confineToScreen": false,
+  "voiceEnabled": false,
+  "voiceName": "edge/zh-CN-XiaoyiNeural",
+  "voiceVolume": 1,
+  "voiceWhisperEnabled": false,
+  "voiceTodoEnabled": false,
+  "voiceNotifyEnabled": false,
+  "environmentCity": "",
+  "trayEnabled": true,
+  "physics": {
+    "gravity": 1400,
+    "restitution": 0.78,
+    "groundFriction": 2.5,
+    "ceilingBounce": true,
+    "throwPower": 1,
+    "petCollision": true,
+    "hapticEnabled": true,
+    "tiltGravity": true,
+    "shakeThrow": true
+  },
+  "animationWeights": {
+    "idle": 90,
+    "turn": 5,
+    "move": 5
+  },
+  "font": {
+    "family": "candy",
+    "size": 21,
+    "followPet": true
+  },
+  "whisperModel": {
+    "provider": "",
+    "model": ""
+  },
+  "chatModel": {
+    "provider": "",
+    "model": ""
+  },
+  "chatMemoryRounds": 10,
+  "chatImageLimit": 20
+}

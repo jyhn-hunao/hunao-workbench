@@ -40,7 +40,7 @@ function merge(a, b) {
 }
 
 // 2. 写：只接受认识的结构，原子落盘（先写 .tmp 再改名，避免写一半被面板读到半截 JSON）
-const ALLOWED = ['persona', 'body', 'tools', 'routes', 'approval', 'channels', 'memory', 'quiet', 'speak', 'log'];
+const ALLOWED = ['persona', 'body', 'socialEcho', 'tools', 'routes', 'approval', 'channels', 'memory', 'quiet', 'speak', 'log'];
 function setSettings(patch) {
   const cur = getSettings();
   const clean = {};
@@ -79,7 +79,7 @@ function resolveRoute(text, settings) {
   }
   if (best) {
     const to = String(best.route.to || '').trim();
-    // to 留空 = 这活归 routes 里写的那个场景，但它没独立会话 ⇒ 不派，本会话做
+    // to 留空 = 这活归 routes 里写的那个工位 ⇒ 不派，本会话切过去做（一个 agent 多工位）
     if (!to) {
       return {
         hit: { to: '', level: 'self', matched: best.matched, from: 'routes', scene: best.route.scene || '本场景' },
@@ -279,7 +279,11 @@ const PROACTIVE_STATE = path.join(process.env.DSH_SHELL_DATA || path.join(SHELL,
 function proactiveGate(settings, opts) {
   const s = settings || getSettings();
   const o = opts || {};
-  const now = o.now ? new Date(o.now) : new Date();
+  // o.now 传坏（如 '2026-11-13T10:0:00'，分钟不是两位）会得到 Invalid Date：
+  //   hourKey 变 NaN、record 时 now.toISOString() 直接抛 RangeError，整个闸门炸掉。
+  //   退回当前时间——宁可「按现在算」，也不要抛错。
+  const nowIn = o.now ? new Date(o.now) : new Date();
+  const now = isNaN(nowIn.getTime()) ? new Date() : nowIn;
   const p = String((s.persona || {}).proactive || 'low');
   if (!o.quietOnly && p === 'low') return { ok: false, reason: '档位是「少吭声」（只答不说）' };
   const q = s.quiet || {};
@@ -291,12 +295,30 @@ function proactiveGate(settings, opts) {
     if (inside) return { ok: false, reason: '免打扰时段（' + q.from + '–' + q.to + '）' };
   }
   if (o.quietOnly) return { ok: true, reason: '定时任务：已过免打扰时段' };
-  const cap = Number(q.proactiveMaxPerHour == null ? 2 : q.proactiveMaxPerHour);
+  // 关系权重（2026-11-27）：主动开口是「她愿不愿意先找你」，于是按主人档折算额度。
+  // 只压低上限、不放宽：人格档位与免打扰判定在上面已经先生效。
+  let relStage = '';
+  let relFactor = 1;
+  try {
+    const social = o.relation === false ? null : require('./社交状态');
+    if (social && typeof social.readRelations === 'function') {
+      const rel = social.readRelations();
+      const owner = typeof social.ownerProfileOf === 'function' ? social.ownerProfileOf(rel, rel.config, now.getTime()) : null;
+      if (owner && typeof social.stageOf === 'function' && typeof social.relationPlan === 'function') {
+        const stx = social.stageOf(owner, rel.config, now.getTime());
+        relStage = stx.key;
+        relFactor = 0.2 + 0.8 * Math.max(0, Number(social.relationPlan(stx.key).initiative) || 0);
+      }
+    }
+  } catch (e) { relStage = ''; relFactor = 1; }
+  const baseCap = Number(q.proactiveMaxPerHour == null ? 2 : q.proactiveMaxPerHour);
+  const cap = baseCap > 0 ? Math.max(0, Math.round(baseCap * relFactor)) : 0;
   const stateFile = o.stateFile || PROACTIVE_STATE;
   const st = readJson(stateFile) || {};
   const hourKey = now.getFullYear() + '-' + String(now.getMonth() + 1) + '-' + now.getDate() + 'T' + now.getHours();
   const used = Number((st.hours || {})[hourKey] || 0);
-  if (cap > 0 && used >= cap) return { ok: false, reason: '这一小时已主动 ' + used + '/' + cap + ' 次', used, cap };
+  if (cap <= 0) return { ok: false, reason: '这段关系还不到主动找你的时候（' + (relStage || '生人') + '）', used, cap, baseCap, relStage, relFactor };
+  if (used >= cap) return { ok: false, reason: '这一小时已主动 ' + used + '/' + cap + ' 次', used, cap, baseCap, relStage, relFactor };
   // record=true 才记账（查询不该消耗额度）
   if (o.record) {
     const hours = st.hours || {};
@@ -307,7 +329,7 @@ function proactiveGate(settings, opts) {
     fs.mkdirSync(path.dirname(stateFile), { recursive: true });
     fs.writeFileSync(stateFile, JSON.stringify({ hours: keep, last: now.toISOString() }, null, 2), 'utf8');
   }
-  return { ok: true, reason: '可以主动开口（本小时 ' + (o.record ? used + 1 : used) + '/' + cap + '）', used: o.record ? used + 1 : used, cap };
+  return { ok: true, reason: '可以主动开口（本小时 ' + (o.record ? used + 1 : used) + '/' + cap + '）', used: o.record ? used + 1 : used, cap, baseCap, relStage, relFactor };
 }
 
 module.exports = {

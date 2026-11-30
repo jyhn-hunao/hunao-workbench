@@ -2,6 +2,9 @@
 //
 // 分工：
 //   · 状态：主进程算好 6 态 + 任务文案，POST /dsh-pet-7340/work-status；空闲时 DELETE 清外部槽。
+//   · 动作：行为导演 POST /dsh-pet-7340/anim?pet=main&surface=desktop 播一个具名动作（不写状态、不占气泡）。
+//   · 休息：用户说“歇着吧” → POST /sleep；说“起来吧”/下一条对话 → POST /wake。睡下后 dsh-pet 自己停自动来源，
+//     导演也不再点播，避免待机动作把睡姿顶掉。
 //   · 说话：需要锁；POST /lock → POST /broadcast → POST /lock/release。锁期间宠物会冻结，所以只做短气泡。
 //   · 绝不调用它的 /chat、/whisper、/balance：人格、记忆、余额仍归工作台，避免两套人格/两套账。
 //
@@ -9,11 +12,17 @@
 //   GET  /state                         读状态（探活；pets.<id> 存在 = 插件已加载）
 //   POST /work-status  {state, task}    只接受 thinking/working/result/waiting/success/error
 //   DELETE /work-status                 清空外部槽回空闲
+//   POST /anim?pet=&surface=desktop {name}  显式点播一个具名动作（行为导演用）
+//   POST /sleep?pet=&surface=desktop    睡下（返回 start/loop/end 三段动画名）
+//   POST /wake?pet=&surface=desktop     叫醒（幂等）
 //   POST /lock?pet=&surface=desktop     {ttl} → {ok,lockId,petId,expiresAt}
 //   POST /broadcast?pet=&surface=desktop&lock=<id>  {text, duration?, anim?, speak?}
 //   POST /lock/release?pet=             {lockId}
 //
-// 只监听 127.0.0.1，且它本身没有鉴权；这里不把端口转发出去，也不把 token 写进日志。
+// 两种接法的鉴权不一样（2026-11-27）：
+//   · 独立模式（壳托管）：写操作要 x-dsh-pet-token 头，GET 公开；
+//   · 引擎插件模式：沿用 ?token= 的旧口径。
+// 只监听 127.0.0.1；这里不把端口转发出去，也不把令牌写进日志。
 'use strict';
 
 function createClient(opts) {
@@ -21,25 +30,32 @@ function createClient(opts) {
   const base = String(o.base || '').replace(/\/+$/, '');
   const pet = String(o.pet || 'main');
   const token = String(o.token || '');
+  const mode = String(o.mode || '');
   let available = null;        // null=还没探过 / true / false
   let lastProbeAt = 0;
   let lastState = '';
   let lastTask = '';
   let lastError = '';
+  let resting = false;         // dsh-pet 的 sleep 叶子；用户说“歇着吧”后为 true
 
   function withQuery(path) {
-    if (!token) return path;
+    // 独立模式只认令牌头；query 里的 token 会被它的访问日志看到，能不带就不带
+    if (!token || mode === 'standalone') return path;
     const sep = path.indexOf('?') >= 0 ? '&' : '?';
     return path + sep + 'token=' + encodeURIComponent(token);
   }
 
   // 1. 薄 HTTP：业务失败也是 200，所以只把网络/协议错误当异常；业务结论看 json.ok / json.reason
+  //    令牌：头一律带（独立模式只认 x-dsh-pet-token）；?token= 只在引擎插件模式追加，免得多一份日志痕迹。
   async function request(method, path, body, timeoutMs) {
     if (!base) return { status: 0, ok: false, error: 'no-base' };
     try {
+      const headers = {};
+      if (body !== undefined) headers['Content-Type'] = 'application/json';
+      if (token) headers['x-dsh-pet-token'] = token;
       const res = await fetch(base + withQuery(path), {
         method: method,
-        headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+        headers: Object.keys(headers).length ? headers : undefined,
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(timeoutMs || 3000),
       });
@@ -68,6 +84,9 @@ function createClient(opts) {
     }
     available = true;
     lastError = '';
+    // sleep 叶子由 /sleep、/wake 或右键菜单写；探活时顺手同步，避免壳里记的休息态和身体不一致。
+    const leaf = r.json.pets && r.json.pets[pet] && r.json.pets[pet].sleep;
+    if (leaf && leaf.data) resting = !!leaf.data.sleeping;
     return available;
   }
 
@@ -105,6 +124,8 @@ function createClient(opts) {
     const t = String(text || '').trim();
     if (!t) return { ok: false, reason: 'empty-text' };
     if (await probe(false) === false) return { ok: false, reason: 'not-available', error: lastError };
+    // /lock 会把睡姿叫醒；休息期间自动来源的气泡一律不取锁（对话入口已在投递前 wake）。
+    if (resting) return { ok: false, reason: 'resting' };
 
     const lock = await request('POST', '/lock?pet=' + encodeURIComponent(pet) + '&surface=desktop', { ttl: 30000 }, 3000);
     if (lock.status !== 200 || !lock.json || !lock.json.lockId) {
@@ -118,11 +139,66 @@ function createClient(opts) {
         { text: t, duration: Number(so.duration) || 10000, anim: so.anim !== false, speak: !!so.speak },
         3000
       );
-      return { ok: r.status === 200 && (!r.json || r.json.ok !== false), reason: r.reason || r.error || '' };
+      const ok = r.status === 200 && (!r.json || r.json.ok !== false);
+      if (ok) resting = false;        // 取锁时 dsh-pet 已经把它叫醒，壳里别再记成睡着的
+      return { ok: ok, reason: r.reason || r.error || '' };
     } finally {
       await request('POST', '/lock/release?pet=' + encodeURIComponent(pet), { lockId: lockId }, 2500);
     }
   }
+
+  // 4.1 点播一个动作（行为导演用）：POST /anim 是 dsh-pet 的显式动作入口，
+  //      只换一段动画、不写 work-status、不占气泡；名字不在它的动画池里会失败，调用方按 reason 记日志。
+  async function anim(name) {
+    const n = String(name || '').trim();
+    if (!n) return { ok: false, reason: 'empty-anim' };
+    if (await probe(false) === false) return { ok: false, reason: 'not-available', error: lastError };
+    if (resting) return { ok: false, reason: 'resting' };
+    const r = await request(
+      'POST',
+      '/anim?pet=' + encodeURIComponent(pet) + '&surface=desktop',
+      { name: n },
+      3000
+    );
+    return {
+      ok: r.status === 200 && (!r.json || r.json.ok !== false),
+      reason: r.reason || r.error || ('HTTP ' + r.status),
+      playbackId: r.json && r.json.playbackId,
+    };
+  }
+
+  // 4.2 睡下 / 叫醒：让 dsh-pet 把自动来源摘掉，别让待机随机链和导演继续动。
+  //     睡觉是宿主内存态，壳重启会醒；这里只做用户命令的转发，不保存第二份睡眠配置。
+  async function sleep() {
+    if (await probe(false) === false) return { ok: false, reason: 'not-available', error: lastError };
+    const wasResting = resting;
+    resting = true;              // 先拦住导演的点播，避免 /sleep 往返的几毫秒里又播一个待机动作
+    // 气泡锁没释放时 dsh-pet 会回 locked（取锁本身会叫醒宠物）。最多等 2 秒再放弃，
+    // 免得用户说完“歇着吧”刚好撞上上一句气泡，命令被一次失败吞掉。
+    let r = null;
+    for (let i = 0; i < 3; i++) {
+      r = await request('POST', '/sleep?pet=' + encodeURIComponent(pet) + '&surface=desktop', undefined, 3000);
+      if (!(r.status === 200 && r.json && r.json.ok === false && String(r.json.reason || '') === 'locked')) break;
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    }
+    const ok = r.status === 200 && (!r.json || r.json.ok !== false);
+    if (!ok) resting = wasResting;
+    return {
+      ok: ok,
+      reason: r.reason || r.error || ('HTTP ' + r.status),
+      sleeping: ok ? !!(r.json && r.json.sleeping !== false) : resting,
+    };
+  }
+
+  async function wake() {
+    if (await probe(false) === false) return { ok: false, reason: 'not-available', error: lastError };
+    const r = await request('POST', '/wake?pet=' + encodeURIComponent(pet) + '&surface=desktop', undefined, 3000);
+    const ok = r.status === 200 && (!r.json || r.json.ok !== false);
+    if (ok) resting = false;
+    return { ok: ok, reason: r.reason || r.error || ('HTTP ' + r.status), sleeping: resting };
+  }
+
+  function isResting() { return !!resting; }
 
   // 5. 长轮询：顶栏通知靠它；since 用上一次的全局 counter，timeout 最大 10 秒（与 dsh-pet 契约一致）
   async function waitState(since, timeoutMs) {
@@ -133,7 +209,7 @@ function createClient(opts) {
     return { ok: true, json: r.json };
   }
 
-  // 6. 待办：dsh-pet 的 todos.json 是唯一真源；顶栏只做展示与办结，不另存一份
+  // 6. 待办：dsh-pet 的 /todos 只保留桌面面板遗留；工作台顶栏真源是 _待办.md（不在这里读写）
   async function todos() {
     const r = await request('GET', '/todos', undefined, 2500);
     if (r.status !== 200 || !r.json || r.json.ok === false) {
@@ -235,11 +311,14 @@ function createClient(opts) {
 
   // 9. 给主进程/设置面板看的当前客户端状态（不暴露 token）
   function state() {
-    return { base: base, pet: pet, available: available, lastState: lastState, lastTask: lastTask, lastError: lastError };
+    return {
+      base: base, pet: pet, mode: String(o.mode || ''), available: available,
+      lastState: lastState, lastTask: lastTask, lastError: lastError, hasToken: !!token, resting: !!resting
+    };
   }
 
   return {
-    push: push, say: say, probe: probe, state: state,
+    push: push, say: say, anim: anim, sleep: sleep, wake: wake, isResting: isResting, probe: probe, state: state,
     waitState: waitState,
     todos: todos, todoAdd: todoAdd, todoToggle: todoToggle, todoRemove: todoRemove,
     setMenuItems: setMenuItems, pollMenu: pollMenu,
