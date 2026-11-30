@@ -1,0 +1,520 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>手机壳 · 界面原型（2026-11-27）</title>
+<style>
+  /* 设计令牌取自 12-源码照搬/外壳/renderer/styles.css 的 :root，不另立一套 */
+  :root {
+    --bg: #0b0d12;
+    --bg-panel: #131722;
+    --bg-panel-hover: #1a2030;
+    --border: #232a3a;
+    --text: #e6e8ee;
+    --text-dim: #8b93a7;
+    --accent: #4f8cff;
+    --accent-soft: rgba(79, 140, 255, 0.14);
+    --ok: #34c98f;
+    --warn: #e5b355;
+    --err: #ef5d6d;
+    --sans: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #07090d;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.55;
+    padding: 40px 32px 64px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------- 页头 ---------- */
+  .head { max-width: 1720px; margin: 0 auto 36px; }
+  .head h1 { font-size: 22px; font-weight: 600; letter-spacing: .5px; }
+  .head p { color: var(--text-dim); font-size: 13px; margin-top: 10px; max-width: 900px; }
+  .legend { display: flex; gap: 22px; margin-top: 18px; flex-wrap: wrap; font-size: 12px; color: var(--text-dim); }
+  .legend span { display: flex; align-items: center; gap: 7px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  /* ---------- 展板 ---------- */
+  .board { display: flex; gap: 34px; align-items: flex-start; max-width: 1720px; margin: 0 auto; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 12px; }
+  .col { width: 390px; flex: none; }
+
+  .screen {
+    width: 390px; height: 844px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 42px;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 24px 60px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.03);
+    display: flex; flex-direction: column;
+  }
+
+  /* 状态栏 */
+  .status {
+    height: 46px; flex: none;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 24px; font-size: 12px; color: var(--text-dim);
+    padding-top: 6px;
+  }
+  .status b { color: var(--text); font-weight: 600; font-size: 13px; }
+  .status .right { display: flex; gap: 7px; align-items: center; }
+
+  /* 顶部主机条 */
+  .hostbar {
+    margin: 2px 16px 12px; padding: 9px 12px;
+    background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px;
+    display: flex; align-items: center; gap: 9px; font-size: 12px; color: var(--text-dim);
+  }
+  .hostbar .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px rgba(52,201,143,.14); }
+  .hostbar .spacer { flex: 1; }
+  .hostbar em { font-style: normal; color: var(--text); }
+
+  /* 页面主体 */
+  .page { flex: 1; padding: 0 16px; overflow: hidden; display: flex; flex-direction: column; gap: 12px; }
+
+  .card {
+    background: var(--bg-panel); border: 1px solid var(--border); border-radius: 16px;
+    padding: 16px;
+  }
+  .card.flat { background: transparent; }
+  .card-title { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-dim); margin-bottom: 12px; letter-spacing: .4px; }
+  .card-title .spacer { flex: 1; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+  .badge.ok { background: rgba(52,201,143,.13); color: var(--ok); }
+  .badge.warn { background: rgba(229,179,85,.13); color: var(--warn); }
+  .badge.err { background: rgba(239,93,109,.13); color: var(--err); }
+  .badge.grey { background: rgba(139,147,167,.12); color: var(--text-dim); }
+
+  .h1 { font-size: 22px; font-weight: 600; letter-spacing: .3px; }
+  .dim { color: var(--text-dim); }
+  .sm { font-size: 12px; }
+  .xs { font-size: 11px; }
+
+  /* 今天 · 事件行 */
+  .evt { display: flex; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--border); }
+  .evt:last-child { border-bottom: 0; padding-bottom: 2px; }
+  .evt .ico {
+    width: 30px; height: 30px; border-radius: 9px; flex: none;
+    background: var(--bg-panel-hover); display: grid; place-items: center;
+    font-size: 13px; color: var(--text-dim);
+  }
+  .evt .body { flex: 1; min-width: 0; }
+  .evt .t { font-size: 13px; }
+  .evt .s { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+  .evt .at { font-size: 11px; color: var(--text-dim); flex: none; padding-top: 2px; }
+
+  /* 看见 · 取景 */
+  .finder {
+    height: 300px; border-radius: 16px; position: relative; overflow: hidden;
+    border: 1px solid var(--border);
+    background:
+      radial-gradient(120% 90% at 60% 30%, #223046 0%, #141a26 55%, #0d1119 100%);
+  }
+  .finder .grid {
+    position: absolute; inset: 0;
+    background-image: linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px);
+    background-size: 46px 46px;
+  }
+  .finder .obj {
+    position: absolute; left: 50%; top: 46%; transform: translate(-50%,-50%);
+    width: 132px; height: 132px; border-radius: 24px;
+    background: linear-gradient(160deg, #35507a, #1d2c44);
+    border: 1px solid rgba(120,160,220,.28);
+    box-shadow: inset 0 0 40px rgba(80,130,220,.18);
+  }
+  .finder .focus {
+    position: absolute; left: 50%; top: 46%; transform: translate(-50%,-50%);
+    width: 176px; height: 176px;
+  }
+  .finder .focus i {
+    position: absolute; width: 22px; height: 22px; border: 2px solid var(--accent); opacity: .9;
+  }
+  .finder .focus i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; border-radius: 6px 0 0 0; }
+  .finder .focus i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; border-radius: 0 6px 0 0; }
+  .finder .focus i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 6px; }
+  .finder .focus i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; border-radius: 0 0 6px 0; }
+  .finder .hint {
+    position: absolute; left: 0; right: 0; bottom: 14px; text-align: center;
+    font-size: 12px; color: rgba(230,232,238,.72);
+  }
+  .finder .top-tag {
+    position: absolute; left: 12px; top: 12px;
+    display: flex; gap: 6px; align-items: center;
+    font-size: 11px; color: rgba(230,232,238,.8);
+    background: rgba(11,13,18,.55); border: 1px solid rgba(255,255,255,.08);
+    padding: 4px 9px; border-radius: 999px; backdrop-filter: blur(6px);
+  }
+  .finder .top-tag .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--err); }
+
+  /* 识别结果 */
+  .result .obj-name { display: flex; align-items: baseline; gap: 8px; }
+  .result .obj-name b { font-size: 17px; font-weight: 600; }
+  .result ul { margin: 10px 0 0; padding-left: 16px; color: var(--text-dim); font-size: 12.5px; }
+  .result ul li { margin-bottom: 5px; }
+  .result .acts { display: flex; gap: 10px; margin-top: 14px; }
+  .btn {
+    flex: 1; height: 40px; border-radius: 11px; border: 1px solid var(--border);
+    background: var(--bg-panel-hover); color: var(--text); font-size: 13px; font-family: var(--sans);
+    display: grid; place-items: center; cursor: pointer;
+  }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.ghost { background: transparent; color: var(--text-dim); }
+
+  /* 说话 · 对话 */
+  .chat { flex: 1; display: flex; flex-direction: column; gap: 12px; padding-top: 2px; overflow: hidden; }
+  .msg { max-width: 84%; }
+  .msg .who { font-size: 11px; color: var(--text-dim); margin-bottom: 4px; }
+  .msg .bubble {
+    padding: 11px 14px; border-radius: 14px; font-size: 13.5px; line-height: 1.6;
+    background: var(--bg-panel); border: 1px solid var(--border);
+  }
+  .msg.me { align-self: flex-end; text-align: right; }
+  .msg.me .bubble { background: var(--accent-soft); border-color: rgba(79,140,255,.28); text-align: left; }
+  .msg .meta { font-size: 10.5px; color: var(--text-dim); margin-top: 4px; }
+  .typing { display: flex; gap: 5px; padding: 12px 14px; }
+  .typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-dim); opacity: .5; animation: blink 1.2s infinite; }
+  .typing i:nth-child(2) { animation-delay: .2s; }
+  .typing i:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%,100%{opacity:.25} 50%{opacity:.9} }
+
+  .composer {
+    margin: 10px 16px 12px; padding: 10px 12px; border-radius: 14px;
+    background: var(--bg-panel); border: 1px solid var(--border);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .composer .mic {
+    width: 42px; height: 42px; border-radius: 50%; flex: none;
+    background: var(--accent); display: grid; place-items: center;
+    box-shadow: 0 6px 18px rgba(79,140,255,.28);
+  }
+  .composer .txt { flex: 1; font-size: 12.5px; color: var(--text-dim); }
+  .composer .txt b { display: block; color: var(--text); font-weight: 500; font-size: 13px; }
+  .queue { font-size: 11px; color: var(--warn); }
+
+  /* 我 · 档案 */
+  .row { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .row:last-child { border-bottom: 0; }
+  .row .k { color: var(--text-dim); width: 82px; flex: none; font-size: 12px; }
+  .row .v { flex: 1; min-width: 0; }
+  .row .v.small { font-size: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+  .chip { font-size: 11.5px; padding: 4px 9px; border-radius: 8px; border: 1px solid var(--border); color: var(--text-dim); }
+  .chip.on { border-color: rgba(52,201,143,.35); color: var(--ok); background: rgba(52,201,143,.08); }
+  .chip.off { border-color: rgba(239,93,109,.25); color: var(--err); background: rgba(239,93,109,.06); }
+
+  .scene-list { display: flex; flex-direction: column; gap: 1px; }
+  .scene { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .scene:last-child { border-bottom: 0; }
+  .scene .n { flex: 1; }
+  .scene .why { font-size: 10.5px; color: var(--text-dim); }
+  .scene.off { opacity: .52; }
+  .scene.off .n { text-decoration: line-through; text-decoration-color: rgba(139,147,167,.5); }
+
+  /* 底栏 */
+  .tabbar {
+    height: 74px; flex: none; margin-top: auto;
+    border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-around;
+    background: rgba(19,23,34,.92); backdrop-filter: blur(8px);
+    padding-bottom: 8px;
+  }
+  .tab { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--text-dim); width: 64px; }
+  .tab svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.6; }
+  .tab.active { color: var(--accent); }
+  .tab.active svg { stroke: var(--accent); }
+
+  /* 屏下说明 */
+  .note { margin-top: 18px; font-size: 12px; color: var(--text-dim); line-height: 1.75; }
+  .note b { color: var(--text); font-weight: 600; display: block; margin-bottom: 6px; font-size: 13px; }
+  .note ul { padding-left: 16px; }
+  .note li { margin-bottom: 4px; }
+
+  .foot { max-width: 1720px; margin: 40px auto 0; font-size: 12px; color: var(--text-dim); border-top: 1px solid var(--border); padding-top: 18px; }
+</style>
+</head>
+<body>
+
+<div class="head">
+  <h1>手机壳 · 界面原型</h1>
+  <p>四个页签，一屏一件事。同一个人格、同一条会话，换一块屏；场景按设备能力显隐，灰掉的那两个会写明原因，不是凭空消失。</p>
+  <div class="legend">
+    <span><i class="dot" style="background:var(--ok)"></i>可用</span>
+    <span><i class="dot" style="background:var(--warn)"></i>待授权 / 待确认</span>
+    <span><i class="dot" style="background:var(--err)"></i>不可用</span>
+    <span><i class="dot" style="background:var(--text-dim)"></i>只读</span>
+  </div>
+</div>
+
+<div class="board">
+
+  <!-- ================= 屏幕 1 · 今天 ================= -->
+  <div class="col">
+    <div class="screen">
+      <div class="status"><b>9:41</b><div class="right"><span>Wi-Fi</span><span>62%</span></div></div>
+
+      <div class="hostbar">
+        <i class="pulse"></i><span>主机 <em>台式机 · 在线</em></span>
+        <i class="spacer"></i><span>局域网 12 ms</span>
+      </div>
+
+      <div class="page">
+        <div class="card">
+          <div class="card-title">现在<span class="spacer"></span><span class="badge ok">空闲</span></div>
+          <div class="h1">她没在忙</div>
+          <div class="sm dim" style="margin-top:8px">上一条消息 2 小时前 · 今天派出去 1 件事，回执 1 件</div>
+          <div class="chips">
+            <span class="chip on">记忆已同步</span>
+            <span class="chip on">引擎 0.2.1</span>
+            <span class="chip">3 条待办</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">今天<span class="spacer"></span><span class="badge grey">只读</span></div>
+          <div class="evt">
+            <div class="ico">↩</div>
+            <div class="body"><div class="t">派发回执 · 记忆整理</div><div class="s">已完成，索引已刷新</div></div>
+            <div class="at">09:12</div>
+          </div>
+          <div class="evt">
+            <div class="ico">◎</div>
+            <div class="body"><div class="t">追更 · 3 个系列有更新</div><div class="s">等你回来再看，已收进「生活」</div></div>
+            <div class="at">08:40</div>
+          </div>
+          <div class="evt">
+            <div class="ico">!</div>
+            <div class="body"><div class="t">待批准 1 件</div><div class="s">需要你点头才会做 · 去桌面处理</div></div>
+            <div class="at">08:02</div>
+          </div>
+        </div>
+
+        <div class="card flat">
+          <div class="xs dim">手机端没有文件系统与终端，所以「程序开发」「本地电脑」在这台设备上不出现。换回桌面就都在。</div>
+        </div>
+      </div>
+
+      <div class="tabbar">
+        <div class="tab active"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>今天</div>
+        <div class="tab"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 9 9 0 0 1-3.8-.8L3 21l1.9-5.4a8.2 8.2 0 0 1-.9-3.9A8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 8.5 8.5Z"/></svg>说话</div>
+        <div class="tab"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9.5" ry="5.5"/><circle cx="12" cy="12" r="2.2"/></svg>看见</div>
+        <div class="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>我</div>
+      </div>
+    </div>
+
+    <div class="note">
+      <b>今天 · 默认页，只读</b>
+      <ul>
+        <li>第一行永远是「主机在不在」——手机没有引擎，主机睡了它就是一块砖，这件事必须一眼看见。</li>
+        <li>下面三行是「今天发生过什么」，不提供操作入口；要动就去对应页签，避免在首页误触。</li>
+        <li>底部一行小字解释「为什么少了两个场景」，这是反黑盒的核心：不显示 ≠ 不存在。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ================= 屏幕 2 · 看见 ================= -->
+  <div class="col">
+    <div class="screen">
+      <div class="status"><b>9:41</b><div class="right"><span>Wi-Fi</span><span>61%</span></div></div>
+
+      <div class="hostbar">
+        <i class="pulse" style="background:var(--accent);box-shadow:0 0 0 3px rgba(79,140,255,.14)"></i>
+        <span>眼镜 <em>Rokid Max · 已连接</em></span>
+        <i class="spacer"></i><span>电量 78%</span>
+      </div>
+
+      <div class="page">
+        <div class="finder">
+          <div class="grid"></div>
+          <div class="top-tag"><i class="pulse"></i>公共场合模式 · 不录音</div>
+          <div class="obj"></div>
+          <div class="focus"><i></i><i></i><i></i><i></i></div>
+          <div class="hint">对准物体，双击镜腿或说「看看这个」</div>
+        </div>
+
+        <div class="card result">
+          <div class="card-title">刚看到的<span class="spacer"></span><span class="badge">2 秒前</span></div>
+          <div class="obj-name"><b>折叠晴雨伞</b><span class="xs dim">识别置信度中高</span></div>
+          <ul>
+            <li>伞骨 8 根，伞面约 100 cm，属便携款</li>
+            <li>手柄处印有品牌字样，像是日系线</li>
+            <li>看不出是不是防紫外线涂层，要翻标签</li>
+          </ul>
+          <div class="acts">
+            <div class="btn primary">记下来</div>
+            <div class="btn">再问一句</div>
+          </div>
+        </div>
+
+        <div class="card flat">
+          <div class="xs dim">识别结果默认只留 24 小时，不进长期记忆；说「记下来」才会写一条。</div>
+        </div>
+      </div>
+
+      <div class="tabbar">
+        <div class="tab"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>今天</div>
+        <div class="tab"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 9 9 0 0 1-3.8-.8L3 21l1.9-5.4a8.2 8.2 0 0 1-.9-3.9A8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 8.5 8.5Z"/></svg>说话</div>
+        <div class="tab active"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9.5" ry="5.5"/><circle cx="12" cy="12" r="2.2"/></svg>看见</div>
+        <div class="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>我</div>
+      </div>
+    </div>
+
+    <div class="note">
+      <b>看见 · 眼镜的主场</b>
+      <ul>
+        <li>取景框只在「眼镜已连」时出现；没连就是一张「怎么连」的引导卡，不留空白。</li>
+        <li>结果卡只给三个要点 + 两个动作（记下来 / 再问一句）——一次只做一件事。</li>
+        <li>顶部常驻「公共场合模式」标识，随时可点进去关掉相机；这是合规底线，不是装饰。</li>
+        <li>糊图、太暗在手机侧就被拦掉重拍，不上传主机，省流量也省 token。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ================= 屏幕 3 · 说话 ================= -->
+  <div class="col">
+    <div class="screen">
+      <div class="status"><b>9:41</b><div class="right"><span>Wi-Fi</span><span>60%</span></div></div>
+
+      <div class="hostbar">
+        <i class="pulse"></i><span>工位 <em>胡闹的大肥鱼</em></span>
+        <i class="spacer"></i><span>换场景 ›</span>
+      </div>
+
+      <div class="chat">
+        <div class="msg">
+          <div class="who">她</div>
+          <div class="bubble">刚才那张图我看清了，是一把折叠伞；要查具体型号得翻伞骨内侧的标签。</div>
+          <div class="meta">09:38 · 来自眼镜</div>
+        </div>
+
+        <div class="msg me">
+          <div class="bubble">那把手是什么材质</div>
+          <div class="meta">09:39 · 语音 4 秒 · 已送达</div>
+        </div>
+
+        <div class="msg">
+          <div class="who">她</div>
+          <div class="bubble">看着像磨砂塑料包了一层漆，不是木头的。这种材质轻，但摔一下容易掉漆。</div>
+          <div class="meta">09:39 · 刚说完</div>
+        </div>
+
+        <div class="msg">
+          <div class="typing"><i></i><i></i><i></i></div>
+        </div>
+      </div>
+
+      <div class="composer">
+        <div class="mic">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8">
+            <rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/>
+          </svg>
+        </div>
+        <div class="txt"><b>按住说话</b>松手发送 · 上滑取消</div>
+      </div>
+
+      <div style="padding:0 16px 10px;display:flex;justify-content:space-between;align-items:center">
+        <span class="queue">待发 1 条 · 网络恢复后自动补发</span>
+        <span class="xs dim">键盘输入 ›</span>
+      </div>
+
+      <div class="tabbar">
+        <div class="tab"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>今天</div>
+        <div class="tab active"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 9 9 0 0 1-3.8-.8L3 21l1.9-5.4a8.2 8.2 0 0 1-.9-3.9A8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 8.5 8.5Z"/></svg>说话</div>
+        <div class="tab"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9.5" ry="5.5"/><circle cx="12" cy="12" r="2.2"/></svg>看见</div>
+        <div class="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>我</div>
+      </div>
+    </div>
+
+    <div class="note">
+      <b>说话 · 语音优先，但不是只有语音</b>
+      <ul>
+        <li>工位显示在顶部，随时可换场景；换的是工作面，不是人格。</li>
+        <li>长按说话、松手发送、上滑取消——单手可用，这是手机上唯一合理的输入。</li>
+        <li>离线时明确写「待发 1 条」，不假装已发送；恢复后按 clientMsgId 去重补发。</li>
+        <li>右侧保留「键盘输入」，安静场合不必开口。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ================= 屏幕 4 · 我 ================= -->
+  <div class="col">
+    <div class="screen">
+      <div class="status"><b>9:41</b><div class="right"><span>Wi-Fi</span><span>62%</span></div></div>
+
+      <div class="page" style="padding-top:4px">
+        <div class="card">
+          <div class="card-title">这台设备<span class="spacer"></span><span class="badge">手机</span></div>
+          <div class="h1" style="font-size:18px">Pixel 8</div>
+          <div class="sm dim" style="margin-top:4px">Android 15 · 壳 1.0.3 · 8 GB / 9 核 · 1080 × 2400 @120Hz</div>
+          <div class="chips">
+            <span class="chip on">相机</span>
+            <span class="chip off">麦克风待授权</span>
+            <span class="chip on">通知</span>
+            <span class="chip on">蓝牙</span>
+            <span class="chip off">无文件系统</span>
+            <span class="chip off">无终端</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">这台设备能用的场景<span class="spacer"></span><span class="badge grey">6 / 8</span></div>
+          <div class="scene-list">
+            <div class="scene"><span class="n">胡闹的大肥鱼</span><span class="badge ok">默认</span></div>
+            <div class="scene"><span class="n">生活</span><span class="badge grey">只读</span></div>
+            <div class="scene"><span class="n">社交</span><span class="badge ok">可用</span></div>
+            <div class="scene"><span class="n">记忆</span><span class="badge grey">只读</span></div>
+            <div class="scene"><span class="n">自我复盘</span><span class="badge ok">可用</span></div>
+            <div class="scene"><span class="n">控制台</span><span class="badge grey">只读</span></div>
+            <div class="scene off"><span class="n">程序开发</span><span class="why">需要项目目录与终端</span></div>
+            <div class="scene off"><span class="n">本地电脑</span><span class="why">只在这台 Windows 主机上</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">已连主机</div>
+          <div class="row"><span class="k">主机</span><span class="v">台式机 · 192.168.1.7</span><span class="badge ok">在线</span></div>
+          <div class="row"><span class="k">连接方式</span><span class="v small">局域网直连 · 证书已固定</span></div>
+          <div class="row"><span class="k">已配对设备</span><span class="v small">这台手机、Rokid Max</span><span class="badge err">撤销</span></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">隐私</div>
+          <div class="row"><span class="k">视觉结果</span><span class="v small">保留 24 小时，不进长期记忆</span></div>
+          <div class="row"><span class="k">位置</span><span class="v small">默认关闭 · 用时再申请</span></div>
+          <div class="row"><span class="k">录音</span><span class="v small">默认关闭</span></div>
+        </div>
+      </div>
+
+      <div class="tabbar">
+        <div class="tab"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>今天</div>
+        <div class="tab"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 9 9 0 0 1-3.8-.8L3 21l1.9-5.4a8.2 8.2 0 0 1-.9-3.9A8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 8.5 8.5Z"/></svg>说话</div>
+        <div class="tab"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9.5" ry="5.5"/><circle cx="12" cy="12" r="2.2"/></svg>看见</div>
+        <div class="tab active"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>我</div>
+      </div>
+    </div>
+
+    <div class="note">
+      <b>我 · 设备档案与场景门控</b>
+      <ul>
+        <li>上半是「这台设备是什么」：型号、能力、权限三态（可用 / 待授权 / 没有）。</li>
+        <li>场景清单 6 / 8，灰掉的两条**写明原因**，不给「去看看」这种点了也没用的按钮。</li>
+        <li>已配对设备可单独撤销，撤销后立刻失效并出现在网关审计日志里。</li>
+        <li>隐私开关就在这一页，不用翻三级菜单——默认不录音、不取位置。</li>
+      </ul>
+    </div>
+  </div>
+
+</div>
+
+<div class="foot">
+  配套文档：<b>08-升级与改造清单/多端助手-总体设计-2026-11-27.md</b>（架构与场景矩阵）· <b>环境感知-实现规格-2026-11-27.md</b>（env 字段与门控语法）。本页只是界面示意，不含交互逻辑，也未接入真实数据。
+</div>
+
+</body>
+</html>
