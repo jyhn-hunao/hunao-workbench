@@ -15,11 +15,17 @@
 4. 在 `renderer\scene-icons.js` 的 `MAP` 里登记 `'<场景 id>': '<图标名>'`，
    然后 `node 12-源码照搬\外壳\scripts\check-gui.mjs` 过一遍 —— 会检出「没登记 / 两个场景撞同一个图标 / 文件缺失」。
 
+> 例外：**品牌图 / 自己的立绘 PNG**（例如 `assets\pet-icon.png`，胡闹的大肥鱼就是这一种）不进这张 MAP，
+> 登记到 `renderer\renderers.js` 的 `SCENARIO_ICONS`（那一层优先，值是整段 `<img>` 标记）；
+> 外壳 `renderer.js` 的 `ICONS` 要写**逐字相同**的一份（否则首屏闪 🧩、⟳ 后还会互相覆写）。
+> 立绘图若本身是**白底**（白蕾丝/白肚皮与底同色、又没有描边线包住），**别抠透明** ——
+> 抠完白的地方会被判成背景，深色标签栏上"白色变成深色"。保留白底 + `.tab-ico-img` 的圆角/描边环当应用图标即可。
+
 ## 当前清单
 
 | 文件 | 用在哪 |
 | --- | --- |
-| `fish.svg` | 胡闹的大肥鱼（人格本体 · 一条鱼） |
+| `fish.svg` | 备用（原「胡闹的大肥鱼」线稿；现用立绘图标 assets\pet-icon.png） |
 | `message-circle-more.svg` | 社交（多平台通道 + 合并消息流 · 气泡+三点） |
 | `folder-code.svg` | 程序开发 · AI项目（当前项目会话） |
 | `folders.svg` | 程序开发 · AI多项目管理（所有项目的入口） |
@@ -52,3 +58,4 @@
 | `git-branch.svg` | 程序开发 · 变更单 |
 | `list-checks.svg` | 总入口 · 派发巡检（弹窗） |
 | `monitor.svg` | 社交 · SnowLuma 控制台（弹窗） |
+| `plus.svg` | 新对话 · 各场景右侧功能条（新建主会话） |

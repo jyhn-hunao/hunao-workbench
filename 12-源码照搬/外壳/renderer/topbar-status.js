@@ -2185,13 +2185,13 @@
   wrap.appendChild(memPill);
     // 2026-10-19 宿主：助手移进 ⋯ 菜单（同上，代码留着）
   // wrap.appendChild(hPill);
-  // 2026-11-20：桌宠待办（dsh-pet /todos）单独一块 —— 可加、可勾、可删；不参与「要你拍板」红点。
+  // 2026-11-27：人格待办（_待办.md）单独一块 —— 可加、可勾、可删；不参与「要你拍板」红点。
   function buildPetTodos(box) {
     var can = !!(TB && typeof TB.petTodo === 'function');
     var arr = PEN.items.filter(function (x) { return x.kind === 'pet-todo'; });
     if (!can && !arr.length) return;
-    box.appendChild(el('div', 'tbs-pop-h', '桌宠待办 · 共 ' + arr.length + ' 件'));
-    box.appendChild(el('div', 'tbs-pop-sub', '来源：dsh-pet 的 /todos（与桌面右键菜单同一份）。勾一下 = 办结，删 = 从 todos.json 移除。'));
+    box.appendChild(el('div', 'tbs-pop-h', '人格待办 · 共 ' + arr.length + ' 件'));
+    box.appendChild(el('div', 'tbs-pop-sub', '来源：场景记忆\\胡闹的大肥鱼\\_待办.md（人格会话、通道会话、桌面共用这一张）。勾一下 = 办结，删 = 从这张表移除。'));
     if (can) {
       var addRow = el('div', 'tbs-todo-add');
       var inp = el('input', 'tbs-todo-input');
@@ -2218,7 +2218,7 @@
       box.appendChild(addRow);
     }
     var plist = el('div', 'tbs-pop-list');
-    if (!arr.length) plist.appendChild(el('div', 'tbs-pop-hint', '桌宠没有未办结的待办 ✓'));
+    if (!arr.length) plist.appendChild(el('div', 'tbs-pop-hint', '人格没有未办结的待办 ✓'));
     arr.forEach(function (x) {
       var rr = el('div', 'tbs-row tbs-todo-row');
       var cb = el('input', 'tbs-todo-check');
@@ -2237,10 +2237,10 @@
       });
       var mid = el('div', 'tbs-row-mid');
       mid.appendChild(el('div', 'tbs-row-t', brief(x.text) || '(无内容)'));
-      mid.appendChild(el('div', 'tbs-row-s', '桌宠待办' + (x.date ? '　·　截止 ' + x.date : '') + (x.status ? '　·　' + x.status : '')));
+      mid.appendChild(el('div', 'tbs-row-s', '人格待办' + (x.date ? '　·　截止 ' + x.date : '') + (x.status ? '　·　' + x.status : '')));
       var del = el('button', 'tbs-btn danger', '删');
       del.type = 'button';
-      del.title = '从 dsh-pet 的 todos.json 删除';
+      del.title = '从人格待办 _待办.md 删除';
       del.addEventListener('click', function (e) {
         e.stopPropagation();
         if (!can) return;

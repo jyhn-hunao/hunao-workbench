@@ -17,8 +17,10 @@
   var DIR = 'assets/icons/';          // 相对 renderer\ —— 和 assets\webai\ 那套一样，别写绝对路径
 
   // 场景 id → Lucide 图标名（图标名去 https://lucide.dev/icons 搜）
+  // ⛔ 'pet'（胡闹的大肥鱼）不在这张表里登记（2026-11-27）：Lucide 那条细线鱼不像她本人，
+  //   换成她自己的 Q 版立绘图标（透明 PNG，assets\pet-icon.png），那份走 renderers.js 的
+  //   SCENARIO_ICONS['pet']（手绘图/官方图那一层优先）—— 登记表只放 Lucide 库图标。
   var MAP = {
-    'pet': 'fish',                  // 胡闹的大肥鱼：人格本体，一条鱼（原来和「社交」一起退回 🧩）
     'social': 'message-circle-more', // 社交：气泡 + 三个点 = 多平台通道 / 合并消息流（16px 下最认得出）
     'console': 'layers'             // 工作台控制台：一层层的栈 = 开关 / 记忆 / 自检 / 通道 五组归一处
   };

@@ -73,7 +73,6 @@
     var emoji = g.emoji || {};
     var sticker = g.sticker || {};
     var state = {
-      tone: String(g.tone || ''),
       emojiPct: pct(emoji.chance),
       emojiMax: num(emoji.maxPerReply, 1, 1, 3),
       stickerPct: pct(sticker.chance),
@@ -102,7 +101,7 @@
     var head = mk('div', 'wxs-head');
     var hw = mk('div', 'wxs-hw');
     hw.appendChild(mk('div', 'wxs-title', '回复风格 · 通用社交'));
-    hw.appendChild(mk('div', 'wxs-sub', '微信 / QQ / 飞书共用这一套语气、emoji、表情包频率；通道只负责传输和原生能力。'));
+    hw.appendChild(mk('div', 'wxs-sub', '微信 / QQ / 飞书共用这一套 emoji、表情包频率与群接话；口吻归人格场景「设置 → 人格 → 说话」，通道只负责传输和原生能力。'));
     head.appendChild(hw);
     var x = mk('button', 'wxs-x', '✕');
     x.type = 'button';
@@ -126,29 +125,7 @@
     var body = mk('div', 'wxs-body');
     dlgEl.appendChild(body);
 
-    // 1. 通用表达：只放真正跨通道的项；最大字数 / 群节奏仍归各通道原生设置。
-    var sec1 = mk('div', 'wxs-sec is-on');
-    sec1.appendChild(mk('div', 'wxs-sec-title', '通用表达'));
-    sec1.appendChild(mk('div', 'wxs-sec-hint', '这段语气会进入每个社交会话的提示词；不覆盖通道原生的 @ 触发、发送窗口和账号选择。'));
-    var rowTone = mk('div', 'wxs-row');
-    var lw = mk('div', 'wxs-lab-wrap');
-    lw.appendChild(mk('div', 'wxs-lab', '说话语气'));
-    lw.appendChild(mk('div', 'wxs-hint', '短句优先；不要客服腔、不要解释系统或工具。'));
-    rowTone.appendChild(lw);
-    var cw = mk('div', 'wxs-ctrl');
-    var ta = mk('textarea', 'wxs-select');
-    ta.rows = 3;
-    ta.style.minWidth = '300px';
-    ta.style.height = '74px';
-    ta.style.resize = 'vertical';
-    ta.value = state.tone;
-    ta.addEventListener('input', function () { state.tone = String(ta.value || ''); });
-    cw.appendChild(ta);
-    rowTone.appendChild(cw);
-    sec1.appendChild(rowTone);
-    body.appendChild(sec1);
-
-    // 2. 表情与贴纸：频率 / 上限 / 严肃抑制；不装「表情包总开关」——
+    // 1. 表情与贴纸：频率 / 上限 / 严肃抑制；不装「表情包总开关」——
     //    微信是否允许贴纸仍归鲸鲸设置的 native.stickers，避免两套同名开关打架。
     var sec2 = mk('div', 'wxs-sec is-on');
     sec2.appendChild(mk('div', 'wxs-sec-title', '表情与贴纸'));
@@ -324,7 +301,6 @@
       fh.textContent = '保存中…';
       fh.className = 'wxs-fh';
       Promise.resolve(api.replyPolicySave({
-        tone: state.tone,
         emoji: { chance: state.emojiPct / 100, maxPerReply: state.emojiMax },
         sticker: { chance: state.stickerPct / 100, maxPerReply: state.stickerMax, seriousSuppress: !!state.suppress }
       })).then(function (res) {

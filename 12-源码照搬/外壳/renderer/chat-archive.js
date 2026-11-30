@@ -106,7 +106,7 @@
     var head = mk('div', 'wxs-head');
     var hw = mk('div', 'wxs-hw');
     hw.appendChild(mk('div', 'wxs-title', '聊天档案库'));
-    hw.appendChild(mk('div', 'wxs-sub', 'SQLite 原文库 · FTS5 trigram 全文索引 · 长期本地保存 · 只读查询'));
+    hw.appendChild(mk('div', 'wxs-sub', 'SQLite 原文库 · FTS5 trigram 全文索引 · 长期本地保存 · 可查询 / 导出 / 按范围删除'));
     head.appendChild(hw);
     var x = mk('button', 'wxs-x', '✕');
     x.type = 'button';
@@ -136,9 +136,10 @@
     var tabQuery = mk('button', 'arc-tab', '原文查询');
     var tabDaily = mk('button', 'arc-tab', '按天浏览');
     var tabMem = mk('button', 'arc-tab', '记忆表');
-    [tabOverview, tabQuery, tabDaily, tabMem].forEach(function (t) { t.type = 'button'; });
+    var tabMg = mk('button', 'arc-tab', '管理');
+    [tabOverview, tabQuery, tabDaily, tabMem, tabMg].forEach(function (t) { t.type = 'button'; });
     tabs.appendChild(tabOverview); tabs.appendChild(tabQuery);
-    tabs.appendChild(tabDaily); tabs.appendChild(tabMem);
+    tabs.appendChild(tabDaily); tabs.appendChild(tabMem); tabs.appendChild(tabMg);
     body.appendChild(tabs);
 
     // ---------- 库概览 ----------
@@ -296,6 +297,99 @@
     paneMem.appendChild(mResult);
     body.appendChild(paneMem);
 
+    // ---------- 管理：导出 / 删除 / 保留策略（2026-11-30）----------
+    var paneMg = mk('div', 'arc-pane is-hide');
+    paneMg.appendChild(mk('div', 'arc-hint',
+      '这三件事只动本库 chat-archive.db：导出写进 <dsh>\\社交档案\\导出；删除前先自动备份到 <dsh>\\社交档案\\备份，'
+      + '删过的时段会记成墓碑，之后同步也不会再灌回来；不碰 SnowLuma / 微信源库，也不发消息。'));
+
+    var mgRow = mk('div', 'arc-filter');
+    var mgScope = mk('input', 'arc-input');
+    mgScope.type = 'text';
+    mgScope.placeholder = '留空 = 全部聊天；可填群名 / 昵称 / chat_key';
+    var mgFrom = mk('input', 'arc-input');
+    mgFrom.type = 'date';
+    var mgTo = mk('input', 'arc-input');
+    mgTo.type = 'date';
+    var mgFmt = mk('select', 'arc-input');
+    var mgFmtMd = mk('option', '', 'Markdown（.md）');
+    mgFmtMd.value = 'md';
+    var mgFmtJson = mk('option', '', 'JSON（.json，含原始字段）');
+    mgFmtJson.value = 'json';
+    mgFmt.appendChild(mgFmtMd); mgFmt.appendChild(mgFmtJson);
+    mgRow.appendChild(field('聊天范围', mgScope, '导出 / 删除共用这一组条件'));
+    mgRow.appendChild(field('开始日期', mgFrom, ''));
+    mgRow.appendChild(field('结束日期', mgTo, ''));
+    mgRow.appendChild(field('导出格式', mgFmt, ''));
+    paneMg.appendChild(mgRow);
+
+    var mgSecExport = mk('div', 'arc-section');
+    var mgExpHead = mk('div', 'arc-section-head');
+    mgExpHead.appendChild(mk('div', 'arc-section-title', '导出'));
+    mgExpHead.appendChild(mk('div', 'arc-section-hint', '按上面条件导出原文；导出后可打开目录取用'));
+    var mgExpBtn = mk('button', 'wxs-btn', '导出');
+    mgExpBtn.type = 'button';
+    mgExpBtn.title = '把符合条件的历史原文导出成文件，不删除任何内容';
+    var mgOpenBtn = mk('button', 'wxs-btn', '打开导出目录');
+    mgOpenBtn.type = 'button';
+    mgExpHead.appendChild(mgExpBtn);
+    mgExpHead.appendChild(mgOpenBtn);
+    mgSecExport.appendChild(mgExpHead);
+    var mgExpInfo = mk('div', 'arc-result', '');
+    mgSecExport.appendChild(mgExpInfo);
+    paneMg.appendChild(mgSecExport);
+
+    var mgSecDel = mk('div', 'arc-section');
+    var mgDelHead = mk('div', 'arc-section-head');
+    mgDelHead.appendChild(mk('div', 'arc-section-title', '删除'));
+    mgDelHead.appendChild(mk('div', 'arc-section-hint', '只删本库；聊天范围留空又没给日期 = 整库删除，会被拦住'));
+    var mgPreviewBtn = mk('button', 'wxs-btn', '先看会删多少');
+    mgPreviewBtn.type = 'button';
+    var mgDelBtn = mk('button', 'wxs-btn is-danger', '删除这些原文');
+    mgDelBtn.type = 'button';
+    mgDelBtn.title = '删除前自动备份；点两次确认才执行';
+    mgDelHead.appendChild(mgPreviewBtn);
+    mgDelHead.appendChild(mgDelBtn);
+    mgSecDel.appendChild(mgDelHead);
+    var mgDelInfo = mk('div', 'arc-result', '');
+    mgSecDel.appendChild(mgDelInfo);
+    paneMg.appendChild(mgSecDel);
+
+    var mgSecKeep = mk('div', 'arc-section');
+    var mgKeepHead = mk('div', 'arc-section-head');
+    mgKeepHead.appendChild(mk('div', 'arc-section-title', '保留策略'));
+    mgKeepHead.appendChild(mk('div', 'arc-section-hint', '0 = 永久保存；设了天数后每次同步都会按天数自动清，这里可以手动清一次'));
+    var mgDays = mk('input', 'arc-input');
+    mgDays.type = 'number';
+    mgDays.min = '0';
+    mgDays.max = '3650';
+    mgDays.step = '1';
+    mgDays.style.maxWidth = '110px';
+    mgKeepHead.appendChild(field('保留最近（天）', mgDays, ''));
+    var mgKeepPreview = mk('button', 'wxs-btn', '预览');
+    mgKeepPreview.type = 'button';
+    var mgKeepApply = mk('button', 'wxs-btn is-danger', '按这个天数清理');
+    mgKeepApply.type = 'button';
+    mgKeepApply.title = '点两次确认才执行；会先备份要删的原文';
+    mgKeepHead.appendChild(mgKeepPreview);
+    mgKeepHead.appendChild(mgKeepApply);
+    mgSecKeep.appendChild(mgKeepHead);
+    var mgKeepInfo = mk('div', 'arc-result', '');
+    mgSecKeep.appendChild(mgKeepInfo);
+    paneMg.appendChild(mgSecKeep);
+
+    var mgSecRange = mk('div', 'arc-section');
+    var mgRangeHead = mk('div', 'arc-section-head');
+    mgRangeHead.appendChild(mk('div', 'arc-section-title', '已删时段'));
+    var mgRangeBtn = mk('button', 'wxs-btn', '刷新');
+    mgRangeBtn.type = 'button';
+    mgRangeHead.appendChild(mgRangeBtn);
+    mgSecRange.appendChild(mgRangeHead);
+    var mgRangeInfo = mk('div', 'arc-result', '');
+    mgSecRange.appendChild(mgRangeInfo);
+    paneMg.appendChild(mgSecRange);
+    body.appendChild(paneMg);
+
     var foot = mk('div', 'arc-foot');
     var footText = mk('div', 'arc-foot-text', '');
     foot.appendChild(footText);
@@ -307,12 +401,14 @@
     state.recentLoaded = false;
     state.recentLoading = false;
     state.dateTouched = false;
+    state.keepTouched = false;
     state.dailyCursor = 0;
     state.dailyMessages = [];
 
     function setBusy(b) {
       state.busy = !!b;
-      [refreshBtn, syncBtn, qBtn, clearQ, dBtn, mBtn, dMore].forEach(function (btn) {
+      [refreshBtn, syncBtn, qBtn, clearQ, dBtn, mBtn, dMore,
+        mgExpBtn, mgOpenBtn, mgPreviewBtn, mgDelBtn, mgKeepPreview, mgKeepApply, mgRangeBtn].forEach(function (btn) {
         if (btn) btn.disabled = !!b;
       });
     }
@@ -351,9 +447,15 @@
         + (r && r.lastError ? ' · 最近错误：' + r.lastError : '');
       dbLineText.classList.toggle('is-bad', !!(db.ok === false || (r && r.lastError)));
 
-      footText.textContent = '库文件：' + (file || 'chat-archive.db') + ' · 只读查看，不发消息；原文不进 git。'
+      footText.textContent = '库文件：' + (file || 'chat-archive.db') + ' · 本地保存，可查询 / 导出 / 按范围删除；原文不进 git。'
         + (r && r.settings && r.settings.enabled === false ? ' 档案已关闭。' : '')
+        + (r && r.settings && r.settings.retentionDays ? ' 保留 ' + r.settings.retentionDays + ' 天。' : '')
         + (db.sessionMapped ? ' ' + fmtInt(db.sessionMapped) + ' 个聊天已绑 DSH 会话。' : '');
+      // 管理页的保留天数跟随设置：没手动改过就显示当前配置
+      if (!state.keepTouched) {
+        var rd = Number(r && r.settings && r.settings.retentionDays) || 0;
+        mgDays.value = String(rd);
+      }
     }
 
     function loadStatus() {
@@ -620,9 +722,220 @@
       });
     }
 
+    // ---------- 管理页（导出 / 删除 / 保留策略 / 已删时段）----------
+    function mgArgs() {
+      return {
+        chat: String(mgScope.value || '').trim(),
+        from: mgFrom.value || '',
+        to: mgTo.value || '',
+        format: mgFmt.value || 'md'
+      }
+    }
+
+    function mgSay(box, text, bad) {
+      box.textContent = '';
+      box.appendChild(mk('div', 'arc-empty' + (bad ? ' is-bad' : ''), text));
+    }
+
+    function mgFileRow(box, file, dir) {
+      box.textContent = '';
+      box.appendChild(mk('div', 'arc-empty', file));
+      if (dir && window.app && typeof window.app.openPath === 'function') {
+        var b = mk('button', 'wxs-btn', '打开所在目录');
+        b.type = 'button';
+        b.addEventListener('click', function () {
+          Promise.resolve(window.app.openPath(dir)).then(function (r) {
+            if (r && r.ok === false) toast('打不开目录：' + (r.error || dir), true);
+          }).catch(function (e) { toast('打不开目录：' + String((e && e.message) || e), true); });
+        });
+        box.appendChild(b);
+      }
+    }
+
+    function doExport() {
+      if (state.busy) return;
+      if (!api || typeof api.exportData !== 'function') { toast('导出接口是旧的：重启一次工作台', true); return; }
+      setBusy(true);
+      mgSay(mgExpInfo, '正在导出…');
+      Promise.resolve(api.exportData(mgArgs())).then(function (r) {
+        setBusy(false);
+        if (!r || r.ok === false) {
+          mgSay(mgExpInfo, '导出失败：' + ((r && r.error) || '主进程没返回') +
+            (r && r.candidates && r.candidates.length ? '（候选：' + r.candidates.map(function (x) { return x.chatKey; }).join(' / ') + '）' : ''), true);
+          return;
+        }
+        mgSay(mgExpInfo, '已导出 ' + fmtInt(r.count) + ' 条');
+        mgFileRow(mgExpInfo, r.file, r.dir);
+        toast('已导出 ' + fmtInt(r.count) + ' 条', false, 3000);
+      }).catch(function (e) {
+        setBusy(false);
+        mgSay(mgExpInfo, '导出失败：' + String((e && e.message) || e), true);
+      });
+    }
+
+    function doRangePreview() {
+      if (state.busy) return;
+      if (!api || typeof api.rangePreview !== 'function') { toast('预览接口是旧的：重启一次工作台', true); return; }
+      setBusy(true);
+      mgSay(mgDelInfo, '正在统计…');
+      Promise.resolve(api.rangePreview(mgArgs())).then(function (r) {
+        setBusy(false);
+        if (!r || r.ok === false) {
+          mgSay(mgDelInfo, '统计失败：' + ((r && r.error) || '主进程没返回') +
+            (r && r.candidates && r.candidates.length ? '（候选：' + r.candidates.map(function (x) { return x.chatKey; }).join(' / ') + '）' : ''), true);
+          return;
+        }
+        state.mgLastPreview = r;
+        if (!r.count) { mgSay(mgDelInfo, '这个范围里没有原文，删不到东西'); return; }
+        mgSay(mgDelInfo, '范围「' + (r.chatLabel || '全部聊天') + '」会删 ' + fmtInt(r.count) + ' 条 · 覆盖 '
+          + fmtInt(r.days) + ' 天 · 涉及 ' + fmtInt(r.chats) + ' 个聊天'
+          + (r.firstTs ? ' · ' + hhmm(r.firstTs) + ' ~ ' + hhmm(r.lastTs) : ''));
+      }).catch(function (e) {
+        setBusy(false);
+        mgSay(mgDelInfo, '统计失败：' + String((e && e.message) || e), true);
+      });
+    }
+
+    function doDelete() {
+      if (state.busy) return;
+      if (!api || typeof api.remove !== 'function') { toast('删除接口是旧的：重启一次工作台', true); return; }
+      var armed = state.mgDelArmed;
+      if (!armed) {
+        // 两步确认：第一次只改成确认文案，6 秒没点就自动收回
+        state.mgDelArmed = true;
+        mgDelBtn.textContent = '确认删除？再点一次';
+        if (state.mgDelTimer) clearTimeout(state.mgDelTimer);
+        state.mgDelTimer = setTimeout(function () {
+          state.mgDelArmed = false;
+          mgDelBtn.textContent = '删除这些原文';
+        }, 6000);
+        mgSay(mgDelInfo, '会先自动备份到 <dsh>\\社交档案\\备份，再删除；删掉的时段之后同步也不会再灌回来。');
+        return;
+      }
+      if (state.mgDelTimer) clearTimeout(state.mgDelTimer);
+      state.mgDelArmed = false;
+      mgDelBtn.textContent = '删除这些原文';
+      setBusy(true);
+      mgSay(mgDelInfo, '正在备份并删除…');
+      var args = mgArgs();
+      args.confirm = true;
+      Promise.resolve(api.remove(args)).then(function (r) {
+        setBusy(false);
+        if (!r || r.ok === false) {
+          mgSay(mgDelInfo, '删除失败：' + ((r && r.error) || '主进程没返回'), true);
+          return;
+        }
+        if (!r.deleted) { mgSay(mgDelInfo, '没有可删的原文（可能范围空了）'); return; }
+        mgSay(mgDelInfo, '已删除 ' + fmtInt(r.deleted) + ' 条');
+        if (r.backup) mgFileRow(mgDelInfo, '备份：' + r.backup, r.dir);
+        toast('已删除 ' + fmtInt(r.deleted) + ' 条，备份已留', false, 3500);
+        state.recentLoaded = false;
+        loadStatus();
+        loadRanges();
+      }).catch(function (e) {
+        setBusy(false);
+        mgSay(mgDelInfo, '删除失败：' + String((e && e.message) || e), true);
+      });
+    }
+
+    function mgDaysValue() {
+      var n = Number(mgDays.value);
+      return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+    }
+
+    function doKeepPreview() {
+      if (state.busy) return;
+      if (!api || typeof api.retentionPreview !== 'function') { toast('保留策略接口是旧的：重启一次工作台', true); return; }
+      var days = mgDaysValue();
+      if (!days) { mgSay(mgKeepInfo, '天数还是 0：等于永久保存，没有要清的'); return; }
+      setBusy(true);
+      mgSay(mgKeepInfo, '正在统计…');
+      Promise.resolve(api.retentionPreview({ days: days })).then(function (r) {
+        setBusy(false);
+        if (!r || r.ok === false) { mgSay(mgKeepInfo, '统计失败：' + ((r && r.error) || '主进程没返回'), true); return; }
+        if (!r.total) { mgSay(mgKeepInfo, '没有超过 ' + days + ' 天的原文，不用清'); return; }
+        var top = (r.chats || []).slice(0, 6).map(function (c) { return c.chatKey + ' ' + fmtInt(c.count) + ' 条'; }).join('　·　');
+        mgSay(mgKeepInfo, '超过 ' + days + ' 天：会清 ' + fmtInt(r.total) + ' 条，涉及 ' + fmtInt((r.chats || []).length) + ' 个聊天\n' + top);
+      }).catch(function (e) {
+        setBusy(false);
+        mgSay(mgKeepInfo, '统计失败：' + String((e && e.message) || e), true);
+      });
+    }
+
+    function doKeepApply() {
+      if (state.busy) return;
+      if (!api || typeof api.retentionApply !== 'function') { toast('保留策略接口是旧的：重启一次工作台', true); return; }
+      var days = mgDaysValue();
+      if (!days) { mgSay(mgKeepInfo, '天数还是 0：等于永久保存，没有要清的'); return; }
+      if (!state.mgKeepArmed) {
+        state.mgKeepArmed = true;
+        mgKeepApply.textContent = '确认清理？再点一次';
+        if (state.mgKeepTimer) clearTimeout(state.mgKeepTimer);
+        state.mgKeepTimer = setTimeout(function () {
+          state.mgKeepArmed = false;
+          mgKeepApply.textContent = '按这个天数清理';
+        }, 6000);
+        mgSay(mgKeepInfo, '会把超过 ' + days + ' 天的原文备份后删掉；之后每次同步也会继续按这个天数清。');
+        return;
+      }
+      if (state.mgKeepTimer) clearTimeout(state.mgKeepTimer);
+      state.mgKeepArmed = false;
+      mgKeepApply.textContent = '按这个天数清理';
+      setBusy(true);
+      mgSay(mgKeepInfo, '正在清理…');
+      Promise.resolve(api.retentionApply({ days: days, confirm: true })).then(function (r) {
+        setBusy(false);
+        if (!r || r.ok === false) { mgSay(mgKeepInfo, '清理失败：' + ((r && r.error) || '主进程没返回'), true); return; }
+        mgSay(mgKeepInfo, '已清 ' + fmtInt(r.deleted || 0) + ' 条，保留最近 ' + days + ' 天；这个天数已存成设置，之后每次同步也会照着清');
+        toast('已清理 ' + fmtInt(r.deleted || 0) + ' 条', false, 3000);
+        state.keepTouched = true;
+        state.recentLoaded = false;
+        // 把天数落成设置：用户点「按这个天数清理」就是在确认这条保留策略
+        if (api && typeof api.settingsSave === 'function') {
+          Promise.resolve(api.settingsSave({ retentionDays: days })).catch(function (e) {
+            toast('保留天数没写成设置：' + String((e && e.message) || e), true);
+          });
+        }
+        loadStatus();
+        loadRanges();
+      }).catch(function (e) {
+        setBusy(false);
+        mgSay(mgKeepInfo, '清理失败：' + String((e && e.message) || e), true);
+      });
+    }
+
+    function loadRanges() {
+      if (!api || typeof api.deletedRanges !== 'function') { mgSay(mgRangeInfo, '接口是旧的：重启一次工作台', true); return; }
+      Promise.resolve(api.deletedRanges({ chat: String(mgScope.value || '').trim() })).then(function (r) {
+        if (!r || r.ok === false) { mgSay(mgRangeInfo, '读不到：' + ((r && r.error) || '主进程没返回'), true); return; }
+        var list = r.ranges || [];
+        if (!list.length) { mgSay(mgRangeInfo, '还没有删除记录'); return; }
+        mgRangeInfo.textContent = '';
+        list.slice(0, 30).forEach(function (x) {
+          mgRangeInfo.appendChild(mk('div', 'arc-empty',
+            x.chatKey + '　' + (x.fromTs ? hhmm(x.fromTs) : '最早') + ' ~ ' + (x.toTs ? hhmm(x.toTs) : '现在')
+            + '　·　' + (x.reason || '') + '　·　' + (x.createdAt ? hhmm(x.createdAt) : '')));
+        });
+      }).catch(function (e) { mgSay(mgRangeInfo, '读不到：' + String((e && e.message) || e), true); });
+    }
+
+    mgExpBtn.addEventListener('click', doExport);
+    mgOpenBtn.addEventListener('click', function () {
+      var dir = (state.status && state.status.settings && state.status.settings.exportDir) || '';
+      if (!dir) { mgSay(mgExpInfo, '还不知道导出目录：先导出一次，或刷新状态'); return; }
+      if (!window.app || typeof window.app.openPath !== 'function') { toast('打不开目录：宿主接口缺失', true); return; }
+      Promise.resolve(window.app.openPath(dir)).catch(function (e) { toast('打不开目录：' + String((e && e.message) || e), true); });
+    });
+    mgPreviewBtn.addEventListener('click', doRangePreview);
+    mgDelBtn.addEventListener('click', doDelete);
+    mgKeepPreview.addEventListener('click', doKeepPreview);
+    mgKeepApply.addEventListener('click', doKeepApply);
+    mgRangeBtn.addEventListener('click', loadRanges);
+    mgDays.addEventListener('input', function () { state.keepTouched = true; });
+
     function switchTab(which) {
-      [tabOverview, tabQuery, tabDaily, tabMem].forEach(function (t) { t.classList.remove('is-on'); });
-      [paneOverview, paneQuery, paneDaily, paneMem].forEach(function (p) { p.classList.add('is-hide'); });
+      [tabOverview, tabQuery, tabDaily, tabMem, tabMg].forEach(function (t) { t.classList.remove('is-on'); });
+      [paneOverview, paneQuery, paneDaily, paneMem, paneMg].forEach(function (p) { p.classList.add('is-hide'); });
       state.tab = which;
       if (which === 'query') {
         tabQuery.classList.add('is-on'); paneQuery.classList.remove('is-hide');
@@ -632,6 +945,9 @@
         if (!dResult.childNodes.length) doDaily(false);
       } else if (which === 'mem') {
         tabMem.classList.add('is-on'); paneMem.classList.remove('is-hide');
+      } else if (which === 'mg') {
+        tabMg.classList.add('is-on'); paneMg.classList.remove('is-hide');
+        if (!mgRangeInfo.childNodes.length) loadRanges();
       } else {
         tabOverview.classList.add('is-on'); paneOverview.classList.remove('is-hide');
         if (!state.recentLoaded) loadRecent();
@@ -642,6 +958,7 @@
     tabQuery.addEventListener('click', function () { switchTab('query'); });
     tabDaily.addEventListener('click', function () { switchTab('daily'); });
     tabMem.addEventListener('click', function () { switchTab('mem'); });
+    tabMg.addEventListener('click', function () { switchTab('mg'); });
     qBtn.addEventListener('click', doSearch);
     q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); doSearch(); } });
     dBtn.addEventListener('click', function () { doDaily(false); });

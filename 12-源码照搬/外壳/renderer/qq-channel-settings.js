@@ -5,8 +5,8 @@
 //
 // 为什么单独一个弹窗、不塞进「群聊与语音」：
 //   群聊与语音（qq-reply-settings.js）管的是「收到消息怎么回」；这里管的是「接哪个号、哪个聊天进哪条会话」。
-//   跨通道的回复语气在「胡闹的大肥鱼 → 设置 → 表达」，不在这两处。
-//   两件事分开，用户改群旁听参数时不会误碰路由，改路由时也不会碰到回复语气。
+//   跨通道的回复频率在「胡闹的大肥鱼 → 设置 → 表达」，不在这两处。
+//   两件事分开，用户改群旁听参数时不会误碰路由，改路由时也不会碰到回复频率。
 //
 // 数据面（都不新增 IPC）：
 //   window.app.bridge.qqAutoLoadStatus / qqAutoLoadSet  → 外壳\data\桥接.json 的 autoLoadMode / autoLoadUin
@@ -71,7 +71,7 @@
     var head = mk('div', 'wxs-head');
     var hw = mk('div', 'wxs-hw');
     hw.appendChild(mk('div', 'wxs-title', 'QQ 接入设置'));
-    hw.appendChild(mk('div', 'wxs-sub', '接哪个 QQ 号、哪个聊天进哪条会话。回复语气在「胡闹的大肥鱼 → 设置 → 表达」；QQ 群聊与语音在「设置 → QQ 群聊与语音」；桥接进程在 SnowLuma 控制台。'));
+    hw.appendChild(mk('div', 'wxs-sub', '接哪个 QQ 号、哪个聊天进哪条会话。回复频率在「胡闹的大肥鱼 → 设置 → 表达」；QQ 群聊与语音在「设置 → QQ 群聊与语音」；桥接进程在 SnowLuma 控制台。'));
     head.appendChild(hw);
     var x = mk('button', 'wxs-x', '✕');
     x.type = 'button';
