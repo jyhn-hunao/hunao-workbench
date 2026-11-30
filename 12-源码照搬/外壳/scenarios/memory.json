@@ -66,8 +66,8 @@
       "row": 1,
       "w": 7,
       "h": 5,
-      "sessionTitle": "胡闹的大肥鱼",
-      "sessionId": "session-56dfa286-92cb-4cce-81e5-49be1700759a",
+      "sessionTitle": "胡闹的大肥鱼-对话-1130-1648",
+      "sessionId": "session-1319b5be-8891-47f2-9532-4a6cc2379e70",
       "pinTarget": [
         "记忆"
       ]
@@ -91,7 +91,8 @@
       "width": 720,
       "drawerLauncher": "mem-neuron",
       "launcherLabel": "记忆条目"
-    },    {
+    },
+    {
       "id": "mem-inject",
       "title": "注入台账",
       "sub": "每个会话面板注入没注入 · 此刻会注入哪些段 · 点一行看正文（只读，不写文件）",

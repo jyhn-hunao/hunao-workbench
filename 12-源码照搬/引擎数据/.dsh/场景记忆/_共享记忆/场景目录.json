@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-30T08:39:53.749Z",
+  "generatedAt": "2026-11-30T08:49:54.505Z",
   "scenes": [
     {
       "name": "本地电脑",
@@ -49,7 +49,7 @@
       "profile": "persona",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-11-30T08:39:53.748Z"
+      "updatedAt": "2026-11-30T08:49:54.504Z"
     },
     {
       "name": "记忆",
