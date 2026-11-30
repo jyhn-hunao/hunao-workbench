@@ -1,7 +1,6 @@
 {
   "enabled": true,
   "dailyMax": 2,
-  "skipProb": 0.3,
   "deepRead": 2,
   "taste": {
     "like": [

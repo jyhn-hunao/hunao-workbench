@@ -2,8 +2,199 @@
   "version": 2,
   "scene": "程序开发",
   "profile": "project",
-  "generatedAt": "2026-11-25T09:21:39.388Z",
+  "generatedAt": "2026-11-30T06:22:46.727Z",
   "entries": [
+    {
+      "path": "决策\\2026-11-30-项目登记走面板-CRUD-不再手改-项目.md",
+      "kind": "决策",
+      "title": "项目登记走面板 CRUD，不再手改 项目.json",
+      "displayTitle": "项目登记走面板 CRUD，不再手改 项目.json",
+      "summary": "「项目 ▾」每行常驻 ⋯ → 改名/别名/路径/归属/取消登记，IPC scene:project-save / scene:project-unregiste",
+      "date": "2026-11-30",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [
+        "12-源码照搬\\外壳\\项目切换.js::function saveProject(req)"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 849,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "theme": "dom"
+    },
+    {
+      "path": "决策\\2026-11-30-新建会话只重挂AI面板.md",
+      "kind": "决策",
+      "title": "新建会话只重挂AI面板",
+      "displayTitle": "新建会话只重挂AI面板",
+      "summary": "主会话换人后不再 APP_RELOAD_SCENE 整场重画；渲染层先重读场景 JSON 拿新 sessionId，再只重挂当前场景的 harness / co",
+      "date": "2026-11-30",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [
+        "12-源码照搬/外壳/renderer/renderer.js::window.APP_REFRESH_HARNESS"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 424,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "theme": "dom"
+    },
+    {
+      "path": "决策\\2026-11-30-新对话入口挂到所有场景右侧工具条.md",
+      "kind": "决策",
+      "title": "新对话入口挂到所有场景右侧工具条",
+      "displayTitle": "新对话入口挂到所有场景右侧工具条",
+      "summary": "8 个场景的右侧 rail 第一枚统一是“新对话”（open=newMainConversation、icon=plus）；任何场景都能新建",
+      "date": "2026-11-30",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [
+        "D:\\codeData\\myself\\luanyujia-workbench\\12-源码照搬\\外壳\\renderer\\renderers-dev.js::function newMainConversation",
+        "D:\\codeData\\myself\\luanyujia-workbench\\12-源码照搬\\外壳\\scenarios\\pet.json::newMainConversation"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 800,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "theme": ""
+    },
+    {
+      "path": "决策\\2026-11-30-一个-agent-一条主会话的对话列表.md",
+      "kind": "决策",
+      "title": "一个 agent 一条主会话的对话列表",
+      "displayTitle": "一个 agent 一条主会话的对话列表",
+      "summary": "8 个 AI 面板共用同一条主会话，面板级换会话与会话条全部退场",
+      "date": "2026-11-30",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [
+        "12-源码照搬\\外壳\\scripts\\主会话绑.mjs::export function rebind",
+        "12-源码照搬\\外壳\\scenarios\\pet.json::\"id\": \"pet-convs\""
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 882,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "theme": ""
+    },
+    {
+      "path": "决策\\2026-11-30-一个-agent-一条主会话-所有项目共用.md",
+      "kind": "决策",
+      "title": "一个 agent 一条主会话-所有项目共用",
+      "displayTitle": "一个 agent 一条主会话 所有项目共用",
+      "summary": "2026-11-30 起所有场景共用同一条主会话；项目只是 pinTarget 定位，换项目只换 pin，不建项目会话",
+      "date": "2026-11-30",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [
+        "D:\\codeData\\myself\\luanyujia-workbench\\12-源码照搬\\外壳\\scripts\\主会话绑.mjs::rebind",
+        "D:\\codeData\\myself\\luanyujia-workbench\\12-源码照搬\\外壳\\scenarios\\code-dev-context.md::一个 agent 一条主会话"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 925,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "theme": ""
+    },
+    {
+      "path": "决策\\2026-11-30-2026-11-30-DSH只剩一个agent.md",
+      "kind": "决策",
+      "title": "2026-11-30-DSH只剩一个agent-preset",
+      "displayTitle": "2026-11-30 DSH只剩一个agent preset",
+      "summary": "删除 7 个手 preset 与 pet 的 delegation 组",
+      "date": "2026-11-30",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [
+        "12-源码照搬/引擎定制/profile/cordis.patch.yml::- id: preset-pet"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 547,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "theme": ""
+    },
+    {
+      "path": "坑\\2026-11-26-索引只扫记忆顶层-漏掉学习子目录.md",
+      "kind": "坑",
+      "title": "索引只扫记忆顶层-漏掉学习子目录",
+      "displayTitle": "索引只扫记忆顶层 漏掉学习子目录",
+      "summary": "症状：人格 记忆\\\\学习\\\\ 下新增学习笔记后，check 与项目体检永久 ✗「索引缺 1 个文件」，手动跑 索引 也补不上",
+      "date": "2026-11-26",
+      "tags": [
+        "坑"
+      ],
+      "distinct": [],
+      "evidence": [
+        "12-源码照搬\\工具\\场景记忆.mjs::for (const abs of walkMd(memDir))"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 740,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "theme": ""
+    },
+    {
+      "path": "归档\\场景私有记忆-202611260921-e03067.md",
+      "kind": "归档",
+      "title": "程序开发 · 场景私有记忆",
+      "displayTitle": "留档 · 11-26 程序开发 · 场景私有记忆",
+      "summary": "完整交接在面板级文件里（下面是本场景各面板的最新指向）：",
+      "date": "2026-11-26",
+      "tags": [],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 7706,
+      "archived": true,
+      "source": "",
+      "person": ""
+    },
+    {
+      "path": "归档\\场景私有记忆-202611261546-e03067.md",
+      "kind": "归档",
+      "title": "程序开发 · 场景私有记忆",
+      "displayTitle": "留档 · 11-26 程序开发 · 场景私有记忆",
+      "summary": "完整交接在面板级文件里（下面是本场景各面板的最新指向）：",
+      "date": "2026-11-26",
+      "tags": [],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 7706,
+      "archived": true,
+      "source": "",
+      "person": ""
+    },
     {
       "path": "决策\\2026-11-25-设置按钮只许待在场景设置卡.md",
       "kind": "决策",
@@ -16,12 +207,12 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/外壳/renderer/renderers.js::这张卡不放设置按钮",
+        "12-源码照搬/外壳/renderer/renderers-chan.js::这张卡不放设置按钮",
         "12-源码照搬/外壳/场景配置.js::openQqChannelSettings"
       ],
       "expires": "",
       "consolidatedInto": "",
-      "size": 816,
+      "size": 821,
       "archived": false,
       "source": "",
       "person": "",
@@ -79,11 +270,11 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/外壳/renderer/renderers.js::sc-swrow"
+        "12-源码照搬/外壳/renderer/renderers-memory.js::sc-swrow"
       ],
       "expires": "",
       "consolidatedInto": "",
-      "size": 1258,
+      "size": 1265,
       "archived": false,
       "source": "",
       "person": "",
@@ -169,11 +360,11 @@
       "distinct": [],
       "evidence": [
         "12-源码照搬/外壳/场景配置.js::function buildSpecs",
-        "12-源码照搬/外壳/renderer/renderers.js::window.__cfgOpen['scene-cfg:' + sid]"
+        "12-源码照搬/外壳/renderer/renderers-memory.js::window.__cfgOpen['scene-cfg:' + sid]"
       ],
       "expires": "",
       "consolidatedInto": "",
-      "size": 790,
+      "size": 797,
       "archived": false,
       "source": "",
       "person": "",
@@ -250,19 +441,19 @@
       "kind": "坑",
       "title": "psed-body 是 padding 0 不能复用",
       "displayTitle": "psed body 是 padding 0 不能复用",
-      "summary": "styles.css 里 .psed-body 在桌宠弹窗分区卡片重做时被改成 padding:0，边距靠内层 psed-secs 补",
+      "summary": "styles-dialogs.css 里 .psed-body 在桌宠弹窗分区卡片重做时被改成 padding:0，边距靠内层 psed-secs 补",
       "date": "2026-11-25",
       "tags": [
         "坑"
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/外壳/renderer/styles.css::.cfg-body",
-        "12-源码照搬/外壳/renderer/styles.css::.psed-body"
+        "12-源码照搬/外壳/renderer/styles-dialogs.css::.cfg-body",
+        "12-源码照搬/外壳/renderer/styles-dialogs.css::.psed-body"
       ],
       "expires": "",
       "consolidatedInto": "",
-      "size": 597,
+      "size": 621,
       "archived": false,
       "source": "",
       "person": "",
@@ -602,11 +793,11 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\外壳\\renderer\\renderers.js::renderers.msgflow = function"
+        "12-源码照搬\\外壳\\renderer\\renderers-msgflow.js::renderers.msgflow = function"
       ],
       "expires": "",
       "consolidatedInto": "",
-      "size": 702,
+      "size": 710,
       "archived": false,
       "source": "",
       "person": "",
@@ -1881,14 +2072,14 @@
       "kind": "面板交接",
       "title": "面板交接 · AI·项目（cd-ai）",
       "displayTitle": "面板交接 · AI·项目（cd ai）",
-      "summary": "background job pwsh-85b293bf377943a7 (pwsh: npm run build 2>&1 | Select-Object -",
+      "summary": "你是「AI·项目」（面板 `cd-ai`），当前项目会话，cwd = 项目根。",
       "date": "",
       "tags": [],
       "distinct": [],
       "evidence": [],
       "expires": "",
       "consolidatedInto": "",
-      "size": 4811,
+      "size": 4860,
       "archived": false,
       "source": "",
       "person": ""
@@ -1905,7 +2096,7 @@
       "evidence": [],
       "expires": "",
       "consolidatedInto": "",
-      "size": 3481,
+      "size": 2761,
       "archived": false,
       "source": "",
       "person": ""
@@ -1956,7 +2147,7 @@
       "evidence": [],
       "expires": "",
       "consolidatedInto": "",
-      "size": 1797,
+      "size": 1943,
       "archived": false,
       "source": "",
       "person": ""

@@ -2,8 +2,52 @@
   "version": 2,
   "scene": "记忆",
   "profile": "meta",
-  "generatedAt": "2026-11-25T09:20:38.177Z",
+  "generatedAt": "2026-11-30T01:09:23.734Z",
   "entries": [
+    {
+      "path": "坑\\2026-11-26-人格场景学习目录条目不被索引收录.md",
+      "kind": "坑",
+      "title": "人格场景学习目录条目不被索引收录",
+      "displayTitle": "人格场景学习目录条目不被索引收录",
+      "summary": "sceneMdFiles 对账递归收场景下所有 .md（含 学习\\\\），cmdIndexInner 重建只收 决策/坑/通知 + 人格 对话/日记，两边口径不一",
+      "date": "2026-11-26",
+      "tags": [
+        "坑"
+      ],
+      "distinct": [],
+      "evidence": [
+        "工具\\场景记忆.mjs::function sceneMdFiles"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 679,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "theme": ""
+    },
+    {
+      "path": "决策\\2026-11-25-派发失败的-pending-单巡检就地作废不补投.md",
+      "kind": "决策",
+      "title": "派发失败的 pending 单巡检就地作废不补投",
+      "displayTitle": "派发失败的 pending 单巡检就地作废不补投",
+      "summary": "投递失败留下的 pending 单不会自动清，会一直挂着，看门狗报「消息没进会话」ERR；口径：巡检发现后按派发方确认就地作废（state=closed + c",
+      "date": "2026-11-25",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [
+        "工具\\看门狗.mjs::只读派发单 + transcript"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 802,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "theme": ""
+    },
     {
       "path": "坑\\2026-11-24-面板-agent-工具进程没有-DSH.md",
       "kind": "坑",
@@ -61,12 +105,12 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/外壳/renderer/renderers.js::function lcsOf",
-        "12-源码照搬/外壳/renderer/renderers.js::kind: 'topic'"
+        "12-源码照搬/外壳/renderer/renderers-neuron.js::function lcsOf",
+        "12-源码照搬/外壳/renderer/renderers-neuron.js::kind: 'topic'"
       ],
       "expires": "",
       "consolidatedInto": "",
-      "size": 474,
+      "size": 488,
       "archived": false,
       "source": "",
       "person": "",
@@ -84,12 +128,12 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/外壳/renderer/renderers.js::function buildAssociations",
+        "12-源码照搬/外壳/renderer/renderers-neuron.js::function buildAssociations",
         "12-源码照搬/工具/场景记忆.mjs::function cmdIndex"
       ],
       "expires": "",
       "consolidatedInto": "",
-      "size": 562,
+      "size": 569,
       "archived": false,
       "source": "",
       "person": "",
@@ -156,11 +200,11 @@
       "distinct": [],
       "evidence": [
         "12-源码照搬/工具/场景记忆.mjs::function cmdConfirm",
-        "12-源码照搬/外壳/renderer/renderers.js::distinct: ds"
+        "12-源码照搬/外壳/renderer/renderers-neuron.js::distinct: ds"
       ],
       "expires": "",
       "consolidatedInto": "",
-      "size": 487,
+      "size": 494,
       "archived": false,
       "source": "",
       "person": "",
@@ -181,12 +225,12 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\外壳\\renderer\\renderers.js::场景目录.json",
+        "12-源码照搬\\外壳\\renderer\\renderers-neuron.js::场景目录.json",
         "12-源码照搬\\工具\\场景记忆.mjs::cmdIndexAll"
       ],
       "expires": "",
       "consolidatedInto": "",
-      "size": 842,
+      "size": 849,
       "archived": false,
       "source": "",
       "person": "",

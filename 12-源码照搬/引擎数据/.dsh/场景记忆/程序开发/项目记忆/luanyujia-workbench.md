@@ -7,11 +7,11 @@
 - 记忆索引：`memory\MEMORY_INDEX.md`（分类见各目录 README）
 - 项目规则：`AGENTS.md`（默认不入库）；提交：见项目 `AGENTS.md` / `doc\提交准则.md`
 - 最近 5 条：
-  - `memory/architecture/2026-11-11-工作台定位与目录边界.md` · 工作台定位、术语与目录边界 · 2026-11-11
-  - `memory/decisions/2026-11-11-换项目用面板下拉.md` · 换项目改走面板标题栏「项目」下拉，不再只靠接入脚本 · 2026-11-11
-  - `memory/function_realize/2026-11-11-换项目下拉的方法流转.md` · 换项目下拉的方法流转：面板 → IPC → 项目切换.js → 回写 · 2026-11-11
-  - `memory/function_realize/2026-11-11-记忆能力改造落地与验证.md` · 记忆能力改造 P1+P3 的落地与验证 · 2026-11-11
-  - `memory/function_realize/2026-11-11-启动页token竞态修复.md` · 启动页 token 竞态修复的方法流转与未验证项 · 2026-11-11
+  - `memory/pitfalls/2026-11-19-工作台缺陷体检与首轮修复.md` · 工作台缺陷体检与首轮修复 · 2026-11-19
+  - `memory/decisions/2026-11-13-场景记忆分条化：拆文件不换存储.md` · 场景记忆分条化：拆文件不换存储 · 2026-11-13
+  - `memory/decisions/2026-11-13-开场注入正文与换会话体检闸.md` · 开场注入正文与换会话体检闸 · 2026-11-13
+  - `memory/pitfalls/2026-11-13-改壳脚本的两个真实翻车点：删空行拼接、体量按字符算.md` · 改壳脚本的两个真实翻车点：删空行拼接、体量按字符算 · 2026-11-13
+  - `memory/decisions/2026-11-12-记忆可靠性交给工具退出码.md` · 记忆可靠性交给工具退出码 · 2026-11-12
 - 召回：`node "D:\codeData\myself\luanyujia-workbench\12-源码照搬\工具\记忆.mjs" recall --project "D:\codeData\myself\luanyujia-workbench" "<关键词>"`
 <!-- AUTO:END -->
 

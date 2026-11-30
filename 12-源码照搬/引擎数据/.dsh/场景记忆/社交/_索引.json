@@ -2,8 +2,52 @@
   "version": 2,
   "scene": "社交",
   "profile": "channel",
-  "generatedAt": "2026-11-25T08:46:42.930Z",
+  "generatedAt": "2026-11-30T06:22:52.367Z",
   "entries": [
+    {
+      "path": "决策\\2026-11-30-聊天档案删除靠墓碑表-删了不会再被同步灌回.md",
+      "kind": "决策",
+      "title": "聊天档案删除靠墓碑表，删了不会再被同步灌回",
+      "displayTitle": "聊天档案删除靠墓碑表，删了不会再被同步灌回",
+      "summary": "社交档案库.js 加 deleted_ranges（只记时段与原因，不记正文），insertMessage 写库前过 isDeletedAt，同聊天相邻/重叠时",
+      "date": "2026-11-30",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [
+        "12-源码照搬\\外壳\\社交档案库.js::function isDeletedAt(db, chatKey, ts)"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 841,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "theme": ""
+    },
+    {
+      "path": "D:\\codeData\\myself\\luanyujia-workbench\\12-源码照搬\\外壳\\data\\社交关系.json",
+      "kind": "人物",
+      "title": "胡闹（主人）",
+      "displayTitle": "胡闹",
+      "summary": "渠道 qq/wechat · 3 个会话 · 消息 12 · 熟悉 100 / 好感 100 · 自己人",
+      "date": "2026-11-27",
+      "tags": [
+        "社交"
+      ],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 0,
+      "archived": false,
+      "source": "",
+      "person": "胡闹",
+      "channel": "qq/wechat",
+      "theme": "",
+      "status": ""
+    },
     {
       "path": "决策\\2026-11-25-配置面板一律弹窗入口不常驻.md",
       "kind": "决策",
@@ -17,11 +61,11 @@
       "distinct": [],
       "evidence": [
         "12-源码照搬/外壳/scenarios/social.json::\\",
-        "12-源码照搬/外壳/renderer/renderers.js::window.openChannelOrder = function ()"
+        "12-源码照搬/外壳/renderer/renderers-memory.js::window.openChannelOrder = function ()"
       ],
       "expires": "",
       "consolidatedInto": "",
-      "size": 699,
+      "size": 706,
       "archived": false,
       "source": "",
       "person": "",
@@ -96,28 +140,6 @@
     {
       "path": "D:\\codeData\\myself\\luanyujia-workbench\\12-源码照搬\\外壳\\data\\社交关系.json",
       "kind": "人物",
-      "title": "胡闹（主人）",
-      "displayTitle": "胡闹",
-      "summary": "渠道 qq/wechat · 3 个会话 · 消息 11 · 熟悉 100 / 好感 100 · 自己人",
-      "date": "2026-11-25",
-      "tags": [
-        "社交"
-      ],
-      "distinct": [],
-      "evidence": [],
-      "expires": "",
-      "consolidatedInto": "",
-      "size": 0,
-      "archived": false,
-      "source": "",
-      "person": "胡闹",
-      "channel": "qq/wechat",
-      "theme": "",
-      "status": ""
-    },
-    {
-      "path": "D:\\codeData\\myself\\luanyujia-workbench\\12-源码照搬\\外壳\\data\\社交关系.json",
-      "kind": "人物",
       "title": "蒲建衫|小蒲（胡闹的同学）",
       "displayTitle": "蒲建衫|小蒲",
       "summary": "渠道 wechat · 1 个会话 · 消息 2 · 熟悉 60 / 好感 60 · 朋友",
@@ -149,11 +171,11 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\外壳\\scenarios\\social.json::只做通道"
+        "12-源码照搬\\外壳\\scenarios\\social.json::这里没有 AI 会话"
       ],
       "expires": "",
       "consolidatedInto": "",
-      "size": 499,
+      "size": 509,
       "archived": false,
       "source": "",
       "person": "",

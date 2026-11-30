@@ -3,7 +3,7 @@ title: 五个场景-根因-oaApi-filesLocal-全仓零命中
 date: 2026-11-13
 tags: [决策, 神经元, 场景目录, IPC]
 evidence:
-  - 12-源码照搬\外壳\renderer\renderers.js::场景目录.json
+  - 12-源码照搬\外壳\renderer\renderers-neuron.js::场景目录.json
   - 12-源码照搬\工具\场景记忆.mjs::cmdIndexAll
 ---
 
