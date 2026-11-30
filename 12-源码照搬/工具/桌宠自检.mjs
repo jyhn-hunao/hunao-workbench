@@ -78,9 +78,9 @@ const g3 = pet.proactiveGate({ persona: { proactive: 'normal' }, quiet: { from: 
 t('免打扰（跨零点）⇒ 不主动', g3.ok === false, g3.reason);
 const q = { from: '23:30', to: '08:00', proactiveMaxPerHour: 2 };
 const sObj = { persona: { proactive: 'normal' }, quiet: q };
-const a1 = pet.proactiveGate(sObj, { now: '2026-11-13T10:00:00', stateFile: tmpState, record: true });
-const a2 = pet.proactiveGate(sObj, { now: '2026-11-13T10:10:00', stateFile: tmpState, record: true });
-const a3 = pet.proactiveGate(sObj, { now: '2026-11-13T10:20:00', stateFile: tmpState, record: true });
+const a1 = pet.proactiveGate(sObj, { now: '2026-11-13T10:00:00', stateFile: tmpState, record: true, relation: false });
+const a2 = pet.proactiveGate(sObj, { now: '2026-11-13T10:10:00', stateFile: tmpState, record: true, relation: false });
+const a3 = pet.proactiveGate(sObj, { now: '2026-11-13T10:20:00', stateFile: tmpState, record: true, relation: false });
 t('可主动时放行并记账', a1.ok === true && a2.ok === true, 'used=' + a2.used);
 t('到上限后拦住（默认 2 次/小时）', a3.ok === false, a3.reason);
 try { fs.rmSync(tmpState, { force: true }); } catch (e) { /* ignore */ }

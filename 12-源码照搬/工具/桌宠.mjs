@@ -41,7 +41,7 @@ function cmdRoute() {
   const text = val('--文本', argv.slice(1).join(' '));
   const r = pet.resolveRoute(text, pet.getSettings());
   if (r.hit && r.hit.level === 'self') {
-    say('✓ 这活归「' + r.hit.scene + '」，但它没有独立会话 ⇒ 不用派，人格自己处理 · 命中：' + r.hit.matched.join('、'));
+    say('✓ 这活归「' + r.hit.scene + '」工位 ⇒ 不用派，人格切过去自己做 · 命中：' + r.hit.matched.join('、'));
     return 0;
   }
   if (!r.hit) {
@@ -116,7 +116,7 @@ function runDispatch(text, opt) {
 
   const r = pet.resolveRoute(text, settings);
   if (r.hit && r.hit.level === 'self') {
-    say('✓ 这活归「' + r.hit.scene + '」，但它没有独立会话 ⇒ 不用派，就在本会话做 · 命中：' + r.hit.matched.join('、'));
+    say('✓ 这活归「' + r.hit.scene + '」工位 ⇒ 不用派，就在本会话做 · 命中：' + r.hit.matched.join('、'));
     return { code: 0 };
   }
   if (!r.hit) {
