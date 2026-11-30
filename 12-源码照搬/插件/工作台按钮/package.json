@@ -1,0 +1,11 @@
+{
+  "name": "dsh-workbench-rail",
+  "version": "1.0.0",
+  "description": "工作台右侧工具条：把每个场景 rail 按钮对应的设置 / 查询 / 动作做成 DSH 工具。",
+  "type": "module",
+  "main": "index.js",
+  "private": true,
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "*"
+  }
+}

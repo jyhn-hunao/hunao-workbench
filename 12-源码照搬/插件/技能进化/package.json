@@ -1,0 +1,8 @@
+{
+  "name": "dsh-skill-evolution",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "description": "按轮采集对话轨迹并打分，够格的写进 <DSH_HOME>/技能进化/待复盘/，等复盘成技能修改建议（只采集，不调模型）"
+}
