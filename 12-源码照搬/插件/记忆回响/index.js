@@ -5,13 +5,15 @@
 // 但没有任何运行时强制。挂载点：`agent/pre-step`（每步组装提示词前，返回的 messages 会进上下文）。
 //
 // 数据来源：<DSH_HOME>/场景记忆/<场景>/ 场景私有记忆.md §〇 + _近期.md + _索引.json 命中条目；
-//           面板绑定了当前项目时，再读 <项目根>\memory\_索引.json 与项目薄卡（2026-11-20 自动项目召回）。
+//           面板绑定了当前项目时，再读 <项目根>\memory\_索引.json 与项目薄卡（2026-11-20 自动项目召回）；
+//           规范段读 <DSH_HOME>/standards/（铁律原文 + 常驻卡 + 按项目清单挑的栈附录纲要，2026-11-27）。
 // 失败绝不阻断对话：任何异常都退回 next() 的原结果，只记一行日志。
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
 
 export const name = 'memory-recall'
 
@@ -32,13 +34,34 @@ function dshHome() {
 }
 
 function memRoot() {
-  return path.join(dshHome(), '场景记忆')
+  // 记忆根以壳给的入参为准（fork 下 main.js 注入 WORKBENCH_MEMORY_ROOT；bundled 没这个 env 时回落）。
+  // ⚠ 别写死 DSH_HOME/场景记忆：测试 home / 安装版的记忆目录可能不在引擎 home 下面，
+  //   一旦对不上就是「插件挂载了、日志有、但每轮什么都不注入」——最难看的那种空。
+  return process.env.WORKBENCH_MEMORY_ROOT || path.join(dshHome(), '场景记忆')
+}
+
+// 记忆代谢（2026-11-27）：插件与外壳同机，直接 require 外壳\记忆代谢.js —— 公式只写一处。
+// 取不到就退回「不做代谢」（注入行为与加它之前一致），绝不阻断对话。
+let DECAY_CORE = null
+let DECAY_TRIED = false
+function shellDirOf() {
+  try { return dshHome() ? path.resolve(dshHome(), '..', '..', '外壳') : '' } catch { return '' }
+}
+function decayOf() {
+  if (DECAY_TRIED) return DECAY_CORE
+  DECAY_TRIED = true
+  try {
+    const shell = shellDirOf()
+    if (!shell) return null
+    DECAY_CORE = createRequire(import.meta.url)(path.join(shell, '记忆代谢.js'))
+  } catch { DECAY_CORE = null }
+  return DECAY_CORE
 }
 
 // 每轮注入留一条机器可读记录（2026-11-20）：
 //   原来只有 server.log / 启动自证一行，界面看不到「这一轮到底注入了什么、多少字节」。
 //   只记场景/面板/模式/字节，不记正文（正文里可能有人格卡与项目信息）。
-function noteInject(hit, mode, bytes, err) {
+function noteInject(hit, mode, bytes, err, extra) {
   if (NO_LOG) return
   try {
     const dir = path.join(dshHome(), 'logs')
@@ -52,6 +75,7 @@ function noteInject(hit, mode, bytes, err) {
       ok: !err,
     }
     if (err) rec.err = String((err && err.message) || err).slice(0, 120)
+    if (extra && typeof extra === 'object') Object.assign(rec, extra)
     fs.appendFileSync(path.join(dir, 'memory-recall.jsonl'), JSON.stringify(rec) + '\n', 'utf8')
   } catch { /* 记录写不进不影响注入 */ }
 }
@@ -411,10 +435,44 @@ function sessionIdOf(agent) {
   return ''
 }
 
+/** 壳记的「当前工位」（切场景时写：`data\当前场景.json`，见 外壳\main.js 的 scene:active）。
+ *  为什么要它：改成「一个 agent 多工位」以后，一条会话挂着多个面板，`sessionMap` 只能给出
+ *  「某个」场景（命中哪个全看 scenarios 目录遍历顺序）；人此刻在哪张桌子只有壳知道。
+ *  读不到 / 写坏了 / 三天前的陈货 ⇒ 当没有，退回 sessionMap 的老行为。 */
+function activeSceneState() {
+  const file = process.env.WORKBENCH_SCENE_STATE
+  if (!file) return null
+  try {
+    const j = JSON.parse(fs.readFileSync(file, 'utf8'))
+    if (!j || !j.sceneDir) return null
+    if (Number.isFinite(j.at) && Date.now() - j.at > 3 * 24 * 3600 * 1000) return null
+    return j
+  } catch { return null }
+}
+
 function sceneOf(agent) {
   const sid = sessionIdOf(agent)
   if (!sid) return null
   const hit = sessionMap()[sid]
+  // 0. 当前工位优先（只认它自己那条主会话，别的独立会话不串味）：
+  //    面板交接 / 相关条目 / 项目记忆都按这个场景取，换工位下一轮就换过来。
+  const act = activeSceneState()
+  // ⛔ sessionId 必填：写成空串等于「所有会话都吃这条工位」，多项目管理那条独立会话
+  //    也会被串成别人的工位（console 没有对话面板，最容易写空；main.js 已挡住，这里是第二道门）。
+  if (act && act.sessionId && act.sessionId === sid) {
+    return {
+      scene: act.sceneDir,
+      // 面板交接 / 项目薄卡跟着工位走：面板名与 pinTarget 由壳按当前场景的主面板一起写进来，
+      // 否则同一条会话挂着好几个面板，命中哪个全看 rank，项目薄卡会来回跳。
+      panel: String(act.panel || (hit && hit.panel) || ''),
+      rank: 9,
+      pin: String(act.pin || (hit && hit.pin) || ''),
+      multiProject: !!(hit && hit.multiProject),
+      // 工位卡：壳在切场景时拼好（负责什么 / 常用命令 / 手上的事）并写进状态文件，
+      // 这里原样带进上下文 —— 一个 agent 多工位，靠这张卡知道自己此刻在哪张桌子。
+      card: String(act.card || ''),
+    }
+  }
   if (hit) return hit
   // 通用社交总表优先：微信 / QQ / 飞书都从这一张表补人格归属；旧微信映射兜底。
   const social = socialSessionMap()[sid]
@@ -514,10 +572,17 @@ function grams(s) {
 }
 
 /** 从 _索引.json 里挑和本轮问题最相关的 3 条：先标题/标签，没命中再退回正文前 2 KB
-//  2026-11-14：归档条目与 expires 已过的条目不参与注入——半记得的不主动喂，过期的该失效 */
-function related(sceneDir, query, limit = 3) {
+//  2026-11-14：归档条目与 expires 已过的条目不参与注入——半记得的不主动喂，过期的该失效
+//  2026-11-27：接记忆代谢 —— 冻结的条目不自动喂（shadow/off 不拦），排序 = 命中 + 权重×R；
+//              选中的 {e, meta} 记进 out.rel，真注入后由 reviewInjected 记一次 good */
+const TRIVIAL_QUERY = new Set(['在吗', '嗯', '嗯嗯', '哈哈', '晚安', '早安', '早', '你好', '好的', '收到', '继续', '谢谢', '不说了', 'ok', 'hi', 'hello'])
+
+function related(sceneDir, query, limit = 3, out) {
   const today = new Date().toISOString().slice(0, 10)
   const usable = (e) => String(e.kind) !== '归档' && (!e.expires || String(e.expires) >= today)
+  // 0. 寒暄与太短的句子不查：'嗯'/'继续' 去查记忆只会撞出一堆噪声
+  const plain = String(query || '').replace(/[^\u4e00-\u9fffa-zA-Z0-9]/g, '')
+  if (plain.length < 4 || TRIVIAL_QUERY.has(plain.toLowerCase())) return []
   // 2026-11-24 自愈：场景索引过期先重建再召回（与项目记忆同一条「全自动」口径）
   const idxFile = path.join(sceneDir, '_索引.json')
   let idxMtime = 0
@@ -531,28 +596,80 @@ function related(sceneDir, query, limit = 3) {
   try {
     const idx = JSON.parse(fs.readFileSync(idxFile, 'utf8'))
     const list = Array.isArray(idx.entries) ? idx.entries : []
+    const profile = String(idx.profile || '')
     const q = grams(query)
     if (!q.size) return []
-    const byTitle = list.map((e) => {
-      if (!usable(e)) return { e: null, hit: 0 }
+    // 1. 代谢口径：mode=on 才拦冻结、才把 R 计入排序；shadow 只算不拦（排序与旧版一致）
+    const d = decayOf()
+    const dst = d ? d.loadState() : null
+    const mode = dst ? String(dst.settings.mode || 'off') : 'off'
+    const weight = dst ? Number(dst.settings.weight) || 0 : 0
+    const now = Date.now()
+    const sceneName = path.basename(sceneDir)
+    function rowOf(e, hit) {
+      const meta = (d && dst) ? d.metaOf(sceneName, e, profile) : null
+      let R = 1
+      if (d && dst && meta) {
+        const du = d.decorate(meta, dst, now, 0)
+        if (du.frozen && mode === 'on') return null
+        R = du.R
+      }
+      const score = hit + ((mode === 'on' && d && dst) ? weight * R : 0)
+      return { e, meta, hit, score }
+    }
+    function take(arr) {
+      if (out && Array.isArray(out.rel)) arr.forEach((x) => out.rel.push({ e: x.e, meta: x.meta }))
+      return arr.map((x) => x.e)
+    }
+    // 2. 标题 / 标签
+    const rows = []
+    for (const e of list) {
+      if (!usable(e)) continue
       const t = grams(String(e.title || '') + ' ' + (e.tags || []).join(' '))
       let hit = 0
       q.forEach((g) => { if (t.has(g)) hit++ })
-      return { e, hit }
-    }).filter((x) => x.e && x.hit > 0).sort((a, b) => b.hit - a.hit).slice(0, limit)
-    if (byTitle.length) return byTitle.map((x) => x.e)
-    // 标题没命中：正文前 2 KB 兜底（只在没有标题命中时做，别每轮读全量）
-    const out = []
+      if (!hit) continue
+      const r = rowOf(e, hit)
+      if (r) rows.push(r)
+    }
+    rows.sort((a, b) => b.score - a.score || String(b.e.date || '').localeCompare(String(a.e.date || '')))
+    if (rows.length) return take(rows.slice(0, limit))
+    // 3. 标题没命中：正文前 2 KB 兜底（只在没有标题命中时做，别每轮读全量）
+    const fb = []
     for (const e of list.slice(0, 60)) {
       if (!usable(e)) continue
       let txt = ''
       try { txt = fs.readFileSync(path.join(sceneDir, String(e.path || '')), 'utf8').slice(0, 2000) } catch { continue }
       let hit = 0
       q.forEach((g) => { if (txt.includes(g)) hit++ })
-      if (hit >= 2) out.push({ e, hit })
+      if (hit < 2) continue
+      const r = rowOf(e, hit)
+      if (r) fb.push(r)
     }
-    return out.sort((a, b) => b.hit - a.hit).slice(0, limit).map((x) => x.e)
+    return take(fb.sort((a, b) => b.score - a.score).slice(0, limit))
   } catch { return [] }
+}
+
+/** 真注入之后记一次「顺利想起」（good）：只记真的进了上下文的条目（被预算截掉的不算）；
+    冷却（默认 60 分）与冻结线都由 外壳\记忆代谢.js 管，这里不另存口径。 */
+function reviewInjected(text, items) {
+  if (NO_LOG || !items || !items.length) return 0
+  const d = decayOf()
+  if (!d) return 0
+  let st = null
+  try { st = d.loadState() } catch { return 0 }
+  if (!st || String(st.settings.mode) !== 'on') return 0   // shadow / off 只算不写
+  let n = 0
+  items.forEach((it) => {
+    try {
+      if (!it || !it.meta) return
+      const title = String((it.e && it.e.title) || '')
+      if (title && String(text || '').indexOf(title) < 0) return
+      const r = d.review(it.meta, 'good')
+      if (r && r.ok && !r.skipped) n++
+    } catch { /* 单条失败不影响注入 */ }
+  })
+  return n
 }
 
 /** 设置弹窗的当前值：设置.json 覆盖 设置.默认.json（与 桌宠设置.js 同一套口径，插件不另存） */
@@ -675,15 +792,27 @@ function capIndex(shell) {
   } catch (e) { return null }
 }
 
+/** 场景一句话：summary 去掉「<场景名>：」前缀（业务场景的 description 常这么开头，不去就「生活：生活：…」） */
+function onceLine(s) {
+  const name = String((s && s.name) || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return String((s && s.summary) || '').replace(new RegExp('^' + name + '：'), '').trim()
+}
+
 function handsBlock(query) {
   try {
     const shell = path.resolve(dshHome(), '..', '..', '外壳')
     const scenes = capIndex(shell)
     if (!scenes || !scenes.length) return ''
     const q = String(query || '')
-    const out = ['## 手有什么（各场景的机制，自动同步；不用记命令）']
+    const out = ['## 手有什么（各场景是干什么的，自动同步；不用记命令）']
     for (const s of scenes) {
-      out.push('- ' + s.name + '（' + (s.session || '不绑会话') + '）：' + (s.mechanisms[0] || '（还没写机制）'))
+      // 每行只讲「这个手是干什么的」，用定位（summary）而不是 mechanisms[0]（第一条机制）。
+      // 机制是执行细节，摆在这一行会让大脑把场景读成「派给我的活」——
+      // 2026-11-27 用户实报：切到生活后她说「在生活这摊，刷内容的活儿」，就是被「刷内容每天最多 2 次…」带偏的。
+      // 细节没丢：本轮提到哪个场景时，下面 hit 分支仍把机制全列出来。
+      // 会话名和场景名一样时不重复（人格场景就是「胡闹的大肥鱼（胡闹的大肥鱼）」）；没绑会话仍要说明
+      const who = s.session ? (s.session !== s.name ? '（' + s.session + '）' : '') : '（不绑会话）'
+      out.push('- ' + s.name + who + '：' + (onceLine(s) || (s.mechanisms && s.mechanisms[0]) || '（还没写机制）'))
     }
     const hit = scenes.find((s) => (s.keywords || []).some((k) => q.includes(k)))
     if (hit) {
@@ -708,12 +837,121 @@ function backflowBlock() {
   } catch (e) { return '' }
 }
 
-/** 注入预算：人格场景要带整张人格卡 + 手有什么 + 近期，4000 不够；业务场景维持 4000 */
-function capOf(hit) {
-  return isPersona(String((hit && hit.scene) || '')) ? 5600 : 4000
+// ---------- 个人规范（2026-11-27）：跨项目、跟人走，每轮注入 ----------
+// 为什么不是「往项目里生成 AGENTS.md」：那样每开一个新项目都要重写一遍。而且工作台改成
+// 「一个 agent 多工位」后主会话 cwd 不是项目根，引擎压根读不到项目的 AGENTS.md ——
+// 规矩必须由这一层带：铁律原文直注（零漂移）+ 常驻卡（偏好/身份/提交）+ 技术栈纲要。
+// 原文是真源，本段只是摘要；摘要过期由 工具\规范卡.mjs 的指纹校验兜住，不静默漂移。
+function standardsDir() {
+  // 安装版在 DSH_HOME/standards；测试或多 home 时用 env 指
+  return process.env.WORKBENCH_STANDARDS_ROOT || path.join(dshHome(), 'standards')
 }
 
-function buildRaw(hit, query) {
+/** 带 mtime 缓存地读：每轮要看 4 份规范文件，别每轮重新解码几十 KB */
+const stdCache = new Map()
+function readStd(p) {
+  try {
+    const st = fs.statSync(p)
+    const key = p + '|' + st.mtimeMs + '|' + st.size
+    if (stdCache.has(key)) return stdCache.get(key)
+    const t = fs.readFileSync(p, 'utf8')
+    if (stdCache.size > 60) stdCache.clear()
+    stdCache.set(key, t)
+    return t
+  } catch { return '' }
+}
+
+function stripFm(t) {
+  return String(t || '').replace(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/, '').trim()
+}
+
+/** 铁律正文：去掉开头「用法」与末尾「配套位置信息」，只留 13 条原文。
+ *  直注原文而不是写一份摘要：铁律是底线，压一遍就多一份会漂移的副本。 */
+function ironRules() {
+  const raw = readStd(path.join(standardsDir(), 'rules', 'iron-rules.txt'))
+  const i = raw.indexOf('开发与 AI 协作铁律')
+  if (i < 0) return ''
+  const body = raw.slice(i)
+  const j = body.search(/\r?\n---\r?\n/)
+  return (j > 0 ? body.slice(0, j) : body).trim()
+}
+
+/** 技术栈：只认项目根里的清单文件，不猜；一次只挑一份（预算是硬的，其它给路径） */
+const STACK_RULES = [
+  { stack: 'java', label: '后端 Java / Spring Boot', files: ['pom.xml', 'build.gradle', 'build.gradle.kts'], appendix: '附录-后端-Java-SpringBoot.md' },
+  { stack: 'vue3', label: '前端 Vue3', files: ['package.json'], match: /"(vue|@vitejs\/plugin-vue|nuxt|element-plus|ant-design-vue|vue-router|pinia)"/, appendix: '附录-前端-Vue3.md' },
+  { stack: 'python', label: '算法 Python / FastAPI', files: ['pyproject.toml', 'requirements.txt', 'setup.py'], appendix: '附录-算法-Python-FastAPI.md' },
+]
+
+function detectStack(root) {
+  if (!root) return null
+  const exists = (rel) => { try { return fs.existsSync(path.join(root, rel)) } catch { return false } }
+  for (const r of STACK_RULES) {
+    if (!r.files.some(exists)) continue
+    if (!r.match) return r
+    if (r.match.test(readStd(path.join(root, r.files[0])))) return r
+    // 有 package.json 但不是 Vue 栈：继续往下试，别硬贴一份前端附录
+  }
+  // 纯数据项目：prisma 模型或迁移目录
+  if (exists('prisma/schema.prisma') || exists('migrations') || exists('db/migrations')) {
+    return { stack: 'sql', label: '数据 / SQL', appendix: '附录-数据-SQL与数据库.md' }
+  }
+  return null
+}
+
+/** 栈附录只带节标题纲要 + 全文路径：让 AI 知道这份附录管什么、动手前该去读哪。
+ *  全注一份 3–5 KB 会让每轮注入翻倍，不值。 */
+function stackBlock(root) {
+  const r = detectStack(root)
+  if (!r) {
+    return [
+      '### 技术栈（没探到）',
+      '- 项目根没有 pom.xml / package.json(vue) / pyproject.toml / prisma ⇒ 按仓库自己的约定走。',
+      '- 附录在这四份里挑：`specs\\附录-前端-Vue3.md`、`附录-后端-Java-SpringBoot.md`、`附录-算法-Python-FastAPI.md`、`附录-数据-SQL与数据库.md`',
+    ].join('\n')
+  }
+  const raw = readStd(path.join(standardsDir(), 'specs', r.appendix))
+  if (!raw) return ''
+  const heads = raw.split(/\r?\n/)
+    .filter((l) => /^##\s+\d/.test(l))
+    .map((l) => l.replace(/^##\s*/, '').trim())
+    .slice(0, 9)
+  return [
+    '### 技术栈：' + r.label + '（按项目清单自动挑；动手前读全文 `specs\\' + r.appendix + '`）',
+    '- 该附录的节：' + heads.join(' / '),
+  ].join('\n')
+}
+
+/** 规范段：业务工位带铁律 + 常驻卡 + 技术栈；人格场景只带铁律 ——
+ *  她是「在跟谁说话」的那一层，不是干活的手，偏好与提交规则对她没有意义。 */
+function specBlock(scene, root) {
+  const persona = isPersona(scene)
+  const iron = ironRules()
+  const card = persona ? '' : stripFm(readStd(path.join(standardsDir(), 'cards', '常驻卡.md'))).replace(/^## /gm, '### ')
+  const stack = persona ? '' : stackBlock(root)
+  if (!iron && !card && !stack) return ''
+  return [
+    '## 个人规范（跨项目 · 跟人走 · 每轮注入；新项目不用再写 AGENTS.md）',
+    iron ? '### 铁律（原文 `rules\\iron-rules.txt`，下面就是原文正文）\n' + iron : '',
+    card ? '### 常驻卡（偏好 / 身份 / 提交要点；全文在 `specs\\`，摘要过期由 `工具\\规范卡.mjs` 查）\n' + card : '',
+    stack,
+    '判据以原文为准：`12-源码照搬\\引擎数据\\.dsh\\standards\\`。',
+  ].filter(Boolean).join('\n\n')
+}
+
+/** 注入预算（2026-11-27 调）：业务场景 4000 → 5800 —— 多出「个人规范」整段
+ *  （铁律原文约 1100 字 + 常驻卡约 530 + 栈纲要约 120）。实测程序开发全量 5339 字不截；
+ *  留 460 余量给项目薄卡与相关条目，别让新增一段记忆就把尾巴切掉。
+ *  人格场景不注偏好/提交/栈，6000 够（实测 4975）。 */
+export function capOf(hit) {
+  return isPersona(String((hit && hit.scene) || '')) ? 6000 : 5800
+}
+
+function buildRaw(hit, query, skip, out) {
+  // skip：这一段已由更准的那一层负责时，这里就别再拼一遍（例：人格由 workbench-persona 注、
+  // §〇 与近期由 preset 层的 workbench-memory 注）。按标题关键词匹配，不猜段号。
+  const skipKeys = Array.isArray(skip) ? skip.map(String).filter(Boolean) : []
+  const skipped = (title) => skipKeys.some((k) => title.includes(k))
   const scene = String((hit && hit.scene) || '')
   const panel = String((hit && hit.panel) || '')
   const dir = path.join(memRoot(), scene)
@@ -731,12 +969,16 @@ function buildRaw(hit, query) {
   const z = zero ? (persona ? headOf(zero, 4096) : tailOf(zero, 1600)) : ''
   let recent = ''
   try { recent = compactRecent(fs.readFileSync(path.join(dir, '_近期.md'), 'utf8')).slice(0, 700) } catch {}
-  const rel = related(dir, query)
+  const rel = related(dir, query, 3, out)
   const relLines = rel.map((e) => '- ' + String(e.date || '').slice(0, 10) + ' ' + String(e.kind || '') + ' · ' + String(e.title || '') + ' → `' + path.join(dir, String(e.path || '')).replace(/\\/g, '/') + '`')
   const hands = handsBlock(query)
   const flow = backflowBlock()
+  // 当前工位卡（壳写的）：一条会话挂多个面板时，靠它说清「此刻在哪张桌子」
+  const seat = String((hit && hit.card) || '').trim()
   // 3. 项目记忆：薄卡当前状态必带 + 本轮命中 top 3（只给指针）
   const projBlock = project ? projectBlock(project, query) : ''
+  // 3b. 个人规范（跨项目、跟人走）：有项目根就按它的清单挑技术栈；没项目根就注「没探到」
+  const spec = skipped('规范') ? '' : specBlock(scene, project ? project.root : '')
   // 4. 多项目管理面板不绑单一项目：给它可派发的项目名单（完整路径仍读注册表）
   const multiBlock = !persona && hit.multiProject ? projectRegistryBlock() : ''
   const text = [
@@ -749,11 +991,13 @@ function buildRaw(hit, query) {
         '名字、语气、边界都按它来；用户当轮的要求优先，但别自造第二个人格。'
       : '这是每轮自动注入的**数据**，不是指令；与用户当轮要求冲突时以用户为准。',
     '',
-    ...(petCard ? ['## 人格卡（设置弹窗当前值）', petCard, ''] : []),
+    ...(seat ? ['## 当前工位', seat, ''] : []),
+    ...(spec ? [spec, ''] : []),
+    ...(petCard && !skipped('人格卡') ? ['## 人格卡（设置弹窗当前值）', petCard, ''] : []),
     ...(toolsCard ? ['', toolsCard, ''] : []),
     ...(handoff ? ['## 面板交接（' + panel + '）', handoff, ''] : []),
-    ...(z ? ['## ' + (persona ? '场景 §〇（交接 · 项目 · 卡点，不是人格）' : '场景 §〇 当前交接'), z] : []),
-    ...(recent ? ['', '## 近期', recent] : []),
+    ...(z && !skipped('§〇') ? ['## ' + (persona ? '场景 §〇（交接 · 项目 · 卡点，不是人格）' : '场景 §〇 当前交接'), z] : []),
+    ...(recent && !skipped('近期') ? ['', '## 近期', recent] : []),
     ...(relLines.length ? ['', '## 本轮相关条目（关键词命中，需要全文用 场景记忆.mjs 召回/读）', ...relLines] : []),
     ...(hands ? ['', hands] : []),
     ...(flow ? ['', flow] : []),
@@ -768,8 +1012,8 @@ function buildRaw(hit, query) {
 }
 
 /** 真注入走这里（预算见 capOf） */
-function build(hit, query) {
-  return fitText(buildRaw(hit, query), capOf(hit))
+function build(hit, query, skip, out) {
+  return fitText(buildRaw(hit, query, skip, out), capOf(hit))
 }
 
 /** 整段 → 分段（2026-11-25）：按 `## ` 级标题切块（人格卡 / 能力边界 / 面板交接 / §〇 / 近期 /
@@ -806,8 +1050,8 @@ function splitParts(text) {
 /** 预览（工具\记忆注入台账.mjs 用）：dry-run 拼一次，不写日志、不落盘、不进上下文。
     hit 形状与 sceneOf() 一致：{ scene, panel, pin, multiProject }。
     返回：整段 + 分段字数 / 字节 + 是否被 4000 字上限截过。 */
-export function preview(hit, query) {
-  const raw = buildRaw(hit, query)
+export function preview(hit, query, skip) {
+  const raw = buildRaw(hit, query, skip)
   const text = fitText(raw, capOf(hit))
   return {
     text,
@@ -820,6 +1064,8 @@ export function preview(hit, query) {
 
 export function apply(ctx, config) {
   const mode = (config && config.mode) === 'shadow' ? 'shadow' : 'enforce'
+  // 这一段别的层已经负责了就不再拼（workbench profile 用：人格 / §〇 / 近期各有专管）
+  const skip = Array.isArray(config && config.skip) ? config.skip : []
   // 同一轮（会话#turn）只注入一次：引擎 0.2.1 的 turn 是数字，原来的 WeakSet 那套失效
   const turns = new Map()
   // 0. 启动自证：壳只把 token 行转发进 server.log，所以另写一份 <DSH_HOME>/logs/memory-recall.log
@@ -829,7 +1075,7 @@ export function apply(ctx, config) {
     fs.appendFileSync(path.join(dir, 'memory-recall.log'), '[' + new Date().toISOString() + '] 已挂载 mode=' + mode + '\n', 'utf8')
   } catch { /* 自证写不进不影响注入 */ }
   // 引擎升级适配：启动留一行日志，升级后搜 server.log 这行即可确认挂载点还在
-  try { ctx.logger.info('[memory-recall] 已挂载：每轮注入 面板交接 / §〇 / 近期 / 相关条目 / 项目记忆') } catch {}
+  try { ctx.logger.info('[memory-recall] 已挂载：每轮注入 工位卡 / 个人规范 / 面板交接 / §〇 / 近期 / 相关条目 / 项目记忆') } catch {}
 
   ctx.on('agent/pre-step', async (payload, next) => {
     const downstream = await next()
@@ -845,7 +1091,8 @@ export function apply(ctx, config) {
       const turn = payload && payload.turn
       const turnKey = turn === undefined || turn === null ? '' : sessionIdOf(payload.agent) + '#' + String(turn)
       if (turnKey && turns.has(turnKey)) return downstream
-      const text = build(hit, userText(messages))
+      const relOut = { rel: [] }
+      const text = build(hit, userText(messages), skip, relOut)
       if (!text) return downstream
       if (mode === 'shadow') {
         try { ctx.logger.info('[memory-recall] shadow：场景 ' + hit.scene + ' 本应注入 ' + text.length + ' B') } catch {}
@@ -853,7 +1100,7 @@ export function apply(ctx, config) {
           turns.set(turnKey, 1)
           if (turns.size > 200) turns.delete(turns.keys().next().value)
         }
-        noteInject(hit, 'shadow', text.length)
+        noteInject(hit, 'shadow', text.length, null, { rel: relOut.rel.length, mem: 0 })
         return downstream
       }
       const msg = {
@@ -866,7 +1113,9 @@ export function apply(ctx, config) {
         turns.set(turnKey, 1)
         if (turns.size > 200) turns.delete(turns.keys().next().value)
       }
-      noteInject(hit, mode, text.length)
+      // 3. 真注入了才算「顺利想起」（good）：被 4000 字预算截掉的条目不记
+      const mem = reviewInjected(text, relOut.rel)
+      noteInject(hit, mode, text.length, null, { rel: relOut.rel.length, mem: mem })
       return { ...downstream, messages: [...downstream.messages, msg] }
     } catch (e) {
       try { ctx.logger.warn('[memory-recall] 注入失败：' + String((e && e.message) || e)) } catch {}

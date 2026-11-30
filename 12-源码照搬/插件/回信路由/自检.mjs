@@ -33,7 +33,7 @@ check('QQ 私聊前缀判为通道', originOf([msg('（QQ 私聊·用户本人 Q
 check('微信群聊前缀判为通道', originOf([msg('（微信群聊 · 何笙 说）在吗')], SID).origin === 'channel')
 
 // 3.1 微信真实投递带 rpcId（引擎 RPC），必须仍然判通道
-const wxReal = originOf([msg('（微信私聊 · 静音胡闹 说）发个害羞的表情包', { kind: 'user', rpcId: '29169936-072b-48d2-91af-9e9de0c51ebd' })], 'session-8d0cf133-62c1-4a5c-bbea-d325d791767a')
+const wxReal = originOf([msg('（微信私聊 · 静音胡闹 说）发个害羞的表情包', { kind: 'user', rpcId: 'test-rpc-0001' })], 'session-test-wx-0001')
 check('带 rpcId 的微信消息仍判通道', wxReal.origin === 'channel' && wxReal.channel === 'wechat', JSON.stringify(wxReal))
 
 // 3.1.1 QQ 会话里从面板手打的消息（带 rpcId、无前缀）判面板；QQ 入站本身不带 rpcId

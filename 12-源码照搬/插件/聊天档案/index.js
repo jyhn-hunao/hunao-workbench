@@ -2,8 +2,8 @@
 //
 // 定位：把「聊天长期档案」接到 DSH 的推理链上。
 //   · 外壳 社交档案.js 负责从 SnowLuma messages.db 全量归档；
-//   · 本插件只读同一份 chat-archive.db（写记忆时也写它），给模型五件工具：
-//       chat_history_search / chat_quote_lookup / chat_daily_digest /
+//   · 本插件只读同一份 chat-archive.db（写记忆时也写它），给模型六件工具：
+//       chat_history_search / chat_quote_lookup / chat_daily_digest / chat_reply_status /
 //       chat_memory_recall / chat_memory_write
 //   · 普通闲聊不查档案；agent/pre-step 只在用户话里出现「昨天/上次/谁说过/原话/某天」时
 //     注入一小段「去查档案」的提示 + 已沉淀的单聊天记忆（最多 2 条），不整段注入历史。
@@ -17,9 +17,14 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
 export const name = 'chat-archive'
+// 0.2.2 的 tools 是服务依赖：不在 inject 里声明，apply 时 ctx.get('tools') 拿不到，
+// 工具会静默注册失败（注入提示还在，模型却看不到 chat_* 工具）。
+export const inject = ['tools']
 
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url))
 const HISTORY_CUE = /(昨天|前天|上次|上回|之前|以前|说过|原话|谁说过|哪天|某天|几号|记得|回忆|群里聊|聊了些什么|聊天记录|历史)/i
+const REPLY_CUE = /(没回|未回|没回复|没回我|不回我|不理我|没理我|回我|回了吗|回了没|回消息|回复状态|哪些聊天没回)/i
+const CHANNEL_CUE = /(QQ|微信|飞书|qq|wechat|feishu|私聊|群聊|群里|联系人)/i
 
 function dshHome() {
   const env = process.env.DSH_HOME || process.env.DSH_CUSTOMER_HOME || ''
@@ -190,6 +195,57 @@ function fmtMemories(value) {
   return ['聊天记忆 · ' + (v.chatKey || '')].concat(list.map((m) => '#' + m.id + ' [' + (m.kind || 'fact') + '] ' + m.text)).join('\n')
 }
 
+function fmtReplyStatus(value) {
+  const v = value || {}
+  if (v.ok === false) return '回复状态查询失败：' + (v.error || '未知原因')
+  const chats = v.chats || []
+  const pendingChats = v.pendingChats || []
+  const answeredChats = v.answeredChats || []
+  const pending = v.pending || []
+  const channelName = (c) => ({ qq: 'QQ', wechat: '微信', feishu: '飞书' }[String(c || '').toLowerCase()] || String(c || '未知通道'))
+  const typeName = (t) => (String(t || '') === 'group' ? '群聊' : '私聊')
+  const stamp = (ts) => {
+    const n = Number(ts || 0)
+    if (!n) return ''
+    const d = new Date(n)
+    const mm = String(d.getMonth() + 1).padStart(2, '0')
+    const dd = String(d.getDate()).padStart(2, '0')
+    const hh = String(d.getHours()).padStart(2, '0')
+    const mi = String(d.getMinutes()).padStart(2, '0')
+    return mm + '-' + dd + ' ' + hh + ':' + mi
+  }
+  const brief = (s, n) => {
+    const t = String(s || '').replace(/\s+/g, ' ').trim()
+    return t.length > n ? t.slice(0, n) + '…' : t
+  }
+  const lines = ['聊天档案 · 回复状态 · 未回 ' + pendingChats.length + ' 个聊天 · 已回 ' + answeredChats.length + ' 个聊天']
+  if (pendingChats.length) {
+    lines.push('未回聊天：')
+    pendingChats.slice(0, 12).forEach((c) => {
+      lines.push('- ' + channelName(c.channel) + ' ' + typeName(c.chatType) + ' · ' + (c.displayName || c.chatKey) +
+        '：最后一条 ' + stamp(c.lastMessageTs) + '「' + brief(c.lastText, 60) + '」' +
+        (c.unansweredCount > 1 ? '，后面还有 ' + (c.unansweredCount - 1) + ' 条没回' : ''))
+    })
+  }
+  if (answeredChats.length) {
+    lines.push('已回聊天：')
+    answeredChats.slice(0, 12).forEach((c) => {
+      lines.push('- ' + channelName(c.channel) + ' ' + typeName(c.chatType) + ' · ' + (c.displayName || c.chatKey) +
+        '：最后一条 ' + stamp(c.lastMessageTs) + '「' + brief(c.lastText, 60) + '」' +
+        (c.lastOutboundTs ? '，已回 ' + stamp(c.lastOutboundTs) : ''))
+    })
+  }
+  if (pending.length) {
+    lines.push('未回消息（最近 ' + pending.length + ' 条）：')
+    pending.slice(0, 12).forEach((m) => {
+      lines.push('- [' + (m.day || '') + ' ' + stamp(m.ts).slice(6) + '] ' + (m.sender || '') + '：' + brief(m.text, 80))
+    })
+  }
+  if (!chats.length) lines.push('档案里没有匹配的聊天。')
+  lines.push('口径：同一条聊天里，最后一条 in 之后没有 out，就是未回；有 out 就是已回。')
+  return lines.join('\n')
+}
+
 function renderObject(value) {
   return [{ type: 'text', text: JSON.stringify(value == null ? {} : value, null, 2) }]
 }
@@ -309,6 +365,50 @@ function toolDefs(lib, db) {
   })
 
   out.push({
+    name: 'chat_reply_status',
+    description:
+      '查聊天档案里的回复状态：哪些聊天最后一条是对方发的、还没回；哪些已经回过；某天某条消息有没有被回。'
+      + '\n只在用户问「你回我了吗 / 为什么没回 / 昨天没理我 / 哪些聊天没回 / 回复状态」时用，不要每轮预先查询。'
+      + '\n不传 chat 时查全部聊天；可按 channel（qq/wechat/feishu）、chat_type（private/group）、date/from/to 过滤。',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        chat: { type: 'string', description: '可选，聊天名或 chat_key（如 qq:private:123）；不填查全部。' },
+        channel: { type: 'string', description: '可选，qq / wechat / feishu。' },
+        chat_type: { type: 'string', description: '可选，private / group。' },
+        date: { type: 'string', description: '可选，YYYY-MM-DD 或 昨天/今天；只看这一天的消息。' },
+        from: { type: 'string', description: '可选，起始日期 YYYY-MM-DD。' },
+        to: { type: 'string', description: '可选，结束日期 YYYY-MM-DD。' },
+        limit: { type: 'number', description: '最多查多少个聊天 / 多少条消息，默认 30，最多 200。' }
+      }
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => [{ type: 'text', text: fmtReplyStatus(value) }]
+    },
+    execute: async (args, exec) => {
+      const a = args || {}
+      let chatKey = ''
+      if (a.chat) {
+        const r = resolveChat(lib, db, a, currentSessionId(exec))
+        if (!r.ok) return { ok: false, error: r.error, candidates: r.candidates || [] }
+        chatKey = r.chatKey
+      }
+      const from = a.date ? lib.dateStartMs(dayArg(a.date)) : (a.from ? lib.dateStartMs(dayArg(a.from)) : 0)
+      const to = a.date ? lib.dateEndMs(dayArg(a.date)) : (a.to ? lib.dateEndMs(dayArg(a.to)) : 0)
+      return lib.replyStatus(db, {
+        chatKey: chatKey,
+        channel: String(a.channel || '').toLowerCase(),
+        chatType: String(a.chat_type || '').toLowerCase(),
+        fromMs: from,
+        toMs: to,
+        limit: a.limit
+      })
+    }
+  })
+
+  out.push({
     name: 'chat_memory_recall',
     description:
       '按需读取这个聊天已经沉淀的长期记忆（不是完整历史原文）。用户问「你记得我之前说过什么」或需要聊天里的偏好/约定时用。',
@@ -376,9 +476,16 @@ function toolDefs(lib, db) {
   return out
 }
 
-function buildHint(lib, db, sessionId) {
+function buildHint(lib, db, sessionId, text) {
   const cur = currentChat(lib, db, sessionId)
-  if (!cur || cur.multiple) return ''
+  const wantsReply = REPLY_CUE.test(String(text || ''))
+  if (!cur || cur.multiple) {
+    if (!wantsReply) return ''
+    return [
+      '【聊天档案】用户这轮在问回复状态：先调用 chat_reply_status 查（可按 date/channel/chat_type 过滤），再回答；不要凭印象编造。',
+      '普通闲聊不用查档案。'
+    ].join('\n')
+  }
   const chat = lib.getChat(db, cur.chatKey)
   if (!chat) return ''
   const mem = lib.listMemories(db, { chatKey: cur.chatKey, limit: 2 })
@@ -389,6 +496,7 @@ function buildHint(lib, db, sessionId) {
     '用户这轮在问历史/回忆：先用 chat_daily_digest（按日期，分页读完再总结）、chat_history_search（关键词）或 chat_quote_lookup（逐字原话）查档案，再回答；不要凭印象编造。',
     '普通闲聊不用查档案。'
   ]
+  if (wantsReply) lines.push('如果是问「回没回」，直接调用 chat_reply_status 查这个聊天的回复状态，再回答。')
   if (mem.length) {
     lines.push('这个聊天已沉淀的记忆：')
     mem.forEach((m) => lines.push('· [' + (m.kind || 'fact') + '] ' + m.text))
@@ -445,14 +553,14 @@ export function apply(ctx, config) {
       if (!Array.isArray(messages) || !messages.length) return downstream
       const text = userText(messages)
       if (!text || text.includes('【聊天档案】')) return downstream
-      if (!HISTORY_CUE.test(text)) return downstream
+      if (!HISTORY_CUE.test(text) && !REPLY_CUE.test(text)) return downstream
       const sid = currentSessionId({ agent: payload && payload.agent })
       if (!sid) return downstream
       const turn = payload && payload.turn
       const turnKey = turn === undefined || turn === null ? '' : sid + '#' + String(turn)
       if (turnKey && turns.has(turnKey)) return downstream
       let hint = ''
-      try { hint = buildHint(archive.lib, archive.db, sid) } catch { hint = '' }
+      try { hint = buildHint(archive.lib, archive.db, sid, text) } catch { hint = '' }
       if (!hint) return downstream
       if (mode === 'shadow') {
         if (turnKey) { turns.set(turnKey, 1); if (turns.size > 200) turns.delete(turns.keys().next().value) }
@@ -491,5 +599,7 @@ export const _test = {
   shellRoot,
   dayArg,
   buildHint,
-  HISTORY_CUE
+  fmtReplyStatus,
+  HISTORY_CUE,
+  REPLY_CUE
 }

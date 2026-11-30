@@ -19,7 +19,6 @@ export const name = 'social-policy'
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_POLICY = {
   global: {
-    tone: '像真人聊天：短句、自然、不写小作文，不用客服腔，不解释系统或工具。',
     emoji: { enabled: true, chance: 0.18, maxPerReply: 1 },
     sticker: { enabled: true, chance: 0.3, maxPerReply: 1, seriousSuppress: true },
     group: { listenFirst: true, onlyWhenAtOrRelevant: true, maxPerTurn: 1, noRepeat: true }
@@ -52,12 +51,41 @@ function shellRoot() {
   return path.resolve(dshHome(), '..', '..', '外壳')
 }
 
+// 外壳数据目录：安装版靠 main.js 写回的 DSH_SHELL_DATA，源码版退回 外壳\data。
+function shellDataDir() {
+  const env = process.env.DSH_SHELL_DATA || ''
+  return env ? env : path.join(shellRoot(), 'data')
+}
+
+// 当前工位（面板主会话）。社交会话总表里没有面板会话，但面板聊天也得吃关系卡，
+// 否则「好感 / 熟悉度」只在微信 QQ 里生效，当面聊反而毫无感知。
+let sceneCache = { at: 0, sid: '' }
+function activeSceneSessionId() {
+  const now = Date.now()
+  if (now - sceneCache.at < 5000) return sceneCache.sid
+  const raw = readJson(path.join(shellDataDir(), '当前场景.json'), null)
+  sceneCache = { at: now, sid: raw && typeof raw.sessionId === 'string' ? raw.sessionId : '' }
+  return sceneCache.sid
+}
+
 function memRoot() {
   return path.join(dshHome(), '场景记忆')
 }
 
+// 外壳代码目录：main.js 写回 DSH_SHELL_DIR（安装版也指向 resources\app\外壳）；
+// 没这个 env 时按插件自身位置推源码版路径，最后才退回 DSH_HOME 推算的老路径。
+function shellCodeDir() {
+  const env = process.env.DSH_SHELL_DIR || ''
+  if (env) return env
+  const src = path.resolve(PLUGIN_DIR, '..', '..', '外壳')
+  try {
+    if (fs.existsSync(path.join(src, '社交状态.js'))) return src
+  } catch { /* 路径探测失败按 DSH_HOME 兜底 */ }
+  return shellRoot()
+}
+
 function policyFile() {
-  return path.join(shellRoot(), 'data', '社交回复.json')
+  return path.join(shellDataDir(), '社交回复.json')
 }
 
 function policyMirrorFile() {
@@ -65,7 +93,7 @@ function policyMirrorFile() {
 }
 
 function sessionsFile() {
-  return path.join(shellRoot(), 'data', '社交会话.json')
+  return path.join(shellDataDir(), '社交会话.json')
 }
 
 function sessionsMirrorFile() {
@@ -118,7 +146,6 @@ function clamp(n, lo, hi) {
 function normalizePolicy(raw) {
   const p = deepMerge(DEFAULT_POLICY, raw || {})
   p.global = isObj(p.global) ? p.global : {}
-  p.global.tone = String(p.global.tone || DEFAULT_POLICY.global.tone).slice(0, 300)
   p.global.emoji = isObj(p.global.emoji) ? p.global.emoji : {}
   p.global.sticker = isObj(p.global.sticker) ? p.global.sticker : {}
   p.global.group = isObj(p.global.group) ? p.global.group : {}
@@ -142,7 +169,7 @@ function core() {
   if (coreCache !== undefined) return coreCache
   try {
     const req = createRequire(import.meta.url)
-    const file = path.join(shellRoot(), '社交回复.js')
+    const file = path.join(shellCodeDir(), '社交回复.js')
     coreCache = fs.existsSync(file) ? req(file) : null
   } catch {
     coreCache = null
@@ -156,7 +183,7 @@ function socialStateCore() {
   if (stateCache !== undefined) return stateCache
   try {
     const req = createRequire(import.meta.url)
-    const file = path.join(shellRoot(), '社交状态.js')
+    const file = path.join(shellCodeDir(), '社交状态.js')
     stateCache = fs.existsSync(file) ? req(file) : null
   } catch {
     stateCache = null
@@ -247,9 +274,9 @@ function buildSocialCard(entry) {
   const lines = [
     '【社交回复规范】',
     '这是本轮回复规范，不是用户消息；不要单独回复这一段，也不要向对方解释它。',
-    '- 语气：' + String((g && g.tone) || DEFAULT_POLICY.global.tone),
+    '- 口吻按人格卡：不要在通道里另立说话方式；本规范只管输出格式、emoji / 贴纸频率与群接话。',
     '- 输出：只写要发出去的消息；不要解释系统、工具、标记或本规范。',
-    '- 与通道内置提示冲突时：语气、emoji 和表情包频率按本规范；通道的发送限制、安全规则和账号选择优先。'
+    '- 与通道内置提示冲突时：通道的发送限制、安全规则和账号选择优先；口吻一律按人格卡。'
   ]
 
   if (emoji.enabled !== false && Number(emoji.chance) > 0) {
@@ -323,6 +350,24 @@ function buildSocialCardWithMeta(entry, text) {
     }
   }
   return { text: base + rel, relation }
+}
+
+// 面板只注入关系卡，不注入「社交回复规范」——面板不是通道，没有贴纸 / 只写正文那套限制。
+function relationOnly(text) {
+  try {
+    const st = socialStateCore()
+    if (!st || typeof st.relationFragment !== 'function') return ''
+    return st.relationFragment({
+      channel: 'panel',
+      chatType: 'private',
+      chatId: 'panel',
+      senderName: '',
+      senderId: '',
+      text: String(text || '').slice(-800)
+    }) || ''
+  } catch {
+    return ''
+  }
 }
 
 // ---------- 社交会话总表 ----------
@@ -652,7 +697,24 @@ function noteToolDef() {
       const st = socialStateCore()
       if (!st || typeof st.applyNote !== 'function') return { ok: false, error: '社交状态模块不可用（外壳\\社交状态.js 没找到）' }
       const sid = String((exec && exec.agent && exec.agent.session && exec.agent.session.id) || '')
-      const entry = readSessionMap()[sid]
+      let entry = readSessionMap()[sid]
+      if (!entry || !entry.channel || !entry.chatId) {
+        // 面板当面聊天：借主人档记。面板里夸她和 QQ 里夸她该是同一笔账，不按通道各记一份。
+        const panelSid = activeSceneSessionId()
+        if (panelSid && sid === panelSid) {
+          const rel0 = typeof st.readRelations === 'function' ? st.readRelations() : null
+          const owner = rel0 && typeof st.ownerProfileOf === 'function' ? st.ownerProfileOf(rel0, rel0.config) : null
+          if (owner && owner.channel && owner.chatId) {
+            entry = {
+              channel: owner.channel,
+              chatType: owner.chatType === 'group' ? 'group' : 'private',
+              chatId: owner.chatId,
+              senderName: owner.name || '',
+              senderId: owner.senderId || ''
+            }
+          }
+        }
+      }
       if (!entry || !entry.channel || !entry.chatId) return { ok: false, error: '这个会话没登记成社交会话，先在外壳「社交」里登记' }
       return st.applyNote({
         channel: entry.channel,
@@ -757,14 +819,26 @@ export function apply(ctx, config) {
       if (incoming.includes('【社交回复规范】')) return downstream
       const sid = sessionIdOf(payload && payload.agent)
       if (!sid) return downstream
-      const entry = readSessionMap()[sid]
+      let entry = readSessionMap()[sid]
+      let panelMode = false
+      if (!entry || !entry.channel) {
+        // 面板主会话：没有通道登记，但人还是同一个人 → 用关系卡代替社交回复规范。
+        const panelSid = activeSceneSessionId()
+        if (panelSid && sid === panelSid) {
+          panelMode = true
+          entry = { channel: 'panel', chatType: 'private', chatId: 'panel', chatTitle: '面板', title: '面板', senderName: '', senderId: '' }
+        }
+      }
       if (!entry || !entry.channel) return downstream
 
       const turn = payload && payload.turn
       const turnKey = turn === undefined || turn === null ? '' : sid + '#' + String(turn)
       if (turnKey && turns.has(turnKey)) return downstream
 
-      const built = buildSocialCardWithMeta(entry, incoming)
+      const built = panelMode ? (() => {
+        const rel = relationOnly(incoming)
+        return { text: rel, relation: { people: rel ? 1 : 0, chars: rel.length, mood: '', stage: 'panel', error: '' } }
+      })() : buildSocialCardWithMeta(entry, incoming)
       const text = built.text
       if (!text) return downstream
       if (mode === 'shadow') {
@@ -827,6 +901,9 @@ export function apply(ctx, config) {
 
 export const _test = {
   dshHome,
+  shellDataDir,
+  activeSceneSessionId,
+  relationOnly,
   buildSocialCard,
   buildSocialCardWithMeta,
   socialStateCore,
