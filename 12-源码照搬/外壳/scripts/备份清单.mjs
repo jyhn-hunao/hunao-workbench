@@ -9,6 +9,8 @@ export const FILES = [
   'QQ会话.js', 'QQ群聊.js', 'QQ能力.js', '社交档案.js', '社交档案库.js',
   '桌宠设置.js', '桌宠状态.js', '桌宠身体.js', '社交.js', '社交回复.js', '社交状态.js', '桥接.js',
   '项目切换.js', '项目搜索.js', '用量.js', '工具清单.js', '首启数据.js', '引擎引导.js',
+  // 2026-11-25 ~ 11-27 新增的数据面 / 进程面（之前漏登记，回滚会丢）
+  '场景能力.js', '场景配置.js', '声音.js', '数据库.js', '桌宠进程.js', '桌宠社交回声.js', '桌宠人格.js', '桌宠形象.js', '桌宠对话.js', '桌宠行为.js',
   // 配置与入口
   'package.json', 'package-lock.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
   'start.vbs', 'icon.ico', 'icon.png', 'installer.nsh', '引擎源.json',
@@ -16,4 +18,4 @@ export const FILES = [
   '项目信息.md', '架构索引.md'
 ];
 
-export const DIRS = ['renderer', 'scenarios', 'scripts', 'pet'];
+export const DIRS = ['renderer', 'scenarios', 'scripts', 'pet', 'ipc'];   // ipc = main.js 的 IPC 域模块（2026-11-27）

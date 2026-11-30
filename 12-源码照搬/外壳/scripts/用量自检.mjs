@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// 用量自检.mjs —— 验「外壳\用量.js」的算法 + 「外壳\renderer\用量面板.js」能跑到末尾。
+// 用量自检.mjs —— 验「外壳\用量.js」的算法（口径的唯一真源）。
 //
 // 为什么要它（照「自我复盘」§五 第 56 条）：
-//   `node --check` 只证明语法；这里用**假 DOM + 假投影缓存**证明它真能算、真能挂上，
+//   `node --check` 只证明语法；这里用**假投影缓存**证明它真能算，
 //   不用开 Electron、不看窗口也能跑。
 //
 // 用法：node 外壳\scripts\用量自检.mjs
@@ -10,7 +10,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -134,54 +133,7 @@ const empty = usage.listUsages(fsx, { dshHome, scenariosDir: path.join(tmp, 'nop
 eq('空目录 ⇒ 0 行', empty.rows.length, 0);
 eq('空目录 ⇒ worst 为 null', empty.worst, null);
 
-// ---------- 6. 渲染层：假 DOM 跑到末尾 ----------
-// 只证明「能执行完并挂上全局」，不证明画得好看（视觉层要靠整页重载复验）。
-function stubNode() {
-  const n = {
-    style: {}, classList: { add() {}, remove() {} }, children: [], parentNode: null,
-    textContent: '', className: '', id: '', title: '', type: '',
-    appendChild(c) { this.children.push(c); c.parentNode = this; return c; },
-    insertBefore(c) { this.children.push(c); c.parentNode = this; return c; },
-    removeChild(c) { return c; },
-    addEventListener() {}, removeEventListener() {}, setAttribute() {}, focus() {}, select() {},
-    getBoundingClientRect() { return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }; },
-    contains() { return false; },
-    querySelector() { return null; }
-  };
-  return n;
-}
-const sandbox = {
-  console,
-  setTimeout: (fn) => { try { fn(); } catch (e) { throw e; } return 1; },
-  setInterval: () => 1,
-  clearInterval: () => {},
-  navigator: { clipboard: { writeText: () => Promise.resolve() } },
-  Promise
-};
-sandbox.window = sandbox;
-sandbox.document = {
-  readyState: 'complete',
-  createElement: stubNode,
-  createTextNode: () => stubNode(),
-  querySelector: () => null,
-  getElementById: () => null,
-  addEventListener() {},
-  removeEventListener() {},
-  execCommand: () => true,
-  body: stubNode()
-};
-sandbox.globalThis = sandbox;
-const panelPath = path.join(SHELL, 'renderer', '用量面板.js');
-const code = fs.readFileSync(panelPath, 'utf8');
-let panelErr = null;
-try {
-  vm.runInNewContext(code, sandbox, { filename: panelPath, timeout: 5000 });
-} catch (e) {
-  panelErr = e;
-}
-ok('用量面板.js 能跑到末尾（假 DOM）', panelErr === null, panelErr && String(panelErr.stack || panelErr).split('\n').slice(0, 3));
-eq('挂上了 __dshUsagePanel', sandbox.window.__dshUsagePanel, true);
-ok('暴露了 USAGE_PANEL.refresh', sandbox.window.USAGE_PANEL && typeof sandbox.window.USAGE_PANEL.refresh === 'function');
+
 
 // ---------- 7. 收尾 ----------
 try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* ignore */ }

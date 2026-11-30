@@ -1,25 +1,29 @@
 #!/usr/bin/env node
-// 接入项目.mjs —— 把一个新项目接进「程序开发」场景（技能 project-onboarding 的第 1–3 步）
+// 接入项目.mjs —— 把一个新项目接进「程序开发」场景（技能 project-onboarding 的第 1–2 步）
 //
-// 为什么需要它：接一个项目要动四处（工作区登记 / 建会话 / 改名 / 回写面板 sessionId），
-//   手工做每处都能漏，漏了还不报错（面板只是"钉不到会话"）。这里一次做完并打印验收方法。
+// 2026-11-27 改口径：接项目**不再建会话**。一个 agent 多工位之后所有项目共用主会话，
+//   「项目」只是一个 pinTarget 定位；建第二条会话反而会把面板从主会话换走（人格 / 工位卡全丢）。
+//   只有显式要一条属于该项目的独立会话时才加 --session。
+//
+// 为什么还需要它：接一个项目要动三处（项目记忆骨架 / 项目.json 登记 / 面板 pinTarget），
+//   手工做每处都能漏，漏了还不报错。这里一次做完并打印验收方法。
 //
 // 用法：
 //   node 外壳\scripts\接入项目.mjs --root "D:\codeData\myself\新项目"
 //   node 外壳\scripts\接入项目.mjs --root "D:\..." --name "显示名" --scene code-dev
-//   node 外壳\scripts\接入项目.mjs --root "D:\..." --no-bind     只建会话，不写面板
-//   node 外壳\scripts\接入项目.mjs --root "D:\..." --dry         只查不改
-//   node 外壳\scripts\接入项目.mjs --root "D:\..." --memory-only 只补项目记忆与登记（给已接入的项目补业务记忆）
+//   node 外壳\scripts\接入项目.mjs --root "D:\..." --no-bind      只做记忆与登记，不写面板
+//   node 外壳\scripts\接入项目.mjs --root "D:\..." --dry          只查不改
+//   node 外壳\scripts\接入项目.mjs --root "D:\..." --memory-only  只补项目记忆与登记
+//   node 外壳\scripts\接入项目.mjs --root "D:\..." --session      额外建一条属于该项目的工作区会话
 //
-// 做了四件事：
-//   1) 查 引擎数据\.dsh\storages\workspace.json：该项目的工作区没有就调 workspace/create 建一个；
-//   2) session/create 挂到该工作区 → session/rename 成项目名（侧栏分组与标题都因此对得上）；
-//   3) 把 sessionId / sessionTitle / pinTarget 写进 scenarios\<scene>.json 的 AI 面板；
-//   4) 建 项目记忆\<项目>.md 骨架（状态区 + 业务区）并把 项目.json 的 memory 指过去——
-//      业务记忆按项目隔离，场景私有记忆只放跨项目规矩。
-//   项目规范（0–8 步）不替你做，脚本最后打印步骤。
+// 做了三件事（默认路径）：
+//   1) 建 项目记忆\<项目>.md 骨架（状态区 + 业务区）并把 项目.json 的 memory 指过去——
+//      业务记忆按项目隔离，场景私有记忆只放跨项目规矩；
+//   2) 把 pinTarget 写进 scenarios\<scene>.json 的 AI 面板（**不动 sessionId / sessionTitle**）；
+//   3) 打印验收方法。
+//   项目规矩不用再往项目里写 AGENTS.md：插件\记忆回响 每轮注入个人规范（铁律 + 偏好卡 + 栈纲要）。
 //
-// 前置：工作台在跑（3083），且 shell 的 server.log 里有带 token 的地址（启动.vbs 会写）。
+// 前置：默认**不需要**工作台在跑（只改文件与记忆）；加 --session 才要 3083 与 server.log 的 token。
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -44,6 +48,8 @@ const rootArg = val('--root', '');
 const scene = val('--scene', 'code-dev');
 const dry = has('--dry');
 const bind = !has('--no-bind');
+// 默认不建会话：项目共用主会话（2026-11-27）。要独立会话才显式给 --session
+const makeSession = has('--session');
 const memoryOnly = has('--memory-only');
 if (!rootArg) {
   console.error('用法：node 外壳\\scripts\\接入项目.mjs --root "<项目根目录>" [--name 名字] [--scene code-dev] [--no-bind] [--dry]');
@@ -170,59 +176,61 @@ const rpc = async (method, args) => {
 const ws = findWorkspace();
 say('项目根：' + root);
 say('项目名：' + name);
-say('工作区：' + (ws ? '已登记「' + ws.title + '」 ' + ws.id : '未登记，将新建'));
+say('会话：' + (makeSession ? '将新建一条属于该项目的工作区会话（--session）' : '不建 —— 项目共用主会话，只写 pinTarget'));
 
 if (dry) { say('\n--dry：以上只是检查，没有建任何东西。去掉 --dry 即真做。'); process.exit(0); }
 
-cookie = await connect();
-if (!cookie) { console.error('✗ 换不到 cookie（工作台没在跑？token 过期？先启动 启动.vbs 再重试）'); process.exit(1); }
-
-// ── 2) 建工作区（若需要）──
-let wsId = ws ? ws.id : '';
-if (!wsId) {
-  const r = await rpc('workspace/create', { request: { path: root } });
-  wsId = (r.j && r.j.result && r.j.result.value && r.j.result.value.workspace && r.j.result.value.workspace.workspaceId) || '';
-  if (!wsId) { console.error('✗ 建工作区失败：HTTP ' + r.status + ' ' + String(r.t).slice(0, 200)); process.exit(1); }
-  say('✓ 工作区已建：' + wsId);
+// ── 1) 可选：建一条独立会话（--session 才走这里；默认不建）──
+let sessionId = '';
+if (makeSession) {
+  cookie = await connect();
+  if (!cookie) { console.error('✗ 换不到 cookie（工作台没在跑？token 过期？先启动 启动.vbs 再重试）'); process.exit(1); }
+  let wsId = ws ? ws.id : '';
+  if (!wsId) {
+    const r = await rpc('workspace/create', { request: { path: root } });
+    wsId = (r.j && r.j.result && r.j.result.value && r.j.result.value.workspace && r.j.result.value.workspace.workspaceId) || '';
+    if (!wsId) { console.error('✗ 建工作区失败：HTTP ' + r.status + ' ' + String(r.t).slice(0, 200)); process.exit(1); }
+    say('✓ 工作区已建：' + wsId);
+  }
+  const c = await rpc('session/create', { request: { workspaceId: wsId } });
+  sessionId = (c.j && c.j.result && c.j.result.value && c.j.result.value.sessionId) || '';
+  if (!sessionId) { console.error('✗ 建会话失败：HTTP ' + c.status + ' ' + String(c.t).slice(0, 200)); process.exit(1); }
+  say('✓ 新会话：' + sessionId);
+  const rn = await rpc('session/rename', { request: { sessionId, title: name } });
+  if (rn.status !== 200) { console.error('✗ 改名失败（HTTP ' + rn.status + '）⇒ 别把 id 写进 json'); process.exit(1); }
+  say('✓ 已命名为「' + name + '」（独立会话，默认不写进面板）');
 }
 
-// ── 3) 建会话 + 改名 ──
-const c = await rpc('session/create', { request: { workspaceId: wsId } });
-const sessionId = (c.j && c.j.result && c.j.result.value && c.j.result.value.sessionId) || '';
-if (!sessionId) { console.error('✗ 建会话失败：HTTP ' + c.status + ' ' + String(c.t).slice(0, 200)); process.exit(1); }
-say('✓ 新会话：' + sessionId);
-
-const rn = await rpc('session/rename', { request: { sessionId, title: name } });
-if (rn.status !== 200) { console.error('✗ 改名失败（HTTP ' + rn.status + '）⇒ 别把 id 写进 json'); process.exit(1); }
-say('✓ 已命名为「' + name + '」');
-
-// ── 4) 回写面板 ──
+// ── 2) 回写面板：只改 pinTarget，会话字段一个字节都不碰 ──
 if (!bind) {
   say('\n（--no-bind：没有写场景 json。要手动绑就把下面写进 ' + path.relative(PROJECT, SCEN_FILE) + ' 的 AI 面板）');
-  say('  "sessionTitle": "' + name + '",');
-  say('  "sessionId": "' + sessionId + '",');
-  say('  "pinTarget": ["' + name + '"]');
+  say('  "pinTarget": ["' + name + '", "程序开发"]');
 } else if (!fs.existsSync(SCEN_FILE)) {
   console.error('✗ 场景文件不存在：' + SCEN_FILE);
   process.exit(1);
 } else {
-  let t = fs.readFileSync(SCEN_FILE, 'utf8');
-  const before = t;
+  const t0 = fs.readFileSync(SCEN_FILE, 'utf8');
   const pt = '["' + name + '", "程序开发"]';
-  t = t.replace(/"sessionTitle":\s*"[^"]*"/, '"sessionTitle": "' + name + '"');
-  t = t.replace(/"sessionId":\s*"[^"]*"/, '"sessionId": "' + sessionId + '"');
-  t = t.replace(/"pinTarget":\s*\[[^\]]*\]/, '"pinTarget": ' + pt);
-  if (t === before) { console.error('✗ 回写没命中：' + path.basename(SCEN_FILE) + ' 里没有 sessionTitle/sessionId/pinTarget 字段'); process.exit(1); }
+  const t = t0.replace(/"pinTarget":\s*\[[^\]]*\]/, '"pinTarget": ' + pt);
+  if (t === t0) { console.error('✗ 回写没命中：' + path.basename(SCEN_FILE) + ' 里没有 pinTarget 字段'); process.exit(1); }
+  // 写前自证：会话字段必须跟写前一致（切项目不换会话，这条一破就把面板从主会话换走）
+  try {
+    const a = JSON.parse(t0).panels.find((p) => p.type === 'harness') || {};
+    const b = JSON.parse(t).panels.find((p) => p.type === 'harness') || {};
+    if (a.sessionId !== b.sessionId || a.sessionTitle !== b.sessionTitle) {
+      console.error('✗ 改写会动到会话字段（未写入）—— 切项目不该换会话');
+      process.exit(1);
+    }
+  } catch (e) { console.error('✗ 写前自证失败：' + ((e && e.message) || e)); process.exit(1); }
   fs.writeFileSync(SCEN_FILE, t, 'utf8');
-  say('✓ 已回写 ' + path.basename(SCEN_FILE) + ' 的 AI 面板（sessionTitle / sessionId / pinTarget）');
+  say('✓ 已回写 ' + path.basename(SCEN_FILE) + ' 的 pinTarget（sessionId / sessionTitle 未动）');
 }
 
-// ── 5) 项目记忆（业务记忆隔离）+ 交回给人/AI 的一步 ──
+// ── 3) 项目记忆（业务记忆隔离）+ 交回给人/AI 的一步 ──
 ensureProjectMemory();
 
 say('\n接下来（脚本不替你做，需要判断）：');
-say('  ① 项目规范：按工作台内置 12-源码照搬/引擎数据/.dsh/standards/ 的迁移要求生成');
-say('     <项目>\\AGENTS.md + doc\\提交准则.md + doc\\迁移报告.md（写「规范基线 <commit>」）');
-say('  ② 填项目记忆的业务区（领域与术语 / 数据来源与业务规则 / 接口与契约）——这三节是隔离的关键');
-say('  ③ 验收：node 外壳\\scripts\\sessions.mjs --check  与  node 工具\\场景记忆.mjs check --场景 程序开发');
-say('\nsessionId = ' + sessionId);
+say('  ① 填项目记忆的业务区（领域与术语 / 数据来源与业务规则 / 接口与契约）——这三节是隔离的关键');
+say('  ② 项目规矩不用写 AGENTS.md：每轮由 插件\\记忆回响 注入个人规范（铁律 13 条 + 偏好卡 + 按 package.json / pom.xml 自动挑的栈纲要）');
+say('  ③ 验收：node 外壳\\scripts\\项目切换自检.mjs  与  node 工具\\规范卡.mjs check  与  node 工具\\工位探针.mjs');
+if (sessionId) say('\n（--session 建的会话 id = ' + sessionId + '；它不会自动写进面板）');

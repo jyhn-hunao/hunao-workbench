@@ -49,7 +49,14 @@ const main = read('main.js');
 const moduleFiles = (() => {
   try { return fs.readdirSync(ROOT + '/scripts').filter((f) => f.endsWith('.js')) } catch (e) { return [] }
 })();
-const implSources = main + '\n' + moduleFiles.map((f) => read('scripts/' + f)).join('\n');
+// 2026-11-27：main.js 的 IPC 按域搬到 ipc/<域>.js（M2 第四刀），实现源要把这一层算进来，
+// 否则每搬一个域都会误报「preload 声明了但 main 没实现」。
+const ipcFiles = (() => {
+  try { return fs.readdirSync(ROOT + '/ipc').filter((f) => f.endsWith('.js')) } catch (e) { return [] }
+})();
+const implSources = main + '\n' +
+  moduleFiles.map((f) => read('scripts/' + f)).join('\n') + '\n' +
+  ipcFiles.map((f) => read('ipc/' + f)).join('\n');
 const declared = new Set(), handled = new Set();
 for (const m of pre.matchAll(/ipcRenderer\.invoke\(\s*'([^']+)'/g)) declared.add(m[1]);
 for (const m of pre.matchAll(/ipcRenderer\.on\(\s*'([^']+)'/g)) declared.add(m[1] + ' (event)');
@@ -66,10 +73,15 @@ else ok('main → preload 无悬空');
 // ---------- 3) 场景面板类型覆盖 ----------
 head('3. 场景面板类型覆盖');
 const renderersSrc = read('renderer/renderers.js');
+// 2026-11-27：renderers.js 已拆成「主文件 + renderers-<组>.js」，只看主文件会漏掉分区里注册的 type
+const renderersFiles = fs.readdirSync(path.join(ROOT, 'renderer'))
+  .filter((f) => /^renderers(-[\w-]+)?\.js$/.test(f))
+  .sort();
+const renderersAllSrc = renderersFiles.map((f) => read('renderer/' + f)).join('\n');
 const types = new Set();
-for (const m of renderersSrc.matchAll(/renderers\[['"]([^'"]+)['"]\]\s*=/g)) types.add(m[1]);
-for (const m of renderersSrc.matchAll(/\nrenderers\.([A-Za-z_$][\w$]*)\s*=/g)) types.add(m[1]);
-console.log('  已注册类型：' + [...types].sort().join(', '));
+for (const m of renderersAllSrc.matchAll(/renderers\[['"]([^'"]+)['"]\]\s*=/g)) types.add(m[1]);
+for (const m of renderersAllSrc.matchAll(/\nrenderers\.([A-Za-z_$][\w$]*)\s*=/g)) types.add(m[1]);
+console.log('  已注册类型：' + [...types].sort().join(', ') + '（扫描 ' + renderersFiles.length + ' 个 renderers*.js）');
 const scDir = path.join(ROOT, 'scenarios');
 const sceneIds = [];
 for (const f of fs.readdirSync(scDir).filter((x) => x.endsWith('.json')).sort()) {
@@ -260,16 +272,19 @@ for (const [file, re, label] of GUARDS) {
 // 7.x 拖出文件必须先 preventDefault 再调主进程 startDrag
 //     （少了它：浏览器原生拖拽与 webContents.startDrag 同时启动 → 原生冲突 → 整个工作台闪退）
 {
-  const lines2 = renderersSrc.split(/\r?\n/);
   let dragBad = 0, dragChecked = 0;
-  for (let i = 0; i < lines2.length; i++) {
-    if (!/addEventListener\('dragstart'/.test(lines2[i])) continue;
-    const body = lines2.slice(i, Math.min(i + 14, lines2.length)).join('\n');
-    if (!/\.(startDrag|dragStart)\(/.test(body)) continue;   // 只查"交给主进程原生拖动"的那种
-    dragChecked++;
-    if (!/preventDefault/.test(body)) {
-      bad(`renderers.js L${i + 1}：dragstart 里调了主进程 startDrag 却没有 preventDefault（会导致闪退）`);
-      dragBad++;
+  // 分区文件逐个扫，行号带上文件名（合并扫行号会串）
+  for (const rf of renderersFiles) {
+    const lines2 = read('renderer/' + rf).split(/\r?\n/);
+    for (let i = 0; i < lines2.length; i++) {
+      if (!/addEventListener\('dragstart'/.test(lines2[i])) continue;
+      const body = lines2.slice(i, Math.min(i + 14, lines2.length)).join('\n');
+      if (!/\.(startDrag|dragStart)\(/.test(body)) continue;   // 只查"交给主进程原生拖动"的那种
+      dragChecked++;
+      if (!/preventDefault/.test(body)) {
+        bad(`${rf} L${i + 1}：dragstart 里调了主进程 startDrag 却没有 preventDefault（会导致闪退）`);
+        dragBad++;
+      }
     }
   }
   if (!dragBad) ok(`原生拖出 ${dragChecked} 处均先 preventDefault（不闪退）`);
@@ -283,7 +298,9 @@ else bad('renderer.js 缺少全局 drop 兜底：把文件拖进窗口会把界�
 // 7.z 多窗口（场景分离）：窗口控制按发起方寻址 + 广播发全部窗口 + 布局可恢复
 //     回归症状：分离窗口点「关闭」把主窗口关掉 → 整个应用连同其它场景一起消失
 {
-  const mjs = read('main.js');
+  // 2026-11-27：窗口 IPC 已搬到 ipc/窗口.js，护栏扫描必须连 ipc/ 一起扫，
+  // 否则「搬走」会被误判成「护栏丢了」（拆 main.js 时要防的第一类假红）。
+  const mjs = read('main.js') + '\n' + ipcFiles.map((f) => read('ipc/' + f)).join('\n');
   const MW = [
     [/function windowOfEvent\(/, '按 webContents 找窗口（每个窗口各管各的）'],
     [/function broadcast\(/, '全窗口广播（余额 / 启动进度 / 引擎就绪）'],
@@ -425,13 +442,14 @@ for (const s of ['scripts/sessions.mjs']) {
 //   10.6 引擎侧扩展点结构正确：技能必须有 SKILL.md；插件目录要有开发约定
 head('10. 目录契约（哪里放什么 · 防乱建）');
 
-const ALLOWED_DIRS = ['renderer', 'scenarios', 'scripts', 'data', 'captures', 'node_modules', '.git', 'GUI改造的项目信息', 'pet', '.idea'];   // .idea = 本机 IDE 缓存（不入库）   // 2026-11-13：pet = 桌宠参数与运行时快照；pet3d/petlive2d 已随个性化形象移除（2026-11-23）
+const ALLOWED_DIRS = ['renderer', 'scenarios', 'scripts', 'data', 'captures', 'node_modules', '.git', 'GUI改造的项目信息', 'pet', '.idea', 'ipc'];   // .idea = 本机 IDE 缓存（不入库）   // 2026-11-13：pet = 桌宠参数与运行时快照；pet3d/petlive2d 已随个性化形象移除（2026-11-23）   // 2026-11-27：ipc = main.js 的 IPC 域模块
 const ALLOWED_FILES = [
   'main.js', 'preload.js', 'stock-store.js', 'oa-store.js', 'oa-ssh.js', 'updater.js', 'crash.js',
   '项目切换.js',   // 2026-11-11：程序开发「项目下拉」的数据面（main.js require；单测见 scripts\项目切换自检.mjs）
   '项目搜索.js',   // 2026-11-24：程序开发「全局搜索」数据面（main.js require；另一会话建的源码，登记进目录契约）
   '桌宠设置.js',   // 2026-11-13：桌宠参数 + 审批策略 + 主动闸门（main.js require；工具\桌宠.mjs 也 require）
   '桌宠状态.js',   // 2026-11-13：桌宠运行状态快照（桌宠面板读）
+  '桌宠社交回声.js', // 2026-11-27：社交通道新消息 → 桌面气泡（main.js require；只回显不生成/不发送）
   '桥接.js',       // 2026-11-13：SnowLuma 桥接进程（main.js require）
   '社交.js',       // 2026-11-13：社交通道消息流数据面（main.js require）
   '社交回复.js',   // 2026-11-18：各通道回复策略与出站裁剪（微信通道.js require）
@@ -452,6 +470,15 @@ const ALLOWED_FILES = [
   '社交状态.js',   // 2026-11-21：关系与情绪数据面（main.js require；home 运行时读 env）
   '桌宠身体.js',   // 2026-11-20：桌宠身体 / 动画数据面
   'installer.nsh', // 2026-11-21：NSIS 安装脚本（把引擎包拷进安装目录）
+  '场景能力.js',   // 2026-11-25：场景能力目录现算（面板「能力」按钮 + 工具\场景能力.mjs / 工位探针读）
+  '场景配置.js',   // 2026-11-25：各场景设置项白名单（渲染层设置卡读，写盘只写白名单字段）
+  '声音.js',       // 2026-11-25：全局唯一声音层（QQ / 微信 / 飞书共用 BreezeBlue，SAPI 只兜底）
+  '数据库.js',     // 2026-11-27：M2 数据层，唯一写入入口（校验 / 原子写 / 备份 / 改前自证）
+  '桌宠进程.js',   // 2026-11-27：dsh-pet 独立模式的进程面（壳拉起 + 读端口令牌 + 退出收干净）
+  '桌宠人格.js',   // 2026-11-27：工作台 persona / 关系 / 情绪 → dsh-pet 的 name + whisperPrompt（只改这两字段）
+  '桌宠形象.js',   // 2026-11-27：形象面板数据面（读 / 写 display、size、position、fixed、font，保留其它字段）
+  '桌宠对话.js',   // 2026-11-27：桌面「对话」输入框的本地桥（投人格主会话，回复回桌面气泡）
+  '桌宠行为.js',   // 2026-11-27：动作导演（空闲时按情绪 / 作息 / 状态给 dsh-pet 派动作，不抢工作状态）
 ];
 // 这些名字出现在 GUI 根目录 = 放错地方（技能/插件属于引擎侧，见 §18）
 const WRONG_PLACE_DIRS = ['skills', 'skill', 'plugins', 'plugin', 'extensions', 'extension',
@@ -582,13 +609,23 @@ if (exists('scripts/engine-after.mjs')) {
 } else {
   warn('scripts/engine-after.mjs 缺失，跳过引擎接线核对');
 }
+// 2026-11-27 起样式拆成 styles.css + styles-<组>.css，找一条规则要扫全部（顺序见 样式分区.json）
+const readCssAll = () => {
+  const dir = path.join(ROOT, 'renderer');
+  try {
+    return fs.readdirSync(dir)
+      .filter((f) => /^styles(-[\w-]+)?\.css$/.test(f))
+      .map((f) => fs.readFileSync(path.join(dir, f), 'utf8'))
+      .join('\n');
+  } catch { return read('renderer/styles.css') }
+};
 {
   const rj = read('renderer/renderers.js');
   const adapted = (rj.match(/var\s+ADAPTED_ENGINE\s*=\s*'([^']+)'/) || [])[1];
   if (adapted) ok('壳里记录了"已验证的引擎版本"：' + adapted + '（版本不一致时品牌区小点会转琥珀色并给出提示）');
   else bad('renderer/renderers.js 里缺少 ADAPTED_ENGINE（引擎升级后就没人对账了）');
-  if (/ADAPTED_ENGINE/.test(rj) && /brand-dot-warn/.test(read('renderer/styles.css'))) ok('版本不一致的提示样式在位（brand-dot-warn）');
-  else warn('版本不一致的提示样式缺失（styles.css 里应有 .brand-dot.brand-dot-warn）');
+  if (/ADAPTED_ENGINE/.test(rj) && /brand-dot-warn/.test(readCssAll())) ok('版本不一致的提示样式在位（brand-dot-warn）');
+  else warn('版本不一致的提示样式缺失（styles-*.css 里应有 .brand-dot.brand-dot-warn）');
 }
 
 // ---------- 汇总 ----------
