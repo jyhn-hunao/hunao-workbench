@@ -1,12 +1,12 @@
 {
   "id": "social",
   "name": "社交",
-  "description": "社交：只做通道和消息。这里没有 AI 会话——消息流的来源是「胡闹的大肥鱼」人格场景的会话。通道统一收进「通道」面板（type:channels），卡片只放状态（通/待/无）、概览（账号/运行/今日/更新）、一条最近消息、问题与能立即做的动作；参数统一在右侧「设置」竖条（出站 / QQ / 群聊 / 微信 / 闸门，一项一个按钮，点开就是对应弹窗）。人格本身不在这里：回复风格、关系与情绪、安全闸门、聊天档案库在「胡闹的大肥鱼 → 设置」；本场景只留只读「闸门」状态。右侧「全部消息」是唯一消息总览（人格场景不再复制「通道消息」）。底部「SnowLuma 桥接」是 QQ 控制台面板（type:embed）。通道参数与排障口径记在 场景记忆\\社交\\，人格与对话记忆归 场景记忆\\胡闹的大肥鱼\\",
+  "description": "社交：我自己那几个号（QQ / 微信 / 飞书）的开关、参数和排障。这里没有 AI 会话——消息流的来源是「胡闹的大肥鱼」人格场景的会话。通道统一收进「通道」面板（type:channels），卡片只放状态（通/待/无）、概览（账号/运行/今日/更新）、一条最近消息、问题与能立即做的动作；参数统一在右侧「设置」竖条（出站 / QQ / 群聊 / 微信 / 闸门，一项一个按钮，点开就是对应弹窗）。人格本身不在这里：回复风格、关系与情绪、安全闸门、聊天档案库在「胡闹的大肥鱼 → 设置」；本场景只留只读「闸门」状态。右侧「全部消息」是唯一消息总览（人格场景不再复制「通道消息」）。底部「SnowLuma 桥接」是 QQ 控制台面板（type:embed）。通道参数与排障口径记在 场景记忆\\社交\\，人格与对话记忆归 场景记忆\\胡闹的大肥鱼\\",
   "layout": "grid",
   "theme": "dark",
   "cols": 24,
   "panels": [
-        {
+    {
       "id": "ch-rail",
       "title": "设置",
       "type": "rail",
@@ -16,16 +16,65 @@
       "w": 1,
       "h": 13,
       "items": [
-        {"kind":"call","label":"出站","icon":"send","open":"openChannelOrder","title":"主动出消息：微信 → QQ → 飞书 → 其它"},
-        {"kind":"call","label":"QQ","icon":"message-square","open":"openQqChannelSettings","title":"QQ 接入：接哪个号 / 哪个聊天进哪条会话"},
-        {"kind":"call","label":"群聊","icon":"users","open":"openQqReplySettings","title":"QQ 群聊与语音：群旁听 / 接话概率 / 语音 / 表情"},
-        {"kind":"call","label":"微信","icon":"message-circle","open":"openWechatSettings","title":"鲸鲸设置：账号 / 群聊触发 / 回复长度 / 后台发送"},
-        {"kind":"call","label":"闸门","icon":"radar","open":"scene-cfg:social:safety","title":"安全闸门现状（只读）"},
-        {"kind":"call","label":"控制台","icon":"monitor","open":"openSnowLumaConsole","title":"SnowLuma 桥接控制台（5099 · 弹窗内嵌网页，可复制控制台密码）"},
-        {"kind":"call","label":"能力","icon":"sparkles","open":"scene-abil:social","title":"这个场景现在能干什么：面板 / 按钮 / 常用命令（点开就是功能地图）"}
+        {
+          "kind": "call",
+          "label": "新对话",
+          "icon": "plus",
+          "open": "newMainConversation",
+          "title": "新建一条对话：所有场景一起换到新会话；旧对话保留"
+        },
+        {
+          "kind": "call",
+          "label": "出站",
+          "icon": "send",
+          "open": "openChannelOrder",
+          "title": "主动出消息：微信 → QQ → 飞书 → 其它"
+        },
+        {
+          "kind": "call",
+          "label": "QQ",
+          "icon": "message-square",
+          "open": "openQqChannelSettings",
+          "title": "QQ 接入：接哪个号 / 哪个聊天进哪条会话"
+        },
+        {
+          "kind": "call",
+          "label": "群聊",
+          "icon": "users",
+          "open": "openQqReplySettings",
+          "title": "QQ 群聊与语音：群旁听 / 接话概率 / 语音 / 表情"
+        },
+        {
+          "kind": "call",
+          "label": "微信",
+          "icon": "message-circle",
+          "open": "openWechatSettings",
+          "title": "鲸鲸设置：账号 / 群聊触发 / 回复长度 / 后台发送"
+        },
+        {
+          "kind": "call",
+          "label": "闸门",
+          "icon": "radar",
+          "open": "scene-cfg:social:safety",
+          "title": "安全闸门现状（只读）"
+        },
+        {
+          "kind": "call",
+          "label": "控制台",
+          "icon": "monitor",
+          "open": "openSnowLumaConsole",
+          "title": "SnowLuma 桥接控制台（5099 · 弹窗内嵌网页，可复制控制台密码）"
+        },
+        {
+          "kind": "call",
+          "label": "能力",
+          "icon": "sparkles",
+          "open": "scene-abil:social",
+          "title": "这个场景现在能干什么：面板 / 按钮 / 常用命令（点开就是功能地图）"
+        }
       ]
     },
-{
+    {
       "id": "ch-hub",
       "title": "通道",
       "sub": "QQ / 飞书 / 微信 · 状态 / 账号 / 今日 / 最近一条 · 参数在场景「设置」卡 · 人格表达在「胡闹的大肥鱼」",
@@ -50,7 +99,7 @@
         }
       ],
       "sessionTitle": "胡闹的大肥鱼",
-      "sessionId": "session-3b4debec-abf6-43a9-bbb6-737a265f3550",
+      "sessionId": "session-56dfa286-92cb-4cce-81e5-49be1700759a",
       "col": 1,
       "row": 1,
       "w": 16,
@@ -62,7 +111,7 @@
       "sub": "合并流 · 每个私聊/每个群独立 DSH 会话 · 可按会话筛选",
       "type": "msgflow",
       "sessionTitle": "胡闹的大肥鱼",
-      "sessionId": "session-3b4debec-abf6-43a9-bbb6-737a265f3550",
+      "sessionId": "session-56dfa286-92cb-4cce-81e5-49be1700759a",
       "aggregate": true,
       "defaultRange": "all",
       "pinTarget": [

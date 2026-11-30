@@ -1,7 +1,7 @@
 {
   "id": "code-dev",
   "name": "程序开发",
-  "description": "程序开发：写代码的统一入口，一个场景挂多个项目——AI 面板钉的是「当前项目」那条会话（会话 cwd = 项目根，所以那个仓的 AGENTS.md 自动生效）。布局：左列上 = 文件（跟着当前项目根，仍可上翻到盘符；第一行是全局搜索入口，Ctrl+Shift+F 打开居中弹窗（默认搜当前项目，也可手选具体目录），双击结果跳到预览对应行）、左列下 = Git（分支树 + 变更与提交历史，可切分支、双击文件看内容或改动）、中间 = 预览（md/代码/图片/PDF，点左边文件即看，代码默认彩色只读、Ctrl+F 文件内查找）、右列 = AI·项目 / AI多项目管理 共用同一块面板位（右侧图标条切换，不叠层）、最右侧 = 窄图标条（按钮只显示 Lucide 图标，悬停看名称；当前两个会话切换按钮，后续可加更多功能）。「AI·项目」是常驻会话（cwd = 项目根）；「AI多项目管理」是管理所有项目的入口，负责接入 / 切项目 / 跨项目规矩 / 派发任务 / 收回执，点右侧功能条切过去，再点 AI·项目切回。换项目 = 「AI·项目」标题栏的「项目」按钮（会话 / Git 仓库 / 文件面板 / 定位卡一起换，未接入的目录会先走接入脚本），也可 node 外壳\\scripts\\接入项目.mjs 手动接入；不是换场景。",
+  "description": "程序开发：写代码的统一入口，一个场景挂多个项目——AI 面板钉的是「当前项目」那条会话（会话 cwd = 项目根，所以那个仓的 AGENTS.md 自动生效）。布局：左列上 = 文件（跟着当前项目根，仍可上翻到盘符；第一行是全局搜索入口，Ctrl+Shift+F 打开居中弹窗（默认搜当前项目，也可手选具体目录），双击结果跳到预览对应行）、左列下 = Git（分支树 + 变更与提交历史，可切分支、双击文件看内容或改动）、中间 = 预览（md/代码/图片/PDF，点左边文件即看，代码默认彩色只读、Ctrl+F 文件内查找）、右列 = AI·项目（cwd = 项目根）、最右侧 = 窄图标条（按钮只显示 Lucide 图标，悬停看名称；当前端口 / 能力 / 需求三个按钮：需求按钮打开左侧抽屉 `cd-req`（需求记录：SQLite 台账、7 段模板、增删改查、复制成提示词、按创建时间看趋势、可选 UI 参考图），不占常驻网格位；后续可加更多功能）。多项目管理不再占独立面板（2026-11-27 下线，按钮与面板一起撤）：派发 / 回执走命令行与自动化（`工具\\派发.mjs --词` 自动认场景），跨项目名单由每轮注入承接。换项目 = 「AI·项目」标题栏的「项目」按钮（会话 / Git 仓库 / 文件面板 / 定位卡一起换，未接入的目录会先走接入脚本），也可 node 外壳\\scripts\\接入项目.mjs 手动接入；不是换场景。",
   "layout": "grid",
   "theme": "dark",
   "cols": 23,
@@ -54,33 +54,15 @@
       "id": "cd-ai",
       "title": "AI·项目",
       "type": "harness",
-      "sessionTitle": "mlw",
-      "sessionId": "session-14527449-637d-4713-9ef9-086d186468ff",
+      "sessionRail": false,
+      "sessionTitle": "胡闹的大肥鱼",
+      "sessionId": "session-56dfa286-92cb-4cce-81e5-49be1700759a",
       "pinTarget": [
         "mlw",
         "程序开发"
       ],
       "projectSwitch": true,
       "expand": true,
-      "col": 16,
-      "row": 1,
-      "w": 7,
-      "h": 6
-    },
-    {
-      "id": "cd-ai-home",
-      "title": "AI多项目管理",
-      "type": "harness",
-      "sessionTitle": "程序开发·工作区",
-      "sessionId": "session-e0306764-02f1-430b-a35d-959b75c62120",
-      "pinTarget": [
-        "程序开发·工作区",
-        "程序开发"
-      ],
-      "multiProject": true,
-      "drawer": "swap",
-      "swap": "cd-ai",
-      "drawerLauncher": "none",
       "col": 16,
       "row": 1,
       "w": 7,
@@ -96,11 +78,45 @@
       "w": 1,
       "h": 6,
       "items": [
-        {"kind":"base","label":"AI项目","icon":"folder-code","target":"cd-ai","close":"cd-ai-home","title":"AI·项目（当前项目会话）"},
-        {"kind":"drawer","label":"AI多项目管理","icon":"layers","target":"cd-ai-home","title":"AI多项目管理（接入 / 切项目 / 派发 / 回执）"},
-        {"kind":"call","label":"端口","icon":"network","open":"scene-cfg:code-dev:ports","title":"端口：引擎 / 站点 / 预览 / 网页版 AI 各占哪个口"},
-        {"kind":"call","label":"能力","icon":"sparkles","open":"scene-abil:code-dev","title":"这个场景现在能干什么：面板 / 按钮 / 常用命令（点开就是功能地图）"}
+        {
+          "kind": "call",
+          "label": "新对话",
+          "icon": "plus",
+          "open": "newMainConversation",
+          "title": "新建一条对话：所有场景一起换到新会话；旧对话保留"
+        },
+        {
+          "kind": "call",
+          "label": "端口",
+          "icon": "network",
+          "open": "scene-cfg:code-dev:ports",
+          "title": "端口：引擎 / 站点 / 预览 / 网页版 AI 各占哪个口"
+        },
+        {
+          "kind": "drawer",
+          "label": "需求",
+          "icon": "clipboard-list",
+          "target": "cd-req",
+          "title": "需求记录：7 段模板 + 相关表 + UI 参考图 + 创建时间趋势，可一键复制成提示词"
+        },
+        {
+          "kind": "call",
+          "label": "能力",
+          "icon": "sparkles",
+          "open": "scene-abil:code-dev",
+          "title": "这个场景现在能干什么：面板 / 按钮 / 常用命令（点开就是功能地图）"
+        }
       ]
+    },
+    {
+      "id": "cd-req",
+      "title": "需求记录",
+      "type": "requirements",
+      "drawer": "left",
+      "drawerLauncher": "none",
+      "width": 880,
+      "projectPanel": "cd-ai",
+      "sub": "SQLite 台账 · 7 段模板 · UI 参考图（可选）· 需求脉搏联动"
     },
     {
       "id": "cd-search",

@@ -1,75 +1,94 @@
 {
- "id": "self-review",
- "name": "自我复盘",
- "description": "自我复盘：右上角浏览 <工作台>\\自我复盘 的文件树；左上角大窗口**不管单击、双击还是怎么点，都只在这里预览**（md 渲染、txt/代码/json/csv 原文、图片可滚轮缩放、视频/音频、PDF、HTML 内嵌、Word/Excel/PPT 转成 PDF 后内嵌），**只有左边预览面板工具栏那个「🖥 系统默认程序打开」才会拉起外部程序**；真的看不了的（压缩包/PSD/可执行文件）给提示卡。左下角内嵌 DeepSeek 网页版（可点 ▲ 向上展开），右下角 AI 面板（内置会话「自我复盘」，同 ▲ 展开）。默认 4 列网格：上排 3+1（文件预览 75% / 库 25%），下排 2+2（网页版与 AI 各占一半）。",
- "layout": "grid",
- "theme": "dark",
- "cols": 24,
- "panels": [
+  "id": "self-review",
+  "name": "自我复盘",
+  "description": "自我复盘：回看自己的地方（日记 / 周记 / 复盘）；右上角浏览 <工作台>\\自我复盘 的文档库（可直接新建 / 编辑 / 重命名 / 删除进回收站）；左上角大窗口**不管单击、双击还是怎么点，都只在这里预览**（md 渲染、txt/代码/json/csv 原文、图片可滚轮缩放、视频/音频、PDF、HTML 内嵌、Word/Excel/PPT 转成 PDF 后内嵌），工具栏的 ✎ 可直接编辑文本类文件，**只有「🖥 系统默认程序打开」才会拉起外部程序**；真的看不了的（压缩包/PSD/可执行文件）给提示卡。左下角内嵌 DeepSeek 网页版（可点 ▲ 向上展开），右下角 AI 面板（内置会话「自我复盘」，同 ▲ 展开）。默认 4 列网格：上排 3+1（文件预览 75% / 库 25%），下排 2+2（网页版与 AI 各占一半）。",
+  "layout": "grid",
+  "theme": "dark",
+  "cols": 24,
+  "panels": [
     {
-    "id": "sr-rail",
-    "title": "设置",
-    "type": "rail",
-    "noBadge": true,
-    "col": 24,
-    "row": 1,
-    "w": 1,
-    "h": 5,
-    "items": [
-      {"kind":"call","label":"目录","icon":"book-open","open":"scene-cfg:self-review:lib","title":"复盘目录：放哪、有几篇（改完重启整壳生效）"},
-      {"kind":"call","label":"能力","icon":"sparkles","open":"scene-abil:self-review","title":"这个场景现在能干什么：面板 / 按钮 / 常用命令（点开就是功能地图）"}
-    ]
-  },
-{
-   "id": "sr-doc",
-   "title": "预览",
-   "sub": "点右上的文件就在此预览（Word / Excel / PPT / PDF 都能内嵌看；要改才用这排的 🖥 打开系统程序）",
-   "type": "review-doc",
-   "col": 1,
-   "row": 1,
-   "w": 18,
-   "h": 3
-  },
-  {
-   "id": "sr-files",
-   "title": "库",
-   "sub": "",
-   "type": "review-files",
-   "col": 19,
-   "row": 1,
-   "w": 5,
-   "h": 3
-  },
-  {
-   "id": "sr-site-bl",
-   "title": "AI·DeepSeek 网页版",
-   "sub": "chat.deepseek.com · 内置网页",
-   "type": "embed",
-   "url": "https://chat.deepseek.com/",
-   "userAgent": "chrome",
-   "expand": true,
-   "failHint": "先确认这台机器能上网（面板里就是普通的网页，不经过工作台）。还不行就点「🌐 浏览器打开」在系统浏览器里看。",
-   "offHint": "已把这个网页摘掉（省一份 guest 进程）。点「🔗 内置」切回来——登录状态记在这个面板自己的分区里（persist:embed-sr-site-bl），切回来不用重新登录。",
-   "col": 1,
-   "row": 4,
-   "w": 12,
-   "h": 2
-  },
-  {
-   "id": "sr-ai",
-   "title": "AI·自我复盘",
-   "type": "harness",
-   "sessionTitle": "自我复盘",
-   "sessionId": "session-c7cc2627-a38d-4788-8dbf-0d074e89c8bf",
-   "pinTarget": [
-    "自我复盘"
-   ],
-   "col": 13,
-   "row": 4,
-   "w": 11,
-   "h": 2
-  }
-  
- ],
- "first": false
+      "id": "sr-rail",
+      "title": "设置",
+      "type": "rail",
+      "noBadge": true,
+      "col": 24,
+      "row": 1,
+      "w": 1,
+      "h": 5,
+      "items": [
+        {
+          "kind": "call",
+          "label": "新对话",
+          "icon": "plus",
+          "open": "newMainConversation",
+          "title": "新建一条对话：所有场景一起换到新会话；旧对话保留"
+        },
+        {
+          "kind": "call",
+          "label": "目录",
+          "icon": "book-open",
+          "open": "scene-cfg:self-review:lib",
+          "title": "复盘目录：放哪、有几篇（改完重启整壳生效）"
+        },
+        {
+          "kind": "call",
+          "label": "能力",
+          "icon": "sparkles",
+          "open": "scene-abil:self-review",
+          "title": "这个场景现在能干什么：面板 / 按钮 / 常用命令（点开就是功能地图）"
+        }
+      ]
+    },
+    {
+      "id": "sr-doc",
+      "title": "预览",
+      "sub": "点右上的文件就在此预览（Word / Excel / PPT / PDF 都能内嵌看；要改才用这排的 🖥 打开系统程序）",
+      "type": "review-doc",
+      "col": 1,
+      "row": 1,
+      "w": 18,
+      "h": 3
+    },
+    {
+      "id": "sr-files",
+      "title": "库",
+      "sub": "",
+      "type": "review-files",
+      "col": 19,
+      "row": 1,
+      "w": 5,
+      "h": 3
+    },
+    {
+      "id": "sr-site-bl",
+      "title": "AI·DeepSeek 网页版",
+      "sub": "chat.deepseek.com · 内置网页",
+      "type": "embed",
+      "url": "https://chat.deepseek.com/",
+      "userAgent": "chrome",
+      "expand": true,
+      "failHint": "先确认这台机器能上网（面板里就是普通的网页，不经过工作台）。还不行就点「🌐 浏览器打开」在系统浏览器里看。",
+      "offHint": "已把这个网页摘掉（省一份 guest 进程）。点「🔗 内置」切回来——登录状态记在这个面板自己的分区里（persist:embed-sr-site-bl），切回来不用重新登录。",
+      "col": 1,
+      "row": 4,
+      "w": 12,
+      "h": 2
+    },
+    {
+      "id": "sr-ai",
+      "title": "AI·自我复盘",
+      "type": "harness",
+      "sessionRail": false,
+      "sessionTitle": "胡闹的大肥鱼",
+      "sessionId": "session-56dfa286-92cb-4cce-81e5-49be1700759a",
+      "pinTarget": [
+        "自我复盘"
+      ],
+      "col": 13,
+      "row": 4,
+      "w": 11,
+      "h": 2
+    }
+  ],
+  "first": false
 }

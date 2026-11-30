@@ -16,6 +16,7 @@
       "w": 1,
       "h": 11,
       "items": [
+        {"kind":"call","label":"新对话","icon":"plus","open":"newMainConversation","title":"新建一条对话：所有场景一起换到新会话；旧对话保留"},
         {"kind":"call","label":"策略","icon":"sliders-horizontal","open":"scene-cfg:console:tools","title":"工具策略：并发 / 输出上限 / 日志保留"},
         {"kind":"call","label":"维护","icon":"wrench","open":"scene-cfg:console:auto","title":"自动维护：整理 / 巡检 / 清缓存 / 回滚"},
         {"kind":"call","label":"能力","icon":"sparkles","open":"scene-abil:console","title":"这个场景现在能干什么：面板 / 按钮 / 常用命令（点开就是功能地图）"}
