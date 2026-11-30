@@ -1,0 +1,167 @@
+/* 样式分区 · boot（从 styles.css 拆出 · 2026-11-27 · M2）
+   原始位置 L703-864。
+   ⚠ 加载顺序就是语义：本文件里的规则会覆盖前面文件里的同名选择器，
+     顺序颠倒界面直接变样 —— 顺序由 index.html 与 样式分区.json 保证，别单改一处。 */
+
+/* ---------- 视图区 ---------- */
+.view { display: none; flex: 1; min-height: 0; }
+.view.active { display: flex; }
+
+/* 初始化失败横幅：界面出问题时给出可见线索（避免"空白窗口不知道为啥"） */
+.init-error {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 9999;
+  padding: 7px 14px; font-size: 11.5px; line-height: 1.6;
+  color: #ffd7d7; background: rgba(120, 24, 32, .94);
+  border-top: 1px solid rgba(239, 93, 109, .7);
+  font-family: var(--mono); white-space: pre-wrap; word-break: break-all;
+}
+html[data-theme="light"] .init-error { color: #7a1220; background: rgba(255, 235, 236, .97); border-top-color: rgba(217, 45, 32, .5); }
+
+/* ============ 启动加载页（Harness 引擎启动进度） ============ */
+#harness-view { position: relative; }
+.boot-overlay {
+  position: absolute; inset: 0; z-index: 6;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(1100px 560px at 50% 38%, #141c2e 0%, #0c1018 55%, #080a10 100%);
+  opacity: 1; visibility: visible;
+  transition: opacity .5s ease, visibility .5s ease;
+}
+.boot-overlay.hide { opacity: 0; visibility: hidden; }
+/* 2026-10-22：overlay 被提到 body 上之后，用 fixed 盖满整窗（不再依赖所在 .view 的尺寸）⇒
+   切到任何场景页签，启动进度/动画预览都看得见。 */
+.boot-overlay.lifted {
+  position: fixed;
+  z-index: 9998;
+}
+.boot-card { width: min(520px, 84vw); display: flex; flex-direction: column; align-items: center; gap: 13px; }
+.boot-logo {
+  width: 66px; height: 66px; border-radius: 17px;
+  /* 2026-11-13：启动页标识由 DeepSeek 鲸鱼换成工作台自有形象（同一张图的方形裁切版，已去水印） */
+  background: url('assets/workbench-logo.png') center/contain no-repeat;
+  animation: bootPulse 2.2s ease-in-out infinite;
+}
+@keyframes bootPulse {
+  0%, 100% { transform: translateY(0) scale(1); box-shadow: 0 0 0 0 rgba(79, 140, 255, .38); }
+  50% { transform: translateY(-4px) scale(1.04); box-shadow: 0 0 0 16px rgba(79, 140, 255, 0); }
+}
+.boot-title { font-size: 17px; font-weight: 800; letter-spacing: 3px; color: var(--text); }
+.boot-stage { font-size: 12.5px; color: var(--text-dim); min-height: 19px; text-align: center; }
+/* 进度条：渐变流动 + 扫光 + 光晕 */
+.boot-bar {
+  position: relative; width: 100%; height: 8px; border-radius: 6px;
+  background: rgba(255, 255, 255, .07); overflow: hidden;
+}
+.boot-bar-in {
+  height: 100%; width: 0%; border-radius: 6px;
+  background: linear-gradient(90deg, #4f8cff, #06e7e9, #4f8cff);
+  background-size: 200% 100%;
+  animation: bootFlow 1.6s linear infinite;
+  transition: width .35s cubic-bezier(.22, .61, .36, 1);
+  box-shadow: 0 0 12px rgba(6, 231, 233, .55);
+}
+@keyframes bootFlow { 0% { background-position: 0% 0; } 100% { background-position: 200% 0; } }
+.boot-bar::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .3), transparent);
+  transform: translateX(-100%);
+  animation: bootSweep 1.9s ease-in-out infinite;
+}
+@keyframes bootSweep { 0% { transform: translateX(-100%); } 55%, 100% { transform: translateX(100%); } }
+.boot-meta {
+  width: 100%; display: flex; justify-content: space-between; gap: 10px;
+  font-family: var(--mono); font-size: 10.5px; color: var(--text-dim);
+}
+.boot-meta > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 加载页操作区：「立即进入」常驻，「重试启动」仅失败态出现 */
+.boot-actions { display: flex; align-items: center; gap: 9px; margin-top: 3px; }
+.boot-btn {
+  padding: 7px 18px; font-size: 12.5px; cursor: pointer;
+  color: var(--text); background: var(--bg-panel);
+  border: 1px solid var(--border); border-radius: 9px;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.boot-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.boot-hint { font-size: 10.5px; color: var(--text-dim); opacity: .8; text-align: center; }
+.boot-retry {
+  margin-top: 0; padding: 7px 18px; font-size: 12.5px; cursor: pointer;
+  color: var(--accent); background: var(--accent-soft);
+  border: 1px solid rgba(79, 140, 255, .45); border-radius: 9px;
+  transition: all .15s;
+}
+.boot-retry:hover { background: rgba(79, 140, 255, .22); }
+/* 首启下载引擎：缺引擎时唯一的主动作（描边 + 强调色，比「重试」更重；不写死颜色，跟主题走） */
+.boot-download {
+  margin-top: 0; padding: 8px 20px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  color: var(--accent); background: var(--accent-soft);
+  border: 1px solid var(--accent); border-radius: 9px;
+  box-shadow: 0 0 10px var(--accent-soft);
+  transition: background .15s, box-shadow .15s;
+}
+.boot-download:hover { background: var(--accent); color: var(--bg); box-shadow: 0 0 14px var(--accent-line, var(--accent-soft)); }
+/* 失败态：进度条转红、标题区提示 */
+.boot-overlay.err .boot-bar-in { background: linear-gradient(90deg, #e5484d, #ff9a9a); box-shadow: 0 0 12px rgba(229, 72, 77, .5); animation: none; }
+.boot-overlay.err .boot-stage { color: var(--err); font-weight: 600; }
+.boot-overlay.err .boot-logo { animation: none; opacity: .65; }
+/* 浅色主题 */
+html[data-theme="light"] .boot-overlay {
+  background: radial-gradient(1100px 560px at 50% 38%, #ffffff 0%, #eef2f8 55%, #e6ebf3 100%);
+}
+html[data-theme="light"] .boot-bar { background: rgba(15, 23, 42, .10); }
+html[data-theme="light"] .boot-logo { filter: none; }
+
+.harness-webview {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: var(--bg);
+}
+
+/* ---------- 本地场景网格 ---------- */
+#scenario-view { flex-direction: column; padding: 10px; }
+/* 2026-11-18 场景暂存：一个场景一个 stage，切走只隐藏、不销毁（回访不再重载 webview）。
+   · #scene-stages 是舞台容器；活动 stage 带 .active
+   · id="grid" 只在活动 stage 的网格上（renderer.js 切换时转移）⇒ 下面 #grid 那套规则照旧生效 */
+#scene-stages { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+/* 非活动场景：绝对定位叠在同一块区域 + opacity:0（⛔ 不用 display:none —— Electron 的 <webview> 是独立
+   guest view，display:none 既挡不住它露出来，又会让它的尺寸塌成 0；用「同尺寸 + 透明」保住页面布局与滚动位置） */
+.scene-stage {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  z-index: 0;
+}
+.scene-stage.active {
+  position: relative; inset: auto;
+  flex: 1; min-height: 0;
+  opacity: 1; visibility: visible; pointer-events: auto;
+  z-index: 1;
+}
+/* 底部菜单栏 —— ⚠ 2026-09-20 起**运行时不再出现**：那条底栏的「序号」开关已被
+   renderers.js 的 moveSceneToggleToTopbar() 搬进顶栏（样式见 .tb-badges），底栏整个从 DOM 摘掉，
+   腾出的 ~50px 由 #grid（flex:1）吃掉。下面这几条规则**保留**只为兜住 index.html 里那段未删的标记，
+   别以为界面里还有这条底栏；要真删就 index.html + 这里 + renderers.js 三处一起删。 */
+#scenario-footer {
+  flex-shrink: 0; margin-top: 10px;
+  background: var(--bg-panel); border: 1px solid var(--border); border-radius: 10px;
+}
+.sf-inner { display: flex; align-items: center; gap: 10px; padding: 7px 12px; }
+.sf-label { color: var(--text-dim); font-size: 11px; font-weight: 600; }
+.sf-btn {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+  color: var(--text); font-size: 12px; padding: 4px 12px; cursor: pointer; transition: all .15s;
+}
+.sf-btn:hover { border-color: var(--accent); color: var(--accent); }
+/* 每个场景的网格都是 .scene-grid：非活动 stage 也要保持同一套网格布局（webview 尺寸不变、切回来不重排）。
+   活动那一份额外带 id="grid"，供 renderers.js 的 getElementById('grid') 找到。 */
+#grid, .scene-grid {
+  display: grid;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: repeat(4, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+  grid-auto-flow: row;
+  position: relative;   /* 面板展开时作为覆盖层的定位基准 */
+}
+

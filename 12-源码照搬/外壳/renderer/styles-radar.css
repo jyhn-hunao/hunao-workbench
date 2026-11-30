@@ -1,0 +1,784 @@
+/* 样式分区 · radar（从 styles.css 拆出 · 2026-11-27 · M2）
+   原始位置 L3634-4412。
+   ⚠ 加载顺序就是语义：本文件里的规则会覆盖前面文件里的同名选择器，
+     顺序颠倒界面直接变样 —— 顺序由 index.html 与 样式分区.json 保证，别单改一处。 */
+
+/* ==================== 盘中雷达（radar 面板 · 2026-10-13）==================== */
+.radar-panel { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; overflow: auto; }
+.rd-root { display: flex; flex-direction: column; gap: 8px; }
+/* 2026-10-14：「提示」页合并后，上方雷达块 ↔ 下方提示区（规则 / 命中日志）之间的分隔 */
+.rd-zone { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px;
+  border-bottom: 1px dashed rgba(255,255,255,.12); margin-bottom: 8px; }
+html[data-theme="light"] .rd-zone { border-bottom-color: rgba(15,23,42,.14); }
+
+/* ==================== 2026-10-14：选股建议·页签居中按比例 + 置顶提示条 ==================== */
+/* 4 个页签独占一行、等宽平分（按比例），刷新行情另起一行居中；原来靠右挤成一坨还要折行 */
+.panel-head .scr-head-acts { margin-left: 0; width: 100%; justify-content: center; }
+.scr-head-acts .scr-modes { flex: 1 1 100%; display: flex; gap: 4px; }
+.scr-head-acts .scr-mode { flex: 1 1 0; min-width: 0; text-align: center; padding: 3px 4px; }
+.scr-head-acts .scr-refresh { margin: 0 auto; }
+
+/* ---------- 2026-10-15：ⓘ + 刷新行情 并进「选股建议」标题行；页签独占下一行 ----------
+   原来「刷新行情」自己占一整行（在页签下面居中）⇒ 标题行空着、内容区少一行。
+   现在：标题行 = 选股建议 …………… [ⓘ][🔄 刷新行情]（靠右），页签行 width:100% 折到下一行。 */
+.panel-head.scr-head { flex-wrap: wrap; row-gap: 4px; }
+.scr-head-title-acts { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.scr-head-title-acts .scr-refresh { margin: 0; padding: 2px 9px; font-size: 11px; }
+.scr-info {
+  width: 18px; height: 18px; padding: 0; line-height: 1; font-size: 11.5px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border); border-radius: 50%;
+  background: transparent; color: var(--text-dim);
+}
+.scr-info:hover { color: var(--accent); border-color: rgba(79,140,255,.45); }
+/* 扫描口径那一段默认收起（内容走 ⓘ 的悬停 tooltip）；点 ⓘ 摊开/收起 */
+.scr-status.scr-status-hide { display: none; }
+
+/* 置顶"最新命中"横幅：sticky 在页面最上方，规则命中 / 雷达命中都弹在这一行，不用往下翻 */
+.rd-alertbar {
+  position: sticky; top: 0; z-index: 6; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px;
+  padding: 7px 9px; border-radius: 10px; font-size: 12.5px; line-height: 1.5; cursor: default;
+  border: 1px solid rgba(255,255,255,.14); background: rgba(17,21,32,.94);
+}
+.rd-alertbar.empty { opacity: .6; font-size: 12px; }
+.rd-alertbar.risk { border-color: rgba(255,107,107,.6); background: rgba(58,20,24,.95); }
+.rd-alertbar.opp  { border-color: rgba(49,208,165,.6);  background: rgba(11,44,37,.95); }
+.rd-alertbar.info { border-color: rgba(255,209,102,.5); background: rgba(46,39,14,.95); }
+.rd-alertbar .t { font-weight: 600; }
+.rd-alertbar .m { opacity: .92; }
+.rd-alertbar .n { margin-left: auto; opacity: .72; white-space: nowrap; font-size: 11.5px; }
+.rd-src { opacity: .6; font-size: 11px; }
+html[data-theme="light"] .rd-alertbar { background: #fff; }
+html[data-theme="light"] .rd-alertbar.risk { background: #fff1f1; }
+html[data-theme="light"] .rd-alertbar.opp { background: #eefaf6; }
+html[data-theme="light"] .rd-alertbar.info { background: #fff9e8; }
+.rd-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; opacity: .92; }
+.rd-dot { width: 8px; height: 8px; border-radius: 50%; background: #6b7280; }
+.rd-dot.on { background: var(--down); box-shadow: 0 0 7px var(--down); }
+.rd-err { color: #ffb4a2; }
+.rd-flash { border-radius: 10px; padding: 10px 12px; line-height: 1.55; font-size: 13px;
+  border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04); }
+.rd-flash.empty { opacity: .6; font-size: 12px; }
+.rd-flash.risk { border-color: rgba(255,107,107,.55); background: rgba(255,107,107,.12); }
+.rd-flash.opp  { border-color: rgba(49,208,165,.55);  background: rgba(49,208,165,.12); }
+.rd-flash.info { border-color: rgba(255,209,102,.45); background: rgba(255,209,102,.09); }
+.rd-flash .t { font-weight: 600; margin-right: 6px; }
+.rd-flash .m { opacity: .78; font-size: 12px; }
+.rd-flash .b { display: block; margin-top: 4px; opacity: .88; font-size: 12px; }
+.rd-holds { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.rd-hold { border: 1px solid rgba(255,255,255,.10); border-radius: 9px; padding: 7px 10px; background: rgba(255,255,255,.03); }
+.rd-hold .n { font-size: 12px; opacity: .85; }
+.rd-hold .p { font-size: 17px; font-weight: 600; margin-top: 2px; letter-spacing: .3px; }
+.rd-hold .s { font-size: 11px; opacity: .68; margin-top: 2px; }
+.rd-up { color: var(--up); }
+.rd-dn { color: var(--down); }
+.rd-sec { font-size: 12px; opacity: .8; margin-top: 4px; }
+.rd-boards { display: flex; flex-direction: column; gap: 3px; }
+.rd-bd { display: flex; gap: 10px; align-items: baseline; font-size: 12px; padding: 4px 7px;
+  border-radius: 6px; background: rgba(255,255,255,.03); }
+.rd-bd .nm { min-width: 110px; }
+/* 机会池（2026-10-14）：拉涨即进池，A/B/C/D 分档只影响"弹不弹"，池子一律全收 */
+.rd-opps { display: flex; flex-direction: column; gap: 3px; }
+.rd-opp-hd { display: flex; gap: 6px; flex-wrap: wrap; font-size: 11px; padding: 2px 0; }
+.rd-opp-t { border-radius: 4px; padding: 1px 6px; background: rgba(255,255,255,.05); opacity: .82; }
+.rd-opp { display: flex; gap: 9px; align-items: baseline; font-size: 12px; padding: 4px 7px;
+  border-radius: 6px; background: rgba(255,255,255,.03); }
+.rd-opp .nm { min-width: 86px; }
+.rd-opp .p { opacity: .68; }
+.rd-opp.sel { cursor: pointer; }
+.rd-opp.sel:hover { background: rgba(255,255,255,.07); }
+.rd-opp-tag { border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 600; }
+.rd-tA { color: var(--up); border: 1px solid rgba(255,107,107,.45); }
+.rd-tB { color: #ffa94d; border: 1px solid rgba(255,169,77,.45); }
+.rd-tC { color: #4dabf7; border: 1px solid rgba(77,171,247,.4); }
+.rd-tD { color: #adb5bd; border: 1px solid rgba(173,181,189,.35); }
+html[data-theme="light"] .rd-opp { background: rgba(15,23,42,.03); }
+html[data-theme="light"] .rd-opp-t { background: rgba(15,23,42,.05); }
+/* ---- 机会池打分（2026-10-14 用户要求：给票打分 / 不能全部打板）----
+   分数徽章 + 动作标签 + 一行具体理由；动作色相按"能不能动手"排（封板红 → 回避灰划线） */
+.rd-score { border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 700; font-family: var(--mono);
+  border: 1px solid rgba(255,255,255,.18); color: var(--text-dim); flex: none; }
+.rd-score.hi  { color: #35b8e0; border-color: rgba(53,184,224,.45); background: rgba(53,184,224,.1); }
+.rd-score.mid { color: var(--ok); border-color: rgba(34,192,124,.45); background: rgba(34,192,124,.1); }
+.rd-score.lo  { color: var(--warn); border-color: rgba(240,180,41,.45); background: rgba(240,180,41,.1); }
+.rd-score.bad { color: #f0495b; border-color: rgba(240,73,91,.45); background: rgba(240,73,91,.1); }
+.mk-act { border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 600; white-space: nowrap;
+  border: 1px solid rgba(255,255,255,.18); color: var(--text-dim); flex: none; }
+.mk-act-seal  { color: var(--up); border-color: rgba(255,107,107,.5); background: rgba(255,107,107,.10); }
+.mk-act-board { color: #ff922b; border-color: rgba(255,146,43,.5);  background: rgba(255,146,43,.10); }
+.mk-act-chase { color: var(--warn); border-color: rgba(240,180,41,.45); background: rgba(240,180,41,.08); }
+.mk-act-dip   { color: var(--ok); border-color: rgba(34,192,124,.45); background: rgba(34,192,124,.08); }
+.mk-act-watch { color: #8a94a6; }
+.mk-act-avoid { color: #6b7280; border-color: rgba(107,114,128,.45); text-decoration: line-through; }
+/* 池子行改成两行：① 分/档/动作/名/涨幅 ② 一句具体理由（换手→参与方式） */
+.rd-opp2 { display: block; }
+.rd-opp-l1 { display: flex; gap: 7px; align-items: center; min-width: 0; }
+.rd-opp-l1 .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-why { font-size: 11px; opacity: .62; margin-top: 2px; line-height: 1.45; }
+.rd-act-hd { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; font-size: 11px; padding: 2px 0 4px; }
+.rd-sort { margin-left: auto; font-size: 11px; padding: 1px 7px; }
+/* 持仓卡可点击（2026-10-14：左边持仓票也要能点开看） */
+.rd-holds .rd-hold.sel { cursor: pointer; transition: background .12s ease, border-color .12s ease; }
+.rd-holds .rd-hold.sel:hover { background: rgba(79,140,255,.08); border-color: rgba(79,140,255,.45); }
+/* ---- 情绪页签左右分栏：**已废弃**（2026-10-14 二次修正：机会池改成单开一页 ⇒ 情绪回归单栏）。
+   类名留着不影响任何东西，将来真要用再复；别照它改情绪页签的结构。 ---- */
+.scr-split { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.scr-split-l { flex: 1.35 1 170px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.scr-split-r { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.opp-acts { display: flex; gap: 5px; flex-wrap: wrap; }
+/* ---- 🚀 机会池页（2026-10-14 二次修正：从情绪里拆出来，单开一页） ---- */
+.opp-pg-sum { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; margin: 4px 0 7px; }
+.opp-pg-sort { margin-left: auto; font-size: 11px; padding: 1px 7px; }
+.opp-line { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; margin-top: 3px; }
+.opp-why { font-size: 11px; opacity: .64; line-height: 1.45; }
+.rd-events { display: flex; flex-direction: column; }
+.rd-ev { display: flex; gap: 8px; align-items: baseline; font-size: 12px; padding: 5px 6px;
+  border-bottom: 1px solid rgba(255,255,255,.06); }
+.rd-ev .tm { opacity: .5; min-width: 42px; }
+.rd-ev .tag { border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; font-size: 11px; opacity: .85; white-space: nowrap; }
+.rd-ev .tx { flex: 1; }
+.rd-ev.sel { cursor: pointer; }
+.rd-ev.sel:hover { background: rgba(255,255,255,.05); }
+.rd-btn { border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.05); color: inherit;
+  border-radius: 6px; padding: 3px 8px; font-size: 12px; cursor: pointer; }
+.rd-btn:hover { background: rgba(255,255,255,.1); }
+.rd-btn.on { border-color: rgba(49,208,165,.6); color: var(--down); }
+.rd-empty { opacity: .5; font-size: 12px; padding: 5px 0; }
+html[data-theme="light"] .rd-hold,
+html[data-theme="light"] .rd-bd { background: rgba(15,23,42,.03); }
+html[data-theme="light"] .rd-flash { background: rgba(15,23,42,.03); }
+
+/* ============ 顶栏状态区（2026-10-16 新增：压力灯 / 谁在等我 / 快照回滚）============
+   位置：作为 #titlebar 的第三个 flex 子元素（#titlebar 是 space-between ⇒ 正好落在
+        品牌区与右侧按钮之间那片空地里）。
+   ⚠ 必须 no-drag：#titlebar 整条是 app-region:drag，而拖拽区**不投递鼠标事件**
+     ⇒ 不写 no-drag 的话 hover 与点击全部失效（品牌区当年踩过同一个坑）。 */
+.tbs-wrap { display: flex; align-items: center; gap: 8px; -webkit-app-region: no-drag; padding: 0 10px; }
+.tbs-pill {
+  display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 11px;
+  background: rgba(255,255,255,.05); border: 1px solid var(--border); color: var(--text-dim);
+  font-size: 11.5px; line-height: 1; cursor: pointer; -webkit-app-region: no-drag;
+  font-family: inherit; transition: background .12s, color .12s, border-color .12s;
+}
+.tbs-pill:hover { background: var(--bg-panel-hover); color: var(--text); }
+.tbs-pill svg { display: block; flex-shrink: 0; }
+.tbs-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: #5b6472; }
+.tbs-dot.ok { background: #3fb950; box-shadow: 0 0 4px rgba(63,185,80,.55); }
+.tbs-dot.warn { background: #e3b341; box-shadow: 0 0 4px rgba(227,179,65,.55); }
+.tbs-dot.bad { background: #e5484d; box-shadow: 0 0 5px rgba(229,72,77,.7); animation: tbsPulse 1.6s ease-in-out infinite; }
+@keyframes tbsPulse { 0%,100% { opacity: 1 } 50% { opacity: .45 } }
+@media (prefers-reduced-motion: reduce) { .tbs-dot.bad { animation: none } }
+.tbs-badge {
+  min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: #e5484d; color: #fff;
+  font-size: 10px; line-height: 15px; text-align: center; font-weight: 600;
+}
+.tbs-pop {
+  position: fixed; z-index: 99999; min-width: 330px; max-width: 560px; max-height: 64vh; overflow: auto;
+  background: #12161f; border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0,0,0,.5); padding: 10px 12px; -webkit-app-region: no-drag;
+}
+.tbs-pop-h { font-size: 12.5px; font-weight: 600; color: var(--text); margin-bottom: 2px; }
+.tbs-pop-sub { font-size: 11px; color: var(--text-dim); margin-bottom: 8px; word-break: break-all; }
+.tbs-pop-hint { font-size: 11px; color: var(--text-dim); }
+.tbs-pop-list { display: flex; flex-direction: column; }
+.tbs-row { display: flex; align-items: flex-start; gap: 8px; padding: 6px; border-radius: 6px; cursor: pointer; }
+.tbs-row:hover { background: var(--bg-panel-hover); }
+.tbs-row-mid { min-width: 0; flex: 1; }
+.tbs-row-t { font-size: 12px; color: var(--text); }
+.tbs-row-s { font-size: 11px; color: var(--text-dim); word-break: break-word; }
+.tbs-pop-f {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border);
+}
+.tbs-btn {
+  height: 24px; padding: 0 10px; border-radius: 6px; background: rgba(255,255,255,.06);
+  border: 1px solid var(--border); color: var(--text); font-size: 11.5px; cursor: pointer; font-family: inherit;
+}
+.tbs-btn:hover { background: var(--bg-panel-hover); }
+.tbs-btn.danger { color: #ffb3b5; border-color: rgba(229,72,77,.5); }
+.tbs-btn.danger:hover { background: rgba(229,72,77,.16); }
+/* 桌宠待办（dsh-pet /todos 收进顶栏，2026-11-20） */
+.tbs-todo-add { display: flex; gap: 6px; align-items: center; margin: 4px 0 6px; }
+.tbs-todo-input {
+  flex: 1; min-width: 0; height: 26px; padding: 0 8px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--bg-panel); color: var(--text);
+  font-family: inherit; font-size: 12px;
+}
+.tbs-todo-input:focus { outline: 1px solid var(--accent); outline-offset: -1px; }
+.tbs-todo-row { align-items: center; cursor: default; }
+.tbs-todo-check { flex: 0 0 auto; width: 14px; height: 14px; accent-color: var(--accent); cursor: pointer; }
+
+/* 环境适配（⋯ 更多 → 环境适配）：整台工作台的体检 / 自愈，不是某个场景的配置 */
+.tbs-env-row { display: flex; gap: 8px; align-items: flex-start; padding: 4px 8px; }
+.tbs-env-dot { flex: 0 0 14px; font-size: 12px; line-height: 1.5; text-align: center; }
+.tbs-env-dot.ok { color: var(--ok); }
+.tbs-env-dot.warn { color: var(--warn); }
+.tbs-env-dot.bad { color: var(--err); }
+.tbs-env-mid { flex: 1 1 auto; min-width: 0; }
+.tbs-env-t { font-size: 12px; color: var(--text); }
+.tbs-env-s { font-size: 11px; color: var(--text-dim); line-height: 1.5; word-break: break-all; }
+.tbs-env-foot { display: flex; gap: 6px; align-items: center; padding: 6px 8px 2px; flex-wrap: wrap; }
+.tbs-toasts { position: fixed; right: 14px; bottom: 14px; z-index: 99999; display: flex; flex-direction: column; gap: 8px; }
+.tbs-toast {
+  background: #12161f; border: 1px solid var(--border); border-left: 3px solid #3fb950; border-radius: 8px;
+  padding: 8px 12px; font-size: 12px; color: var(--text); box-shadow: 0 10px 26px rgba(0,0,0,.45);
+  max-width: 460px; transition: opacity .25s, transform .25s;
+  cursor: pointer; white-space: normal; word-break: break-word;   /* 点一下关闭；长 id/路径换行不截断 */
+}
+.tbs-toast.bad { border-left-color: #e5484d; }
+.tbs-toast.out { opacity: 0; transform: translateX(8px); }
+/* ---- 顶栏状态区 v2 追加（2026-10-16）：挪到最右边 + ⋯ 菜单 / 用量条 / 折叠全文 ---- */
+.tbs-wrap { padding: 0 8px 0 4px; }                 /* 现在插在 .titlebar-controls 里、─ □ ✕ 之前 */
+.tbs-pop { min-width: 360px; }
+.tbs-row-ico { width: 16px; text-align: center; font-size: 12px; flex-shrink: 0; }
+.tbs-caret { color: var(--text-dim); font-size: 11px; flex-shrink: 0; }
+.tbs-col { flex-direction: column; align-items: stretch; gap: 0; }
+.tbs-full {
+  font-size: 11.5px; color: var(--text); background: rgba(255,255,255,.04);
+  border-left: 2px solid var(--border); border-radius: 6px; padding: 7px 9px; margin: 2px 0 4px 22px;
+  white-space: pre-wrap; word-break: break-word; line-height: 1.55;
+}
+.tbs-acts { display: flex; align-items: center; gap: 8px; margin: 0 0 6px 22px; }
+.tbs-pct { font-size: 11.5px; font-weight: 600; flex-shrink: 0; color: var(--text-dim); }
+.tbs-pct.ok { color: #3fb950; }
+.tbs-pct.warn { color: #e3b341; }
+.tbs-pct.bad { color: #e5484d; }
+.tbs-acc { margin: 4px 0 8px 22px; display: flex; flex-direction: column; gap: 6px; }
+.tbs-disk { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--text-dim); }
+.tbs-disk-n { width: 24px; color: var(--text); flex-shrink: 0; }
+.tbs-bar { flex: 0 0 84px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.09); overflow: hidden; }
+.tbs-bar-f { height: 100%; border-radius: 3px; background: #3fb950; transition: width .25s; }
+.tbs-bar-f.warn { background: #e3b341; }
+.tbs-bar-f.bad { background: #e5484d; }
+.tbs-disk-v { flex: 1; }
+.tbs-input {
+  height: 26px; border-radius: 6px; background: rgba(0,0,0,.35); border: 1px solid var(--border);
+  color: var(--text); font-size: 12px; padding: 0 8px; font-family: inherit; width: 100%;
+}
+.tbs-input:focus { outline: none; border-color: var(--accent); }
+.tbs-md { font-size: 11.5px; color: var(--text-dim); line-height: 1.5; word-break: break-word; }
+.tbs-more { font-size: 15px; line-height: 1; letter-spacing: 1px; }
+
+/* ===== 顶栏「助手」列表里的"正在干活"呼吸灯（2026-10-16）
+   判据与场景标签的 .tab-working 完全同一处（renderers.js 的 glowReadState）⇒ 观感也照它来（蓝色呼吸）。 */
+@keyframes tbs-work-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(90, 190, 255, .55), 0 0 6px rgba(90, 190, 255, .25); background: #5abeff; }
+  50%      { box-shadow: 0 0 0 3px rgba(90, 190, 255, .14), 0 0 12px rgba(90, 190, 255, .60); background: #7fd0ff; }
+}
+.tbs-dot.tbs-work { background: #5abeff; animation: tbs-work-pulse 1.8s ease-in-out infinite; }
+html[data-theme="light"] .tbs-dot.tbs-work { animation-name: none; box-shadow: 0 0 6px rgba(37, 120, 220, .45); background: #2578dc; }
+@media (prefers-reduced-motion: reduce) {
+  .tbs-dot.tbs-work { animation: none; box-shadow: 0 0 8px rgba(90, 190, 255, .6); background: #5abeff; }
+}
+
+/* ===== 体检卡：逐项明细（2026-10-16 晚）=====
+   每条 = 加粗 name + 小字 detail（最多 3 行，超出截断；点一下复制全文）。 */
+.tbs-hd-item { padding: 3px 0 5px 10px; margin: 2px 0 2px 10px; border-left: 2px solid rgba(255, 255, 255, .10); }
+.tbs-hd-name { font-weight: 600; font-size: 12px; }
+.tbs-hd-detail { font-size: 11px; opacity: .74; line-height: 1.45; margin-top: 2px; cursor: copy; word-break: break-all;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tbs-hd-detail:hover { opacity: 1; }
+html[data-theme="light"] .tbs-hd-item { border-left-color: rgba(0, 0, 0, .12); }
+
+/* ===== 顶栏「负载胶囊」（2026-10-19 宿主：替掉 N 卡挡信息的浮层）===== */
+/* 2026-10-19 宿主：胶囊「上下要匀、再大一点点」⇒ 高度 22→26、左右 9→13、字号 11.5→12.5，
+   并把 CPU/GPU 两块各自做成 flex 居中（原来靠 line-height:1 的基线对齐，粗体数字看着会偏上）。 */
+.tbs-pill.tbs-load {
+  height: 26px; padding: 0 13px; border-radius: 13px; gap: 14px;
+  /* 2026-10-19 宿主：浅蓝底 + 上下真居中（原来靠 line-height 看着偏上） */
+  background: rgba(90, 190, 255, .13); border-color: rgba(90, 190, 255, .34); color: #cfe6ff;
+  justify-content: center; line-height: 26px;
+  font-size: 12.5px; line-height: 1; align-items: center; box-sizing: border-box;
+}
+.tbs-load .tbs-txt { display: inline-flex; align-items: baseline; gap: 4px; line-height: 26px; white-space: nowrap; }
+.tbs-load .tbs-k { opacity: .78; font-weight: 500; }
+.tbs-pill.tbs-load:hover { background: rgba(90, 190, 255, .2); border-color: rgba(90, 190, 255, .5); color: #e6f2ff; }
+
+/* 2026-10-19 宿主：胶囊在标题栏里偏高 ⇒ 自己垂直居中（父级是 flex(stretch) 还是 block 都管用） */
+.tbs-pill.tbs-load {
+  align-self: center;        /* flex 父级：按交叉轴居中 */
+  margin: auto 0;            /* 兜底：stretch 布局里靠 auto 外边距居中 */
+  vertical-align: middle;    /* 再兜一层：万一父级是 block/inline */
+}
+#tbs-wrap { align-self: center; }
+.tbs-load b { font-variant-numeric: tabular-nums; }
+.tbs-load b { font-weight: 700; }
+.tbs-load.warn b { color: #f5a524; }
+.tbs-load.bad b { color: #e5534b; }
+
+/* ===== 顶栏弹层「手感 + 美化」（2026-10-19 宿主：「打开太生硬，优化并美化一下」）=====
+   做法：0.16s 淡入 + 轻微下移/微缩，圆角 12、细边框、双层阴影、内边距放松；
+   ⛔ 不用 backdrop-filter（模糊会让 GPU 常驻合成 —— 昨晚刚算过那 0.43 核的账）。 */
+@keyframes tbsPopIn { from { opacity: 0; transform: translateY(-5px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes tbsFadeIn { from { opacity: 0 } to { opacity: 1 } }
+.tbs-pop {
+  animation: tbsPopIn .16s cubic-bezier(.2, .8, .3, 1);
+  transform-origin: top right;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #161b25 0%, #10141c 100%);
+  border: 1px solid rgba(255, 255, 255, .085);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .60), 0 2px 8px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .04);
+  padding: 12px 14px;
+}
+.tbs-pop-h { font-size: 13px; letter-spacing: .2px; }
+.tbs-pop-sub, .tbs-pop-hint { line-height: 1.5; }
+.tbs-row { padding: 7px 8px; border-radius: 8px; transition: background .12s ease; }
+.tbs-btn { border-radius: 7px; transition: background .12s, border-color .12s, color .12s; }
+.tbs-toast { animation: tbsFadeIn .18s ease-out; }
+/* 顶栏胶囊的点击手感（原来点了毫无反馈 ⇒ 显得生硬） */
+.tbs-pill { transition: background .14s, color .14s, border-color .14s, transform .09s ease; }
+.tbs-pill:active { transform: scale(.96); }
+html[data-theme="light"] .tbs-pop { background: #fff; border-color: rgba(0, 0, 0, .10); box-shadow: 0 18px 44px rgba(0, 0, 0, .18); }
+@media (prefers-reduced-motion: reduce) { .tbs-pop, .tbs-toast { animation: none; } }
+
+/* ===================== 框架「科技化 · 年轻化」外观（2026-10-19 宿主点名）=====================
+   只动**形状 / 描边 / 阴影 / 背景渐变 / 过渡**这几样 —— 
+   ⛔ 不用 backdrop-filter（模糊会让 GPU 常驻合成，昨晚刚算过 0.43 核的账）
+   ⛔ 不加任何常驻动画（省电）；加的都是静态层，只在 hover/展开时有一次 0.18s 过渡。
+   ★ 全部写在文件末尾、用同名选择器覆盖 ⇒ 想整体回滚：删掉本段即可。 */
+:root {
+  --tech-line: rgba(122, 178, 255, .16);      /* 面板描边 */
+  --tech-line-2: rgba(122, 178, 255, .34);    /* 高亮/展开态 */
+  --tech-top: rgba(255, 255, 255, .045);      /* 顶部内高光 */
+}
+#grid, .scene-grid { gap: 12px; }              /* 面板之间多 2px 呼吸 */
+
+.panel {
+  position: relative;                         /* 给顶部那根渐变亮线做锚点（原本没有 position） */
+  border-radius: 12px;
+  border-color: var(--tech-line);
+  background:
+    linear-gradient(180deg, rgba(122, 178, 255, .055) 0, rgba(122, 178, 255, 0) 150px),
+    var(--bg-panel);
+  box-shadow: inset 0 1px 0 var(--tech-top), 0 8px 22px rgba(0, 0, 0, .22);
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+/* 顶边一根"发光细线"：中间亮、两端淡出 —— 最便宜也最像"科技感"的一笔 */
+.panel::before {
+  content: ''; position: absolute; top: 0; left: 10%; right: 10%; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--tech-line-2), transparent);
+  pointer-events: none; z-index: 3;
+}
+.panel:hover {
+  border-color: rgba(122, 178, 255, .26);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 10px 26px rgba(0, 0, 0, .3);
+}
+.panel.panel-expanded {
+  border-color: rgba(122, 178, 255, .36);
+  box-shadow: 0 0 0 1px rgba(122, 178, 255, .14), 0 18px 44px rgba(0, 0, 0, .38);
+}
+/* 标题行：原来是一块死色 #161b27 ⇒ 换成"上亮下淡"的渐变 + 一条更细的分隔线 */
+.panel-head {
+  background: linear-gradient(180deg, rgba(122, 178, 255, .05) 0, rgba(22, 27, 39, .92) 100%);
+  border-bottom-color: rgba(122, 178, 255, .10);
+}
+.panel-slot { border-radius: 12px; }
+
+/* —— 浅色主题：同一套形，换成"蓝调极淡"的底 —— */
+html[data-theme="light"] {
+  --tech-line: rgba(37, 99, 235, .16);
+  --tech-line-2: rgba(37, 99, 235, .34);
+  --tech-top: rgba(255, 255, 255, .9);
+}
+html[data-theme="light"] .panel {
+  border-color: var(--tech-line);
+  background:
+    linear-gradient(180deg, rgba(37, 99, 235, .045) 0, rgba(37, 99, 235, 0) 150px),
+    #ffffff;
+  box-shadow: inset 0 1px 0 var(--tech-top), 0 6px 18px rgba(15, 23, 42, .07);
+}
+html[data-theme="light"] .panel:hover { border-color: rgba(37, 99, 235, .30); box-shadow: inset 0 1px 0 var(--tech-top), 0 8px 22px rgba(15, 23, 42, .10); }
+html[data-theme="light"] .panel-head { background: linear-gradient(180deg, rgba(37, 99, 235, .045) 0, #f7f9fc 100%); border-bottom-color: rgba(37, 99, 235, .10); }
+
+/* ==========================================================================================
+   2026-10-19（宿主定 · 方向 A「更精致」· dg-dsh 派单）—— 视觉精致化一层
+   ⛔ 只改：颜色 / 圆角 / 阴影 / 过渡 / 滚动条 / 焦点环 / 对齐
+   ⛔ 不改：display / position / grid / flex 结构、不删元素、不改面板尺寸
+   ★ 全部追加在文件末尾用同名选择器覆盖 ⇒ 想整体回滚：删掉本段（或 restore-gui 回滚快照）。
+   ========================================================================================== */
+
+/* ---- ① 设计令牌（一处定义，后面全部引用）---- */
+:root {
+  /* 圆角 3 档 */
+  --r-sm: 8px; --r-md: 12px; --r-lg: 16px;
+  /* 间距 5 档 */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px;
+  /* 字号 4 档 */
+  --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; --fs-lg: 16px;
+  /* 阴影 3 档（低/中/高） */
+  --sh-1: 0 1px 2px rgba(0, 0, 0, .28);
+  --sh-2: 0 6px 18px rgba(0, 0, 0, .30);
+  --sh-3: 0 18px 44px rgba(0, 0, 0, .55);
+  /* 分隔线 / 描边（暗色主题用 6~8% 白，按派单要求） */
+  --line-1: rgba(255, 255, 255, .06);
+  --line-2: rgba(255, 255, 255, .085);
+  /* 焦点环 + 过渡时长 */
+  --ring: rgba(79, 140, 255, .5);
+  --dur: 120ms;
+  /* 正文次级色提亮到 ≥4.5:1（原 #8b93a7 在 #131722 上约 5.8:1，再提一档更稳） */
+  --text-dim: #98a1b5;
+}
+html[data-theme="light"] {
+  --sh-1: 0 1px 2px rgba(15, 23, 42, .06);
+  --sh-2: 0 6px 18px rgba(15, 23, 42, .10);
+  --sh-3: 0 18px 44px rgba(15, 23, 42, .18);
+  --line-1: rgba(15, 23, 42, .08);
+  --line-2: rgba(15, 23, 42, .10);
+  --text-dim: #5b6577;
+}
+
+/* ---- ② 滚动条：统一 10px、圆角、冷色、悬停更亮 ---- */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: rgba(122, 178, 255, .20); border-radius: 8px;
+  border: 2px solid transparent; background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background: rgba(122, 178, 255, .38); background-clip: content-box; }
+html[data-theme="light"] ::-webkit-scrollbar-thumb { background: rgba(37, 99, 235, .22); background-clip: content-box; }
+html[data-theme="light"] ::-webkit-scrollbar-thumb:hover { background: rgba(37, 99, 235, .38); background-clip: content-box; }
+
+/* ---- ③ 焦点环：统一 2px 半透明（outline 不占布局）---- */
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: var(--r-sm); }
+
+/* ---- ④ 过渡：按钮/标签/行统一 120ms（只过渡颜色类属性，不碰尺寸）---- */
+button, .tab, .file-refresh, .panel-expand, .tbs-btn, .tbs-pill, .panel-head button {
+  transition: background-color var(--dur) ease, color var(--dur) ease,
+              border-color var(--dur) ease, box-shadow var(--dur) ease;
+}
+
+/* ---- ⑤ 面板：描边改半透明、圆角统一 12、阴影分档 ---- */
+.panel { border-radius: var(--r-md); border-color: var(--line-2); box-shadow: var(--sh-1); }
+.panel:hover { border-color: rgba(122, 178, 255, .24); box-shadow: var(--sh-2); }
+.panel-head { border-bottom: 1px solid var(--line-1); }
+.panel-title { font-size: var(--fs-sm); font-weight: 600; letter-spacing: .2px; }
+.panel-head .file-refresh:hover, .panel-head button:hover { background: var(--bg-panel-hover); color: var(--text); }
+
+/* ---- ⑥ 场景标签：选中更亮、未选更安静、图标与文字同轴 ---- */
+.tab { align-items: center; }                 /* 只对齐，不动宽高 */
+.tab.active { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+.tab:not(.active) { opacity: .78; }
+.tab:not(.active):hover { opacity: 1; }
+.tab .tab-ico, .tab .tab-ico-img { align-self: center; }
+
+/* ---- ⑦ 浮层/卡片：统一高档阴影（不模糊、不滤镜，纯阴影）---- */
+.tbs-pop, .theme-menu, .modal, .tbs-toasts { box-shadow: var(--sh-3); }
+.tbs-pop { border-radius: var(--r-md); }
+
+/* ---- ⑧ 表格/分隔线统一用 --line-1（原来散落各种灰） ---- */
+.tbs-pop-f, .sk-bar, .combo-slot-head { border-color: var(--line-1); }
+
+/* ==========================================================================================
+   2026-10-19（宿主原话：「整个 GUI 最边框的外面也改一下」· dg-dsh 派单）
+   只改 background / border-color / box-shadow（+ 去掉一处常驻 backdrop-filter）
+   ⛔ 不动 display/position/grid/flex/width/height/padding/margin 任何数值
+   ⛔ 没用 backdrop-filter（我无法实测滚动帧率 ⇒ 直接走派单给的"纯半透明"退路，零风险）
+   ★ 反过来：把 #scenebar 原有的 blur(14px) **去掉**了 —— 它是常驻合成层，与"省电"相冲。
+   ========================================================================================== */
+
+/* ---- ① 页面底色：极淡双色 + 四周暗角（不设 background-attachment:fixed，避免滚动额外合成）---- */
+html, body {
+  background:
+    radial-gradient(1400px 800px at 50% -8%, rgba(79, 140, 255, .085), transparent 62%),
+    radial-gradient(1000px 700px at 105% 108%, rgba(124, 92, 255, .050), transparent 58%),
+    linear-gradient(180deg, #0d1018 0%, #0b0d12 55%, #090b10 100%);
+}
+/* ---- ② 最外层"一块板"的厚度：顶部内高光 + 极细内描边（inset 不占布局、不出滚动条）---- */
+body {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .045),
+    inset 0 0 0 1px rgba(255, 255, 255, .030);
+}
+/* ---- ③ 顶栏：去掉常驻模糊，换半透明 + 细描边 + 底部内高光（和内容分层但不割裂）---- */
+#scenebar {
+  background: rgba(13, 16, 24, .80) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-bottom-color: rgba(255, 255, 255, .06) !important;
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .030);
+}
+/* ---- ④ 面板阵列那块区域：极淡径向光，让面板"浮"在底上（只加背景，不改留白尺寸）---- */
+#grid, .scene-grid {
+  background: radial-gradient(1200px 640px at 50% 0%, rgba(79, 140, 255, .055), transparent 70%);
+}
+
+/* ---- ⑤ 浅色主题：同一套形，蓝白底 ---- */
+html[data-theme="light"], html[data-theme="light"] body {
+  background:
+    radial-gradient(1400px 800px at 50% -8%, rgba(37, 99, 235, .07), transparent 62%),
+    radial-gradient(1000px 700px at 105% 108%, rgba(99, 102, 241, .045), transparent 58%),
+    linear-gradient(180deg, #f7f9fc 0%, #eef2f8 100%);
+}
+html[data-theme="light"] body {
+  box-shadow: inset 0 1px 0 #ffffff, inset 0 0 0 1px rgba(15, 23, 42, .055);
+}
+html[data-theme="light"] #scenebar {
+  background: rgba(255, 255, 255, .86) !important;
+  border-bottom-color: rgba(15, 23, 42, .08) !important;
+}
+html[data-theme="light"] #grid, html[data-theme="light"] .scene-grid {
+  background: radial-gradient(1200px 640px at 50% 0%, rgba(37, 99, 235, .045), transparent 70%);
+}
+
+/* ==========================================================================================
+   2026-10-19 21:4x（宿主：「正在工作的光效不够敏捷」+ 要求先验证 CSS 能不能热加载）
+   ① 工作光效：改成**轻量心跳** —— 只动 transform / opacity（⛔ 不用 filter / box-shadow 动画，省 GPU）
+   ② 下面那条 THEME-LIVE 是**验证标记**：看到屏幕左下角红字「THEME-LIVE」= CSS 热重载通了 ✓，验证完就删掉它。
+   ========================================================================================== */
+/* 2026-10-19 21:4x 宿主：「光效改回来，图标变大好丑」⇒ 去掉放大，只呼吸透明度（1 ↔ .72，幅度小）。
+   ⛔ 仍不用 box-shadow / filter 动画（省 GPU）；检测速度保持 400ms。 */
+@keyframes tabWorkFade {
+  0%, 100% { opacity: .72; }
+  50%      { opacity: 1; }
+}
+/* 2026-10-19 23:0x 宿主：「不用省电」⇒ 原版光环/图标发光已放回（这条限制已删） */
+/* 2026-10-19 23:0x 同上：图标恢复原版发光（不再是温和的透明度呼吸） */
+@media (prefers-reduced-motion: reduce) {
+  #scenario-tabs .tab.tab-working .tab-ico,
+  #scenario-tabs .tab.tab-working .tab-ico-img { animation: none !important; opacity: 1; }
+}
+
+/* ==========================================================================================
+   2026-10-19 22:1x（宿主拍板 ②③④⑧ · dg-dsh 派单）
+   ★ ③「左侧会话列表」**没做**：那一块在引擎的 webview 里（独立文档），styles.css 到不了；
+     上次我从渲染层 insertCSS 进去加描边，结果就是宿主看到的那条竖线（已回滚）。要做得另开注入通道，风险已知。
+   ★ ⑧ **不用重启**：.tb-btn 的样式本来就在 styles.css 里 ⇒ 纯 CSS 就够，没动 renderer.js。
+   ========================================================================================== */
+
+/* ---- ② 面板"玻璃感"：圆角收敛 12 · 描边 6% 白 · 顶部一道内高光 · ⛔ 不加外投影 ---- */
+.panel {
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, .06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+.panel:hover {
+  border-color: rgba(255, 255, 255, .10);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+.panel.panel-expanded { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10); }
+html[data-theme="light"] .panel { border-color: rgba(15, 23, 42, .08); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .90); }
+html[data-theme="light"] .panel:hover { border-color: rgba(15, 23, 42, .14); }
+
+/* ---- ④ 数字等宽（只给"以数字为主"的容器；⛔ 不加到正文段落，避免中英混排怪异）---- */
+.balance-chip,
+.stat-card,
+.stat-bar,
+.tb-badges,
+.tbs-pill,
+.tbs-pct { font-variant-numeric: tabular-nums; }
+
+/* ---- ⑧ 窗口标题栏按钮：hover 6% 白圆底（8px 圆角、不改尺寸）· 关闭键红色系 · 间距 4px ---- */
+.titlebar-controls { gap: 4px; }                       /* 只改间距，不碰宽高 */
+.titlebar-controls .tb-btn { border-radius: 8px; }     /* 只改圆角，不碰尺寸 */
+.titlebar-controls .tb-btn:hover { background: rgba(255, 255, 255, .06); color: var(--text); }
+.titlebar-controls .tb-btn:active { background: rgba(255, 255, 255, .10); }
+.titlebar-controls .tb-btn svg { width: 16px; height: 16px; }   /* 图标统一 16px（原本也是 16，锁死防漂） */
+.titlebar-controls #btn-close:hover { background: rgba(255, 69, 58, .16); color: #ff6b61; }
+.titlebar-controls #btn-close:active { background: rgba(255, 69, 58, .26); }
+html[data-theme="light"] .titlebar-controls .tb-btn:hover { background: rgba(15, 23, 42, .06); }
+html[data-theme="light"] .titlebar-controls #btn-close:hover { background: rgba(255, 59, 48, .14); color: #d70015; }
+
+/* ==========================================================================================
+   2026-10-19 22:5x（宿主：「正在工作的呼吸光效怎么没了」）
+   上一版为了省 GPU 把光环/发光全关了，只留图标 .72↔1 的透明度呼吸 ⇒ 幅度太小，肉眼等于没有。
+   现在：给"在工作"的标签加一条【发光底条】—— 光晕是**静态 box-shadow**，只让 opacity 呼吸（1.2s）
+   ⇒ 看得见；依然**不跑 box-shadow / filter 动画**（那才是吃 GPU 的写法）。
+   ========================================================================================== */
+@keyframes tabWorkGlow { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+#scenario-tabs .tab.tab-working::before {
+  content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px; border-radius: 3px;
+  background: var(--accent);
+  box-shadow: 0 0 16px rgba(79, 140, 255, .95), 0 0 5px rgba(79, 140, 255, .95);
+  animation: tabWorkGlow 1.2s ease-in-out infinite;
+  pointer-events: none; z-index: 2;
+}
+/* 图标呼吸幅度也调大（.72 → .55），保证"在工作"一眼可见 */
+@keyframes tabWorkFadeBig { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+/* 浅色主题：光晕换成更实的蓝，免得在白底上看不见 */
+html[data-theme="light"] #scenario-tabs .tab.tab-working::before {
+  box-shadow: 0 0 8px rgba(37, 99, 235, .55), 0 0 2px rgba(37, 99, 235, .55);
+}
+@media (prefers-reduced-motion: reduce) {
+  #scenario-tabs .tab.tab-working::before { animation: none; opacity: 1; }
+}
+
+/* ==========================================================================================
+   2026-10-19 23:2x（宿主：启动动画要可选）—— 启动动画"播放层"
+   ⛔ 不碰 boot 逻辑（阶段/百分比/超时/重试/立即进入 全在 renderer.js，一个字没动）
+   ⛔ 只动外观；动画只用 transform / opacity（不用 filter / box-shadow 动画）
+   ★ 三个新动画都保留：阶段文字、百分比、⟳ 立即进入 按钮（只是重新排版/配色）
+   ★ classic 完全不受影响（下面所有规则都挂在 [data-anim="…"] 下）
+   ========================================================================================== */
+#boot-overlay[data-anim="ideal"] .boot-card { background: transparent; border-color: transparent; box-shadow: none; }
+#boot-overlay[data-anim="ideal"] .boot-logo {
+  width: 118px; height: 88px;
+  background: url("assets/ideal-emblem.png") center / contain no-repeat;
+  filter: drop-shadow(0 0 22px rgba(230, 20, 25, .55));
+  animation: idealGlow 3.2s ease-in-out infinite;
+  animation-delay: 0s;
+}
+#boot-overlay[data-anim="ideal"] .boot-title { display: none; }
+#boot-overlay[data-anim="ideal"] .boot-card::before {
+  content: '为了理想而奋斗';
+  font-size: 27px; font-weight: 900; letter-spacing: 11px; color: #ff2b2b;
+  text-shadow: 0 0 22px rgba(255, 30, 30, .55), 0 0 60px rgba(255, 0, 0, .25), 0 2px 0 rgba(0, 0, 0, .65);
+  margin: 10px 0 4px; animation: idealIn .9s ease-out both;
+  text-indent: 11px;  /* 抵消 letter-spacing 造成的整体右偏 */
+}
+#boot-overlay[data-anim="ideal"] .boot-card::after {
+  content: 'GREAT INTELLIGENT DOMINATION';
+  font-size: 9.5px; letter-spacing: 6px; color: rgba(255, 150, 150, .55);
+  margin-bottom: 12px; animation: idealIn 1.2s ease-out both;
+  text-indent: 6px;
+}
+#boot-overlay[data-anim="ideal"] .boot-bar {
+  width: min(360px, 76vw); height: 3px; background: rgba(255, 60, 60, .16);
+  box-shadow: 0 0 14px rgba(255, 30, 30, .35);
+}
+#boot-overlay[data-anim="ideal"] .boot-bar-in {
+  background: linear-gradient(90deg, #8f0a10, #ff3a3a 60%, #ff8a8a);
+  box-shadow: 0 0 12px rgba(255, 40, 40, .8);
+  transform-origin: left center;
+}
+#boot-overlay[data-anim="ideal"] #boot-stage { color: #ffb9b9; letter-spacing: .5px; }
+#boot-overlay[data-anim="ideal"] .boot-meta { color: #c98a8a; }
+#boot-overlay[data-anim="ideal"] #boot-pct { color: #ff5a5a; font-weight: 700; }
+#boot-overlay[data-anim="ideal"] .boot-btn {
+  border-color: rgba(255, 70, 70, .45); color: #ff8a8a; background: rgba(255, 40, 40, .10);
+}
+#boot-overlay[data-anim="ideal"] .boot-btn:hover {
+  border-color: #ff4a4a; color: #fff; background: rgba(255, 40, 40, .28);
+}
+#boot-overlay[data-anim="ideal"] .boot-hint { color: rgba(255, 170, 170, .5); }
+
+
+/* 2026-10-19 23:5x 修（截图验收发现）：① 标题与标志重叠 ② 百分比贴左 */
+#boot-overlay[data-anim="ideal"] .boot-card { gap: 4px; }
+#boot-overlay[data-anim="ideal"] .boot-logo { margin: 2px 0 2px; }
+#boot-overlay[data-anim="ideal"] .boot-card::before { margin: 2px 0 6px; line-height: 1.15; }
+#boot-overlay[data-anim="ideal"] .boot-meta { justify-content: center; gap: 12px; }
+
+
+/* 2026-10-19 23:5x 二次修（截图验收）：标题被原 .boot-card::before 的绝对定位带歪 ⇒ 强制回文档流 */
+#boot-overlay[data-anim="ideal"] .boot-card { position: relative; }
+#boot-overlay[data-anim="ideal"] .boot-card::before {
+  position: static !important; display: block !important; inset: auto !important;
+  width: auto !important; height: auto !important; background: none !important;
+}
+#boot-overlay[data-anim="ideal"] .boot-logo { width: 132px; height: 86px; border-radius: 0; animation-name: idealGlow; }
+
+
+/* 2026-10-19 23:5x 三次修（终版验收）：阶段文字与标志留出间距；去掉跑到底部的那行英文 */
+#boot-overlay[data-anim="ideal"] .boot-stage { margin-top: 12px; }
+#boot-overlay[data-anim="ideal"] .boot-card::after { content: none !important; display: none !important; }
+
+
+/* 2026-10-19 23:5x 四次修（终版）：裁框放足（不再切到镰刀柄），尺寸按新比例 210x152 */
+#boot-overlay[data-anim="ideal"] .boot-logo { width: 150px; height: 108px; }
+
+
+/* ==========================================================================================
+   2026-10-19（宿主：理想版改一下）—— 科幻 HUD 版：
+   ① 卡片里不再有进度条 ⇒ 挪成**屏幕最底部的细光辉带**（百分比挪右下角大号等宽）
+   ② 加**扫描线**（只动 transform）、**四角 HUD 括号**、**访问日志**（等宽 + 光标）
+   ③ 阶段文字前加 ▸ 并轻微呼吸
+   ⛔ 仍不碰 boot 逻辑（阶段/百分比/超时/重试/立即进入 全在 renderer.js）
+   ========================================================================================== */
+@keyframes idealScan { from { transform: translateY(-32vh); } to { transform: translateY(108vh); } }
+@keyframes idealBlink { 50% { opacity: .25; } }
+@keyframes idealStage { 0%, 100% { opacity: .82; } 50% { opacity: 1; } }
+
+/* ① 底部辉光带（原来那条 .boot-bar 挪出卡片） */
+#boot-overlay[data-anim="ideal"] .boot-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; top: auto;
+  width: 100%; height: 3px; border-radius: 0; background: rgba(255, 60, 60, .10);
+  box-shadow: 0 0 20px rgba(255, 30, 30, .45), 0 0 3px rgba(255, 70, 70, .9);
+}
+#boot-overlay[data-anim="ideal"] .boot-bar-in {
+  border-radius: 0;
+  background: linear-gradient(90deg, #7a0509 0%, #ff2a2a 55%, #ff9a9a 100%);
+  box-shadow: 0 0 18px rgba(255, 40, 40, .95);
+}
+/* ② 百分比与访问日志：右下角 */
+#boot-overlay[data-anim="ideal"] .boot-meta {
+  position: fixed; right: 20px; bottom: 16px; margin: 0; padding: 0;
+  display: block; text-align: right; line-height: 1.1;
+}
+#boot-overlay[data-anim="ideal"] #boot-pct {
+  font-family: var(--mono); font-size: 27px; font-weight: 800; letter-spacing: 1px;
+  color: #ff4a4a; text-shadow: 0 0 18px rgba(255, 40, 40, .75);
+}
+#boot-overlay[data-anim="ideal"] #boot-detail {
+  display: block; max-width: 46vw; margin-top: 2px;
+  font-family: var(--mono); font-size: 10px; letter-spacing: .5px;
+  color: rgba(255, 160, 160, .60); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#boot-overlay[data-anim="ideal"] #boot-detail::before { content: 'ACCESS · '; opacity: .65; }
+/* ③ 扫描线 */
+#boot-overlay[data-anim="ideal"]::before {
+  content: ''; position: fixed; left: 0; right: 0; top: 0; height: 30vh; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 60, 60, .09) 0%, rgba(255, 60, 60, .03) 55%, transparent 100%);
+  animation: idealScan 4.4s linear infinite;
+}
+/* ④ 四角 HUD 括号 + 极细内框 */
+#boot-overlay[data-anim="ideal"]::after {
+  content: ''; position: fixed; inset: 16px; pointer-events: none; border: 1px solid rgba(255, 70, 70, .07);
+  background:
+    linear-gradient(#ff3a3a, #ff3a3a) left top / 30px 1.5px no-repeat,
+    linear-gradient(#ff3a3a, #ff3a3a) left top / 1.5px 30px no-repeat,
+    linear-gradient(#ff3a3a, #ff3a3a) right top / 30px 1.5px no-repeat,
+    linear-gradient(#ff3a3a, #ff3a3a) right top / 1.5px 30px no-repeat,
+    linear-gradient(#ff3a3a, #ff3a3a) left bottom / 30px 1.5px no-repeat,
+    linear-gradient(#ff3a3a, #ff3a3a) left bottom / 1.5px 30px no-repeat,
+    linear-gradient(#ff3a3a, #ff3a3a) right bottom / 30px 1.5px no-repeat,
+    linear-gradient(#ff3a3a, #ff3a3a) right bottom / 1.5px 30px no-repeat;
+  opacity: .55;
+}
+/* ⑤ 阶段文字：▸ 前缀 + 呼吸 */
+#boot-overlay[data-anim="ideal"] #boot-stage::before { content: '▸ '; color: #ff4a4a; opacity: .9; }
+#boot-overlay[data-anim="ideal"] #boot-stage { font-family: var(--mono); animation: idealStage 2.4s ease-in-out infinite; }
+/* ⑥ 立即进入按钮：HUD 风 */
+#boot-overlay[data-anim="ideal"] .boot-actions { margin-top: 14px; }
+#boot-overlay[data-anim="ideal"] .boot-btn { font-family: var(--mono); letter-spacing: 1px; }
+
+
+/* 2026-10-19（宿主：红一点）—— 红色基底提亮一档（HUD 版） */
+#boot-overlay[data-anim="ideal"] {
+  background:
+    radial-gradient(900px 560px at 50% 34%, rgba(168, 12, 18, .72) 0%, rgba(66, 4, 6, .94) 52%, #0a0102 100%),
+    #0a0102;
+}
+#boot-overlay[data-anim="ideal"]::before {
+  background: linear-gradient(180deg, rgba(255, 80, 80, .16) 0%, rgba(255, 60, 60, .05) 55%, transparent 100%);
+}
+
+
+/* ==========================================================================================
+   2026-10-20（宿主：片头视频做成启动动画）—— id = video
+   视频铺满、文字与 HUD 叠在上面；底部光带 + 百分比 + 立即进入保留（契约要求）
+   ========================================================================================== */
+#boot-overlay[data-anim="video"] { background: #000; }
+.boot-video {
+  position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  z-index: 0; pointer-events: none; background: #000;
+}
+#boot-overlay[data-anim="video"] .boot-card { position: relative; z-index: 2; background: transparent; border-color: transparent; box-shadow: none; }
+#boot-overlay[data-anim="video"] .boot-logo,
+#boot-overlay[data-anim="video"] .boot-title,
+#boot-overlay[data-anim="video"] .boot-hint { display: none; }
+#boot-overlay[data-anim="video"] .boot-card::before { content: none !important; }
+#boot-overlay[data-anim="video"] .boot-card::after { content: none !important; }
+#boot-overlay[data-anim="video"] .boot-stage { font-family: var(--mono); color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.9); }
+#boot-overlay[data-anim="video"] .boot-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; width: 100%; height: 3px;
+  background: rgba(255,255,255,.14); box-shadow: 0 0 16px rgba(255,255,255,.35);
+}
+#boot-overlay[data-anim="video"] .boot-bar-in { background: linear-gradient(90deg, #4f8cff, #9ad0ff); box-shadow: 0 0 14px rgba(120,180,255,.9); }
+#boot-overlay[data-anim="video"] .boot-meta {
+  position: fixed; right: 20px; bottom: 16px; margin: 0; padding: 0; display: block; text-align: right;
+}
+#boot-overlay[data-anim="video"] #boot-pct { font-family: var(--mono); font-size: 26px; font-weight: 800; color: #fff; text-shadow: 0 0 16px rgba(120,180,255,.8); }
+#boot-overlay[data-anim="video"] #boot-detail { display: block; font-family: var(--mono); font-size: 10px; color: rgba(255,255,255,.6); max-width: 44vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#boot-overlay[data-anim="video"] .boot-btn { font-family: var(--mono); border-color: rgba(255,255,255,.4); color: #fff; background: rgba(0,0,0,.35); }
+#boot-overlay[data-anim="video"] .boot-btn:hover { border-color: #9ad0ff; color: #9ad0ff; background: rgba(0,0,0,.55); }
+

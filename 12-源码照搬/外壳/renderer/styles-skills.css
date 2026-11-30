@@ -1,0 +1,117 @@
+/* 样式分区 · skills（从 styles.css 拆出 · 2026-11-27 · M2）
+   原始位置 L591-702。
+   ⚠ 加载顺序就是语义：本文件里的规则会覆盖前面文件里的同名选择器，
+     顺序颠倒界面直接变样 —— 顺序由 index.html 与 样式分区.json 保证，别单改一处。 */
+
+/* ============ 技能面板（⚡ Skills）============ */
+/* 只有技能弹窗加宽、加高（其它弹窗仍 760px / 82vh）——一排两个卡片需要横向空间，8 个技能要一屏看完。
+   ⚠ 一律用 .modal:has(.sk-list) 判定，**不要**用 :has(.sk-body)：
+      openModal() 只清 innerHTML、不重置 #modal-body 的 class → sk-body 会一直留在元素上，
+      开过一次技能弹窗后，插件/模型弹窗也会被当成技能弹窗（宽度、上内边距一起被改坏）。
+      .sk-list 是技能专属节点、每次重开都会重建，用它判定最稳。 */
+.modal:has(.sk-list) { width: min(1000px, 94vw); max-height: 90vh; }
+/* 上内边距交给 .sk-bar 的 margin（吸顶才能贴住弹窗顶边）；用 :has() 顺带拿到双类特异性，
+   不会被后面 1561 行的 .modal-body 简写 padding 盖掉 */
+.modal-body:has(> .sk-list) { padding: 0 16px 18px; }
+
+/* 顶部工具条：数量 + 目录 + 操作（吸顶：卡片多、往下滚时这一行不跟着跑掉）
+   ⚠ 上内边距从 .sk-body 挪到这里（margin: 14px 0 12px），吸顶才能贴着弹窗顶边 */
+.sk-bar {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 11px; margin: 12px 0 10px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+}
+.sk-bar-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.sk-count { font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.sk-dir {
+  font-family: var(--mono); font-size: 10.5px; color: var(--text-dim);
+  padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-panel);
+  max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sk-bar-acts { display: flex; gap: 7px; flex-shrink: 0; }
+.sk-btn {
+  padding: 5px 11px; font-size: 12px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--bg-panel); color: var(--text);
+  transition: border-color .15s, color .15s, background .15s;
+}
+.sk-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+/* 主按钮不再常驻蓝底：默认与普通按钮一致，仅鼠标悬停时才变蓝 */
+.sk-btn.primary { border-color: var(--border); color: var(--text); background: var(--bg-panel); }
+.sk-btn.primary:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.sk-btn.mini { padding: 3px 9px; font-size: 11px; }
+
+/* 技能卡片：一排两个（窗口窄时自动退回一排一个）；间距收紧到 8px，8 个技能才好一屏看完 */
+.sk-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 12px;
+  align-items: stretch;
+}
+@media (max-width: 820px) { .sk-list { grid-template-columns: minmax(0, 1fr); } }
+.sk-card {
+  position: relative; overflow: hidden;
+  display: flex; flex-direction: column; gap: 6px; min-width: 0;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 11px;
+  padding: 9px 12px 0; transition: border-color .15s ease, box-shadow .15s ease;
+}
+.sk-card:hover { border-color: var(--accent); box-shadow: 0 6px 18px rgba(0, 0, 0, .22); }
+.sk-card::before {
+  content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, #06e7e9, rgba(6, 231, 233, .2));
+}
+.sk-card.bad::before { background: linear-gradient(180deg, var(--warn), rgba(229, 179, 85, .2)); }
+.sk-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; row-gap: 4px; }
+.sk-ico { font-size: 14px; line-height: 1; display: inline-flex; align-items: center; color: var(--accent); }
+.sk-ico svg { display: block; }
+.sk-card.bad .sk-ico { color: var(--warn); }
+.sk-name { font-size: 13.5px; font-weight: 700; letter-spacing: .3px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-chip {
+  font-size: 10px; padding: 1px 7px; border-radius: 20px; color: var(--text-dim);
+  border: 1px solid var(--border); background: var(--bg-panel);
+}
+.sk-state { margin-left: auto; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+.sk-state.ok { color: var(--ok); }
+.sk-state.warn { color: var(--warn); }
+/* 卡片内间距统一交给 .sk-card 的 gap（这里不再各写 margin-top，否则间距翻倍）；
+   长描述限 3 行 —— 保证一排两张高度整齐、8 个技能一屏（88vh）装得下，
+   尾部超出的部分仍可点卡片右下「打开正文」看全文 */
+.sk-desc { font-size: 12px; line-height: 1.65;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.sk-when { display: flex; align-items: flex-start; gap: 7px; }
+.sk-when-k {
+  flex-shrink: 0; font-size: 10px; line-height: 17px; height: 17px; padding: 0 7px; border-radius: 20px;
+  color: #4fc3f7; border: 1px solid rgba(79, 195, 247, .35); background: rgba(79, 195, 247, .08);
+}
+.sk-when-v { font-size: 11.5px; line-height: 1.6; color: var(--text-dim);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.sk-err { font-size: 11px; color: var(--warn); }
+.sk-foot {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: auto;                                /* 贴卡片底：一排里几张卡的「打开正文」按钮对齐成一行 */
+  padding: 5px 0 6px; border-top: 1px dashed var(--border);
+}
+.sk-path {
+  flex: 1; min-width: 0; font-family: var(--mono); font-size: 10.5px; color: var(--text-dim);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* 空态 */
+.sk-empty { padding: 30px 12px 24px; text-align: center; }
+.sk-empty-ico { margin-bottom: 12px; display: flex; justify-content: center; color: var(--accent); opacity: .7; }
+.sk-empty-ico svg { display: block; }
+.sk-empty-t { font-size: 14.5px; font-weight: 700; margin-bottom: 7px; }
+.sk-empty-d { font-size: 11.5px; color: var(--text-dim); line-height: 1.75; max-width: 430px; margin: 0 auto; }
+.sk-empty-code {
+  display: inline-flex; align-items: center; gap: 8px; margin-top: 13px;
+  padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg);
+}
+.sk-empty-code-l { font-size: 10px; color: var(--text-dim); }
+.sk-empty-code-v { font-family: var(--mono); font-size: 11px; color: var(--accent); }
+
+/* 浅色主题适配 */
+html[data-theme="light"] .sk-card::before { background: linear-gradient(180deg, #0e7490, rgba(14, 116, 144, .2)); }
+html[data-theme="light"] .sk-when-k { color: #0e7490; border-color: rgba(14, 116, 144, .35); background: rgba(14, 116, 144, .08); }
+html[data-theme="light"] .sk-bar { background: #f7f9fc; }
+html[data-theme="light"] .sk-card:hover { box-shadow: 0 6px 18px rgba(15, 23, 42, .10); }
+

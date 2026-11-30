@@ -1,0 +1,670 @@
+/* 样式分区 · calm（从 styles.css 拆出 · 2026-11-27 · M2）
+   原始位置 L6172-6867。
+   ⚠ 加载顺序就是语义：本文件里的规则会覆盖前面文件里的同名选择器，
+     顺序颠倒界面直接变样 —— 顺序由 index.html 与 样式分区.json 保证，别单改一处。 */
+
+/* ---------- ⑪ 呼吸 / 光效：一律关掉（极简风不闪） ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme] #scenario-tabs .tab.tab-working .tab-ico,
+  html[data-theme] #scenario-tabs .tab.tab-working .tab-ico-img {
+    animation: none !important;
+    filter: none !important;
+  }
+}
+/* ---------- ⑫ 记忆神经元（「命令」场景）：浅色画在纸上 / 深色仍是星空 ----------
+   画布颜色在 renderers.neuron 的 KNEU_LIGHT / KNEU_DARK（节点配色 COLOR / COLOR_LIGHT）里；
+   这里只管 HUD 的玻璃层与文字，两套主题各一份。
+   ⚠ 别再把 HUD 写死成"深色玻璃"：浅色主题下画布是白纸，深色玻璃会像贴了块黑补丁。 */
+
+/* 几何：两套主题共用 */
+html[data-theme] .kneu-searchwrap { border: 0; border-radius: 999px; padding: 4px 12px; gap: 7px; }
+html[data-theme] .kneu-search { background: transparent; border: 0; box-shadow: none; font-size: 12px; }
+html[data-theme] .kneu-search:focus { box-shadow: none; }
+html[data-theme] .kneu-btn { border: 0; border-radius: 999px; padding: 4px 11px; font-size: 11.5px; }
+html[data-theme] .kneu-detail { border: 0; border-radius: 12px; }
+html[data-theme] .kneu-dp { font-family: var(--mono); font-size: 10.5px; line-height: 1.5; }
+html[data-theme] .kneu-dt { font-size: 12.5px; font-weight: 600; }
+
+/* —— 浅色：纸面（白 → #fafafa）+ 白玻璃 HUD，节点是深色实心点 —— */
+html[data-theme="light"] .kneu-wrap {
+  background: radial-gradient(120% 90% at 50% 45%, #ffffff 0%, #fafafa 72%);
+  box-shadow: inset 0 0 0 1px rgba(16, 24, 40, .05);
+}
+html[data-theme="light"] .kneu-searchwrap {
+  background: rgba(255, 255, 255, .92);
+  box-shadow: inset 0 0 0 1px rgba(16, 24, 40, .09), 0 1px 2px rgba(16, 24, 40, .05);
+}
+html[data-theme="light"] .kneu-searchico { color: #94a3b8; }
+html[data-theme="light"] .kneu-search { color: #171717; }
+html[data-theme="light"] .kneu-search::placeholder { color: #9ca3af; opacity: 1; }
+html[data-theme="light"] .kneu-stat {
+  color: #6b6b6b;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .85);   /* 压在节点/线上时仍然读得清 */
+}
+html[data-theme="light"] .kneu-seg.ok { color: #0f7b48; }
+html[data-theme="light"] .kneu-seg.bad { color: #b91c1c; }
+html[data-theme="light"] .kneu-btn {
+  background: rgba(255, 255, 255, .92);
+  color: #334155;
+  box-shadow: inset 0 0 0 1px rgba(16, 24, 40, .09), 0 1px 2px rgba(16, 24, 40, .04);
+}
+html[data-theme="light"] .kneu-btn:hover {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: inset 0 0 0 1px rgba(16, 24, 40, .16), 0 1px 2px rgba(16, 24, 40, .06);
+}
+html[data-theme="light"] .kneu-btn.on {
+  background: rgba(0, 112, 243, .07);
+  color: #0070f3;
+  box-shadow: inset 0 0 0 1px rgba(0, 112, 243, .35);
+}
+html[data-theme="light"] .kneu-detail {
+  background: rgba(255, 255, 255, .94);
+  box-shadow: 0 18px 46px -14px rgba(16, 24, 40, .22), inset 0 0 0 1px rgba(16, 24, 40, .07);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+html[data-theme="light"] .kneu-dt { color: #171717; }
+html[data-theme="light"] .kneu-ds { color: #6b6b6b; }
+html[data-theme="light"] .kneu-dp { color: #0070f3; }
+html[data-theme="light"] .kneu-legend { color: #6b6b6b; }
+html[data-theme="light"] .kneu-dot { box-shadow: none; }
+
+/* —— 深色：星空 + 深色玻璃（几何同上，只换颜色） —— */
+html[data-theme="dark"] .kneu-wrap {
+  background: radial-gradient(120% 90% at 50% 45%, #0b1220 0%, #05070d 72%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05);
+}
+html[data-theme="dark"] .kneu-searchwrap {
+  background: rgba(255, 255, 255, .07);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
+}
+html[data-theme="dark"] .kneu-searchico { color: rgba(255, 255, 255, .5); }
+html[data-theme="dark"] .kneu-search { color: #eef2f8; }
+html[data-theme="dark"] .kneu-search::placeholder { color: rgba(255, 255, 255, .42); opacity: 1; }
+/* Chromium 自带的"清空"小叉在深底上是黑的，反相才看得见（浅色下保持原样） */
+html[data-theme="dark"] .kneu-search::-webkit-search-cancel-button { filter: invert(1); opacity: .55; }
+html[data-theme="dark"] .kneu-stat { color: rgba(255, 255, 255, .62); text-shadow: 0 1px 2px rgba(0, 0, 0, .55); }
+html[data-theme="dark"] .kneu-seg.ok { color: #6fdcae; }
+html[data-theme="dark"] .kneu-seg.bad { color: #ff8b8b; }
+html[data-theme="dark"] .kneu-btn {
+  background: rgba(255, 255, 255, .06);
+  color: #eef2f8;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .10);
+}
+html[data-theme="dark"] .kneu-btn:hover {
+  background: rgba(255, 255, 255, .12);
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18);
+}
+html[data-theme="dark"] .kneu-btn.on {
+  background: rgba(122, 162, 255, .18);
+  color: #cfe0ff;
+  box-shadow: inset 0 0 0 1px rgba(122, 162, 255, .55);
+}
+html[data-theme="dark"] .kneu-detail {
+  background: rgba(8, 12, 20, .90);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(255, 255, 255, .10);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+html[data-theme="dark"] .kneu-dt { color: #f4f7fb; }
+html[data-theme="dark"] .kneu-ds { color: rgba(255, 255, 255, .60); }
+html[data-theme="dark"] .kneu-dp { color: #8fb4ff; }
+html[data-theme="dark"] .kneu-legend { color: rgba(255, 255, 255, .55); }
+html[data-theme="dark"] .kneu-dot { box-shadow: 0 0 5px rgba(255, 255, 255, .22); }
+
+/* ---- git 面板（程序开发场景）：只读看板 ---- */
+.git-wrap { height: 100%; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; overflow: hidden; font-size: 12px; }
+.git-bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.git-btn { flex: none; border: 1px solid var(--line-1); background: transparent; color: inherit; border-radius: 6px; padding: 1px 7px; cursor: pointer; font-size: 12px; line-height: 1.5; }
+.git-btn:hover { background: var(--bg-panel-hover); }
+.git-repo { color: var(--text-dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-list { flex: 1 1 auto; overflow: auto; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+.git-branch { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.git-badge { font-weight: 600; font-size: 12.5px; }
+.git-ahead, .git-behind, .git-stat { font-size: 11px; color: var(--text-dim); }
+.git-sec { margin-top: 6px; font-size: 11px; color: var(--text-dim); border-bottom: 1px solid var(--line-1); padding-bottom: 2px; }
+.git-row { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.git-code { flex: none; width: 1.5em; text-align: center; font-weight: 600; color: var(--text-dim); font-family: ui-monospace, Consolas, monospace; }
+.git-code.is-mod { color: var(--warn); }
+.git-code.is-new { color: var(--ok); }
+.git-code.is-del { color: var(--err); }
+.git-path, .git-subj { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.git-hash { flex: none; color: var(--text-dim); font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+.git-empty { color: var(--text-dim); font-size: 11px; line-height: 1.7; padding: 4px 0; white-space: pre-wrap; }
+.git-row.clickable { cursor: pointer; border-radius: 4px; padding: 1px 4px; margin-left: -4px; }
+.git-row.clickable:hover { background: var(--bg-panel-hover); }
+.git-row-busy { opacity: .55; }
+
+.git-br-btn { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-pop { position: absolute; z-index: 30; top: 34px; left: 8px; right: 8px; max-height: 70%; overflow: auto; background: var(--bg-panel); border: 1px solid var(--line-1); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 6px; font-size: 12px; }
+.git-wrap { position: relative; }
+.git-pop-sec { font-size: 11px; color: var(--text-dim); padding: 4px 6px; }
+.git-pop-row { display: flex; gap: 6px; align-items: baseline; padding: 3px 6px; border-radius: 6px; cursor: pointer; }
+.git-pop-row:hover { background: var(--bg-panel-hover); }
+.git-pop-row.is-cur { font-weight: 600; }
+.git-pop-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-pop-meta { margin-left: auto; color: var(--text-dim); font-size: 11px; flex: none; }
+.git-pop-ask { border-top: 1px solid var(--line-1); margin-top: 6px; padding: 6px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.git-pop-ask button { border: 1px solid var(--line-1); background: transparent; border-radius: 6px; padding: 1px 8px; cursor: pointer; font-size: 11.5px; color: inherit; }
+.git-note { font-size: 11px; color: var(--text-dim); padding: 2px 0; }
+
+/* git 面板：左分支树 + 右（变更/历史），照 GitUI 的信息布局 */
+.git-body { display: flex; gap: 8px; flex: 1 1 auto; min-height: 0; }
+.git-tree { flex: 0 0 38%; max-width: 38%; overflow: auto; border-right: 1px solid var(--line-1); padding-right: 6px; }
+.git-main { flex: 1 1 0; overflow: auto; min-width: 0; }
+.git-tree-head { font-size: 10.5px; color: var(--text-dim); margin: 6px 0 2px; text-transform: none; }
+.git-tree-group { font-size: 10.5px; color: var(--text-dim); padding: 2px 4px 0; }
+.git-node { display: flex; gap: 6px; align-items: baseline; padding: 2px 4px; border-radius: 5px; cursor: pointer; min-width: 0; }
+.git-node:hover { background: var(--bg-panel-hover); }
+.git-node.is-cur { font-weight: 600; }
+.git-node.is-remote .git-node-name { opacity: .9; }
+.git-node-dot { flex: none; width: .9em; color: var(--accent); font-size: 10px; }
+.git-node-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-node-when { margin-left: auto; font-size: 10.5px; color: var(--text-dim); flex: none; }
+.git-badge-up { font-size: 10.5px; color: var(--ok); flex: none; }
+.git-badge-dn { font-size: 10.5px; color: var(--err); flex: none; }
+.git-sec-first { margin-top: 0; }
+.git-commit { flex-direction: column; align-items: flex-start; gap: 1px; padding: 3px 4px; }
+.git-meta { display: flex; gap: 8px; font-size: 10.5px; color: var(--text-dim); min-width: 0; }
+.git-meta .git-hash { flex: none; }
+.git-meta .git-author, .git-meta .git-when { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- git 面板：IDEA Git 工具窗风格（工具栏 + 选项卡 + 列表/详情）---- */
+.g-wrap { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; font-size: 12px; }
+.g-tb { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line-1); }
+.g-ico { width: 24px; height: 22px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: inherit; cursor: pointer; font-size: 13px; line-height: 1; }
+.g-ico:hover { background: var(--bg-panel-hover); border-color: var(--line-1); }
+.g-busy { opacity: .5; }
+.g-branch { display: inline-flex; align-items: center; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--line-1); background: transparent; color: inherit; border-radius: 5px; height: 22px; padding: 0 8px; font-size: 12px; cursor: pointer; }
+.g-branch:hover { background: var(--bg-panel-hover); }
+/* 分支名 + ↑/↓ 计数（2026-11-18）：fetch / 更新后数字当场变，别让人猜「刚才干了什么」 */
+.g-br-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-br-track { flex: none; margin-left: 4px; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.g-br-track.is-behind { color: var(--err); }
+.g-br-track.is-ahead { color: var(--ok); }
+/* 工具栏文字按钮「更新 / 获取」：核心入口常驻可见，不能只藏在右键菜单或一个 ⇣ 图标里 */
+.g-txt { flex: none; height: 22px; padding: 0 9px; border: 1px solid var(--line-1); border-radius: 5px;
+  background: transparent; color: inherit; font-size: 11.5px; line-height: 20px; cursor: pointer; }
+.g-txt:hover { border-color: var(--accent); color: var(--accent); }
+.g-txt:disabled { opacity: .45; cursor: default; }
+/* 长任务进行中（更新 / 获取，2026-11-19）：禁用后仍要「看起来在动」——
+   转圈 + 「更新中 12s」，让「点到了 / 还在跑 / 跑了多久」一眼可见，不用再点第二次。 */
+.g-txt.is-run:disabled { opacity: 1; color: var(--accent); border-color: var(--accent); cursor: progress;
+  min-width: 64px; font-variant-numeric: tabular-nums; }
+.g-txt.is-run::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%;
+  border: 2px solid currentColor; border-top-color: transparent; vertical-align: -1px; animation: gRunSpin .8s linear infinite; }
+@keyframes gRunSpin { to { transform: rotate(360deg); } }
+/* 减少动态效果的系统设置下不转：留一个带缺口的静态环，状态仍然看得见 */
+@media (prefers-reduced-motion: reduce) { .g-txt.is-run::before { animation: none; } }
+.g-filter { flex: 1 1 auto; min-width: 60px; height: 22px; border: 1px solid var(--line-1); border-radius: 5px; background: transparent; color: inherit; padding: 0 8px; font-size: 12px; outline: none; }
+.g-filter:focus { border-color: var(--accent); }
+.g-tabs { display: flex; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--line-1); }
+.g-tab { border: 0; background: transparent; color: var(--text-dim); font-size: 12px; padding: 6px 8px 5px; cursor: pointer; border-bottom: 2px solid transparent; }
+.g-tab.is-on { color: inherit; border-bottom-color: var(--accent); font-weight: 600; }
+.g-pane { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.g-list { padding: 2px 0 4px; }
+/* 状态统计胶囊：一眼看出这次改动的规模（原来这个位置只有「全选 · N 个文件」一句灰字） */
+.g-sum { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding: 8px 10px 7px; border-bottom: 1px solid var(--line-2); }
+/* 双击查看方式：内容 / 改动，二选一。放在变更统计行右侧，不额外占工具栏 */
+.g-openmode { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: 10.5px; color: var(--text-dim); }
+.g-openmode-l { margin-right: 2px; }
+.g-om { height: 18px; padding: 0 6px; border: 1px solid var(--line-1); border-radius: 9px;
+  background: transparent; color: var(--text-dim); font-size: 10.5px; line-height: 1; cursor: pointer; }
+.g-om:hover { color: var(--text); border-color: var(--accent); }
+.g-om.is-on { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
+.g-chip { display: inline-flex; align-items: center; height: 17px; padding: 0 7px; border-radius: 9px;
+  font-size: 10.5px; font-weight: 600; letter-spacing: .2px; color: var(--text-dim);
+  background: color-mix(in srgb, var(--text-dim) 12%, transparent); }
+.g-chip.is-mod { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+.g-chip.is-new, .g-chip.is-add { color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
+.g-chip.is-del, .g-chip.is-rm { color: var(--err); background: color-mix(in srgb, var(--err) 14%, transparent); }
+.g-chip.is-ren { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+/* 分组头：彩点 + 名字 + 条数（组与组之间靠分隔线拉开层次） */
+.g-grp { padding-bottom: 2px; }
+.g-grp + .g-grp { border-top: 1px solid var(--line-1); margin-top: 4px; padding-top: 2px; }
+.g-grph { display: flex; align-items: center; gap: 6px; padding: 7px 10px 3px; }
+.g-grp-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--text-dim); }
+.g-grp-dot.is-mod { background: var(--warn); }
+.g-grp-dot.is-new { background: var(--ok); }
+.g-grp-t { font-size: 11px; font-weight: 600; color: var(--text); }
+.g-grp-n { min-width: 16px; height: 15px; line-height: 15px; padding: 0 5px; border-radius: 8px; text-align: center;
+  font-size: 10px; color: var(--text-dim); background: color-mix(in srgb, var(--text) 9%, transparent); }
+.g-file { display: flex; gap: 7px; align-items: center; height: 27px; padding: 0 10px 0 7px; cursor: pointer;
+  border-left: 2px solid transparent; }
+.g-file:hover { background: var(--bg-panel-hover); }
+.g-file.is-sel { background: var(--accent-soft); }
+/* 行左侧状态色带：扫一眼就知道这行是改 / 增 / 删 / 重命名（比只看一个字母快） */
+.g-file.is-mod { border-left-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+.g-file.is-new { border-left-color: color-mix(in srgb, var(--ok) 55%, transparent); }
+.g-file.is-del { border-left-color: color-mix(in srgb, var(--err) 55%, transparent); }
+.g-file.is-ren { border-left-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+/* 状态字母做成彩色小块（原来是一个 14px 的裸字符，混在正文里几乎分不出来） */
+.g-st { flex: none; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center;
+  border-radius: 3px; font-weight: 700; font-size: 10px; color: var(--text-dim);
+  background: color-mix(in srgb, var(--text-dim) 13%, transparent); }
+.g-st.is-mod { color: var(--warn); background: color-mix(in srgb, var(--warn) 18%, transparent); }
+.g-st.is-new { color: var(--ok); background: color-mix(in srgb, var(--ok) 18%, transparent); }
+.g-st.is-del { color: var(--err); background: color-mix(in srgb, var(--err) 16%, transparent); }
+.g-st.is-ren { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+/* 文件类型徽标（2026-11-12 宿主：「git 面板不支持 js / vue / python 的图标」）：
+   用「短标签 + 设计令牌色」，不用彩色 emoji（不同机器字形不一致、深浅两套主题里都会花）。
+   颜色只做辅助，识别靠 JS / VUE / PY 这几个字本身，色觉障碍也读得出。 */
+.g-ext {
+  flex: none; min-width: 26px; height: 16px; line-height: 16px; padding: 0 4px; border-radius: 4px;
+  text-align: center; font-family: var(--mono); font-size: 9px; font-weight: 700; letter-spacing: .2px;
+  color: var(--text-dim); background: color-mix(in srgb, var(--text-dim) 14%, transparent);
+}
+.g-ext.is-js { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+.g-ext.is-vue { color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
+.g-ext.is-py { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.g-ext.is-red { color: var(--err); background: color-mix(in srgb, var(--err) 14%, transparent); }
+/* 测试代码标记（2026-11-19 宿主：「测试类看着像正式方法」）：
+   行首多一枚「测试」胶囊，文件名同步换绿；颜色只做辅助，识别靠这两个字（色觉障碍也读得出）。 */
+.g-test {
+  flex: none; height: 16px; line-height: 16px; padding: 0 5px; border-radius: 4px;
+  font-size: 9px; font-weight: 700; letter-spacing: .2px; white-space: nowrap;
+  color: var(--test-tone); background: color-mix(in srgb, var(--test-tone) 16%, transparent);
+}
+.g-file.is-test .g-fname { color: var(--test-tone); }
+.g-file.is-test .g-dir { color: color-mix(in srgb, var(--test-tone) 45%, var(--text-dim)); }
+.g-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 路径拆两截：目录暗、文件名亮 —— 一长串路径全同色时，眼睛找不到文件名 */
+.g-pathwrap { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; overflow: hidden; }
+.g-dir { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--text-dim); font-size: 10.5px; }
+.g-fname { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--text); font-weight: 600; }
+.g-foot { padding: 6px 10px; color: var(--text-dim); font-size: 11px; border-top: 1px solid var(--line-1); }
+.g-empty { padding: 14px 12px; color: var(--text-dim); font-size: 11.5px; line-height: 1.7; }
+.g-split { display: flex; height: 100%; min-height: 0; }
+.g-loglist { flex: 0 0 52%; max-width: 52%; overflow: auto; border-right: 1px solid var(--line-1); }
+.g-detail { flex: 1 1 0; overflow: auto; min-width: 0; }
+.g-loghead { padding: 6px 10px 2px; font-size: 10.5px; color: var(--text-dim); }
+.g-commit { display: flex; gap: 6px; align-items: stretch; padding: 5px 10px 5px 0; cursor: pointer; border-left: 2px solid transparent; }
+.g-commit:hover { background: var(--bg-panel-hover); }
+.g-commit.is-sel { background: var(--accent-soft); border-left-color: var(--accent); }
+.g-graph { flex: none; width: 18px; display: flex; justify-content: center; align-items: flex-start; padding-top: 4px; }
+.g-dot { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.g-dot.is-merge { background: var(--warn); }
+.g-cinfo { min-width: 0; flex: 1 1 auto; }
+.g-subj { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
+.g-cmeta { display: flex; gap: 6px; font-size: 10.5px; color: var(--text-dim); margin-top: 2px; overflow: hidden; }
+.g-cmeta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* hash 做成小胶囊：混在作者/时间里的一串 hex 原来完全看不出边界 */
+.g-hash { font-family: var(--mono); font-size: 10px; flex: none; color: var(--text-dim);
+  background: color-mix(in srgb, var(--text) 7%, transparent); border-radius: 3px; padding: 0 4px; }
+.g-dhead { padding: 10px 12px 9px; border-bottom: 1px solid var(--line-2);
+  background: color-mix(in srgb, var(--text) 2.5%, transparent); }
+.g-dsubj { font-weight: 600; line-height: 1.45; }
+.g-dmeta { display: flex; gap: 8px; margin-top: 4px; font-size: 10.5px; color: var(--text-dim); }
+.g-dfiles { padding: 2px 0; }
+/* 历史详情文件树（2026-11-26 宿主：「历史提交文件按目录树显示，别一大堆平铺」） */
+.g-tree-item { min-width: 0; }
+.g-treedir { display: flex; gap: 6px; align-items: center; height: 25px; padding: 0 10px 0 7px;
+  cursor: pointer; white-space: nowrap; min-width: 0; }
+.g-treedir:hover { background: var(--bg-panel-hover); }
+.g-tree-arrow { flex: none; width: 12px; text-align: center; font-size: 10px; color: var(--text-dim); }
+.g-treedir-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  color: var(--text); font-weight: 500; }
+.g-treedir-count { flex: none; font-size: 10px; color: var(--text-dim);
+  background: color-mix(in srgb, var(--text-dim) 12%, transparent); border-radius: 8px; padding: 0 6px; }
+.g-tree-kids { min-width: 0; }
+.g-tree-kids[hidden] { display: none; }
+.g-ask { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 30; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line-1); border-radius: 8px; background: var(--bg-panel); box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+.g-ask-t { font-size: 11.5px; }
+.g-btn { border: 1px solid var(--line-1); background: transparent; color: inherit; border-radius: 5px; padding: 2px 10px; font-size: 11.5px; cursor: pointer; }
+/* 提交中：按钮禁用但不该再显示「可点」的手型（g-busy 负责变淡，见 renderers-git.js paintCommitBusy） */
+.g-btn:disabled { cursor: default; }
+/* 危险操作两步确认的「上膛」态（放弃合并）：第一次点后变成红字「确认放弃？」 */
+.g-btn.is-armed { color: var(--err); border-color: var(--err); background: color-mix(in srgb, var(--err) 12%, transparent); font-weight: 600; }
+.g-msg { position: absolute; left: 8px; right: 8px; top: 6px; z-index: 65; padding: 6px 10px; border-radius: 6px; font-size: 11.5px; background: var(--bg-panel); border: 1px solid var(--line-1); box-shadow: 0 4px 14px rgba(0,0,0,.15); }
+.g-pop { position: absolute; z-index: 40; top: 34px; left: 8px; width: 320px; max-width: calc(100% - 16px); max-height: 70%; overflow: auto; background: var(--bg-panel); border: 1px solid var(--line-1); border-radius: 8px; box-shadow: 0 10px 28px rgba(0,0,0,.22); padding: 6px; }
+.g-pop-search { width: 100%; margin-bottom: 4px; }
+.g-pop-head { font-size: 10.5px; color: var(--text-dim); padding: 6px 6px 2px; }
+.g-pop-row { display: flex; gap: 6px; align-items: center; height: 24px; padding: 0 6px; border-radius: 5px; cursor: pointer; }
+.g-pop-row:hover { background: var(--bg-panel-hover); }
+.g-pop-row.is-cur { font-weight: 600; cursor: default; }
+.g-pop-check { width: 12px; flex: none; color: var(--accent); font-size: 11px; }
+.g-pop-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-pop-when { margin-left: auto; font-size: 10.5px; color: var(--text-dim); flex: none; }
+.g-up { color: var(--ok); font-size: 10.5px; flex: none; }
+.g-down { color: var(--err); font-size: 10.5px; flex: none; }
+
+.g-menu { position: fixed; z-index: 60; min-width: 190px; max-height: 70vh; overflow-y: auto; padding: 4px; background: var(--bg-panel); border: 1px solid var(--line-1); border-radius: 8px; box-shadow: 0 12px 30px rgba(0,0,0,.24); font-size: 12px; }
+.g-menu-item { height: 26px; display: flex; align-items: center; padding: 0 10px; border-radius: 5px; cursor: pointer; white-space: nowrap; }
+.g-menu-item:hover { background: var(--bg-panel-hover); }
+.g-menu-item.is-off { opacity: .42; cursor: default; }
+.g-menu-item.is-off:hover { background: transparent; }
+.g-menu-sep { height: 1px; margin: 4px 6px; background: var(--line-1); }
+
+.g-chead { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px; border-bottom: 1px solid var(--line-1); color: var(--text-dim); font-size: 11px; }
+.g-ck { width: 13px; height: 13px; margin: 0; flex: none; cursor: pointer; accent-color: var(--accent); }
+/* 变更页两段结构：上半滚动列表 + 下半固定提交区
+   （2026-11-17 宿主：「提交区域固定在面板的底部，给上面的区域有留白空间」）
+   原来的提交区是 .g-pane 里的 sticky：文件少、内容不满一屏时 sticky 不生效，
+   提交框就紧贴在文件列表下面，底下空出一大片。现在拆成两个盒子：
+   列表区 flex 撑满剩余高度（多出来的空间留在列表底部当留白），提交区 flex:none 永远贴面板底。 */
+.g-pane-chg { display: flex; flex-direction: column; overflow: hidden; }
+.g-chscroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.g-chdock { flex: none; }
+
+/* 提交区：钉在面板底部（滚动文件列表时按钮和输入框始终在手边，且永远踩在面板底边） */
+.g-commitbox { border-top: 1px solid var(--line-2); padding: 8px 10px 10px;
+  display: flex; flex-direction: column; gap: 6px; background: var(--bg-panel);
+  box-shadow: 0 -8px 16px color-mix(in srgb, var(--text) 6%, transparent); }
+.g-cbox-h { display: flex; align-items: baseline; gap: 8px; }
+.g-cbox-t { font-size: 11.5px; font-weight: 600; color: var(--text); }
+.g-cbox-g { font-size: 10.5px; color: var(--warn); }
+.g-cbox-g:empty { display: none; }
+.g-cbox-n { margin-left: auto; font-size: 10.5px; color: var(--text-dim); }
+.g-msginput { width: 100%; box-sizing: border-box; resize: vertical; min-height: 52px; max-height: 140px; border: 1px solid var(--line-1); border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 12px; line-height: 1.5; padding: 6px 8px; outline: none; }
+.g-msginput:focus { border-color: var(--accent); }
+.g-acts { display: flex; align-items: center; gap: 6px; }
+.g-acts-l { display: flex; align-items: center; gap: 5px; margin-right: auto; color: var(--text-dim); font-size: 11.5px; }
+.g-acts-t { user-select: none; }
+.g-primary { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+
+.g-pop-hint { padding: 2px 6px 6px; font-size: 10.5px; color: var(--text-dim); border-top: 1px solid var(--line-1); margin-top: 4px; }
+.g-pop-row.is-sel { background: var(--accent-soft); }
+
+/* 冲突卡（2026-11-18）：合并现场 / 拉取预检，常驻在「变更」页顶部。
+   合并现场（is-live）红边，预检（is-pre）黄边；两种都不许靠关卡片藏掉冲突本身。 */
+.g-conflict { margin: 6px 8px; border: 1px solid var(--line-1); border-left: 3px solid var(--err); border-radius: 7px;
+  background: color-mix(in srgb, var(--err) 6%, var(--bg-panel)); }
+.g-conflict.is-pre { border-left-color: var(--warn); background: color-mix(in srgb, var(--warn) 6%, var(--bg-panel)); }
+.g-conflict-h { display: flex; align-items: center; gap: 6px; padding: 7px 9px 4px; }
+.g-conflict-t { font-size: 12px; font-weight: 700; color: var(--err); }
+.g-conflict.is-pre .g-conflict-t { color: var(--warn); }
+.g-conflict-n { font-size: 10.5px; color: var(--text-dim); }
+.g-conflict-h .g-mini { margin-left: auto; }
+.g-conflict-sub { padding: 0 9px 7px; font-size: 10.5px; line-height: 1.6; color: var(--text-dim); }
+.g-conflict-list { margin: 0 6px; border-top: 1px solid var(--line-1); }
+.g-cfrow { display: flex; align-items: center; gap: 5px; min-height: 26px; padding: 2px 3px; border-bottom: 1px solid var(--line-1); }
+.g-cfrow:last-child { border-bottom: 0; }
+.g-cfpath { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--mono); font-size: 10.5px; cursor: pointer; }
+.g-cfpath:hover { color: var(--accent); text-decoration: underline; }
+.g-cftag { flex: none; height: 16px; line-height: 16px; padding: 0 6px; border-radius: 8px; font-size: 9.5px;
+  color: var(--text-dim); background: color-mix(in srgb, var(--text-dim) 14%, transparent); }
+.g-cftag.is-warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+.g-cftag.is-err { color: var(--err); background: color-mix(in srgb, var(--err) 14%, transparent); }
+.g-conflict-f { display: flex; justify-content: flex-end; gap: 6px; padding: 7px 9px 9px; border-top: 1px solid var(--line-1); margin-top: 2px; }
+/* 历史页「远程还有 N 条没拉」：点一下直接更新（fetch 的效果在这里也看得见） */
+.g-loginc { color: var(--err); cursor: pointer; }
+.g-loginc:hover { text-decoration: underline; }
+
+/* ---------- 变更单 / 不参与提交：scope 栏 + 分组树 + 卡片弹层（2026-11-17 重做）----------
+   宿主原话「你好好设计一下UI和交互，现在太反人类了」：
+   入口从工具栏图标挪到「变更」页签顶部；组头本身是拖拽落点；管理 / 规则 / 移动都改成卡片，
+   一次只做一件事。颜色全部走设计令牌，浅色主题自动跟随。 */
+.g-cbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 5px; padding: 5px 8px;
+  border-bottom: 1px solid var(--line-1); background: var(--bg-panel); }
+.g-cbar-t { flex: none; font-size: 10.5px; color: var(--text-dim); letter-spacing: .3px; }
+.g-cbar-dd { min-width: 0; max-width: 58%; height: 22px; padding: 0 8px; border: 1px solid var(--line-1); border-radius: 5px;
+  background: var(--bg-panel); color: var(--text); font-size: 11.5px; font-weight: 600; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-cbar-dd:hover { border-color: var(--accent); color: var(--accent); }
+.g-cbar-btn { flex: none; height: 22px; min-width: 22px; padding: 0 5px; border: 1px solid transparent; border-radius: 5px;
+  background: transparent; color: var(--text-dim); font-size: 12px; line-height: 1; cursor: pointer; }
+.g-cbar-btn:hover { background: var(--bg-panel-hover); border-color: var(--line-1); color: var(--text); }
+.g-cbar-skip { font-size: 10.5px; color: var(--text-dim); }
+.g-cbar-skip.is-on { color: var(--warn); }
+.g-cbar-skip:hover { color: var(--warn); }
+.g-cbar-back { margin-left: auto; flex: none; font-size: 10.5px; color: var(--accent); cursor: pointer; }
+.g-cbar-back:hover { text-decoration: underline; }
+
+/* 分组树：组头 = 组级全选 + 折叠 + 名字 + 计数 + 提交 / ⋯；组体按暂存状态画小子头 */
+.g-cgrp { padding: 0 0 2px; }
+.g-cgrp + .g-cgrp { border-top: 1px solid var(--line-1); }
+.g-cgrph { display: flex; align-items: center; gap: 5px; min-height: 28px; padding: 3px 8px 3px 6px; }
+.g-cgrph:hover { background: var(--bg-panel-hover); }
+.g-cgrp-arrow { flex: none; width: 12px; text-align: center; color: var(--text-dim); font-size: 10px; cursor: pointer; }
+.g-cgrp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-weight: 600; font-size: 11.5px; color: var(--text); cursor: pointer; }
+.g-cgrp-act { margin-left: auto; flex: none; display: flex; align-items: center; gap: 2px; }
+.g-mini { height: 18px; padding: 0 6px; border: 1px solid transparent; border-radius: 4px; background: transparent;
+  color: var(--text-dim); font-size: 10px; line-height: 1; cursor: pointer; }
+.g-mini:hover { color: var(--text); background: var(--bg-panel-hover); border-color: var(--line-1); }
+.g-mini:disabled { opacity: .45; cursor: default; }
+.g-mini-danger:hover { color: var(--err); border-color: var(--err); }
+.g-mini.is-armed { color: var(--err); border-color: var(--err); background: color-mix(in srgb, var(--err) 12%, transparent); }
+.g-cgrp-b { margin: 0 0 2px 12px; border-left: 1px solid var(--line-1); }
+.g-cgrp-b .g-file { padding-left: 6px; }
+.g-cgrp-empty { padding: 7px 10px 9px; color: var(--text-dim); font-size: 10.5px; line-height: 1.6; }
+.g-subh { display: flex; align-items: center; gap: 5px; padding: 5px 10px 2px 6px; font-size: 10px; color: var(--text-dim); }
+.g-cgrph.is-drop, .g-cgrp-b.is-drop { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.g-file.is-drag { opacity: .45; }
+.g-empty-acts { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+
+/* 卡片弹层：遮罩 + 居中卡片（只盖住 Git 面板，不打断别的面板）；标题栏 / 可滚动主体 / 固定底部按钮 */
+.g-mask { position: absolute; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center;
+  padding: 12px; background: rgba(0, 0, 0, .34); }
+.g-modal { width: min(480px, 100%); max-height: 100%; display: flex; flex-direction: column;
+  background: var(--bg-panel); color: var(--text); border-radius: var(--r-md, 10px);
+  box-shadow: var(--sh-3); overflow: hidden; }
+.g-modal-h { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; border-bottom: 1px solid var(--line-1); }
+.g-modal-t { font-size: 13px; font-weight: 600; }
+.g-modal-x { margin-left: auto; width: 22px; height: 22px; font-size: 12px; }
+.g-modal-sub { padding: 7px 14px 0; font-size: 11px; line-height: 1.55; color: var(--text-dim); }
+.g-modal-b { padding: 8px 14px 4px; overflow: auto; min-height: 0; flex: 1 1 auto; }
+.g-modal-f { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px 12px; border-top: 1px solid var(--line-1); }
+.g-modal-in { width: 100%; box-sizing: border-box; height: 28px; border: 1px solid var(--line-1); border-radius: 5px;
+  background: transparent; color: inherit; padding: 0 8px; font-size: 12px; outline: none; }
+.g-modal-in:focus { border-color: var(--accent); }
+.g-modal-hint { padding: 6px 2px 0; font-size: 10.5px; line-height: 1.55; color: var(--text-dim); }
+
+/* 变更单管理 / 规则列表 */
+.g-mlist { border: 1px solid var(--line-1); border-radius: 6px; overflow: auto; max-height: 260px; }
+.g-mrow { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-bottom: 1px solid var(--line-1); }
+.g-mrow:last-child { border-bottom: 0; }
+.g-min { flex: 1 1 auto; min-width: 0; height: 24px; border: 1px solid transparent; border-radius: 4px;
+  background: transparent; color: var(--text); font: inherit; font-size: 11.5px; font-weight: 600; padding: 0 4px; outline: none; }
+.g-min:hover { border-color: var(--line-1); }
+.g-min:focus { border-color: var(--accent); background: var(--bg-panel); }
+.g-mrow-n { flex: none; font-size: 10.5px; color: var(--text-dim); }
+.g-mrow-rule { flex: 1 1 auto; min-width: 0; font-family: var(--mono); font-size: 10.5px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-madd { display: flex; gap: 6px; margin-top: 10px; align-items: center; }
+.g-madd .g-modal-in { flex: 1 1 auto; width: auto; min-width: 0; }
+.g-mchips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 2px 0 8px; }
+.g-mini-t { flex: none; font-size: 10.5px; color: var(--text-dim); margin-right: 2px; }
+.g-chip2 { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; height: 19px;
+  padding: 0 7px; border: 1px solid var(--line-1); border-radius: 9px; background: transparent;
+  color: var(--text-dim); font-size: 10px; cursor: pointer; }
+.g-chip2:hover { color: var(--accent); border-color: var(--accent); }
+.g-chip2.is-on { color: var(--ok); border-color: var(--ok); cursor: default; }
+
+/* 移动 / 排除的粒度选项 */
+.g-mopts { display: flex; flex-direction: column; gap: 5px; margin: 6px 0 8px; }
+.g-opt { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border: 1px solid var(--line-1); border-radius: 6px; cursor: pointer; }
+.g-opt:hover { background: var(--bg-panel-hover); }
+.g-opt input { flex: none; accent-color: var(--accent); }
+.g-opt-t { flex: none; width: 92px; font-size: 11.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-opt-d { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 10.5px; color: var(--text-dim); }
+
+/* 行尾只留「⊘ 不提交」徽标（组头已经表明归属，不再每行挂组名） */
+.g-cl { flex: none; max-width: 88px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  height: 16px; line-height: 16px; padding: 0 6px; border-radius: 8px; font-size: 10px;
+  color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); cursor: pointer; }
+.g-cl:hover { text-decoration: underline; }
+.g-file.is-skip { opacity: .55; }
+.g-pop-add { color: var(--accent); cursor: pointer; }
+
+
+
+/* ==========================================================================================
+   2026-11-12 · 皮肤收尾 · 第 ⑭ 节（宿主：「看看还有没有别的地方没个性化」）
+   ------------------------------------------------------------------------------------------
+   收的是「皮肤段之前就写好了、但一直没被第 ②~⑫ 节覆盖」的组件，全部带 html[data-theme] 前缀。
+   口径同第 1 节：颜色只走令牌、浮层 = 白面 + --sh-2/3 + 圆角、⛔ 不写死 hex。
+   ========================================================================================== */
+
+/* 1. 客户与交付卡片墙（.wbc-*，2026-10-27 加）：原来是 rgba(16,23,36,.72) 深底 + 继承 --text
+   ⇒ 浅色主题下"深底深字"。左侧分类色条（.wbc-tpl/.wbc-cus/.wbc-plain 的 border-left）是语义色，保留。 */
+html[data-theme] .wbc-card {
+  background: var(--bg-panel);
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-1);
+  color: var(--text);
+  transition: box-shadow var(--dur, 150ms) ease, transform var(--dur, 150ms) ease;
+}
+html[data-theme] .wbc-card:hover { background: var(--bg-panel); box-shadow: var(--sh-2); transform: translateY(-1px); }
+html[data-theme] .wbc-count { background: var(--bg-panel-hover); border: 0; color: var(--text-dim); }
+
+/* 2. 顶栏「本地抠图」弹层（.cut-*）：弹层与下拉菜单原来写死 #11151d、hover 是 rgba(255,255,255,.07)
+   ⇒ 浅色主题下是"深菜单 + 深字"、"白底上悬停看不出来"。 */
+html[data-theme] .cut-modal {
+  background: var(--bg-panel);
+  border: 0;
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-3);
+}
+html[data-theme] .cut-modelmenu {
+  background: var(--bg-panel);
+  border: 0;
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-3);
+}
+html[data-theme] .cut-mi:hover,
+html[data-theme] .cut-mi.off:hover { background: var(--bg-panel-hover); }
+html[data-theme] .cut-chk input,
+html[data-theme] .cut-range { accent-color: var(--accent); }
+html[data-theme] .cut-x:hover { background: var(--accent-soft); color: var(--err); }
+html[data-theme] .cut-stat.ok { color: var(--ok); }
+html[data-theme] .cut-stat.bad { color: var(--err); }
+html[data-theme] .cut-run { border-color: var(--accent) !important; color: var(--accent) !important; }
+
+/* 3. 顶栏弹层里的输入框（.tbs-input）：原来 rgba(0,0,0,.35) 深底 + 深色字，浅色下糊成一坨 */
+html[data-theme] .tbs-input {
+  background: var(--bg-panel);
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--text);
+}
+html[data-theme] .tbs-input:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--ring), 0 0 0 3px var(--accent-soft);
+}
+
+/* 4. 顶栏弹层内部的状态色：原来还是旧色板（#3fb950 / #e3b341 / #e5484d），且光晕与"去发光"口径冲突。
+   ⚠ 这里**只写状态变体**、不给 .tbs-dot / .tbs-bar-f 写基础色 —— 基础规则同特异性且写在后面，
+   会把 .ok/.warn/.bad 一起盖成同一个颜色（.tbs-bar-f 没有 .ok 类，所以用 :not() 兜）。 */
+html[data-theme] .tbs-dot { box-shadow: none; }
+html[data-theme] .tbs-dot.ok { background: var(--ok); box-shadow: none; }
+html[data-theme] .tbs-dot.warn { background: var(--warn); box-shadow: none; }
+html[data-theme] .tbs-dot.bad { background: var(--err); box-shadow: none; }
+/* 「正在干活」的蓝点：浅色主题下动画被关掉（见 L3638），基础色得在这里补回来，否则会变灰点 */
+html[data-theme] .tbs-dot.tbs-work { background: var(--accent); box-shadow: none; }
+/* ⑮-4 本地文件预览浮层 / 网页容器：前者 97% 深底却继承浅色主题深字（读不出来），
+   后者写死 #fff，深色主题下是一块白板 */
+html[data-theme="light"] .oa-file-preview { background: var(--bg-panel); }
+html[data-theme] .oa-file-preview-x,
+html[data-theme] .oa-img-x { color: var(--err); }
+html[data-theme] .view-web { background: var(--bg-panel); }
+html[data-theme] .tbs-pct.ok { color: var(--ok); }
+html[data-theme] .tbs-pct.warn { color: var(--warn); }
+html[data-theme] .tbs-pct.bad { color: var(--err); }
+html[data-theme] .tbs-bar { background: var(--bg-panel-hover); }
+html[data-theme] .tbs-bar-f:not(.warn):not(.bad) { background: var(--ok); }
+html[data-theme] .tbs-bar-f.warn { background: var(--warn); }
+html[data-theme] .tbs-bar-f.bad { background: var(--err); }
+html[data-theme] .tbs-badge { background: var(--err); }
+html[data-theme] .tbs-btn.danger { color: var(--err); border-color: var(--err); }
+
+/* 5. 程序开发 · Git 面板：底色/边框/状态色已换成令牌（见 L5929 起），这里只把浮层统一成
+   "白面 + 高档阴影 + 圆角、无实描边"，并给行悬停补 6px 圆角（原来是直角块）。 */
+html[data-theme] .git-pop,
+html[data-theme] .g-ask,
+html[data-theme] .g-msg,
+html[data-theme] .g-pop,
+html[data-theme] .g-modal,
+html[data-theme] .g-menu {
+  background: var(--bg-panel);
+  color: var(--text);
+  border: 0;
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-3);
+}
+html[data-theme] .g-menu-item,
+html[data-theme] .git-pop-row,
+html[data-theme] .g-pop-row { border-radius: var(--r-sm); }
+html[data-theme] .g-primary { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+/* 6. 选股建议页（.scr-*，2026-09-29 加）：整块原来靠 var(--bg-1/--bg-2/--line)，这三个变量从没定义过
+   ⇒ 浅色主题下卡片是 #141922 深底、文字却是 --text（近黑）＝ 深底深字。上面已把底色接到真令牌，
+   这里再把浅蓝字压到 --accent（#7fb2ff 在白卡上只有 2.2:1）。 */
+html[data-theme] .scr-alert-head { background: var(--bg-panel); border-color: var(--line-1); }
+html[data-theme] .scr-alert-hit { background: var(--bg-panel); border-left-color: var(--err); }
+html[data-theme] .scr-rule { background: var(--bg-panel); border-color: var(--line-1); }
+html[data-theme] .scr-rule-val,
+html[data-theme] .scr-rule-tag,
+html[data-theme] .scr-rule-btn:hover,
+html[data-theme] .scr-rule-btn.primary { color: var(--accent); }
+html[data-theme] .scr-rule-tag { background: var(--accent-soft); }
+html[data-theme] .scr-rule-btn { border-color: var(--line-1); }
+html[data-theme] .scr-rule-btn.primary { border-color: var(--accent); }
+html[data-theme] .scr-inp { border-color: var(--line-1); background: var(--bg); color: var(--text); }
+html[data-theme] .scr-alert-dot.on,
+html[data-theme] .scr-alert-hit-cur,
+html[data-theme] .scr-mode.hit { color: var(--err); }
+html[data-theme] .scr-mode.hit { border-color: var(--err); }
+
+/* 7. 「本地电脑 / 文件预览」面板的浅色护栏（只动 light）：这些规则原本是照着深色底写的
+   —— 半透明白底 + 近白字 / 浅蓝字 / 浅绿字，浅色主题下等于看不见（最低 1.6:1）。 */
+html[data-theme="light"] .oa-file-pane { border-color: var(--line-1); }
+html[data-theme="light"] .oa-file-pane-hd { background: var(--bg-panel-hover); }
+html[data-theme="light"] .oa-file-quick { border-bottom-color: var(--line-1); }
+html[data-theme="light"] .oa-file-row:hover { background: var(--bg-panel-hover); }
+html[data-theme="light"] .oa-file-up { background: var(--bg-panel-hover); }
+html[data-theme="light"] .oa-file-up:hover { background: rgba(0, 0, 0, .10); }
+html[data-theme="light"] .oa-file-chip,
+html[data-theme="light"] .oa-file-root { background: var(--accent-soft); color: var(--accent); }
+html[data-theme="light"] .oa-file-chip:hover,
+html[data-theme="light"] .oa-file-root:hover { background: rgba(0, 112, 243, .14); }
+html[data-theme="light"] .oa-file-rootcopy,
+html[data-theme="light"] .oa-file-rootpath { background: rgba(18, 128, 92, .10); color: var(--ok); }
+html[data-theme="light"] .oa-file-rootcopy:hover,
+html[data-theme="light"] .oa-file-rootpath:hover { background: rgba(18, 128, 92, .18); }
+html[data-theme="light"] .oa-file-rootpath.deep { background: rgba(18, 128, 92, .16); color: var(--ok); }
+html[data-theme="light"] .oa-file-rootpath.copied { background: var(--ok); color: #fff; }
+html[data-theme="light"] .oa-file-rootpath-ext { color: var(--text); }
+html[data-theme="light"] .oa-file-headup,
+html[data-theme="light"] .oa-file-headbtn { background: var(--bg-panel-hover); color: var(--text); }
+html[data-theme="light"] .oa-file-headup:hover,
+html[data-theme="light"] .oa-file-headbtn:hover { background: rgba(0, 0, 0, .10); }
+html[data-theme="light"] .oa-file-preview-hd { background: var(--bg-panel-hover); }
+html[data-theme="light"] .sr-ro { color: var(--accent); }
+html[data-theme="light"] .sr-tip,
+html[data-theme="light"] .sr-head-tip { color: var(--warn); }
+html[data-theme="light"] .sr-btn-close { color: var(--err); }
+/* ========================================================================
+   第 ⑮ 节 · 2026-11-12 场景内部统一（宿主：「不管我用不用，都要把 UI 个性化做完」）
+   ⑭ 节收的是"读不出来"的 P0；这一节把场景内部的写死色也接到令牌上 ——
+   画布节点/连线、个人站卡片、查看器、对话工具条、行情涨跌、遮罩，两套主题同一套结构。
+   ======================================================================== */
+
+/* ⑮-1 遮罩：四处遮罩各写一个近黑（62%~92%），浅色主题下像盖了一层黑玻璃 */
+html[data-theme] .cut-mask,
+html[data-theme] .flow-dlg,
+html[data-theme] .site-qr-layer { background: var(--mask); }
+html[data-theme] .oa-img-overlay { background: var(--viewer-bg); }
+
+/* ⑮-2 顶栏「正在干活」呼吸灯：原色 #5abeff 在白底上只有 2.1:1，收进 --accent */
+html[data-theme] .tbs-dot.tbs-work { background: var(--accent); box-shadow: none; }
+/* ⑮-4 本地文件预览浮层 / 网页容器：前者 97% 深底却继承浅色主题深字（读不出来），
+   后者写死 #fff，深色主题下是一块白板 */
+html[data-theme="light"] .oa-file-preview { background: var(--bg-panel); }
+html[data-theme] .oa-file-preview-x,
+html[data-theme] .oa-img-x { color: var(--err); }
+html[data-theme] .view-web { background: var(--bg-panel); }
+
+/* ⑮-3 「本地抠图」的遮罩与状态点（弹层本体已在 ⑭ 收过） */
+html[data-theme] .cut-mask { backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* ⑮-4 记忆神经元的搜索框/按钮：深色版一套（已有），浅色版颜色已在 kneu 段，
+   这里只把"浅色下写死的白 10% 描边"换成发丝线 */
+html[data-theme="light"] .kneu-search,
+html[data-theme="light"] .kneu-btn { border-color: var(--line-2); }
+

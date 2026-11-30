@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "note": "styles.css 的分区清单。顺序 = 加载顺序，动顺序等于改覆盖关系（L5318 起是三套覆盖层，同一选择器反复重定义）。切点必须在大括号深度 0 处。",
+  "groups": [
+    {
+      "name": "base",
+      "from": 1,
+      "to": 51,
+      "inMain": true
+    },
+    {
+      "name": "chrome",
+      "from": 52,
+      "to": 224
+    },
+    {
+      "name": "scene",
+      "from": 225,
+      "to": 440
+    },
+    {
+      "name": "theme",
+      "from": 441,
+      "to": 590
+    },
+    {
+      "name": "skills",
+      "from": 591,
+      "to": 702
+    },
+    {
+      "name": "boot",
+      "from": 703,
+      "to": 864
+    },
+    {
+      "name": "panel",
+      "from": 865,
+      "to": 1166
+    },
+    {
+      "name": "widgets",
+      "from": 1167,
+      "to": 1429
+    },
+    {
+      "name": "harness",
+      "from": 1430,
+      "to": 1868
+    },
+    {
+      "name": "tools",
+      "from": 1869,
+      "to": 2014
+    },
+    {
+      "name": "placeholder",
+      "from": 2015,
+      "to": 2523
+    },
+    {
+      "name": "embed",
+      "from": 2524,
+      "to": 2921
+    },
+    {
+      "name": "review",
+      "from": 2922,
+      "to": 3633
+    },
+    {
+      "name": "radar",
+      "from": 3634,
+      "to": 4412
+    },
+    {
+      "name": "motion",
+      "from": 4413,
+      "to": 4993
+    },
+    {
+      "name": "stage",
+      "from": 4994,
+      "to": 5317
+    },
+    {
+      "name": "skin",
+      "from": 5318,
+      "to": 6171
+    },
+    {
+      "name": "calm",
+      "from": 6172,
+      "to": 6867
+    },
+    {
+      "name": "social",
+      "from": 6868,
+      "to": 7979
+    },
+    {
+      "name": "surface",
+      "from": 7980,
+      "to": 8196
+    },
+    {
+      "name": "dialogs",
+      "from": 8197,
+      "to": 9323
+    }
+  ]
+}

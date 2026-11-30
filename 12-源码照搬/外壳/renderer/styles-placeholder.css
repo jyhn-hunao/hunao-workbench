@@ -1,0 +1,514 @@
+/* 样式分区 · placeholder（从 styles.css 拆出 · 2026-11-27 · M2）
+   原始位置 L2015-2523。
+   ⚠ 加载顺序就是语义：本文件里的规则会覆盖前面文件里的同名选择器，
+     顺序颠倒界面直接变样 —— 顺序由 index.html 与 样式分区.json 保证，别单改一处。 */
+
+/* ---------- 预留占位面板 ---------- */
+.reserved-box {
+  height: 100%; min-height: 100px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; text-align: center;
+  border: 1px dashed var(--border); border-radius: 10px;
+  background: var(--bg-panel); opacity: .75;
+}
+.reserved-icon { font-size: 26px; }
+.reserved-title { font-size: 13px; font-weight: 700; color: var(--text-dim); }
+.reserved-sub { font-size: 11px; color: var(--text-dim); opacity: .7; }
+
+/* ---------- 流程画布（flow 渲染器 · 视频工作流左下） ----------
+   结构：.flow-panel > .flow-viewport（裁剪 + 点阵背景）
+                        > .flow-world（translate+scale 的坐标层）> .flow-node
+                        > svg.flow-wires（连线，**不跟着 world 变换**，坐标在 JS 里换算成屏幕坐标）
+   注意：连线层不放进 world，一是 stroke 不会被 scale 糊掉，二是 world 是 0×0 的盒子，
+   超出盒子的 SVG 内容在 Chromium 里命中测试不可靠（线点不中）。 */
+.panel-body.flow-panel { padding: 0; overflow: hidden; position: relative; display: flex; }
+.flow-viewport {
+  position: relative; flex: 1; min-height: 0; overflow: hidden; outline: none;
+  background-color: var(--bg);
+  background-image: radial-gradient(circle, var(--wire) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.flow-world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.flow-node {
+  position: absolute; left: 0; top: 0; width: 190px; box-sizing: border-box;
+  padding: 7px 10px 8px; border-radius: 8px; cursor: move;
+  background: var(--bg-panel); border: 1px solid var(--border); border-left: 3px solid var(--border);
+  box-shadow: var(--sh-1);
+}
+.flow-node:hover { border-color: var(--line-2); }
+.flow-node.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft), 0 4px 16px rgba(0, 0, 0, .18); }
+.flow-node-head { display: flex; align-items: center; gap: 6px; }
+.flow-node-icon { font-size: 12px; line-height: 1; flex-shrink: 0; }
+.flow-node-title {
+  font-size: 12.5px; font-weight: 600; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.flow-node-note {
+  margin-top: 4px; font-size: 10.5px; line-height: 1.35; color: var(--text-dim);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  min-height: 14px;
+}
+/* 第三行：这个节点对应的文件（只显示文件名，完整路径在 tooltip 里）
+   状态点：· 没填路径 / … 正在查 / ✓ 文件在 / ⚠ 找不到 */
+.flow-node-path {
+  margin-top: 5px; padding-top: 4px; border-top: 1px dashed var(--border);
+  display: flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 10px;
+}
+.flow-node-dot { flex-shrink: 0; }
+.flow-node-dot.none { color: var(--text-dim); opacity: .6; }
+.flow-node-dot.wait { color: var(--text-dim); opacity: .7; }
+.flow-node-dot.ok { color: var(--ok); }
+.flow-node-dot.bad { color: var(--warn); }
+/* 工具节点的"没运作"是**红**点（用户点名的：绿点=运行中、红点=未运作）。
+   注意 .bad 早就是琥珀色（文件找不到），所以这里另开一个 .err，别去改 .bad 的语义。 */
+.flow-node-dot.err { color: var(--err); }
+/* 工具节点的这个点是个 ● 实心圆（比文件类的 ·/✓/⚠ 显眼），而且稍微放大一点 */
+.flow-node-dot.live { font-size: 12px; line-height: 1; }
+.flow-node-file {
+  color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.flow-node-file.none { color: var(--text-dim); opacity: .6; font-family: var(--sans); font-style: italic; }
+.flow-node [contenteditable="true"] {
+  -webkit-user-select: text; user-select: text; cursor: text;
+  outline: 1px solid var(--accent); border-radius: 3px; background: var(--bg);
+  white-space: nowrap; overflow: visible; -webkit-line-clamp: none; display: block;
+}
+/* 接线口：老版本只有左右两个（.flow-port-in/.flow-port-out 定位置），2026-09-20 起
+   按类型的 sides 开在四个面上 ⇒ 位置全交给 .flow-port-l/-r/-t/-b，in/out 只管配色。
+   ⚠ .flow-port 的 top:50% / margin-top 是"左右口垂直居中"用的，上下口必须把它复位，
+     否则上口会跑到中间去（这就是为什么上下口要写 top:auto; margin-top:0）。 */
+.flow-port {
+  position: absolute; top: 50%; width: 11px; height: 11px; margin-top: -5.5px;
+  border-radius: 50%; background: var(--bg); border: 2px solid var(--text-dim); box-sizing: border-box;
+  z-index: 2;
+  /* 四个面都能当连线起点 ⇒ 光标统一在这里给（老代码散在 -r/-t/-b 上，容易漏） */
+  cursor: crosshair;
+  /* 只过渡"颜色 + 悬停放大"，**不含定位属性**（否则拖动/重排会被动画拖成"乱跳"） */
+  transition: background .12s, border-color .12s, transform .12s;
+}
+.flow-port:hover { transform: scale(1.35); }
+/* 四个面的位置（左/右垂直居中、上/下水平居中）。
+   ⚠ 这里**只放位置**：入/出（in/out）一律不许再写 left/right ——
+     同一个 class 权重、后写的赢：2026-09-21 之前 `.flow-port-in{left:-6px}` 压在
+     `.flow-port-t{left:50%}` 后面，把"上口"的 left 冲掉了 ⇒ 上口跑到卡片左上角外面，
+     看着就像内容节点只有三个口（用户报的就是这个）。 */
+.flow-port-l { left: -6px; }
+.flow-port-r { right: -6px; }
+.flow-port-t { top: -6px; left: 50%; margin-top: 0; margin-left: -5.5px; }
+.flow-port-b { top: auto; bottom: -6px; left: 50%; margin-top: 0; margin-left: -5.5px; }
+/* 入/出只管配色（位置见上、光标见 .flow-port 基础规则） */
+.flow-port-in { border-color: var(--text-dim); }
+.flow-port-out { border-color: var(--accent); }
+/* 悬停高亮：四个面都能当连线起点，谁都能亮 */
+.flow-port-l:hover, .flow-port-r:hover, .flow-port-t:hover, .flow-port-b:hover { background: var(--accent); border-color: var(--accent); }
+.flow-port.hot { background: var(--ok); border-color: var(--ok); }
+.flow-wires { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+.flow-wire { fill: none; stroke: var(--wire); stroke-width: 1.6; pointer-events: stroke; cursor: pointer; }
+.flow-wire:hover { stroke: var(--accent); }
+.flow-wire.on { stroke: var(--accent); stroke-width: 2.2; }
+.flow-wire-dot { fill: var(--wire); pointer-events: none; }
+.flow-wire-dot.on { fill: var(--accent); }
+.flow-wire-temp { fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-dasharray: 5 4; pointer-events: none; }
+.flow-bar {
+  position: absolute; left: 8px; top: 7px; z-index: 4;
+  display: flex; align-items: center; gap: 4px; flex-wrap: wrap; max-width: calc(100% - 16px);
+}
+.flow-bar .file-refresh { font-size: 11px; padding: 3px 7px; }
+/* 右键菜单（节点 / 空白各一套）：绝对定位在 .flow-viewport 里，JS 会按视口边界收一下 */
+.flow-menu {
+  position: absolute; z-index: 9; min-width: 148px; padding: 4px;
+  background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .62);
+}
+.flow-menu-item {
+  display: block; width: 100%; text-align: left; box-sizing: border-box;
+  background: transparent; border: 0; border-radius: 6px; color: var(--text);
+  font-family: var(--sans); font-size: 11.5px; padding: 6px 9px; cursor: pointer;
+}
+.flow-menu-item:hover { background: var(--bg-panel-hover); }
+.flow-menu-item.danger { color: var(--err); }
+.flow-menu-item.off { color: var(--text-dim); opacity: .5; cursor: default; }
+.flow-menu-item.off:hover { background: transparent; }
+.flow-menu-sep { height: 1px; margin: 4px 6px; background: var(--border); }
+/* 编辑节点弹框：名称 / 描述 / 路径 三个字段 + 路径状态 + 新建空文件 */
+.flow-dlg {
+  position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+  background: rgba(6, 8, 13, .62); padding: 7px; box-sizing: border-box;
+}
+.flow-dlg-box {
+  width: 100%; max-width: 470px; max-height: 100%; overflow: auto; box-sizing: border-box;
+  background: var(--bg-panel); border: 1px solid var(--accent); border-radius: 10px;
+  padding: 9px 11px 10px; box-shadow: var(--sh-3);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.flow-dlg-title { font-size: 12.5px; font-weight: 700; color: var(--text); }
+.flow-dlg-row { display: flex; align-items: center; gap: 8px; }
+.flow-dlg-label { width: 34px; flex-shrink: 0; font-size: 11.5px; color: var(--text-dim); }
+.flow-dlg-input {
+  flex: 1; min-width: 0; box-sizing: border-box; background: var(--bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px;
+  font-family: var(--mono); font-size: 11.5px; outline: none;
+}
+.flow-dlg-input:focus { border-color: var(--accent); }
+.flow-dlg-stat { font-size: 10.5px; color: var(--text-dim); padding-left: 42px; }
+.flow-dlg-stat.ok { color: var(--ok); }
+.flow-dlg-stat.warn { color: var(--warn); }
+.flow-dlg-stat.bad { color: var(--err); }
+.flow-dlg-note { font-size: 10.5px; line-height: 1.5; color: var(--text-dim); }
+.flow-dlg-btns { display: flex; justify-content: flex-end; gap: 6px; }
+.file-refresh.primary { border-color: var(--accent); color: var(--text); }
+.file-refresh.dirty { border-color: var(--warn); color: var(--warn); }
+.flow-hint, .flow-stat {
+  position: absolute; bottom: 5px; z-index: 4; pointer-events: none;
+  font-size: 10.5px; color: var(--text-dim); opacity: .75;
+}
+.flow-hint { left: 9px; }
+.flow-stat { right: 9px; opacity: .9; }
+.flow-toast {
+  position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 6;
+  padding: 4px 12px; border-radius: 999px; font-size: 11.5px; white-space: nowrap;
+  background: var(--bg-panel); border: 1px solid var(--accent); color: var(--text);
+  box-shadow: var(--sh-2);
+  opacity: 0; transition: opacity .18s ease; pointer-events: none;
+}
+.flow-toast.on { opacity: 1; }
+/* 剪贴板两路都失败时的兜底：把导出内容摆出来让用户手动复制 */
+.flow-export {
+  position: absolute; left: 10px; right: 10px; top: 38px; bottom: 22px; z-index: 7;
+  display: flex; flex-direction: column; gap: 5px; padding: 7px 8px;
+  background: var(--bg-panel); border: 1px solid var(--accent); border-radius: 8px;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .6);
+}
+.flow-export-tip { font-size: 10.5px; color: var(--warn); flex-shrink: 0; }
+.flow-export-ta {
+  flex: 1; min-height: 0; resize: none; width: 100%; box-sizing: border-box;
+  background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px;
+  font-family: var(--mono); font-size: 11px; line-height: 1.45; padding: 6px 7px;
+  -webkit-user-select: text; user-select: text; outline: none;
+}
+.flow-export button { align-self: flex-end; flex-shrink: 0; }
+
+/* ---------- 通用预览面板（view 渲染器 · 视频工作流 窗口1） ----------
+   结构：.view-panel > .view-bar（标题 + 动作按钮）
+                     > .view-body（textarea / img / video / webview / 空状态卡片）
+                     > .view-status（路径 · 大小 · 时间）
+   它同时是"每个节点的内容摊开处"：流程画布双击节点 ⇒ 通过 window.__kunViews 把手里的文件递过来。 */
+.panel-body.view-panel {
+  padding: 0; overflow: hidden; display: flex; flex-direction: column; min-height: 0;
+}
+.view-bar {
+  display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+  padding: 6px 8px; border-bottom: 1px solid var(--border); background: var(--bg-panel);
+}
+.view-what { display: flex; align-items: center; gap: 5px; min-width: 0; flex: 1; }
+.view-icon { font-size: 12px; flex-shrink: 0; }
+.view-name {
+  font-size: 12px; font-weight: 600; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.view-acts { display: flex; align-items: center; gap: 4px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+.view-acts .file-refresh { font-size: 11px; padding: 3px 7px; }
+.view-acts .file-refresh.primary { border-color: var(--accent); }
+.view-acts .file-refresh.dirty { border-color: var(--warn); color: var(--warn); }
+.view-body { flex: 1; min-height: 0; position: relative; display: flex; overflow: hidden; }
+.view-status {
+  flex-shrink: 0; padding: 3px 8px; border-top: 1px solid var(--border);
+  font-family: var(--mono); font-size: 10px; color: var(--text-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.view-status.ok { color: var(--ok); }
+.view-status.warn { color: var(--warn); }
+.view-status.bad { color: var(--err); }
+/* ★2026-10-13★ 预览面板：功能按键并进面板标题行（用户要求"压缩功能按键到标题栏、共用一排，省内容空间"）——
+   照自我复盘 .sr-head 那一套：文件名 + 按键都在标题这一排，内容区第一行就是正文。
+   ⚠ 按键允许换行、**不许 overflow:hidden** —— 面板窄了宁可折成两行，也不能把按钮挤没。 */
+.panel-head.view-head { flex-wrap: nowrap; gap: 6px; }
+.panel-head.view-head > .view-head-name {
+  flex: 0 1 auto; min-width: 0; font-size: 12px; font-weight: 600; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.panel-head.view-head .view-head-acts {
+  flex: 1 1 auto; min-width: 0; justify-content: flex-end; flex-wrap: wrap;
+}
+.panel-head.view-head .view-head-acts .file-refresh { font-size: 10.5px; padding: 2px 6px; }
+/* 空状态行自动收掉（按键并进标题行后，内容区不该再白占一行） */
+.panel-body.view-panel.view-head-mode .view-status:empty { display: none; }
+/* 文本编辑：整块铺满，等宽字，行高松一点（改文案不累） */
+.view-ta {
+  flex: 1; min-width: 0; min-height: 0; resize: none; box-sizing: border-box;
+  background: var(--code-bg); color: var(--code-text); border: 0; outline: none;
+  font-family: var(--code-font); font-size: 14px; line-height: 24px; letter-spacing: .15px;
+  padding: 14px 16px; -webkit-user-select: text; user-select: text; tab-size: 2;
+  font-variant-ligatures: none; overflow-wrap: normal;
+}
+.view-img { margin: auto; max-width: 100%; max-height: 100%; object-fit: contain; background: var(--viewer-bg); }
+/* 代码着色（2026-11-24）：预览面板的彩色只读视图。
+   textarea 始终是真源；彩色层只是它的渲染结果。
+   查看态 = pre 单独显示；编辑态 = pre 垫在透明 textarea 底下（同一套字体 / 行高 / 内边距，
+   光标、选区、滚动都由 textarea 负责，颜色由底下的 pre 负责）。
+   颜色走 --hl-* 令牌，浅色主题在文件末尾只换令牌值。 */
+:root {
+  --hl-com: #7b879b;
+  --hl-str: #a6cf93;
+  --hl-num: #d8b179;
+  --hl-kw: #c3a1e8;
+  --hl-fn: #8fb8e8;
+  --hl-ty: #86c9c2;
+  --hl-prop: #a9c3dc;
+  --hl-var: #d9a2a2;
+  --hl-tag: #8fb8e8;
+  --hl-attr: #c3a1e8;
+}
+.view-text { flex: 1; min-width: 0; min-height: 0; display: flex; position: relative; --view-ln-w: 52px;
+  --find-hit: rgba(255, 198, 75, .22); --find-cur: #ffc24d; --find-cur-text: #1b1403;
+}
+html[data-theme="light"] .view-text {
+  --find-hit: rgba(245, 158, 11, .20); --find-cur: #f2b21a; --find-cur-text: #201600;
+}
+.view-body:focus { outline: none; }
+/* 文件内查找条：浮在代码右上角，不缩正文行高；输入 / 上下条 / 区分大小写 / 关闭。 */
+.view-find {
+  position: absolute; top: 8px; right: 12px; z-index: 20;
+  display: flex; align-items: center; gap: 3px;
+  max-width: calc(100% - 24px); padding: 5px 6px;
+  background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: var(--sh-2);
+}
+.view-find.is-hidden { display: none; }
+.view-find-input {
+  width: 180px; min-width: 72px; height: 24px; box-sizing: border-box; flex: 1 1 150px;
+  padding: 0 7px; border: 1px solid var(--border); border-radius: 5px;
+  background: var(--bg); color: var(--text); font: inherit; font-size: 12px; outline: none;
+}
+.view-find-input:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); }
+.view-find-count {
+  min-width: 48px; padding: 0 2px; text-align: center; white-space: nowrap;
+  color: var(--text-dim); font-size: 11px; font-variant-numeric: tabular-nums;
+}
+.view-find-count.is-bad { color: var(--warn); }
+.view-find-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 24px; height: 24px; padding: 0 5px; box-sizing: border-box;
+  border: 1px solid transparent; border-radius: 5px; background: transparent;
+  color: var(--text-dim); cursor: pointer; font: inherit; font-size: 11px; line-height: 1;
+}
+.view-find-btn:hover { color: var(--text); background: var(--bg-panel-hover); border-color: var(--border); }
+.view-find-btn.is-on { color: var(--accent); background: var(--accent-soft); border-color: var(--border); }
+.view-find-btn:disabled { opacity: .35; cursor: default; }
+.view-find-hit { background: var(--find-hit); color: inherit; border-radius: 2px; }
+.view-find-hit.is-current { background: var(--find-cur); color: var(--find-cur-text); }
+.view-head-acts .file-refresh.is-active, .view-acts .file-refresh.is-active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.view-text .view-ta { flex: 1; }
+/* 行号槽：浮在代码左边，只纵向跟内容滚；横向滚动时正文从它下面穿过，行号保持不动。
+   宽度固定 52px 足够 5 位数（12000 行着色上限）；行高必须与代码 24px 完全一致。 */
+.view-code-gutter {
+  position: absolute; left: 0; top: 0; bottom: 0; z-index: 4;
+  width: var(--view-ln-w, 52px); overflow: hidden; pointer-events: none;
+  background: var(--code-bg); border-right: 1px solid var(--border);
+}
+.view-code-lns {
+  padding: 14px 8px 14px 0; margin: 0;
+  font-family: var(--code-font); font-size: 13px; line-height: 24px; letter-spacing: 0;
+  color: var(--text-dim); text-align: right; white-space: pre;
+  font-variant-numeric: tabular-nums; will-change: transform;
+}
+.view-code-gutter.is-hidden { display: none; }
+.view-code {
+  flex: 1; min-width: 0; min-height: 0; margin: 0; padding: 14px 16px; box-sizing: border-box;
+  overflow: auto; background: var(--code-bg); color: var(--code-text);
+  font-family: var(--code-font); font-size: 14px; line-height: 24px; letter-spacing: .15px;
+  tab-size: 2; font-variant-ligatures: none;
+  white-space: pre; -webkit-user-select: text; user-select: text;
+}
+/* 编辑态着色：pre 绝对铺在下面，textarea 文字透明只留光标 / 选区；两者排版参数必须完全一致 */
+.view-text.edit-color .view-code {
+  position: absolute; inset: 0; z-index: 0; display: block; overflow: hidden; pointer-events: none;
+}
+.view-text.edit-color .view-ta {
+  position: relative; z-index: 2; background: transparent; color: transparent;
+  caret-color: var(--code-text); white-space: pre; overflow-wrap: normal;
+}
+.view-text.edit-color .view-ta::selection { background: var(--code-sel); color: transparent; }
+/* 中文输入法组字期间必须让 textarea 自己显字，否则拼音 / 候选落字看不见；组完再切回彩色层 */
+.view-text.edit-color.is-composing .view-ta { color: var(--code-text); }
+.view-text.edit-color.is-composing .view-code { display: none; }
+.view-code code {
+  display: block; width: max-content; min-width: 100%; position: relative; z-index: 1;
+  /* 关键：<code> 自带 UA 的 font-family: monospace，会绕过 pre 的 --code-font，
+     导致彩色层用另一套字宽，透明 textarea 的光标就按自己的字宽跑偏。这里强制继承同一套。 */
+  font-family: var(--code-font); font-size: 14px; line-height: 24px; letter-spacing: .15px;
+  font-variant-ligatures: none; font-kerning: none;
+}
+/* 编辑态彩色层不用 pre 的 scrollTop 跟随（两套滚动条的最大滚动量可能差一个滚动条高度，
+   滚到底会被夹住），改为直接平移代码层；位移值由 syncEditScroll 写入。 */
+.view-text.edit-color .view-code code {
+  transform: translate(var(--code-scroll-x, 0px), var(--code-scroll-y, 0px));
+  will-change: transform;
+}
+/* 搜索双击命中行后，彩色只读视图里的一条行背景（绝对定位在 pre 里，跟正文一起滚） */
+.view-code { position: relative; }
+.view-code:focus { outline: none; }
+.view-line-mark {
+  position: absolute; left: 0; right: 0; z-index: 0;
+  background: var(--accent-soft); border-left: 3px solid var(--accent);
+  pointer-events: none;
+}
+.view-code .c-com { color: var(--hl-com); font-style: normal; }
+.view-code .c-str { color: var(--hl-str); }
+.view-code .c-num { color: var(--hl-num); }
+.view-code .c-kw { color: var(--hl-kw); }
+.view-code .c-fn { color: var(--hl-fn); }
+.view-code .c-ty { color: var(--hl-ty); }
+.view-code .c-prop { color: var(--hl-prop); }
+.view-code .c-var { color: var(--hl-var); }
+.view-code .c-tag { color: var(--hl-tag); }
+.view-code .c-attr { color: var(--hl-attr); }
+.view-code .c-punc { color: var(--text-dim); }
+.view-ta.is-hidden, .view-code.is-hidden { display: none; }
+/* 2026-11-24 光标错位修复：字体有两处会偷偷换掉，导致透明 textarea（真源）和彩色 pre 字宽不一致：
+   ① 全局 `html[data-theme] textarea { font-family: inherit; ... }` 压过 .view-ta；
+   ② `<code>` 自带浏览器 UA 的 `font-family: monospace`，绕过 pre 的 --code-font。
+   两者字宽不同 ⇒ 用户在彩色文字上点一下，浏览器按 textarea 的字宽算光标，光标就跑到别的行 / 行尾很远。
+   这里用更高特异性把两层（含 code）的排版和底色强制回同一套，别依赖全局 textarea / UA 规则。 */
+html[data-theme] .view-text .view-ta,
+html[data-theme] .view-text .view-code {
+  font-family: var(--code-font);
+  font-size: 14px;
+  line-height: 24px;
+  letter-spacing: .15px;
+  padding: 14px 16px;
+  tab-size: 2;
+  font-variant-ligatures: none;
+  font-kerning: none;
+}
+html[data-theme] .view-text .view-ta {
+  background: var(--code-bg);
+  color: var(--code-text);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-theme] .view-text.edit-color .view-ta,
+html[data-theme] .view-text.edit-color.is-composing .view-ta {
+  background: transparent;
+  box-shadow: none;
+}
+html[data-theme] .view-text.edit-color .view-ta { color: transparent; }
+html[data-theme] .view-text.edit-color.is-composing .view-ta { color: var(--code-text); }
+/* 行号占位：正文左侧让出「行号宽 + 12px」，textarea 和 pre 必须同时加，否则光标又会对不上。
+   行号槽本身是绝对定位，不参与 flex 布局，所以这里只改内边距。 */
+html[data-theme] .view-text.has-linenums .view-code,
+html[data-theme] .view-text.has-linenums .view-ta {
+  padding-left: calc(var(--view-ln-w, 52px) + 12px);
+}
+/* git diff 只读着色视图（2026-11-12 宿主：「预览区域现在没有颜色区分」）：
+   绿 = 新增 / 红 = 删除 / 蓝 = @@ 位置块 / 暗 = 文件头与索引行。
+   颜色一律走设计令牌（--ok / --err / --accent / --text-dim），浅色主题自动跟着变。 */
+.view-diff {
+  flex: 1; min-width: 0; min-height: 0; overflow: auto; box-sizing: border-box;
+  background: var(--bg); color: var(--text);
+  font-family: var(--mono); font-size: 12px; line-height: 1.55;
+  padding: 6px 0 12px; -webkit-user-select: text; user-select: text;
+}
+.view-diff-line { padding: 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.view-diff-line.is-add { color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent); }
+.view-diff-line.is-del { color: var(--err); background: color-mix(in srgb, var(--err) 13%, transparent); }
+.view-diff-line.is-hunk { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.view-diff-line.is-sec {
+  color: var(--text); font-weight: 600;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  margin-top: 6px; padding-top: 3px; padding-bottom: 3px;
+}
+.view-diff-line.is-meta { color: var(--text-dim); }
+.view-media-el { margin: auto; max-width: 100%; max-height: 100%; background: var(--viewer-bg); }
+.view-web { flex: 1; min-width: 0; min-height: 0; border: 0; background: #fff; }
+/* 空状态 / 报错卡片 / 打开路径的输入行 */
+.view-empty {
+  margin: auto; padding: 14px 18px; max-width: 100%; box-sizing: border-box;
+  display: flex; flex-direction: column; align-items: center; gap: 7px; text-align: center;
+}
+.view-empty-icon { font-size: 24px; opacity: .85; }
+.view-empty-title { font-size: 12.5px; font-weight: 600; color: var(--text-dim); }
+.view-empty-sub { font-size: 11px; line-height: 1.6; color: var(--text-dim); opacity: .8; max-width: 430px; }
+.view-empty-path {
+  font-family: var(--mono); font-size: 10.5px; color: #9fb0d6; word-break: break-all;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; max-width: 100%;
+}
+.view-open { display: flex; align-items: center; gap: 5px; margin-top: 3px; flex-wrap: wrap; justify-content: center; }
+.view-open-input {
+  width: 330px; max-width: 60vw; box-sizing: border-box;
+  background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px;
+  padding: 5px 8px; font-family: var(--mono); font-size: 11px; outline: none;
+}
+.view-open-input:focus { border-color: var(--accent); }
+.view-open .file-refresh { font-size: 11px; padding: 4px 10px; }
+
+/* 网址 · 快捷监控（oa-ops 窗口6） */
+.web-panel { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; }
+
+/* ---------- 标题行压成一行（2026-09-18 反馈：换行占高度、压掉内容）----------
+   这个面板只有 1 列宽（网格 4 列 → 约 353px），标题行有：
+   标题「网址 · 快捷监控」+「30秒」+ 在线汇总 + 📱家长端 + 📱教师端 + 🔄探测，
+   约需 300–330px —— 装得下，但没有富余，所以必须钉死"不换行"，别让它自动折行。
+   ⚠ 选择器用 .kun-web-head —— 它是渲染器给 head 元素加的类。
+     不能用 .web-panel .panel-head：.web-panel 挂在 body 上，而 head 是 body 的
+     **兄弟节点**（makePanel 里 head 和 body 同级挂在 .panel 下），后代选择器匹配不到。 */
+.kun-web-head { flex-wrap: nowrap; gap: 6px; }
+.kun-web-head > .panel-title { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.kun-web-head > .stat-refresh { flex: 0 1 auto; min-width: 0; }
+.kun-web-head > .file-head-acts { flex: 0 0 auto; gap: 4px; }
+.kun-web-head .file-refresh { padding: 2px 7px; font-size: 11px; white-space: nowrap; flex-shrink: 0; }
+/* 按钮里的图标与文字分开两个 span：万一以后文案再变长，只藏 .lb 保图标就行
+   （不用 font-size:0 / ::first-letter 那套：emoji 不是"字母"，Chrome 里 ::first-letter 不一定命中） */
+.kun-web-head .web-preview-btn .ico { font-size: 13px; line-height: 1; }
+.kun-web-head .web-preview-btn .lb { font-size: 11px; }
+
+.web-grid { display: flex; flex-direction: column; gap: 10px; overflow: auto; flex: 1; }
+.web-card {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px; cursor: pointer; transition: border-color .15s ease, transform .1s ease;
+}
+.web-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+.web-card.up { border-left: 3px solid var(--ok); }
+.web-card.down { border-left: 3px solid var(--err); }
+/* 2026-10-22：OA 的 web 卡片仍用 .up/.down，而通用 `.up/.down` 是行情红绿；
+   不覆盖的话卡片标题会继承成红/绿。只把卡片文字恢复正文色，边框/圆点仍保留状态色。 */
+.web-card.up, .web-card.down { color: var(--text); }
+/* code-urls（程序开发「网址」）：状态类必须另起名字 —— 不能用 .up/.down。
+   那两个字是行情面板的「红涨绿跌」通用类（本文件 L1469 `.up { color: #e5484d }`），
+   卡片一挂 .up 就把标题继承成红色（2026-10-22 踩过，截图确认）。 */
+.web-card.is-ok { border-left: 3px solid var(--ok); }
+.web-card.is-off { border-left: 3px solid var(--err); }
+.web-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.web-name { font-size: 13px; font-weight: 700; }
+.web-dot { font-size: 11px; font-weight: 600; }
+.web-dot.ok { color: var(--ok); }
+.web-dot.down { color: var(--err); }
+.web-url { color: var(--accent); font-family: var(--mono); font-size: 11px; margin: 6px 0; word-break: break-all; }
+.web-meta { color: var(--text-dim); font-size: 11px; }
+.web-open { color: var(--text-dim); font-size: 10px; margin-top: 6px; opacity: .7; }
+/* 主地址行：地址 + 复制按钮 */
+.web-url-row { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.web-url-row .web-url { margin: 0; flex: 1; min-width: 0; }
+/* 复制小按钮（主地址行 / 附加行通用） */
+.web-copy {
+  flex: none; cursor: pointer; font-size: 11px; line-height: 1;
+  padding: 3px 6px; border-radius: 5px; color: var(--text-dim);
+  background: transparent; border: 1px solid var(--border);
+  font-family: inherit; transition: border-color .15s ease, color .15s ease;
+}
+.web-copy:hover { border-color: var(--accent); color: var(--accent); }
+.web-copy.ok { border-color: var(--ok); color: var(--ok); }
+/* 备用地址行：点卡片走主地址，点这一行走备用 */
+.web-url-backup {
+  display: flex; align-items: center; gap: 6px; cursor: pointer;
+  color: var(--text-dim); font-family: var(--mono); font-size: 11px;
+  margin: 4px 0 6px; padding: 3px 7px; border-radius: 6px;
+  border: 1px dashed var(--border); word-break: break-all; transition: border-color .15s ease, color .15s ease;
+}
+.web-url-backup:hover { border-color: var(--accent); color: var(--accent); }
+.web-backup-tag { flex: none; font-size: 10px; padding: 0 5px; border-radius: 4px; background: var(--border); color: var(--text-dim); }
+.web-url-backup .web-backup-url { flex: 1; min-width: 0; }
+.web-url-backup .web-dot { margin-left: auto; flex: none; }
+.web-empty { color: var(--text-dim); font-size: 11px; padding: 12px 8px; }
+

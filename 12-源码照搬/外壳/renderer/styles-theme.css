@@ -1,0 +1,155 @@
+/* 样式分区 · theme（从 styles.css 拆出 · 2026-11-27 · M2）
+   原始位置 L441-590。
+   ⚠ 加载顺序就是语义：本文件里的规则会覆盖前面文件里的同名选择器，
+     顺序颠倒界面直接变样 —— 顺序由 index.html 与 样式分区.json 保证，别单改一处。 */
+
+/* ---------- 余额实时显示（DeepSeek 平台）---------- */
+.balance-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  margin-right: 4px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--bg-panel);
+  color: var(--text-dim);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .3px;
+  cursor: pointer;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.balance-chip:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.balance-chip.ok { color: var(--ok); border-color: rgba(52, 201, 143, .35); }
+.balance-chip.ok:hover { border-color: var(--ok); }
+.balance-chip.ok.low { color: var(--warn); border-color: rgba(229, 179, 85, .45); }
+.balance-chip.err { color: var(--err); border-color: rgba(239, 93, 109, .35); opacity: .85; }
+
+/* ---------- 外观菜单（⚙ 旁：深色 / 浅色 / 跟随系统）---------- */
+.theme-menu {
+  position: fixed;
+  z-index: 2000;
+  min-width: 132px;
+  padding: 5px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.theme-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  font-family: var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+.theme-item:hover { background: var(--bg-panel-hover); }
+.theme-item.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.theme-item-ico { font-size: 13px; width: 16px; text-align: center; }
+
+/* ---------- 浅色主题（data-theme=light，由标题栏外观按钮切换）---------- */
+html[data-theme="light"] {
+  --bg: #f5f7fa;
+  --bg-panel: #ffffff;
+  --bg-panel-hover: #eef1f6;
+  --border: #d7dde7;
+  --text: #1f2430;
+  --text-dim: #667085;
+  --accent: #2563eb;
+  --accent-soft: rgba(37, 99, 235, .10);
+  /* 全局搜索文件类型标记：浅底上换深一档，保证小字徽标可读 */
+  --ft-js: #a15c07;
+  --ft-ts: #6d28d9;
+  --ft-vue: #0f766e;
+  --ft-html: #1d4ed8;
+  --ft-css: #0b5cad;
+  --ft-json: #2e7d32;
+  --ft-config: #6d28d9;
+  --ft-doc: #b45309;
+  --ft-py: #b23a48;
+  --ft-backend: #8a4b12;
+  --ft-sql: #5b3fa0;
+  --ft-shell: #5f6b7a;
+  --ft-media: #9d3f78;
+  --ft-other: #667085;
+  --ok: #128a5b;
+  --warn: #b45309;
+  --err: #d92d20;
+  color-scheme: light;
+}
+html[data-theme="light"] #titlebar { background: #ffffff; }
+html[data-theme="light"] .bar,
+html[data-theme="light"] .stat-bar { background: #e6eaf1; }
+html[data-theme="light"] ::-webkit-scrollbar-thumb { background: #c8d0dd; border-color: var(--bg-panel); }
+html[data-theme="light"] ::-webkit-scrollbar-thumb:hover { background: #aeb8c8; }
+html[data-theme="light"] .theme-menu { box-shadow: 0 12px 32px rgba(15, 23, 42, .18); }
+/* 个股分析 / 图表：画布用 clearRect 透明绘制，底色改浅即可；十字线由 JS 按主题反转 */
+html[data-theme="light"] .chart-canvas,
+html[data-theme="light"] .chart-levels,
+html[data-theme="light"] .chart-chip { background: #ffffff; }
+html[data-theme="light"] .lv-bar-wrap { background: rgba(15, 23, 42, .06); }
+html[data-theme="light"] .py-out { background: #ffffff; }
+/* SSH 终端 / 运维内容窗：浅底深字 */
+html[data-theme="light"] .term { background: #ffffff; border: 1px solid var(--border); }
+html[data-theme="light"] .term-line.agent { color: #2563eb; }
+/* 内嵌 webview 底色跟随（页面内容由引擎自身主题决定） */
+html[data-theme="light"] .site-wv,
+html[data-theme="light"] .set-wv { background: #ffffff; }
+
+/* —— 场景栏（「工作台」这一栏）：原为硬编码深色玻璃 —— */
+html[data-theme="light"] #scenebar {
+  background: rgba(255, 255, 255, 0.88);
+  border-bottom-color: #e4e9f1;
+}
+html[data-theme="light"] .tab:hover { background: rgba(15, 23, 42, 0.05); }
+html[data-theme="light"] .tab.active {
+  background: linear-gradient(180deg, rgba(37, 99, 235, .14), rgba(37, 99, 235, .05));
+  color: var(--accent);
+  border-color: rgba(37, 99, 235, .32);
+}
+html[data-theme="light"] .tab.active .tab-ico-img {
+  box-shadow: 0 0 0 1px rgba(37, 99, 235, .45), 0 1px 3px rgba(15, 23, 42, .18);
+}
+html[data-theme="light"] .tab .tab-ico-img { box-shadow: 0 1px 2px rgba(15, 23, 42, .18); }
+
+/* —— 场景面板：标题栏（原 #161b27）、悬停边框、序号徽标 —— */
+html[data-theme="light"] .panel-head { background: #f7f9fc; }
+html[data-theme="light"] .panel:hover { border-color: #b8c3d4; }
+html[data-theme="light"] .panel-badge {
+  color: #0e7490;
+  border-color: rgba(14, 116, 144, .35);
+  background: linear-gradient(135deg, rgba(6, 231, 233, .18), rgba(6, 231, 233, .05));
+}
+html[data-theme="light"] .panel-badge::before { box-shadow: 0 0 5px rgba(6, 231, 233, .5); }
+
+/* —— 面板内部「内容窗」：浅底卡片改为白卡，边界更清楚 —— */
+html[data-theme="light"] .stat-card,
+html[data-theme="light"] .web-card,
+html[data-theme="light"] .plg-card,
+html[data-theme="light"] .mdl-card,
+html[data-theme="light"] .site-project-card,
+html[data-theme="light"] .site-media-card,
+html[data-theme="light"] .site-contact-card,
+html[data-theme="light"] .site-donate-card,
+html[data-theme="light"] .bd-stk-card,
+html[data-theme="light"] .mdl-default { background: #ffffff; }
+html[data-theme="light"] .modal-note { background: #f1f5ff; border-color: rgba(37, 99, 235, .18); }
+html[data-theme="light"] .stat-bar, html[data-theme="light"] .bar { background: #e6eaf1; }
+
+/* —— 弹窗遮罩：浅色下用浅灰蓝，避免整屏发黑 —— */
+html[data-theme="light"] .modal-mask { background: rgba(15, 23, 42, 0.30); }
+html[data-theme="light"] .site-qr-layer { background: rgba(15, 23, 42, 0.55); }
+

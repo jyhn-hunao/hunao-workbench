@@ -1,0 +1,859 @@
+/* 样式分区 · skin（从 styles.css 拆出 · 2026-11-27 · M2）
+   原始位置 L5318-6171。
+   ⚠ 加载顺序就是语义：本文件里的规则会覆盖前面文件里的同名选择器，
+     顺序颠倒界面直接变样 —— 顺序由 index.html 与 样式分区.json 保证，别单改一处。 */
+
+/* ---------- ① 设计令牌：一处定义，全站引用 ---------- */
+:root,
+html[data-theme="dark"] {
+  --bg: #000000;
+  --bg-panel: #0a0a0a;
+  --bg-panel-hover: #171717;
+  --border: rgba(255, 255, 255, .09);
+  --text: #ededed;
+  --text-dim: #a1a1a1;
+  --accent: #7aa2ff;
+  --accent-soft: rgba(122, 162, 255, .12);
+  --ok: #3ecf8e;
+  --warn: #f5a524;
+  --err: #ff6369;
+  --sans: "Inter", "Segoe UI Variable Text", "Segoe UI", -apple-system, "PingFang SC",
+          "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, "Courier New", monospace;
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --fs-xs: 11.5px;
+  --fs-sm: 12.5px;
+  --fs-md: 13.5px;
+  --fs-lg: 16px;
+  --sh-1: 0 1px 1px rgba(0, 0, 0, .40), 0 0 0 1px rgba(255, 255, 255, .075);
+  --sh-2: 0 2px 6px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .10);
+  --sh-3: 0 28px 72px -16px rgba(0, 0, 0, .85), 0 0 0 1px rgba(255, 255, 255, .10);
+  --line-1: rgba(255, 255, 255, .07);
+  --line-2: rgba(255, 255, 255, .09);
+  --ring: rgba(122, 162, 255, .55);
+  --dur: 150ms;
+  --scroll-thumb: rgba(255, 255, 255, .16);
+  --scroll-thumb-hover: rgba(255, 255, 255, .28);
+  /* 场景内部通用（第 ⑮ 节，2026-11-12）：遮罩 / 查看器 / 连线 / 涨跌 / 各语义色的柔光与描线 */
+  --mask: rgba(0, 0, 0, .62);
+  --viewer-bg: #0a0a0a;
+  --wire: rgba(255, 255, 255, .22);
+  --up: #ff6369;            /* A 股：红涨 */
+  --down: #3ecf8e;          /* A 股：绿跌 */
+  --up-line: rgba(255, 99, 105, .35);
+  --down-line: rgba(62, 207, 142, .35);
+  --ok-soft: rgba(62, 207, 142, .10);
+  --ok-line: rgba(62, 207, 142, .32);
+  --warn-soft: rgba(245, 165, 36, .10);
+  --warn-line: rgba(245, 165, 36, .38);
+  --err-soft: rgba(255, 99, 105, .10);
+  --err-line: rgba(255, 99, 105, .32);
+  --accent-line: rgba(122, 162, 255, .40);
+  /* 测试代码标记色（git 面板「测试」胶囊 + 测试文件名）：绿，直接跟 --ok 同值，别两处各写一份 */
+  --test-tone: var(--ok);
+  --site-accent: #06e7e9;
+  --site-accent-soft: rgba(6, 231, 233, .10);
+  --site-accent-line: rgba(6, 231, 233, .35);
+  /* 实心主按钮（Vercel 的反相按钮）：浅色=黑底白字，深色=白底黑字 */
+  --btn-solid: #ededed;
+  --btn-solid-fg: #0a0a0a;
+  color-scheme: dark;
+}
+
+html[data-theme="light"] {
+  --bg: #fafafa;
+  --bg-panel: #ffffff;
+  --bg-panel-hover: #f4f4f5;
+  --border: rgba(0, 0, 0, .07);
+  --text: #171717;
+  --text-dim: #6b6b6b;
+  --accent: #0070f3;
+  --accent-soft: rgba(0, 112, 243, .07);
+  --ok: #12805c;
+  --warn: #b45309;
+  --err: #d1242f;
+  --sh-1: 0 1px 2px rgba(16, 24, 40, .04), 0 0 0 1px rgba(16, 24, 40, .045);
+  --sh-2: 0 2px 6px rgba(16, 24, 40, .05), 0 14px 30px -14px rgba(16, 24, 40, .16),
+          0 0 0 1px rgba(16, 24, 40, .06);
+  --sh-3: 0 32px 80px -24px rgba(16, 24, 40, .28), 0 0 0 1px rgba(16, 24, 40, .07);
+  --line-1: rgba(0, 0, 0, .055);
+  --line-2: rgba(0, 0, 0, .075);
+  --ring: rgba(0, 112, 243, .5);
+  --scroll-thumb: rgba(0, 0, 0, .16);
+  --scroll-thumb-hover: rgba(0, 0, 0, .28);
+  /* 场景内部通用（第 ⑮ 节，2026-11-12） */
+  --mask: rgba(16, 24, 40, .32);
+  --viewer-bg: #171717;
+  --wire: rgba(0, 0, 0, .22);
+  --up: #d1242f;
+  --down: #12805c;
+  --up-line: rgba(209, 36, 47, .28);
+  --down-line: rgba(18, 128, 92, .28);
+  --ok-soft: rgba(18, 128, 92, .10);
+  --ok-line: rgba(18, 128, 92, .28);
+  --warn-soft: rgba(180, 83, 9, .10);
+  --warn-line: rgba(180, 83, 9, .28);
+  --err-soft: rgba(209, 36, 47, .08);
+  --err-line: rgba(209, 36, 47, .28);
+  --accent-line: rgba(0, 112, 243, .28);
+  /* 测试代码标记色（git 面板「测试」胶囊 + 测试文件名）：绿，直接跟 --ok 同值，别两处各写一份 */
+  --test-tone: var(--ok);
+  --site-accent: #0e7490;
+  --site-accent-soft: rgba(14, 116, 144, .10);
+  --site-accent-line: rgba(14, 116, 144, .28);
+  --btn-solid: #171717;
+  --btn-solid-fg: #ffffff;
+  color-scheme: light;
+}
+
+/* ---------- ② 全局底座：画布 / 字体 / 选中 / 焦点 / 滚动条 ---------- */
+html[data-theme] body {
+  background: var(--bg) !important;
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 13px;
+  letter-spacing: -.006em;
+  -webkit-font-smoothing: antialiased;
+  box-shadow: none !important;
+}
+/* 去掉历史遗留的"最外层一块板"内描边与外发光 */
+html[data-theme="light"] body,
+html[data-theme="light"] html {
+  box-shadow: none !important;
+}
+html[data-theme] ::selection { background: var(--accent-soft); }
+
+html[data-theme] ::-webkit-scrollbar { width: 9px; height: 9px; }
+html[data-theme] ::-webkit-scrollbar-track { background: transparent; }
+html[data-theme] ::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: 8px;
+}
+html[data-theme] ::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+  background-clip: content-box;
+}
+
+html[data-theme] :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+html[data-theme] button,
+html[data-theme] input,
+html[data-theme] select,
+html[data-theme] textarea {
+  font-family: inherit;
+}
+html[data-theme] button { letter-spacing: inherit; }
+
+/* ---------- ③ 标题栏 ---------- */
+html[data-theme] #titlebar {
+  height: 40px;
+  background: var(--bg);
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--line-1);
+}
+html[data-theme] .titlebar-drag { padding-left: 14px; gap: 8px; }
+html[data-theme] .brand {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  color: var(--text);
+}
+html[data-theme] .brand-name { color: var(--text); }
+/* 品牌标识：原来是一颗 7px 纯色圆点 ⇒ 换成 22px 圆形头像（工作台自有形象），不闪不亮 */
+html[data-theme] .brand-dot {
+  width: 22px; height: 22px;
+  background: url('assets/workbench-avatar.png') center / cover no-repeat;
+  box-shadow: 0 0 0 1px var(--line-2);
+  border-radius: 50%;
+  animation: none !important;
+}
+html[data-theme] .brand-dot::before,
+html[data-theme] .brand-dot::after { content: none; display: none; }
+/* 版本不一致的提醒：头像不动，外环转琥珀色 */
+html[data-theme] .brand-dot.brand-dot-warn {
+  background: url('assets/workbench-avatar.png') center / cover no-repeat;
+  box-shadow: 0 0 0 1.5px var(--warn), 0 0 0 3px var(--warn-soft);
+}
+
+html[data-theme] .brand-tip {
+  background: var(--bg-panel);
+  border: 0;
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-3);
+  color: var(--text-dim);
+  font-size: 11.5px;
+  line-height: 1.65;
+}
+html[data-theme] .brand-tip-title { color: var(--text); font-weight: 600; }
+html[data-theme] .brand-tip b { color: var(--text); font-weight: 600; }
+
+html[data-theme] .titlebar-controls {
+  align-items: center;
+  gap: 2px;
+  padding-right: 8px;
+}
+html[data-theme] .tb-sep { display: none; }
+html[data-theme] .tb-btn {
+  width: 30px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--text-dim);
+  font-size: 13px;
+  transition: background-color var(--dur) ease, color var(--dur) ease;
+}
+html[data-theme] .tb-btn:hover {
+  background: var(--bg-panel-hover);
+  color: var(--text);
+}
+html[data-theme] .tb-tools { width: 30px; }
+/* 顶栏那些 emoji 图标（🌙 ⟳ 🧩 🛠 🤖 …）：彩色 emoji 在极简风里太跳 ⇒ 统一去色压暗，
+   悬停再提亮。只加在 .tb-tools 上：窗口控制键（─ □ ✕）是纯文字，不参与去色。 */
+html[data-theme] .tb-tools {
+  filter: grayscale(1) opacity(.72);
+  transition: filter var(--dur) ease, background-color var(--dur) ease;
+}
+html[data-theme] .tb-tools:hover { filter: grayscale(1) opacity(1); }
+html[data-theme] .tb-badges {
+  width: auto;
+  padding: 0 9px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+html[data-theme] .tb-badges[data-on="1"] {
+  background: var(--bg-panel-hover);
+  color: var(--text);
+}
+html[data-theme] .titlebar-controls .tb-btn.on {
+  background: var(--bg-panel-hover);
+  color: var(--text);
+}
+html[data-theme] .tb-close:hover { background: var(--err); color: #fff; }
+/* 顶栏那排网页版 AI 商标（DeepSeek / 豆包 / 通义 / 智谱 / Kimi）：
+   默认去色压到 60%，悬停才还原品牌色 —— 平时安静、要认人的时候一眼认得出。 */
+html[data-theme] .webai-btn {
+  border: 0;
+  border-radius: 7px;
+  transition: background-color var(--dur) ease;
+}
+html[data-theme] .webai-btn img {
+  border-radius: 6px;
+  filter: grayscale(1);
+  opacity: .60;
+  transition: filter var(--dur) ease, opacity var(--dur) ease;
+}
+html[data-theme] .webai-btn:hover { background: var(--bg-panel-hover); }
+html[data-theme] .webai-btn:hover img { filter: none; opacity: 1; }
+html[data-theme] .webai-strip { gap: 2px; }
+
+/* ---------- ④ 场景栏 + 场景标签 ---------- */
+html[data-theme] #scenebar {
+  height: 48px;
+  background: var(--bg) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-bottom: 0 !important;
+  box-shadow: inset 0 -1px 0 var(--line-1);
+}
+html[data-theme] .scenebar-inner { padding: 0 14px; gap: 8px; }
+html[data-theme] .scenebar-label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .02em;
+  text-transform: none;
+  color: var(--text-dim);
+}
+html[data-theme] .scenebar-sep { display: none; }
+html[data-theme] #scenario-tabs { gap: 2px; }
+html[data-theme] .tab {
+  border: 0;
+  border-radius: 7px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-dim);
+  background: transparent;
+  box-shadow: none;
+}
+html[data-theme] .tab:hover {
+  background: var(--bg-panel-hover);
+  color: var(--text);
+}
+html[data-theme] .tab.active {
+  background: var(--bg-panel);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .07), 0 0 0 1px rgba(16, 24, 40, .055);
+}
+html[data-theme] .tab.active::after { content: none; display: none; }
+html[data-theme] .tab .tab-ico { opacity: 1; font-size: 13px; }
+/* 未激活的场景图标去色压暗，激活的那一枚保留原色 —— 一眼只亮当前场景 */
+html[data-theme] .tab:not(.active) .tab-ico,
+html[data-theme] .tab:not(.active) .tab-ico-img {
+  filter: grayscale(1);
+  opacity: .68;
+}
+html[data-theme] .tab .tab-ico-img {
+  width: 16px; height: 16px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--line-2);
+}
+html[data-theme] .tab.active .tab-ico-img { box-shadow: 0 0 0 1px var(--line-2); }
+/* 图标库图标（renderer\assets\icons\*.svg，2026-11-13）：这批是**线图标**，不是"应用图标"，
+   不要外层那圈圆角方底和描边 —— 细线鱼身上套个方框，看着像坏图。
+   未激活的去色压暗仍走上一条规则（filter 不看类名），不用重复写。 */
+html[data-theme] .tab .tab-ico-img.tab-ico-svg,
+.tab .tab-ico-img.tab-ico-svg {
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-theme] .tab-dragging {
+  background: var(--bg-panel) !important;
+  border: 0 !important;
+  box-shadow: var(--sh-2);
+  transform: none;
+  opacity: 1;
+}
+html[data-theme] .tab-placeholder {
+  border: 1px dashed var(--line-2);
+  border-radius: 7px;
+  background: var(--accent-soft);
+}
+html[data-theme] .tab .tab-detach:hover { background: var(--bg-panel-hover); color: var(--text); }
+
+/* 余额 / 状态 / 顶栏胶囊：统一成"无边框 + 阴影环"的小胶囊 */
+html[data-theme] .balance-chip,
+html[data-theme] .tbs-pill {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg-panel);
+  box-shadow: 0 0 0 1px var(--line-2);
+  color: var(--text-dim);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .01em;
+}
+html[data-theme] .tbs-pill { font-family: var(--sans); }
+html[data-theme] .balance-chip:hover,
+html[data-theme] .tbs-pill:hover {
+  background: var(--bg-panel-hover);
+  box-shadow: 0 0 0 1px var(--line-2), 0 1px 2px rgba(16, 24, 40, .06);
+  color: var(--text);
+  border: 0;
+}
+html[data-theme] .balance-chip.ok { color: var(--ok); }
+html[data-theme] .balance-chip.ok.low { color: var(--warn); }
+html[data-theme] .balance-chip.err { color: var(--err); opacity: 1; }
+html[data-theme] .tbs-pill.tbs-load {
+  background: var(--bg-panel);
+  box-shadow: 0 0 0 1px var(--line-2);
+  color: var(--text);
+}
+html[data-theme] .tbs-pill.tbs-load:hover { background: var(--bg-panel-hover); color: var(--text); }
+html[data-theme] .tbs-pill.tbs-pill-live { color: var(--ok); }
+html[data-theme] .status-dot {
+  width: 6px; height: 6px;
+  background: var(--warn);
+  box-shadow: none;
+}
+html[data-theme] .status-dot.ok { background: var(--ok); box-shadow: none; }
+html[data-theme] .status-dot.err { background: var(--err); box-shadow: none; }
+html[data-theme] #status-text { font-size: 11.5px; color: var(--text-dim); }
+
+/* ---------- ⑤ 视图区 + 面板网格 ---------- */
+html[data-theme] #scenario-view { padding: 14px; }
+html[data-theme] #grid, html[data-theme] .scene-grid { gap: 12px; background: none; }
+html[data-theme] .view { background: transparent; }
+
+html[data-theme] .panel {
+  background: var(--bg-panel);
+  border: 0;
+  border-radius: 12px;
+  box-shadow: var(--sh-1);
+}
+html[data-theme] .panel:hover {
+  border: 0;
+  box-shadow: var(--sh-2);
+}
+html[data-theme] .panel-head {
+  background: transparent;
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--line-1);
+  padding: 9px 14px;
+  gap: 8px;
+}
+html[data-theme] .panel-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -.008em;
+  color: var(--text);
+}
+html[data-theme] .panel-sub {
+  font-size: 11.5px;
+  color: var(--text-dim);
+  opacity: 1;
+}
+html[data-theme] .panel-badge {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: #a3a3a3;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: .06em;
+  box-shadow: none;
+}
+html[data-theme] .panel-badge::before { content: none; display: none; }
+html[data-theme] .panel-expand {
+  width: 22px; height: 22px;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--text-dim);
+  font-size: 8px;
+}
+html[data-theme] .panel-expand:hover {
+  background: var(--bg-panel-hover);
+  color: var(--text);
+  border: 0;
+}
+html[data-theme] .panel-body { padding: 12px; }
+html[data-theme] .panel-slot { border: 0; }
+
+/* 展开态：去掉青色霓虹光环与扫光，换成"抬起来"的阴影（Vercel 的浮层语言） */
+html[data-theme] .panel.panel-expanded {
+  border: 0 !important;
+  animation: none !important;
+  box-shadow: var(--sh-3) !important;
+}
+html[data-theme] .panel.panel-anim {
+  box-shadow: var(--sh-3);
+  transition: top .28s cubic-bezier(.22, .61, .36, 1),
+              left .28s cubic-bezier(.22, .61, .36, 1),
+              width .28s cubic-bezier(.22, .61, .36, 1),
+              height .28s cubic-bezier(.22, .61, .36, 1),
+              box-shadow .28s ease;
+}
+html[data-theme] .panel.panel-anim::after { content: none; display: none; }
+html[data-theme] .grid-backdrop { display: none !important; }
+
+/* ---------- ⑥ 通用控件：按钮 / 输入 / 胶囊 / 标签 ---------- */
+/* 面板标题行里的工具按钮：默认幽灵态（无底无框），悬停才出现浅底 */
+html[data-theme] .file-refresh,
+html[data-theme] .panel-head button:not(.panel-expand),
+html[data-theme] .view-acts button,
+html[data-theme] .sf-btn,
+html[data-theme] .sk-btn,
+html[data-theme] .tbs-btn,
+html[data-theme] .detach-btn,
+html[data-theme] .boot-btn {
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11.5px;
+  box-shadow: none;
+}
+html[data-theme] .file-refresh:hover,
+html[data-theme] .panel-head button:not(.panel-expand):hover,
+html[data-theme] .view-acts button:hover,
+html[data-theme] .sf-btn:hover,
+html[data-theme] .sk-btn:hover,
+html[data-theme] .tbs-btn:hover,
+html[data-theme] .detach-btn:hover {
+  background: var(--bg-panel-hover);
+  color: var(--text);
+  border: 0;
+}
+/* 按钮里的 emoji 小图标（💾 ⟳ 📌 📋 ✕）：彩色 emoji 会把"极简"打回"玩具"，
+   统一去色与线性图标同族；`.dirty`（未保存）那一枚保留琥珀色，语义不能丢。 */
+html[data-theme] .file-refresh:not(.dirty),
+html[data-theme] .panel-head button:not(.panel-expand),
+html[data-theme] .view-acts button,
+html[data-theme] .sk-btn {
+  filter: grayscale(1);
+}
+/* 实心主按钮：保存 / 立即进入 / 重试这类"就一个主动作"的键 */
+html[data-theme] .file-refresh.primary,
+html[data-theme] .sk-btn.primary,
+html[data-theme] .view-acts .file-refresh.primary,
+html[data-theme] .boot-btn,
+html[data-theme] .detach-btn.primary {
+  background: var(--btn-solid);
+  color: var(--btn-solid-fg);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .12);
+}
+html[data-theme] .file-refresh.primary:hover,
+html[data-theme] .sk-btn.primary:hover,
+html[data-theme] .boot-btn:hover,
+html[data-theme] .detach-btn.primary:hover {
+  background: var(--btn-solid);
+  color: var(--btn-solid-fg);
+  opacity: .88;
+}
+html[data-theme] .file-refresh.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+html[data-theme] .file-refresh.dirty { color: var(--warn); }
+
+/* ⚠ 排除 .kneu-search：神经元 HUD 的搜索框长在深色舞台上，白底会变成一块刺眼的白条
+   （这条 :not 链让它的特异性高到能压过后面的 .kneu-search 规则，所以只能在这里排除）。 */
+html[data-theme] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.kneu-search),
+html[data-theme] textarea,
+html[data-theme] select {
+  background: var(--bg-panel);
+  color: var(--text);
+  border: 0;
+  border-radius: var(--r-sm);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+html[data-theme] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.kneu-search):focus,
+html[data-theme] textarea:focus,
+html[data-theme] select:focus {
+  box-shadow: inset 0 0 0 1px var(--ring), 0 0 0 3px var(--accent-soft);
+  outline: none;
+}
+html[data-theme] input::placeholder,
+html[data-theme] textarea::placeholder { color: var(--text-dim); opacity: .7; }
+
+/* 小卡片 / 统计块：白卡 + 阴影环，替代原来的 1px 实线 */
+html[data-theme] .stat-card,
+html[data-theme] .web-card,
+html[data-theme] .plg-card,
+html[data-theme] .mdl-card,
+html[data-theme] .sk-card,
+html[data-theme] .site-project-card,
+html[data-theme] .site-media-card,
+html[data-theme] .site-contact-card,
+html[data-theme] .site-donate-card,
+html[data-theme] .bd-stk-card,
+html[data-theme] .wbc-card,
+html[data-theme] .pc-drive-card,
+html[data-theme] .mdl-default,
+html[data-theme] .modal-note {
+  border: 0;
+  border-radius: 10px;
+  background: var(--bg-panel);
+  box-shadow: var(--sh-1);
+}
+html[data-theme] .sk-card { padding-top: 10px; }
+html[data-theme] .sk-card::before { content: none; display: none; }
+html[data-theme] .sk-card:hover,
+html[data-theme] .wbc-card:hover,
+html[data-theme] .site-project-card:hover {
+  border: 0;
+  box-shadow: var(--sh-2);
+}
+html[data-theme] .wbc-card { background: var(--bg-panel); }
+html[data-theme] .wbc-card:hover { background: var(--bg-panel); }
+html[data-theme] .wbc-tpl,
+html[data-theme] .wbc-cus,
+html[data-theme] .wbc-plain { border-left: 0; }
+html[data-theme] .modal-note { background: var(--accent-soft); box-shadow: none; }
+
+/* 小胶囊 / 标签：去掉描边，只留一层极淡底色 */
+html[data-theme] .tag,
+html[data-theme] .sk-chip,
+html[data-theme] .mdl-chip,
+html[data-theme] .wbc-count,
+html[data-theme] .sk-when-k,
+html[data-theme] .panel-badge {
+  border: 0;
+  background: var(--bg-panel-hover);
+  color: var(--text-dim);
+}
+html[data-theme] .tag.ok { background: rgba(18, 128, 92, .10); color: var(--ok); }
+html[data-theme] .tag.warn { background: rgba(180, 83, 9, .10); color: var(--warn); }
+html[data-theme] .sk-when-k { color: var(--accent); background: var(--accent-soft); }
+
+/* ---------- ⑦ 浮层：弹窗 / 菜单 / 顶栏弹层 / 右键菜单 ---------- */
+html[data-theme] .modal-mask {
+  background: rgba(15, 23, 42, .32);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+html[data-theme="dark"] .modal-mask { background: rgba(0, 0, 0, .55); }
+html[data-theme] .modal {
+  background: var(--bg-panel);
+  border: 0;
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-3);
+}
+html[data-theme] .modal-head {
+  padding: 14px 18px;
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--line-1);
+}
+html[data-theme] .modal-title { font-size: 13.5px; font-weight: 600; letter-spacing: -.008em; }
+html[data-theme] .modal-close {
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--text-dim);
+}
+html[data-theme] .modal-close:hover { background: var(--bg-panel-hover); color: var(--text); }
+html[data-theme] .modal-body { padding: 16px 18px; }
+html[data-theme] .modal-body::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  background-clip: content-box;
+}
+
+html[data-theme] .theme-menu,
+html[data-theme] .tbs-pop,
+html[data-theme] .flow-ctxmenu,
+html[data-theme] .flow-nodemenu {
+  background: var(--bg-panel);
+  border: 0;
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-3);
+}
+html[data-theme] .theme-menu { padding: 4px; gap: 1px; }
+html[data-theme] .theme-item {
+  border-radius: var(--r-sm);
+  font-size: 12.5px;
+  color: var(--text);
+}
+html[data-theme] .theme-item:hover { background: var(--bg-panel-hover); }
+html[data-theme] .theme-item.on {
+  background: var(--bg-panel-hover);
+  color: var(--text);
+  font-weight: 500;
+}
+html[data-theme] .theme-item-ico { filter: grayscale(1); opacity: .8; }
+/* ---------- ⑦-2 右下角通知（toast）：极简无边框 + 状态点 + 寿命条（2026-11-12 宿主点名补皮肤）----------
+   原来容器 .tbs-toasts 自己吃了 --sh-3 的白底与阴影 ⇒ 一堆深色通知条被"套在一块白板"里；
+   现在容器只负责定位与堆叠，浮层效果落到每一条上。⛔ 颜色只走令牌，状态只留一个圆点。 */
+html[data-theme] .tbs-toasts {
+  right: 18px;
+  bottom: 18px;
+  gap: 10px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  pointer-events: none;              /* 空容器与条间空隙不吃点击，只有单条 toast 吃 */
+}
+html[data-theme] .tbs-toast {
+  pointer-events: auto;
+  position: relative;
+  overflow: hidden;
+  display: block;
+  max-width: min(420px, calc(100vw - 36px));   /* 窄窗口下也不越出屏幕 */
+  padding: 10px 14px 11px 27px;      /* 左 27px = 12px 缩进 + 6px 圆点 + 9px 间距 */
+  background: var(--bg-panel);
+  color: var(--text);
+  border: 0;
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-3);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  letter-spacing: -.004em;
+  transition: opacity .2s ease, transform .2s ease;
+  animation: tbsToastIn .2s cubic-bezier(.2, .8, .3, 1);   /* ⛔ 不能写 both：填充值会压住 .out 的淡出 */
+}
+/* 状态只留一个 6px 圆点（成功 --ok / 失败 --err）：3px 实心彩条压在阴影环上会显脏。
+   圆点用绝对定位而不是 flex：长 id / 长路径要按 block 正常换行，flex 的最小宽度会把它顶出卡片。 */
+html[data-theme] .tbs-toast::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: 16px;                         /* 12.5px × 1.55 行高的首行中心再减半径 */
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  transition: transform var(--dur, 150ms) ease;
+}
+html[data-theme] .tbs-toast.bad::before { background: var(--err); }
+html[data-theme] .tbs-toast:hover::before { transform: scale(1.3); }
+/* 底部寿命条：按 --tbs-stay 收缩；鼠标停上去暂停（JS 同步停表，见 topbar-status.js 的 toast） */
+html[data-theme] .tbs-toast::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 2px;
+  background: currentColor;
+  opacity: .22;
+  transform-origin: left center;
+  animation: tbsLife var(--tbs-stay, 0s) linear forwards;
+}
+html[data-theme] .tbs-toast:hover::after { animation-play-state: paused; }
+html[data-theme] .tbs-toast.out { opacity: 0; transform: translateY(6px) scale(.99); }
+@keyframes tbsToastIn {
+  from { opacity: 0; transform: translateY(10px) scale(.985); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes tbsLife {
+  from { transform: scaleX(1); }
+  to   { transform: scaleX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme] .tbs-toast { animation: none; }
+  html[data-theme] .tbs-toast::after { animation: none; opacity: 0; }
+}
+
+/* ---------- ⑧ 面板内部常见块 ---------- */
+/* 内容区顶部工具条：不要整条实线，改成发丝内阴影 */
+html[data-theme] .view-bar,
+html[data-theme] .file-col-head,
+html[data-theme] .combo-slot-head,
+html[data-theme] .sk-bar,
+html[data-theme] .tbs-pop-f {
+  border: 0 !important;
+  box-shadow: inset 0 -1px 0 var(--line-1);
+  background: transparent;
+}
+html[data-theme] .sk-bar { background: var(--bg); }
+html[data-theme] .view-ta {
+  background: var(--bg-panel);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.7;
+  border: 0;
+  box-shadow: none;   /* 它是 <textarea>：别吃到上面那条全局输入框的阴影环 */
+}
+html[data-theme] .view-ta:focus,
+html[data-theme] .view-ta:focus-visible {
+  box-shadow: none;   /* 预览/编辑器是整块正文，聚焦时不要描一圈蓝边 */
+  outline: none;
+}
+/* 文件面板左右两栏：原来是"实线框 + 10px 圆角" ⇒ 白卡 + 阴影环 */
+html[data-theme] .file-col {
+  background: var(--bg-panel);
+  border: 0;
+  border-radius: 10px;
+  box-shadow: var(--sh-1);
+}
+html[data-theme] .file-cols { gap: 10px; }
+html[data-theme] .file-row { border-radius: var(--r-sm); border: 0; }
+/* 文件树里的 📁 / 📄 / 🖼 彩色 emoji：跟顶栏、按钮同一口径去色，整屏只剩文字与状态色 */
+html[data-theme] .file-row .ic,
+html[data-theme] .file-row .file-ic,
+html[data-theme] .file-jump .ic {
+  filter: grayscale(1);
+  opacity: .8;
+}
+html[data-theme] .file-row:hover { background: var(--bg-panel-hover); }
+html[data-theme] .file-crumbs {
+  background: var(--bg-panel-hover);
+  border: 0;
+  border-radius: var(--r-sm);
+  font-size: 11px;
+}
+html[data-theme] .view-empty-icon { opacity: .9; }
+html[data-theme] .view-empty-title { font-size: 13px; font-weight: 600; color: var(--text); }
+html[data-theme] .view-empty-sub { font-size: 12px; color: var(--text-dim); line-height: 1.7; }
+html[data-theme] .view-empty-path {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--text-dim);
+  background: var(--bg-panel-hover);
+  border: 0;
+  border-radius: var(--r-sm);
+}
+html[data-theme] .view-open-input { border: 0; box-shadow: inset 0 0 0 1px var(--line-2); }
+
+/* 空态卡片（场景里没有面板时的兜底） */
+html[data-theme] .detach-card {
+  border: 1px dashed var(--line-2);
+  border-radius: 12px;
+  background: var(--bg-panel);
+  box-shadow: var(--sh-1);
+}
+
+/* ---------- ⑨ 启动加载页：去掉 HUD / 霓虹，只留一行进度 ---------- */
+html[data-theme] .boot-overlay,
+html[data-theme] #boot-overlay[data-anim],
+html[data-theme] #boot-overlay[data-anim="ideal"],
+html[data-theme] #boot-overlay[data-anim="ideal2"],
+html[data-theme] #boot-overlay[data-anim="minimal"],
+html[data-theme] #boot-overlay[data-anim="rings"],
+html[data-theme] #boot-overlay[data-anim="terminal"] {
+  background: var(--bg) !important;
+}
+html[data-theme] .boot-overlay::before,
+html[data-theme] .boot-overlay::after,
+html[data-theme] .boot-card::before,
+html[data-theme] .boot-card::after { content: none !important; display: none !important; }
+html[data-theme] .boot-card {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  gap: 10px;
+}
+html[data-theme] .boot-logo { border-radius: 14px; animation: none !important; filter: none !important; }
+html[data-theme] .boot-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  color: var(--text);
+}
+html[data-theme] .boot-stage { font-size: 12px; color: var(--text-dim); }
+html[data-theme] .boot-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line-2) !important;
+  box-shadow: none !important;
+  overflow: hidden;
+}
+html[data-theme] .boot-bar-in {
+  border-radius: 999px;
+  background: var(--text) !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+html[data-theme] .boot-meta { font-size: 10.5px; color: var(--text-dim); }
+html[data-theme] .boot-hint { font-size: 10.5px; color: var(--text-dim); opacity: .8; }
+html[data-theme] .boot-btn { border-radius: 999px; padding: 6px 16px; }
+html[data-theme] .boot-retry {
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent);
+  box-shadow: 0 0 0 1px var(--line-2);
+}
+
+/* ---------- ⑩ 场景内部的硬编码配色护栏（浅色主题下可读性） ---------- */
+/* 这些场景当初只按深色写死了浅色字（#cfd8e6 / #dbe8ff 一类），白底上会"看不见"。
+   这里只压「文字色 + 浅底」，不动布局。 */
+html[data-theme="light"] .sr-doc-name,
+html[data-theme="light"] .sr-raw-t,
+html[data-theme="light"] .sr-btn,
+html[data-theme="light"] .sr-qbtn,
+html[data-theme="light"] .sr-empty-t,
+html[data-theme="light"] .sr-head-tip,
+html[data-theme="light"] .sr-crumb-i.on,
+html[data-theme="light"] .oa-file-rootpath,
+html[data-theme="light"] .oa-file-headbtn,
+html[data-theme="light"] .oa-file-headup,
+html[data-theme="light"] .oa-img-btn,
+html[data-theme="light"] .oa-thumb-play,
+html[data-theme="light"] .oa-img-bar {
+  color: var(--text);
+}
+html[data-theme="light"] .sr-md h1,
+html[data-theme="light"] .sr-md h2,
+html[data-theme="light"] .sr-md h3,
+html[data-theme="light"] .sr-md h4,
+html[data-theme="light"] .sr-md h5,
+html[data-theme="light"] .sr-md h6 { color: var(--text); }
+html[data-theme="light"] .sr-cut { color: var(--warn); }
+html[data-theme="light"] .init-error { color: var(--err); }
+

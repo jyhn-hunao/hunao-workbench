@@ -1,0 +1,178 @@
+/* 样式分区 · chrome（从 styles.css 拆出 · 2026-11-27 · M2）
+   原始位置 L52-224。
+   ⚠ 加载顺序就是语义：本文件里的规则会覆盖前面文件里的同名选择器，
+     顺序颠倒界面直接变样 —— 顺序由 index.html 与 样式分区.json 保证，别单改一处。 */
+
+/* ---------- 自定义标题栏（无边框窗口） ---------- */
+#titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 38px;
+  background: #0d1017;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  -webkit-app-region: drag;
+}
+.titlebar-drag {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 14px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.titlebar-sep { width: 1px; height: 14px; background: var(--border); }
+.titlebar-sub { color: var(--text-dim); font-size: 12px; }
+.brand {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 13px; font-weight: 600; color: var(--text);
+  /* 2026-10-22（宿主：分离窗口拖不动、必须找很窄的空白区）——
+     把**左上角标题整块**改成可拖拽区（原来为了版本卡 :hover 写成 no-drag，等于白白浪费了最宽敞的一块）。
+     版本卡改成"悬停左边那个小圆点"才出（圆点单独 no-drag，见下一条），两边都不丢。 */
+  -webkit-app-region: drag;
+  cursor: default;
+}
+/* 工作台标识：2026-11-13 起从「一颗圆点」换成工作台自有形象（顶栏 22px 圆形头像，
+   图见 assets/workbench-avatar.png，原图 1536×1536 已去掉右下角「豆包 AI 生成」水印）。
+   状态语义不变：#brand-dot 仍由 renderers.js 的 highlightEngineMismatch 打 brand-dot-warn ⇒ 外环转琥珀色。 */
+.brand-dot {
+  /* 唯一保留 no-drag 的地方：鼠标事件能进来 ⇒ .brand:hover 生效 ⇒ 版本卡照常弹 */
+  -webkit-app-region: no-drag;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: url('assets/workbench-avatar.png') center / cover no-repeat;
+  box-shadow: 0 0 0 1px var(--line-2);
+  flex-shrink: 0;
+  position: relative;
+  transition: box-shadow .18s ease;
+}
+/* 常驻的极细外环：精致感来源（悬停时它会放大、变亮） */
+.brand-dot::before {
+  content: '';
+  position: absolute; inset: -2px; border-radius: 50%;
+  border: 1px solid rgba(79,140,255,.3);
+  transition: transform .22s ease, border-color .22s ease;
+  pointer-events: none;
+}
+/* 悬停才出现的扩散圆环（默认完全不可见，所以平时一点动静都没有） */
+.brand-dot::after {
+  content: '';
+  position: absolute; inset: -2px; border-radius: 50%;
+  border: 1px solid rgba(130,180,255,.75);
+  opacity: 0;
+  pointer-events: none;
+}
+/* ---- 鼠标移上去：小圆环 + 开始呼吸 ---- */
+.brand:hover .brand-dot {
+  animation: brandBreath 2.2s ease-in-out infinite;
+}
+.brand:hover .brand-dot::before {
+  transform: scale(1.35);
+  border-color: rgba(130,180,255,.8);
+}
+.brand:hover .brand-dot::after {
+  animation: brandRing 2.2s ease-out infinite;
+}
+@keyframes brandBreath {
+  0%, 100% {
+    box-shadow: 0 0 4px rgba(79,140,255,.6), 0 0 10px rgba(79,140,255,.28);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 9px rgba(120,180,255,1), 0 0 20px rgba(79,140,255,.7), 0 0 30px rgba(79,140,255,.32);
+    transform: scale(1.18);
+  }
+}
+@keyframes brandRing {
+  0%   { transform: scale(.8);  opacity: .85; }
+  70%  { transform: scale(2.3); opacity: 0; }
+  100% { transform: scale(2.3); opacity: 0; }
+}
+/* 引擎版本与"本壳适配版本"不一致：外环转琥珀色（提醒去核对上游实现，见 §18） */
+.brand-dot.brand-dot-warn {
+  box-shadow: 0 0 0 1.5px var(--warn), 0 0 0 3px var(--warn-soft);
+}
+.brand-dot.brand-dot-warn::before { border-color: rgba(245,165,36,.45); }
+.brand:hover .brand-dot.brand-dot-warn::before { border-color: rgba(255,208,120,.9); }
+
+/* ---------- 版本信息卡（悬停左上角品牌区时出现） ---------- */
+/* ⚠ 必须 position:fixed —— 祖先 .titlebar-drag 是 overflow:hidden，绝对定位会被裁掉 */
+.brand-tip {
+  position: fixed;
+  top: 42px; left: 14px;
+  z-index: 9999;
+  display: none;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 13px;
+  min-width: 250px;
+  background: rgba(17, 22, 33, .97);
+  border: 1px solid rgba(79,140,255,.35);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.03) inset, 0 0 22px rgba(79,140,255,.18);
+  font-size: 12px; font-weight: 400; line-height: 1.7;
+  color: var(--text-dim);
+  pointer-events: none;       /* 不挡标题栏拖拽 */
+  white-space: nowrap;
+}
+.brand-tip-line { display: block; }
+.brand-tip-title { color: var(--text); font-weight: 600; }
+.brand-tip b { color: #8fbaff; font-weight: 600; margin-left: 4px; }
+.brand-tip-dim { color: var(--text-dim); opacity: .75; font-size: 11px; }
+.brand:hover .brand-tip {
+  display: flex;
+  animation: brandTipIn .16s ease-out;
+}
+/* 2026-10-22：品牌区改成可拖拽区后 :hover 收不到了（拖拽区不投递鼠标事件）⇒
+   改成"悬停左边那颗小圆点"由 JS 加 .is-tip 类来显示版本卡。 */
+.brand.is-tip .brand-tip {
+  display: flex;
+  animation: brandTipIn .16s ease-out;
+}
+@keyframes brandTipIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+/* 尊重系统"减少动态效果"：关掉呼吸与扩散环（悬停仍有小圆环 + 版本卡） */
+@media (prefers-reduced-motion: reduce) {
+  .brand:hover .brand-dot { animation: none !important; }
+  .brand:hover .brand-dot::after { animation: none !important; opacity: 0 !important; }
+  .brand:hover .brand-tip { animation: none !important; }
+}
+/* 浅色主题下的可读性（本项目浅色主题用 html[data-theme="light"]） */
+html[data-theme="light"] .brand-tip {
+  background: rgba(255,255,255,.98);
+  border-color: rgba(79,140,255,.35);
+  box-shadow: 0 12px 30px rgba(15,23,42,.18), 0 0 18px rgba(79,140,255,.12);
+  color: #475569;
+}
+html[data-theme="light"] .brand-tip-title { color: #0f172a; }
+html[data-theme="light"] .brand-tip b { color: #2563eb; }
+.titlebar-controls {
+  display: flex;
+  height: 100%;
+  -webkit-app-region: no-drag;
+}
+.tb-btn {
+  width: 46px;
+  height: 100%;
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background .12s, color .12s;
+  /* 线性图标（外观/插件/模型）与文字按钮统一居中；图标用 currentColor 继承这里的浅灰色 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tb-btn svg { display: block; }
+/* 图标按钮的浅灰会随悬停变亮（跟其它按钮一致） */
+.tb-btn:hover svg { color: var(--text); }
+.tb-btn:hover { background: var(--bg-panel-hover); color: var(--text); }
+/* 独立窗口置顶（2026-09-23 第十一轮）：置顶时金色高亮，一眼看到"已置顶"状态 */
+.titlebar-controls .tb-btn.on { color: #ffd479; background: rgba(255,212,121,.14); }
+.titlebar-controls .tb-btn.on:hover { color: #ffd479; background: rgba(255,212,121,.22); }
+.tb-close:hover { background: #e5484d; color: #fff; }
+

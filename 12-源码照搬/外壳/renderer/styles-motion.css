@@ -1,0 +1,586 @@
+/* 样式分区 · motion（从 styles.css 拆出 · 2026-11-27 · M2）
+   原始位置 L4413-4993。
+   ⚠ 加载顺序就是语义：本文件里的规则会覆盖前面文件里的同名选择器，
+     顺序颠倒界面直接变样 —— 顺序由 index.html 与 样式分区.json 保证，别单改一处。 */
+
+/* ---------- rings：双环反向旋转 + 中心呼吸点 ---------- */
+#boot-overlay[data-anim="rings"] .boot-logo {
+  background: none; position: relative; border: 0;
+}
+#boot-overlay[data-anim="rings"] .boot-logo::before,
+#boot-overlay[data-anim="rings"] .boot-logo::after {
+  content: ''; position: absolute; border-radius: 50%;
+  animation: bootRingA 1.8s linear infinite;
+}
+#boot-overlay[data-anim="rings"] .boot-logo::before {
+  inset: -2px; border: 2px solid rgba(79, 140, 255, .85); border-right-color: transparent; border-bottom-color: transparent;
+}
+#boot-overlay[data-anim="rings"] .boot-logo::after {
+  inset: 6px; border: 1.5px dashed rgba(79, 140, 255, .55);
+  animation-name: bootRingB; animation-duration: 2.6s;
+}
+#boot-overlay[data-anim="rings"] .boot-title { letter-spacing: 6px; }
+#boot-overlay[data-anim="rings"] .boot-bar::after { display: none; }
+
+/* ---------- terminal：终端日志风 + 光标闪烁 ---------- */
+#boot-overlay[data-anim="terminal"] .boot-logo,
+#boot-overlay[data-anim="terminal"] .boot-title { display: none; }
+#boot-overlay[data-anim="terminal"] .boot-card {
+  align-items: flex-start; background: #07090d; border-color: rgba(63, 185, 80, .22);
+}
+#boot-overlay[data-anim="terminal"] #boot-stage {
+  font-family: var(--mono); color: #3fb950; letter-spacing: .3px;
+}
+#boot-overlay[data-anim="terminal"] #boot-stage::after {
+  content: '▍'; margin-left: 2px; animation: bootCursor 1s steps(1) infinite;
+}
+#boot-overlay[data-anim="terminal"] .boot-bar { height: 3px; border-radius: 2px; }
+#boot-overlay[data-anim="terminal"] .boot-meta { font-family: var(--mono); }
+
+/* ---------- minimal：只有一条细进度线 + 百分比 ---------- */
+#boot-overlay[data-anim="minimal"] .boot-logo,
+#boot-overlay[data-anim="minimal"] .boot-title,
+#boot-overlay[data-anim="minimal"] .boot-hint { display: none; }
+#boot-overlay[data-anim="minimal"] .boot-card {
+  background: transparent; border-color: transparent; box-shadow: none; gap: 10px;
+}
+#boot-overlay[data-anim="minimal"] .boot-bar { width: min(320px, 70vw); height: 2px; }
+#boot-overlay[data-anim="minimal"] .boot-bar::after { display: none; }
+#boot-overlay[data-anim="minimal"] #boot-pct { font-size: 13px; letter-spacing: 1px; }
+#boot-overlay[data-anim="minimal"] #boot-detail { display: none; }
+#boot-overlay[data-anim="minimal"] .boot-meta { justify-content: center; }
+
+/* 浅色主题：terminal 反白成"白底绿字"会难看，这里保持深色卡片（终端就该是深色） */
+html[data-theme="light"] #boot-overlay[data-anim="terminal"] .boot-card { background: #0b0f14; }
+
+
+/* ==========================================================================================
+   2026-10-19 23:4x（宿主第三次报"点不动"）—— 按 Chromium 已知坑排：**webview 的父级不能圆角裁切**
+   （父级 `overflow:hidden` + `border-radius` 会让 guest 的命中测试失效 ⇒ 只有滚动/绘制正常、点击全丢）
+   只对"内含 embed webview 的面板"去掉圆角与裁切，其它面板一律不变。
+   ========================================================================================== */
+.panel:has(.embed-wv) { border-radius: 0 !important; overflow: visible !important; }
+.panel:has(.embed-wv)::before { display: none; }
+.panel:has(.embed-wv) .panel-head { border-radius: 0 !important; }
+.panel:has(.embed-wv) .panel-body { border-radius: 0 !important; }
+.embed-wv { border-radius: 0 !important; }
+
+
+/* ==========================================================================================
+   2026-10-19 23:5x（宿主：要一个"红一点、热血、精致"的启动动画）
+   ★ id = ideal：深红暗角底 + 居中标志（从宿主给的参考图裁出来的原件，本地文件、不引 CDN）
+   ★ 标题「为了理想而奋斗」用伪元素加（不动 index.html）；阶段文字/百分比/立即进入全部保留
+   ★ 动画只用 transform / opacity
+   ========================================================================================== */
+@keyframes idealGlow { 0%, 100% { opacity: .78; transform: scale(1); } 50% { opacity: 1; transform: scale(1.035); } }
+@keyframes idealIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes idealLine { 0% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
+
+#boot-overlay[data-anim="ideal"] {
+  background:
+    radial-gradient(900px 560px at 50% 34%, rgba(120, 8, 12, .55) 0%, rgba(40, 3, 5, .9) 55%, #050102 100%),
+    #050102;
+}
+#boot-overlay[data-anim="ideal"] .boot-card { background: transparent; border-color: transparent; box-shadow: none; }
+#boot-overlay[data-anim="ideal"] .boot-logo {
+  width: 118px; height: 88px;
+  background: url("assets/ideal-emblem.png") center / contain no-repeat;
+  filter: drop-shadow(0 0 22px rgba(230, 20, 25, .55));
+  animation: idealGlow 3.2s ease-in-out infinite;
+  animation-delay: 0s;
+}
+#boot-overlay[data-anim="ideal"] .boot-title { display: none; }
+#boot-overlay[data-anim="ideal"] .boot-card::before {
+  content: '为了理想而奋斗';
+  font-size: 27px; font-weight: 900; letter-spacing: 11px; color: #ff2b2b;
+  text-shadow: 0 0 22px rgba(255, 30, 30, .55), 0 0 60px rgba(255, 0, 0, .25), 0 2px 0 rgba(0, 0, 0, .65);
+  margin: 10px 0 4px; animation: idealIn .9s ease-out both;
+  text-indent: 11px;  /* 抵消 letter-spacing 造成的整体右偏 */
+}
+#boot-overlay[data-anim="ideal"] .boot-card::after {
+  content: 'GREAT INTELLIGENT DOMINATION';
+  font-size: 9.5px; letter-spacing: 6px; color: rgba(255, 150, 150, .55);
+  margin-bottom: 12px; animation: idealIn 1.2s ease-out both;
+  text-indent: 6px;
+}
+#boot-overlay[data-anim="ideal"] .boot-bar {
+  width: min(360px, 76vw); height: 3px; background: rgba(255, 60, 60, .16);
+  box-shadow: 0 0 14px rgba(255, 30, 30, .35);
+}
+#boot-overlay[data-anim="ideal"] .boot-bar-in {
+  background: linear-gradient(90deg, #8f0a10, #ff3a3a 60%, #ff8a8a);
+  box-shadow: 0 0 12px rgba(255, 40, 40, .8);
+  transform-origin: left center;
+}
+#boot-overlay[data-anim="ideal"] #boot-stage { color: #ffb9b9; letter-spacing: .5px; }
+#boot-overlay[data-anim="ideal"] .boot-meta { color: #c98a8a; }
+#boot-overlay[data-anim="ideal"] #boot-pct { color: #ff5a5a; font-weight: 700; }
+#boot-overlay[data-anim="ideal"] .boot-btn {
+  border-color: rgba(255, 70, 70, .45); color: #ff8a8a; background: rgba(255, 40, 40, .10);
+}
+#boot-overlay[data-anim="ideal"] .boot-btn:hover {
+  border-color: #ff4a4a; color: #fff; background: rgba(255, 40, 40, .28);
+}
+#boot-overlay[data-anim="ideal"] .boot-hint { color: rgba(255, 170, 170, .5); }
+
+
+/* 2026-10-19 23:5x 修（截图验收发现）：① 标题与标志重叠 ② 百分比贴左 */
+#boot-overlay[data-anim="ideal"] .boot-card { gap: 4px; }
+#boot-overlay[data-anim="ideal"] .boot-logo { margin: 2px 0 2px; }
+#boot-overlay[data-anim="ideal"] .boot-card::before { margin: 2px 0 6px; line-height: 1.15; }
+#boot-overlay[data-anim="ideal"] .boot-meta { justify-content: center; gap: 12px; }
+
+
+/* 2026-10-19 23:5x 二次修（截图验收）：标题被原 .boot-card::before 的绝对定位带歪 ⇒ 强制回文档流 */
+#boot-overlay[data-anim="ideal"] .boot-card { position: relative; }
+#boot-overlay[data-anim="ideal"] .boot-card::before {
+  position: static !important; display: block !important; inset: auto !important;
+  width: auto !important; height: auto !important; background: none !important;
+}
+#boot-overlay[data-anim="ideal"] .boot-logo { width: 132px; height: 86px; border-radius: 0; animation-name: idealGlow; }
+
+
+/* 2026-10-19 23:5x 三次修（终版验收）：阶段文字与标志留出间距；去掉跑到底部的那行英文 */
+#boot-overlay[data-anim="ideal"] .boot-stage { margin-top: 12px; }
+#boot-overlay[data-anim="ideal"] .boot-card::after { content: none !important; display: none !important; }
+
+
+/* 2026-10-19 23:5x 四次修（终版）：裁框放足（不再切到镰刀柄），尺寸按新比例 210x152 */
+#boot-overlay[data-anim="ideal"] .boot-logo { width: 150px; height: 108px; }
+
+
+/* ==========================================================================================
+   2026-10-20（宿主：启动时工作台那一排还很突出）—— 启动遮罩改成**盖满整个窗口**
+   原来 .boot-overlay 是 position:absolute + z-index:6 且放在 #harness-view 里面 ⇒
+   标题栏(38px)与场景栏(52px)都在它上面 ⇒ 启动时那一排照样看得见。
+   改成 fixed + 高层级后，标题栏/场景栏/底栏全被盖住，只留视频 + 底部光带 + 百分比 + 立即进入。
+   ⚠ 期间窗口不能拖、右上按钮点不到（几秒钟）；逃生口就是遮罩上的「⟳ 立即进入」。
+   ========================================================================================== */
+.boot-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 30000 !important;
+}
+
+
+/* 2026-10-20（宿主：视频看着不清晰）—— 源片只有 1280x720，铺满 2560 宽屏 = 放大 2 倍 ⇒ 必糊。
+   改成 object-fit: contain（按比例完整显示，只放大到 1.33 倍）+ 纯黑底 ⇒ 清晰度明显提升，代价是左右/上下有黑边。 */
+.boot-video { object-fit: contain !important; background: #000 !important; }
+
+
+/* ==========================================================================================
+   2026-10-20（宿主：为理想而奋斗重做）—— 用原图里的**红标志** + 一句「为理想奋斗」+ **进度条放最下面**
+   标志：assets/ideal-emblem.png（从宿主参考图裁出并抠透明）
+   保留：阶段文字 · 百分比 · ⟳ 立即进入（契约要求）
+   ========================================================================================== */
+#boot-overlay[data-anim="ideal"] { background: #050002; }
+#boot-overlay[data-anim="ideal"] .boot-logo {
+  width: 150px; height: 108px; border-radius: 0;
+  background: url("assets/ideal-emblem.png") center / contain no-repeat;
+  filter: drop-shadow(0 0 26px rgba(225, 20, 26, .65));
+  animation: idealGlow 3.2s ease-in-out infinite;
+}
+#boot-overlay[data-anim="ideal"] .boot-title { display: none; }
+#boot-overlay[data-anim="ideal"] .boot-card::before {
+  content: '为理想奋斗';
+  font-size: 30px; font-weight: 900; letter-spacing: 8px; color: #ffffff;
+  text-shadow: 0 0 22px rgba(255, 40, 40, .55), 0 2px 0 rgba(0, 0, 0, .7);
+  position: static !important; display: block !important; inset: auto !important;
+  width: auto !important; height: auto !important; background: none !important;
+  margin: 6px 0 2px; text-indent: 8px; animation: idealIn .9s ease-out both;
+}
+#boot-overlay[data-anim="ideal"] .boot-card::after {
+  content: 'GREAT INTELLIGENT DOMINATION'; display: block !important;
+  font-size: 9.5px; letter-spacing: 6px; color: rgba(255, 255, 255, .55);
+  margin-bottom: 10px; text-indent: 6px; animation: idealIn 1.2s ease-out both;
+}
+/* 进度条：贴屏幕最底部的一条红光带 */
+#boot-overlay[data-anim="ideal"] .boot-bar {
+  position: fixed !important; left: 0; right: 0; bottom: 0; top: auto;
+  width: 100% !important; height: 3px; border-radius: 0;
+  background: rgba(255, 60, 60, .12);
+  box-shadow: 0 0 20px rgba(255, 30, 30, .45);
+}
+#boot-overlay[data-anim="ideal"] .boot-bar-in {
+  border-radius: 0;
+  background: linear-gradient(90deg, #7a0509 0%, #ff2a2a 55%, #ff9a9a 100%);
+  box-shadow: 0 0 18px rgba(255, 40, 40, .95);
+}
+#boot-overlay[data-anim="ideal"] .boot-meta {
+  position: fixed; right: 20px; bottom: 14px; margin: 0; padding: 0; display: block; text-align: right;
+}
+#boot-overlay[data-anim="ideal"] #boot-pct {
+  font-family: var(--mono); font-size: 26px; font-weight: 800; color: #ff4a4a;
+  text-shadow: 0 0 16px rgba(255, 40, 40, .75);
+}
+#boot-overlay[data-anim="ideal"] #boot-detail {
+  display: block; font-family: var(--mono); font-size: 10px; color: rgba(255, 160, 160, .6);
+  max-width: 46vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+#boot-overlay[data-anim="ideal"] #boot-detail::before { content: 'ACCESS · '; opacity: .65; }
+#boot-overlay[data-anim="ideal"] #boot-stage { font-family: var(--mono); color: #ffb9b9; }
+
+
+/* 2026-10-20 修正：① 顺序照参考图（标志在上、标题在下）② 英文行之前被旧 !important 压掉，这里夺回来 */
+#boot-overlay[data-anim="ideal"] .boot-card { display: flex; flex-direction: column; }
+#boot-overlay[data-anim="ideal"] .boot-logo { order: 1; }
+#boot-overlay[data-anim="ideal"] .boot-card::before { order: 2; }
+#boot-overlay[data-anim="ideal"] .boot-card::after {
+  content: 'GREAT INTELLIGENT DOMINATION' !important;
+  display: block !important; order: 3;
+  font-size: 9.5px; letter-spacing: 6px; color: rgba(255, 255, 255, .55);
+  margin-bottom: 10px; text-indent: 6px;
+}
+#boot-overlay[data-anim="ideal"] #boot-stage { order: 4; }
+#boot-overlay[data-anim="ideal"] .boot-actions { order: 5; }
+#boot-overlay[data-anim="ideal"] .boot-hint { order: 6; }
+
+
+/* ==========================================================================================
+   2026-10-20（宿主：全屏后经典之类的必须居中）
+   启动遮罩现在盖满整窗 ⇒ 卡片必须在**整屏**几何中心。这里用 !important 把 flex 居中钉死，
+   并对 video 里的视频单独保证居中（object-fit: contain 本身已居中，这里再兜一层 margin:auto）。
+   ⛔ 不偏移、不加 padding（那会引入人为偏心）。
+   ========================================================================================== */
+.boot-overlay {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+.boot-overlay .boot-card {
+  margin: auto !important;
+  position: relative;
+}
+/* 2026-10-20 修（宿主贴图："启动动画预览完全歪了"）—— 这里原来是 top/left 50% + translate(-50%,-50%)：
+   与 .boot-video 基线的 inset:0 叠加成"过约束"，实测视频被整体上移约 1/4 屏、底部露出大片黑边
+   （Edge 同尺寸复现：视口 1676x816 时视频只画到 y=610，正确应满高 816）。
+   inset:0 + width/height 100% + object-fit:contain 本身就会居中，⛔ 不需要那套位移。 */
+.boot-overlay .boot-video {
+  position: fixed !important;
+  inset: 0 !important;
+  margin: 0 !important;
+  transform: none !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  object-position: center center !important;
+}
+
+
+/* 2026-10-20（视觉居中微调）—— 卡片下方有"立即进入/提示"这些元素，纯几何居中会显得主体偏上；
+   顶部补 56px 让**视觉重心**落在屏幕中心（只影响启动遮罩，不碰别的）。 */
+.boot-overlay .boot-card { padding-top: 56px; }
+
+
+/* ==========================================================================================
+   2026-10-20（宿主：共产标志要**手搓矢量**，不要抠图）
+   —— 纯 SVG 内联（data:image/svg+xml），无位图、无外链。
+   画法：镰刀 = 两个几乎同心的大圆相减出细月牙；锤子 = 两个旋转圆角矩形；红渐变填充。
+   ========================================================================================== */
+#boot-overlay[data-anim="ideal"] .boot-logo {
+  background: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%20100%20100'%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D'rg'%20x1%3D'28%25'%20y1%3D'10%25'%20x2%3D'72%25'%20y2%3D'92%25'%3E%20%3Cstop%20offset%3D'0%25'%20stop-color%3D'%23ff5a5a'%2F%3E%20%3Cstop%20offset%3D'42%25'%20stop-color%3D'%23e0141b'%2F%3E%20%3Cstop%20offset%3D'100%25'%20stop-color%3D'%238a080d'%2F%3E%20%3C%2FlinearGradient%3E%20%3Cmask%20id%3D'lune'%3E%20%3Crect%20width%3D'100'%20height%3D'100'%20fill%3D'%23000'%2F%3E%20%3Ccircle%20cx%3D'41'%20cy%3D'53'%20r%3D'42'%20fill%3D'%23fff'%2F%3E%20%3Ccircle%20cx%3D'49'%20cy%3D'60'%20r%3D'40'%20fill%3D'%23000'%2F%3E%20%3C%2Fmask%3E%20%3C%2Fdefs%3E%20%3Cg%20fill%3D'url(%23rg)'%3E%20%3Crect%20width%3D'100'%20height%3D'100'%20mask%3D'url(%23lune)'%2F%3E%20%3Crect%20x%3D'8'%20y%3D'60'%20width%3D'9'%20height%3D'30'%20rx%3D'4.5'%20transform%3D'rotate(8%2012%2075)'%2F%3E%20%3Crect%20x%3D'47'%20y%3D'42'%20width%3D'10'%20height%3D'50'%20rx%3D'5'%20transform%3D'rotate(-30%2052%2067)'%2F%3E%20%3Crect%20x%3D'28'%20y%3D'24'%20width%3D'42'%20height%3D'15'%20rx%3D'4.5'%20transform%3D'rotate(-30%2049%2031.5)'%2F%3E%20%3C%2Fg%3E%3C%2Fsvg%3E") center / contain no-repeat !important;
+  filter: drop-shadow(0 0 24px rgba(225, 20, 26, .6)) !important;
+}
+
+
+/* ==========================================================================================
+   2026-10-20（宿主指出：党徽画错了）—— 我手绘那版比例/方向不准确，**先撤下**，不拿错标志顶在启动画面上。
+   等宿主给官方矢量（SVG/清晰 PNG）后再换进去；届时只需恢复 .boot-logo 的 display 并换 background。
+   ========================================================================================== */
+#boot-overlay[data-anim="ideal"] .boot-logo { display: none !important; }
+#boot-overlay[data-anim="ideal"] .boot-card { padding-top: 96px; }
+#boot-overlay[data-anim="ideal"] .boot-card::before { font-size: 40px; letter-spacing: 12px; margin-top: 0; }
+
+
+/* ==========================================================================================
+   2026-10-20（宿主：党徽要正确）—— 按官方几何重画：**等宽月牙**（外弧 r40 + 内弧 r34 同心）
+   自左下绕上到右上，锤头在左上、锤柄斜向右下压在镰刀上；纯 SVG 内联，无位图。
+   ========================================================================================== */
+#boot-overlay[data-anim="ideal"] .boot-logo {
+  display: block !important;
+  width: 170px !important; height: 128px !important;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22300%22%20height%3D%22300%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%2225%25%22%20y1%3D%228%25%22%20x2%3D%2270%25%22%20y2%3D%2295%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23ff5858%22%2F%3E%3Cstop%20offset%3D%2245%25%22%20stop-color%3D%22%23e0141b%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%238a080d%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Cg%20fill%3D%22url(%23g)%22%3E%20%3C!--%20%E9%97%80%E6%9D%BF%E5%9E%81%E9%94%9B%E6%B0%AC%EE%98%BB%E5%AF%AE%3Fr40%20%2B%20%E9%8D%90%E5%91%AD%E5%A7%AC%20r34%E9%94%9B%E5%A0%9D%E6%82%93%E8%B9%87%E5%86%BF%E7%B4%9D%E7%BB%9B%E5%A4%8A%EE%86%94%E9%8F%88%E5%A0%A2%E5%A2%AE%E9%94%9B%E5%A4%9B%E7%B4%9D%E9%91%B7%EE%81%84%E4%B9%8F%E6%B6%93%E5%AC%AC%E7%B2%AB%E6%B6%93%E5%A9%82%E5%9F%8C%E9%8D%99%E5%85%85%E7%AC%82%20--%3E%20%3Cpath%20d%3D%22M16%2C82%20A40%2C40%200%201%201%2086%2C44%20L80%2C52%20A32%2C32%200%201%200%2022%2C76%20Z%22%2F%3E%20%3C!--%20%E9%97%80%E6%9D%BF%E5%9E%81%E9%8F%8C%3F--%3E%20%3Crect%20x%3D%226%22%20y%3D%2278%22%20width%3D%2211%22%20height%3D%2222%22%20rx%3D%225.5%22%20transform%3D%22rotate(18%2011%2089)%22%2F%3E%20%3C!--%20%E9%96%BF%E3%82%85%E7%93%99%E9%8F%8C%E5%8B%B6%E7%B4%B0%E6%B5%A0%E5%BA%A8%E6%95%9C%E6%BE%B6%E5%AD%98%E6%9E%A9%E9%8D%9A%E6%88%9D%E5%BD%B8%E6%B6%93%3F--%3E%20%3Crect%20x%3D%2238%22%20y%3D%2230%22%20width%3D%2211%22%20height%3D%2256%22%20rx%3D%225.5%22%20transform%3D%22rotate(-32%2043%2058)%22%2F%3E%20%3C!--%20%E9%96%BF%E3%82%85%E7%93%99%E6%BE%B6%3F--%3E%20%3Crect%20x%3D%2220%22%20y%3D%2220%22%20width%3D%2240%22%20height%3D%2215%22%20rx%3D%224%22%20transform%3D%22rotate(-32%2040%2027.5)%22%2F%3E%20%3C%2Fg%3E%3C%2Fsvg%3E") center / contain no-repeat !important;
+  filter: drop-shadow(0 0 26px rgba(225, 20, 26, .62)) !important;
+}
+#boot-overlay[data-anim="ideal"] .boot-card { padding-top: 56px !important; }
+#boot-overlay[data-anim="ideal"] .boot-card::before { font-size: 30px !important; letter-spacing: 8px !important; }
+
+
+/* 2026-10-20 修：标志是正方形 viewBox，之前 170x128 被压扁 ⇒ 改回等比 */
+#boot-overlay[data-anim="ideal"] .boot-logo { width: 165px !important; height: 165px !important; }
+#boot-overlay[data-anim="ideal"] .boot-card { padding-top: 40px !important; }
+
+
+/* ==========================================================================================
+   2026-10-20（宿主：搜索下载党徽）—— 用 **下载来的真党徽**（wuguangnuo/dangjian · img/danghui.png 400x400）
+   已做：白底转透明 + 染成党旗红(#e0141b)，存为 assets/danghui.png；替换之前手绘的 SVG。
+   ========================================================================================== */
+#boot-overlay[data-anim="ideal"] .boot-logo {
+  display: block !important;
+  width: 165px !important; height: 165px !important;
+  background: url("assets/danghui.png") center / contain no-repeat !important;
+  filter: drop-shadow(0 0 26px rgba(225, 20, 26, .62)) !important;
+}
+
+
+/* ==========================================================================================
+   2026-10-20（宿主：「文件预览默认显示最近打开的文件夹以及常用的文件夹」）
+   预览空状态里的两块：常用文件夹 / 最近打开的文件夹；点一下 ⇒ 右边「文件管理」跳过去。
+   只在场景 json 配了 home / homeFolders 的预览面板里出现，别的场景不受影响。
+   ========================================================================================== */
+.view-home { display: flex; flex-direction: column; gap: 18px; width: 100%; margin: 6px 0 16px; }
+/* 带首页的空状态要占满宽度（默认 .view-empty 按内容收缩 ⇒ 网格只剩一列） */
+.view-empty.has-home { width: 100%; max-width: min(1080px, 97%); padding: 18px 22px; gap: 11px; }
+.view-home-sec { display: flex; flex-direction: column; gap: 9px; }
+.view-home-h {
+  display: flex; align-items: center; gap: 9px;
+  font-size: 12px; font-weight: 600; letter-spacing: .6px; color: var(--text-dim); opacity: .9;
+}
+.view-home-h::after {
+  content: ''; flex: 1 1 auto; height: 1px;
+  background: linear-gradient(90deg, var(--line-2), rgba(255,255,255,0));
+}
+.view-home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(214px, 1fr)); gap: 10px; }
+.view-home-chip {
+  display: flex; align-items: center; gap: 10px; text-align: left; min-width: 0;
+  padding: 11px 13px; border-radius: 10px; cursor: pointer; font-family: inherit;
+  background: linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.022));
+  border: 1px solid var(--border); color: var(--text); font-size: 13px;
+  transition: border-color .13s, background .13s, transform .13s, box-shadow .13s;
+}
+.view-home-chip:hover {
+  border-color: var(--accent-line); background: var(--accent-soft);
+  transform: translateY(-1px); box-shadow: var(--sh-2);
+}
+.view-home-chip .ico {
+  flex: 0 0 34px; width: 34px; height: 34px; border-radius: 9px; font-size: 17px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--accent-soft); border: 1px solid var(--accent-line);
+  transition: background .13s, border-color .13s;
+}
+.view-home-chip:hover .ico { background: var(--accent-soft); border-color: var(--accent-line); }
+.view-home-chip .mid { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.view-home-chip .n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.view-home-chip .p { font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-theme="light"] .view-home-chip { background: rgba(15, 23, 42, .04); }
+html[data-theme="light"] .view-home-chip .ico { background: var(--accent-soft); }
+
+
+/* ==========================================================================================
+   2026-10-20（宿主：「不要做成场景，做成一个小工具放在 CPU 左边」+「有没有橡皮/扩选」）
+   顶栏「本地抠图」按钮 + 居中弹层：选图 / 自动抠图 / 橡皮擦 / 恢复笔 / 扩选缩减 / 羽化 / 撤销 / 保存
+   ========================================================================================== */
+#btn-cut { -webkit-app-region: no-drag; }
+
+.cut-mask {
+  position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center;
+  background: rgba(4, 6, 11, .62); backdrop-filter: blur(3px); -webkit-app-region: no-drag;
+}
+.cut-modal {
+  width: min(1180px, 96vw); max-height: 90vh; display: flex; flex-direction: column; gap: 10px;
+  background: #11151d; border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px 10px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .55);
+}
+.cut-h { display: flex; align-items: center; gap: 8px; }
+.cut-h-ico { font-size: 16px; }
+.cut-h-t { font-size: 13.5px; font-weight: 700; color: var(--text); }
+.cut-h-s { font-size: 11.5px; color: var(--text-dim); }
+.cut-x {
+  margin-left: auto; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center;
+  border-radius: 7px; cursor: pointer; color: var(--text-dim);
+}
+.cut-x:hover { background: rgba(229, 72, 77, .16); color: #ff6b61; }
+.cut-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cut-bar .grow { flex: 1 1 auto; }
+.cut-bar .file-refresh { height: 26px; }
+.cut-run { border-color: rgba(79, 140, 255, .55) !important; color: #a9c9ff !important; }
+.cut-sel {
+  height: 26px; border-radius: 6px; padding: 0 6px; font-family: inherit; font-size: 11.5px;
+  background: var(--bg); color: var(--text); border: 1px solid var(--border);
+}
+/* 2026-10-23：模型选择改成自绘下拉（原生 select 在 backdrop-filter 合成层里会"点开就缩回去"） */
+.cut-modelwrap { position: relative; }
+.cut-modelbtn { height: 26px; font-size: 11.5px; }
+.cut-modelmenu {
+  display: none; position: absolute; top: 32px; left: 0; min-width: 240px; z-index: 60;
+  background: #11151d; border: 1px solid var(--border); border-radius: 8px; padding: 4px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .55);
+}
+.cut-modelmenu.on { display: block; }
+.cut-mi {
+  padding: 6px 8px; border-radius: 6px; font-size: 11.5px; color: var(--text); cursor: pointer;
+  white-space: nowrap;
+}
+.cut-mi:hover { background: rgba(255, 255, 255, .07); }
+.cut-mi.on { color: var(--accent); font-weight: 700; }
+.cut-mi.off { color: var(--text-dim); opacity: .62; }
+.cut-mi.off:hover { background: rgba(255, 255, 255, .04); }
+.cut-stat { font-size: 11.5px; color: var(--text-dim); }
+.cut-stat.ok { color: #3fb950; }
+.cut-stat.bad { color: #e5484d; }
+.cut-chk { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--text-dim); cursor: pointer; user-select: none; }
+.cut-chk input { margin: 0; }
+
+/* 左右两栏：原图 / 结果（可精修） */
+.cut-stage { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 0; }
+.cut-pane { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: rgba(255, 255, 255, .02); }
+.cut-pane-h {
+  padding: 5px 10px; font-size: 11px; color: var(--text-dim); border-bottom: 1px solid var(--border);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cut-imgbox {
+  flex: 1 1 auto; display: flex; align-items: center; justify-content: center;
+  padding: 8px; overflow: auto; min-height: 220px; max-height: 54vh;
+}
+.cut-orig { max-width: 100%; max-height: 52vh; object-fit: contain; border-radius: 6px; }
+.cut-imgbox.drop-on { outline: 2px dashed rgba(79, 140, 255, .7); outline-offset: -6px; }
+.cut-imgbox.checker {
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, .07) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, .07) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, .07) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, .07) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+.cut-cv { max-width: 100%; max-height: 52vh; cursor: crosshair; touch-action: none; }
+/* 笔刷圈：跟着鼠标走，一眼看出"能涂"和笔刷多大 */
+.cut-cvw { position: relative; display: inline-block; max-width: 100%; }
+.cut-ring {
+  position: absolute; border: 1px dashed rgba(255, 255, 255, .92); border-radius: 50%;
+  pointer-events: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5), 0 0 10px rgba(79, 140, 255, .55);
+}
+
+.cut-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cut-grp {
+  display: flex; align-items: center; gap: 6px; padding: 5px 8px;
+  border: 1px solid var(--border); border-radius: 9px; background: rgba(255, 255, 255, .02);
+}
+.cut-grp .file-refresh { height: 24px; }
+.file-refresh.on {
+  border-color: rgba(79, 140, 255, .6) !important; color: #a9c9ff !important;
+  background: rgba(79, 140, 255, .14) !important;
+}
+.cut-range { width: 74px; accent-color: #4f8cff; }
+.cut-num {
+  width: 46px; height: 24px; border-radius: 6px; background: var(--bg); color: var(--text);
+  border: 1px solid var(--border); font-size: 11.5px; text-align: center; font-family: inherit;
+}
+.cut-hint { font-size: 11px; color: var(--text-dim); opacity: .8; line-height: 1.6; }
+html[data-theme="light"] .cut-modal { background: #ffffff; }
+html[data-theme="light"] .cut-imgbox.checker {
+  background-image:
+    linear-gradient(45deg, rgba(15, 23, 42, .08) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(15, 23, 42, .08) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(15, 23, 42, .08) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(15, 23, 42, .08) 75%);
+}
+
+
+/* ==========================================================================================
+   2026-10-20（dg-dsh 派单）—— 顶栏「本地模型」开关（**带字的 pill**，收窄版）
+   关＝灰「本地模型 关」· 开＝绿「本地模型 开」· 忙＝琥珀「启动中…／停止中…」
+   位置在 **⟳ 左边**，离 ─ □ ✕ 远，不管怎么变宽都碰不到窗口控制区。
+   ========================================================================================== */
+#btn-localmodel.lm-pill {
+  width: auto; min-width: 0; padding: 0 9px; gap: 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 8px; font-size: 11px; font-family: inherit; line-height: 1;
+  transition: color .15s, background .15s, box-shadow .15s;
+}
+#btn-localmodel .lm-txt { white-space: nowrap; letter-spacing: .2px; }
+#btn-localmodel.lm-off { color: var(--text-dim); background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px var(--border); }
+#btn-localmodel.lm-on { color: #3fb950; background: rgba(63, 185, 80, .12); box-shadow: inset 0 0 0 1px rgba(63, 185, 80, .42); }
+#btn-localmodel.lm-on:hover { color: #52d969; background: rgba(63, 185, 80, .2); }
+#btn-localmodel.lm-busy { color: #e3b341; background: rgba(227, 179, 65, .12); box-shadow: inset 0 0 0 1px rgba(227, 179, 65, .42); cursor: progress; }
+html[data-theme="light"] #btn-localmodel.lm-off { background: rgba(15, 23, 42, .04); }
+
+
+/* ==========================================================================================
+   2026-10-21（宿主：「把这四个用一个大胶囊扩住他们是一类」）
+   插件 🧩 / 技能 ✨ / MCP 🔌 / 工具 🛠 —— 四个"扩展类"入口套一个圆角大胶囊（.tb-group）
+   里面每个按钮收窄到 38px，视觉上像一组；悬停/点亮还是各按钮自己的样式。
+   ========================================================================================== */
+.tb-group {
+  display: inline-flex; align-items: center; gap: 2px;
+  padding: 3px; margin: 0 2px; border-radius: 999px;
+  background: rgba(255, 255, 255, .045);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.tb-group > .tb-btn { width: 38px; border-radius: 999px; }
+/* 2026-10-24：已收进 ⋯ 菜单的三个按钮（远程控制 / 外观 / 序号）——
+   节点必须留着（renderer.js 的监听、applyBadges 的文字同步都绑在它身上），只在顶栏藏起来 */
+.tb-moved { display: none !important; }
+html[data-theme="light"] .tb-group { background: rgba(15, 23, 42, .05); }
+
+
+/* ==========================================================================================
+   2026-10-21（宿主：「刷新」拆开）—— 场景栏右侧、余额旁边那颗「刷新对话」
+   只重载 DSH 引擎 的对话面板（webview），不重建场景。样式跟 .balance-chip 同高同圆角。
+   ========================================================================================== */
+.sb-reload {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 22px; padding: 0 9px; border-radius: 11px;
+  border: 1px solid var(--border); background: var(--bg-panel);
+  color: var(--text-dim); font-family: inherit; font-size: 11.5px; font-weight: 600;
+  cursor: pointer; -webkit-app-region: no-drag;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.sb-reload:hover { color: var(--text); border-color: rgba(59, 130, 246, .75); background: rgba(59, 130, 246, .14); }
+.sb-reload:active { transform: scale(.97); }
+.sb-reload svg { flex: none; }
+html[data-theme="light"] .sb-reload { background: #fff; }
+
+
+/* ==========================================================================================
+   2026-10-21（宿主：「ideal 只有一屏太单一，要共产理想 / 保尔·柯察金 / 毛主席那种感觉」）
+   ===== 启动动画 ideal2「星火 · 钢铁 · 理想」三幕轮播 =====
+   三幕各 3.4s、循环 10.2s（启动一般十几秒，正好看 1~2 轮）：
+     ① 星火：党徽 + 火星上飘 + 「星星之火，可以燎原」
+     ② 钢铁：风雪里的简笔人像（保尔式）+ 「人最宝贵的是生命」
+     ③ 理想：红日东升 + 「为人民服务」+「为理想奋斗」
+   进度带 / 百分比沿用 ideal 那套（底部红光带 + 右下角数字），这里只改配色与定位。
+   ========================================================================================== */
+#boot-overlay[data-anim="ideal2"] {
+  background: radial-gradient(92% 74% at 50% 44%, #2b0708 0%, #150404 46%, #060101 100%);
+}
+#boot-overlay[data-anim="ideal2"] .boot-logo,
+#boot-overlay[data-anim="ideal2"] .boot-title,
+#boot-overlay[data-anim="ideal2"] .boot-hint { display: none !important; }
+#boot-overlay[data-anim="ideal2"] .boot-card {
+  /* ⛔ 别用 transform 居中：transform 会给 fixed 子元素造"包含块"，底下的进度带/百分比就跑到卡片里去了 */
+  position: fixed; left: 0; right: 0; bottom: 58px; margin: 0 auto;
+  transform: none !important; top: auto !important;
+  width: min(640px, 86vw);
+  background: transparent !important; border-color: transparent !important; box-shadow: none !important;
+  gap: 10px; align-items: center;
+}
+#boot-overlay[data-anim="ideal2"] .boot-bar {
+  position: fixed !important; left: 0; right: 0; bottom: 0; top: auto;
+  width: 100% !important; height: 3px; border-radius: 0;
+  background: rgba(255, 60, 60, .12); box-shadow: 0 0 20px rgba(255, 30, 30, .45);
+}
+#boot-overlay[data-anim="ideal2"] .boot-bar-in {
+  border-radius: 0;
+  background: linear-gradient(90deg, #7a0509 0%, #ff2a2a 55%, #ffb1b1 100%);
+  box-shadow: 0 0 18px rgba(255, 40, 40, .95);
+}
+#boot-overlay[data-anim="ideal2"] #boot-stage { color: #ffb9b9; font-family: var(--mono); letter-spacing: .5px; }
+#boot-overlay[data-anim="ideal2"] .boot-meta {
+  position: fixed; right: 20px; bottom: 14px; margin: 0; padding: 0; display: block; text-align: right;
+  justify-content: flex-end; gap: 0;
+}
+#boot-overlay[data-anim="ideal2"] #boot-pct {
+  font-family: var(--mono); font-size: 24px; font-weight: 800; color: #ff4a4a;
+  text-shadow: 0 0 16px rgba(255, 40, 40, .75);
+}
+#boot-overlay[data-anim="ideal2"] #boot-detail {
+  display: none !important;   /* ideal2 底部只留一个百分比，进度文字在这套版式里会飘到左边 */
+}
+#boot-overlay[data-anim="ideal2"] #boot-detail::before { content: 'ACCESS · '; opacity: .65; }
+#boot-overlay[data-anim="ideal2"] .boot-btn {
+  font-family: var(--mono); letter-spacing: 1px;
+  border-color: rgba(255, 90, 90, .45); color: #ffd2d2; background: rgba(60, 4, 6, .5);
+}
+#boot-overlay[data-anim="ideal2"] .boot-btn:hover { border-color: #ff4a4a; color: #fff; background: rgba(120, 8, 12, .7); }
+

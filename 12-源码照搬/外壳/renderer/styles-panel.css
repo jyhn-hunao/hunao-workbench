@@ -1,0 +1,307 @@
+/* 样式分区 · panel（从 styles.css 拆出 · 2026-11-27 · M2）
+   原始位置 L865-1166。
+   ⚠ 加载顺序就是语义：本文件里的规则会覆盖前面文件里的同名选择器，
+     顺序颠倒界面直接变样 —— 顺序由 index.html 与 样式分区.json 保证，别单改一处。 */
+
+/* ---------- 面板 ---------- */
+.panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
+.panel:hover { border-color: #2c3550; }
+.panel-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: #161b27;
+  flex-shrink: 0;
+  position: relative;   /* 让标题栏正中的展开箭头绝对定位 */
+  min-width: 0;         /* 允许内部（状态小字等）收缩而不是把标题栏撑破 */
+}
+
+/* ---------- 面板展开/收起（AI 助手面板标题**右边**那个箭头）---------- */
+/* 跟随标题行内排列（不居中）：居中的话会撞上右侧的「重新加载」按钮与引擎状态字 */
+.panel-expand {
+  flex-shrink: 0;
+  width: 20px; height: 16px; padding: 0; margin-left: 1px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border: 1px solid transparent; border-radius: 5px;
+  color: var(--text-dim); font-size: 9px; line-height: 1; cursor: pointer;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.panel-expand:hover { color: var(--accent); border-color: var(--border); background: var(--bg-panel-hover); }
+/* 左右展开（◀/▶）：跟上下展开并排，两个按钮贴在一起更像一组控件 */
+.panel-expand-x { margin-left: 0; }
+/* 占位格：展开时把原格子钉住，保证其它面板位置不动 */
+.panel-slot { background: transparent; border: 1px dashed transparent; border-radius: 10px; }
+/* 展开态：定位一律由 JS 用**内联样式**设置（position:fixed + 视口坐标）——
+   ⚠ 不要在这里写 position:absolute：带 grid-column/row 的网格项一旦 absolute，
+     包含块会变成"它自己那一格"，用相对网格的偏移会再叠一次格子起点，
+     表现为面板跑到别的列/超出底边（"脱离场景"）。这里只留外观。 */
+/* 展开态（**常驻**）：青色光环环绕面板本体，呼吸式明暗。
+   为什么用 box-shadow 而不是面板内的伪元素：
+   ① 面板是 overflow:hidden，内侧伪元素会被裁掉；
+   ② harness 面板里 <webview> 是贴边铺满的（body padding:0），而 guest view 是独立合成层，
+      画在面板内部的"环"会被它整块盖住。box-shadow 画在面板外侧 → 既不被裁也不被盖。 */
+.panel.panel-expanded {
+  border-color: rgba(6, 231, 233, .45);
+  animation: panelGlow 2.8s ease-in-out infinite;
+}
+@keyframes panelGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(6, 231, 233, .45),
+                0 0 20px rgba(6, 231, 233, .16),
+                0 22px 60px rgba(0, 0, 0, .55);
+  }
+  50% {
+    box-shadow: 0 0 0 1px rgba(6, 231, 233, .80),
+                0 0 38px rgba(6, 231, 233, .34),
+                0 22px 60px rgba(0, 0, 0, .55);
+  }
+}
+html[data-theme="light"] .panel.panel-expanded {
+  border-color: rgba(14, 116, 144, .5);
+  animation: panelGlowLight 2.8s ease-in-out infinite;
+}
+@keyframes panelGlowLight {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(14, 116, 144, .45), 0 0 18px rgba(14, 116, 144, .16), 0 18px 50px rgba(15, 23, 42, .22); }
+  50%      { box-shadow: 0 0 0 1px rgba(14, 116, 144, .78), 0 0 34px rgba(14, 116, 144, .30), 0 18px 50px rgba(15, 23, 42, .22); }
+}
+
+/* ---------- 展开/收起动效（JS 在动画期间挂 .panel-anim）----------
+   过渡只跑 top/left/width/height（不用 transform：面板内含 webview，guest view 对祖先
+   transform 跟随不稳；且展开只改高度，重排成本低）。缓动偏「先快后缓」，收尾很稳。 */
+.panel.panel-anim {
+  transition: top .32s cubic-bezier(.22, .61, .36, 1),
+              left .32s cubic-bezier(.22, .61, .36, 1),
+              width .32s cubic-bezier(.22, .61, .36, 1),
+              height .32s cubic-bezier(.22, .61, .36, 1),
+              box-shadow .32s ease;
+  box-shadow: 0 0 0 1px rgba(6, 231, 233, .55),
+              0 0 28px rgba(6, 231, 233, .20),
+              0 22px 60px rgba(0, 0, 0, .55);
+  will-change: top, left, width, height;
+}
+/* 展开瞬间自上而下扫过一道青色光带（科技感），随动画结束消失 */
+.panel.panel-anim::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 84px;
+  background: linear-gradient(180deg, rgba(6, 231, 233, .20), rgba(6, 231, 233, 0));
+  pointer-events: none;
+  animation: panelSweep .46s cubic-bezier(.33, 1, .68, 1) both;
+}
+@keyframes panelSweep {
+  0%   { transform: translateY(-120%); opacity: 0; }
+  18%  { opacity: 1; }
+  100% { transform: translateY(560%); opacity: 0; }
+}
+/* 聚焦层：展开时压暗其它面板（点不到、纯视觉）——**当前已关闭**：
+   用户要求"光效只环绕窗口，不要全屏铺开"，所以 JS 里不再创建这个层（renderers.js 有注释说明）。
+   想恢复：把 renderers.js 里创建 .grid-backdrop 的三行取消注释即可。 */
+.grid-backdrop {
+  position: absolute; inset: 0; z-index: 55; pointer-events: none;
+  background: radial-gradient(120% 90% at 50% 0%, rgba(6, 231, 233, .055), rgba(2, 4, 9, .46));
+  opacity: 0; transition: opacity .3s ease;
+}
+.grid-backdrop.on { opacity: 1; }
+html[data-theme="light"] .grid-backdrop {
+  background: radial-gradient(120% 90% at 50% 0%, rgba(6, 231, 233, .05), rgba(15, 23, 42, .20));
+}
+.panel-title { font-weight: 600; font-size: 13px; flex-shrink: 0; }
+.panel-sub { color: var(--text-dim); font-size: 11px; margin-left: 2px; }
+
+/* ---------- 各窗口工具条统一移入「面板标题栏右侧」（节约内容区高度） ----------
+   规则：工具条容器右对齐；选股器 / 板块雷达仍可换行（窄面板自动折行，绝不溢出/裁切）。
+   ★ 2026-09-20：趋势看板例外——票号输入 + 行情 + 周期切换**强制并入标题同一排**（不换行），
+     标题栏由 4 行 ≈98px 压到 1 行 ≈28px，省下的高度全给 K 线图。规则见下方 .panel-head.chart-panel-head 段。 */
+.scr-head-acts, .chart-head-acts, .bd-head-acts {
+  margin-left: auto; display: flex; align-items: center; justify-content: flex-end;
+  gap: 5px; row-gap: 4px; min-width: 0; flex-wrap: wrap;
+}
+/* 趋势看板：功能按钮统一高度、与标题行垂直对齐、背景简约 */
+.chart-head-acts button {
+  background: transparent; border: 1px solid transparent; border-radius: 5px;
+  color: var(--text-dim); font-size: 11px; height: 22px; line-height: 1;
+  padding: 0 8px; cursor: pointer; white-space: nowrap;
+}
+.chart-head-acts button:hover { color: var(--text); border-color: var(--border); }
+.chart-head-acts .chart-add {
+  width: 22px; height: 22px; padding: 0; font-size: 14px; font-weight: 700;
+}
+.chart-head-acts .chart-period.on { color: var(--accent); border-color: rgba(79,140,255,.35); }
+/* 选股器：模式切换 + 刷新行情 */
+.scr-head-acts .scr-modes { display: flex; gap: 4px; }
+.scr-head-acts .scr-mode { padding: 2px 8px; font-size: 11px; }
+.scr-head-acts .scr-refresh { margin-left: 0; padding: 2px 9px; font-size: 11px; }
+/* 个股分析：票号输入框+加号 / 股票名现价 + 周期切换（2026-09-18 趋势看板版） */
+.chart-head-acts .chart-input {
+  width: 118px; min-width: 0; background: var(--bg); border: 1px solid var(--border);
+  border-radius: 5px; color: var(--text); padding: 2px 8px; outline: none;
+  font-size: 11px; font-family: var(--mono); height: 22px;
+}
+.chart-head-acts .chart-input:focus { border-color: var(--accent); }
+.chart-head-acts .chart-input::placeholder { color: var(--text-dim); font-family: system-ui, sans-serif; }
+.chart-head-acts .chart-stock { font-weight: 700; font-size: 12px; font-family: var(--mono); white-space: nowrap; }
+.chart-head-acts .chart-periods { display: flex; gap: 3px; }
+
+/* ★ 2026-09-20 趋势看板「标题栏单行化」：票号输入 / 股票名·现价·涨跌 / 分时·日K·周K·月K
+   全部并进「趋势看板」同一排（用户要求：把三排控件合并到标题后面，把高度让给下方 K 线图）。
+   标题栏由 4 行 ≈98px 压成 1 行 28px。1 列宽面板可用宽 ≈379px，实测这排「必须」压到 ≈377px 才
+   塞得下，否则 #grid 的 1fr 列会被本排 min-content 顶宽（左列变宽、右侧三列变窄）：
+   标题 48 + 输入框 30 + ＋ 12 + 行情串 175 + 周期组 94 + 间距/内边距 ≈18 = 377。
+   故：左右内边距 4px、间距 2px、按钮 20px 高 / 9px 字号、输入框 30px、行情的字号 10px。
+   行情串里只有「名称」允许收缩出省略号（代码 / 现价 / 涨跌幅 flex:0 0 auto，永不裁切）。
+   ⚠ 别再放大这些数值：一超 ≈379px 就会顶宽整列（Edge headless 静态复核页实测，2026-09-20）。 */
+.panel-head.chart-panel-head { flex-wrap: nowrap; padding: 4px 4px; gap: 4px; }
+.panel-head.chart-panel-head > .panel-title { font-size: 12px; }
+.panel-head.chart-panel-head .chart-head-acts { flex: 1 1 auto; flex-wrap: nowrap; gap: 2px; }
+.panel-head.chart-panel-head .chart-head-acts button { height: 20px; padding: 0 2px; font-size: 9px; }
+.panel-head.chart-panel-head .chart-head-acts .chart-add { width: 12px; height: 20px; font-size: 11px; }
+.panel-head.chart-panel-head .chart-head-acts .chart-input {
+  width: 30px; padding: 2px 4px; font-size: 10px; height: 20px;
+}
+/* margin-left:auto：名称短时把周期组顶到最右，名称长时无影响（间距已归零） */
+.panel-head.chart-panel-head .chart-head-acts .chart-periods { flex: 0 0 auto; gap: 2px; margin-left: auto; }
+.panel-head.chart-panel-head .chart-head-acts .chart-stock {
+  display: flex; align-items: center; gap: 2px;
+  flex: 0 1 auto; min-width: 0; overflow: hidden;
+  font-size: 10px; font-weight: 700; font-family: var(--mono);
+}
+.panel-head.chart-panel-head .chart-head-acts .chart-stock-code,
+.panel-head.chart-panel-head .chart-head-acts .chart-stock-price,
+.panel-head.chart-panel-head .chart-head-acts .chart-stock-pct { flex: 0 0 auto; white-space: nowrap; }
+.panel-head.chart-panel-head .chart-head-acts .chart-stock-name {
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: system-ui, sans-serif; font-weight: 600;
+}
+/* 窄窗口（面板 1 列宽）：标题栏单行规则与宽度无关，上面 5 类选择器已覆盖，这里不再另设宽度，
+   避免出现「两个地方都能改输入框宽度」的死规则。 */
+
+/* 板块趋势视图（板块雷达单击板块 → 本面板显示；2026-09-18） */
+.chart-sector {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px;
+  background: #0d1017; border: 1px solid var(--border); border-radius: 8px;
+  padding: 10px 12px; overflow: auto;
+}
+.sec-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 0 0 auto; }
+.sec-ico { font-size: 26px; line-height: 1; }
+.sec-title { font-size: 16px; font-weight: 800; }
+.sec-avg { font-family: var(--mono); font-size: 15px; font-weight: 700; }
+.sec-avg.up { color: var(--up); }
+.sec-avg.down { color: var(--down); }
+.sec-avg.na { color: var(--text-dim); }
+.sec-desc { color: var(--text); font-size: 12px; line-height: 1.6; border-left: 3px solid var(--accent); padding-left: 8px; flex: 0 0 auto; }
+.sec-hist-title { color: var(--text-dim); font-size: 11px; font-weight: 600; margin-top: 4px; flex: 0 0 auto; }
+.sec-hist {
+  display: flex; align-items: flex-end; gap: 4px; height: 92px; padding: 4px 2px 0;
+  border-bottom: 1px solid var(--border); overflow: hidden; flex: 0 0 auto;
+}
+.sec-hist-bar {
+  flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column;
+  justify-content: flex-end; align-items: center; gap: 2px;
+}
+.sec-hist-col { width: 100%; max-width: 26px; border-radius: 2px 2px 0 0; }
+.sec-hist-col.up { background: linear-gradient(180deg, rgba(229,72,77,.85), rgba(229,72,77,.35)); }
+.sec-hist-col.down { background: linear-gradient(180deg, rgba(46,189,133,.85), rgba(46,189,133,.35)); }
+.sec-hist-date { font-size: 9px; color: var(--text-dim); white-space: nowrap; }
+.sec-hist-val { font-size: 9px; font-family: var(--mono); color: var(--text-dim); white-space: nowrap; }
+.sec-stk-title { color: var(--text-dim); font-size: 11px; font-weight: 600; margin-top: 4px; flex: 0 0 auto; }
+.sec-stks { display: flex; flex-direction: column; gap: 3px; flex: 1 0 auto; }
+.sec-stk-row {
+  display: grid; grid-template-columns: 130px 70px 64px 1fr; gap: 6px; align-items: center;
+  padding: 4px 8px; border-radius: 5px; cursor: pointer; transition: background .12s;
+  border-bottom: 1px solid rgba(139,147,167,.08);
+}
+.sec-stk-row:hover { background: rgba(79,140,255,.08); }
+.sec-stk-name { font-weight: 600; font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sec-stk-px { font-family: var(--mono); font-size: 11px; color: var(--text); }
+.sec-stk-pct { font-family: var(--mono); font-size: 11px; font-weight: 700; }
+.sec-stk-biz { color: var(--text-dim); font-size: 10.5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* 板块趋势模式（2026-09-23）：主 canvas 画「等权合成板块K线」（与个股一样的蜡烛图），
+   底部信息区（简介 + 柱状图 + 成分股）压缩成可滚动区；成分股已扩充到 30~40 只 */
+.chart-body.chart-sector-mode .chart-main { flex: 1 1 55%; min-height: 0; }
+.chart-body.chart-sector-mode .chart-sector {
+  flex: 1 1 45%; min-height: 0; overflow: auto;
+  border-top: 1px solid var(--border); border-left: none;
+}
+/* 板块雷达：返回 / 视图切换两枚按钮 —— 扁平无底色，与 ⟳ 同一视觉家族 */
+.bd-head-acts .bd-back, .bd-head-acts .bd-sort {
+  padding: 2px 9px; font-size: 11px; border-radius: 5px;
+  background: transparent; border: 1px solid transparent; color: var(--text-dim); cursor: pointer;
+  transition: background .12s, color .12s, border-color .12s;
+}
+.bd-head-acts .bd-back:hover, .bd-head-acts .bd-sort:hover {
+  color: var(--text); background: rgba(139,147,167,.12); border-color: transparent;
+}
+/* 视图切换：15 分类 / 54 板块（互斥，当前视图那枚亮着） */
+.bd-seg { display: inline-flex; align-items: center; gap: 1px; }
+.bd-seg .bd-sort.on { background: var(--accent-soft); color: var(--accent); border-color: rgba(79,140,255,.3); }
+.bd-seg .bd-sort.on:hover { background: var(--accent-soft); color: var(--accent); }
+/* 分类卡片：分类下细分板块比板块下成分股少（2~11 个），卡片别拉得太宽 */
+.bd-list.sectors-view.cats-view { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+/* 刷新行情：简约纯图标，无背景无边框，只一个标志 */
+.bd-refresh {
+  background: transparent; border: none; color: var(--text-dim);
+  font-size: 15px; line-height: 1; padding: 2px 6px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.bd-refresh:hover { color: var(--accent); }
+.bd-refresh:disabled { opacity: .45; cursor: default; }
+/* 行情时间横幅：紧跟副标题，标出"这批行情是哪天哪一刻拉的"（等宽字体，数字不跳宽） */
+.bd-fresh {
+  flex: 0 0 auto; margin-left: 8px; padding: 1px 7px; border-radius: 5px;
+  font-size: 10.5px; font-family: var(--mono); color: var(--text-dim);
+  background: rgba(139,147,167,.10); white-space: nowrap;
+}
+.bd-panel-head .bd-fresh, .bd-head .bd-fresh { align-self: center; }
+.bd-head-acts .bd-mkttabs { padding: 1px; }
+.bd-head-acts .bd-mkttab { padding: 1px 8px; font-size: 11px; }
+.bd-head-acts .bd-search { flex: 0 0 auto; width: 118px; min-width: 0; padding: 3px 8px; font-size: 11px; }
+/* 标题后面的副标题（板块数量 / 当前板块名）跟着标题走，不抢占右侧工具条 */
+.panel-head > .bd-sub { margin-left: 2px; }
+.panel-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: linear-gradient(135deg, rgba(6,231,233,.16), rgba(6,231,233,.04));
+  border: 1px solid rgba(6,231,233,.45);
+  color: #8ff5f7;
+  font-size: 10.5px; font-weight: 700;
+  font-family: "Consolas", var(--mono);
+  letter-spacing: 1.5px;
+  padding: 1px 7px 1px 6px;
+  border-radius: 3px;
+  box-shadow: 0 0 7px rgba(6,231,233,.28), inset 0 0 5px rgba(6,231,233,.06);
+  text-shadow: 0 0 6px rgba(6,231,233,.65);
+  flex-shrink: 0;
+}
+/* 左侧发光装饰条 */
+.panel-badge::before {
+  content: '';
+  width: 3px; height: 11px;
+  background: linear-gradient(180deg, #06e7e9, rgba(6,231,233,.15));
+  border-radius: 1px;
+  box-shadow: 0 0 5px rgba(6,231,233,.8);
+}
+/* 面板拖拽手柄（四边/四角，透明热区无可见角标；热区加大便于丝滑拖拽） */
+.panel-handle { position: absolute; z-index: 6; background: transparent; transition: background .12s ease; }
+.panel-handle:hover { background: rgba(79,140,255,.10); }
+.p-h-n  { top: -4px; left: 10px; right: 10px; height: 12px; cursor: ns-resize; }
+.p-h-s  { bottom: -4px; left: 10px; right: 10px; height: 12px; cursor: ns-resize; }
+.p-h-e  { right: -4px; top: 10px; bottom: 10px; width: 12px; cursor: ew-resize; }
+.p-h-w  { left: -4px; top: 10px; bottom: 10px; width: 12px; cursor: ew-resize; }
+.p-h-ne { top: -5px; right: -5px; width: 20px; height: 20px; cursor: nesw-resize; }
+.p-h-nw { top: -5px; left: -5px; width: 20px; height: 20px; cursor: nwse-resize; }
+.p-h-se { bottom: -5px; right: -5px; width: 20px; height: 20px; cursor: nwse-resize; }
+.p-h-sw { bottom: -5px; left: -5px; width: 20px; height: 20px; cursor: nesw-resize; }
+.panel.resizing {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  z-index: 10;
+}
+.panel { position: relative; }
+.panel-body { flex: 1; overflow: auto; padding: 12px; min-height: 0; }
+.panel-body.no-pad { padding: 0; }
+

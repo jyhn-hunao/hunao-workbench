@@ -1,0 +1,743 @@
+/* 样式分区 · review（从 styles.css 拆出 · 2026-11-27 · M2）
+   原始位置 L2922-3633。
+   ⚠ 加载顺序就是语义：本文件里的规则会覆盖前面文件里的同名选择器，
+     顺序颠倒界面直接变样 —— 顺序由 index.html 与 样式分区.json 保证，别单改一处。 */
+
+/* ===================== 场景「自我复盘」：文档树（.sr-*） + md 预览 ===================== */
+.sr-wrap { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
+.sr-bar { display: flex; align-items: center; gap: 4px; padding: 5px 7px 4px; flex: 0 0 auto;
+  border-bottom: 1px solid rgba(255,255,255,.07); }
+.sr-btn { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); color: #cfe0ff;
+  border-radius: 6px; font-size: 12px; line-height: 1; padding: 4px 7px; cursor: pointer; }
+.sr-btn:hover { background: rgba(91,157,255,.18); border-color: rgba(91,157,255,.5); }
+/* ✕ 关闭当前预览（2026-10-13 加）：平时跟别的键一样，hover 转红 —— 一眼看出是"合上"不是"再来一次" */
+.sr-btn-close { color: #ffb4b4; }
+.sr-btn-close:hover { background: rgba(255,90,90,.20); border-color: rgba(255,90,90,.55); color: #ffd7d7; }
+/* 没打开文件时置灰（点了没反应，置灰才不会让人以为坏了） */
+.sr-btn:disabled { opacity: .35; cursor: default; }
+.sr-btn:disabled:hover { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.12); }
+.sr-ro { margin-left: auto; font-size: 10px; padding: 2px 6px; border-radius: 999px; letter-spacing: .5px;
+  color: #9fd0ff; background: rgba(91,157,255,.14); border: 1px solid rgba(91,157,255,.3); }
+.sr-crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 5px 8px 3px; flex: 0 0 auto;
+  font-size: 11px; }
+.sr-crumb-i { cursor: pointer; border-radius: 4px; padding: 1px 4px; }
+.sr-crumb-i:hover { background: rgba(91,157,255,.16); }
+.sr-crumb-i.on { color: #cfe4ff; background: rgba(91,157,255,.2); cursor: default; }
+.sr-crumb-s { opacity: .45; }
+/* 功能按键并进标题行：跟在标题「自我复盘 · 文档」后面，靠右贴齐、不换行；
+   副标题（路径）自己占满第二行，保证标题 + 按键始终是一排。 */
+.sr-head-acts { display: flex; align-items: center; gap: 4px; margin-left: auto; flex-shrink: 0; }
+.sr-head-acts .sr-btn { padding: 3px 6px; font-size: 11.5px; }
+.sr-head-acts .sr-ro { margin-left: 2px; }
+.sr-head > .panel-sub { flex: 1 1 100%; }
+/* 路径小字可选中复制：body 是全局 user-select:none（第 29 行），这里按第 1175 行
+   「路径文字可选中复制」的先例覆盖回来 —— 副标题（镜像根路径）、面包屑、文档 meta（完整路径）。
+   面包屑的段仍然保留「点击跳级」，只是同时允许拖选。 */
+.sr-head > .panel-sub, .sr-crumb, .sr-crumb-i, .sr-crumb-s, .sr-doc-meta, .sr-fpath { -webkit-user-select: text; user-select: text; }
+.sr-list { flex: 1 1 auto; overflow: auto; min-height: 0; padding: 0 8px 6px; }
+.sr-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px;
+  font-size: 12px; cursor: pointer; }
+.sr-row:hover { background: rgba(255,255,255,.07); }
+.sr-row.on { background: rgba(91,157,255,.2); box-shadow: 0 0 0 1px rgba(91,157,255,.4) inset; }
+.sr-ic { flex: 0 0 auto; width: 15px; text-align: center; }
+.sr-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-meta { flex: 0 0 auto; font-size: 10px; opacity: .5; }
+.sr-row-more { flex: 0 0 auto; width: 20px; height: 18px; padding: 0; border: 1px solid transparent; border-radius: 4px;
+  background: transparent; color: var(--text-dim); font-size: 13px; line-height: 16px; cursor: pointer; opacity: .55; }
+.sr-row:hover .sr-row-more, .sr-row.on .sr-row-more { opacity: 1; }
+.sr-row-more:hover { background: var(--accent-soft); border-color: var(--border); color: var(--text); }
+.sr-edit-hint { margin: 2px 0 8px; color: var(--text-dim); font-size: 11.5px; line-height: 1.5; word-break: break-all; }
+.sr-edit-in { width: 100%; margin: 4px 0; padding: 7px 9px; border: 1px solid var(--border); border-radius: 7px;
+  background: var(--bg); color: var(--text); font: inherit; outline: none; }
+.sr-edit-in:focus { border-color: var(--accent); }
+.sr-edit-ta { width: 100%; min-height: 42vh; margin: 6px 0 2px; padding: 10px 12px; border: 1px solid var(--border);
+  border-radius: 7px; background: var(--bg); color: var(--text); font-family: var(--mono); font-size: 12px;
+  line-height: 1.55; resize: vertical; outline: none; }
+.sr-edit-ta:focus { border-color: var(--accent); }
+.sr-edit-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.sr-edit-btn { padding: 6px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg-panel-hover);
+  color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.sr-edit-btn:hover { border-color: var(--accent); color: var(--text); }
+.sr-edit-btn:disabled { opacity: .45; cursor: default; }
+.sr-edit-btn.is-primary { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.sr-edit-btn.is-danger { border-color: var(--err); color: var(--err); }
+.sr-edit-msg { min-height: 18px; margin-top: 8px; color: var(--err); font-size: 11.5px; line-height: 1.5; }
+.sr-trash-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+.sr-trash-row:first-of-type { border-top: none; }
+.sr-trash-main { min-width: 0; flex: 1 1 auto; }
+.sr-trash-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-trash-sub { margin-top: 2px; color: var(--text-dim); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-trash-row .sr-edit-actions { margin-top: 0; flex: 0 0 auto; }
+.sr-up .sr-name { opacity: .7; }
+.sr-tip { flex: 0 0 auto; min-height: 15px; padding: 2px 8px 4px; font-size: 10.5px; color: #ffd479; }
+.sr-empty { padding: 14px 10px; font-size: 12px; opacity: .65; }
+.sr-empty-big { display: flex; flex-direction: column; gap: 8px; padding: 26px 18px 8px; opacity: 1; }
+.sr-empty-t { font-size: 15px; font-weight: 600; color: #cfe0ff; }
+.sr-empty-s { font-size: 12px; opacity: .7; line-height: 1.8; }
+.sr-quick { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 18px 12px; }
+.sr-qbtn { background: rgba(91,157,255,.12); border: 1px solid rgba(91,157,255,.32); color: #d7e6ff;
+  border-radius: 999px; font-size: 11.5px; padding: 4px 10px; cursor: pointer; }
+.sr-qbtn:hover { background: rgba(91,157,255,.24); }
+.sr-doc-bar { display: flex; align-items: center; gap: 8px; padding: 5px 8px; flex: 0 0 auto;
+  border-bottom: 1px solid rgba(255,255,255,.07); }
+.sr-doc-name { font-size: 12.5px; font-weight: 600; color: #dbe8ff; flex: 0 0 auto; max-width: 42%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 窗口一：文件名并进标题行时改由它自己让位（名字太长省略号截断，不把按键挤出标题行） */
+.sr-head > .sr-doc-name { flex: 0 1 auto; min-width: 0; max-width: 46%; }
+/* 窗口一（文档预览）专用：整排装下「标题 + 文件名 + 路径·大小·时间 + 按键」，不再多占第二排。
+   副标题本来被上面那条 .sr-head > .panel-sub 设成 flex:1 1 100%（独占一排），这里按窗口一收回来：
+   nowrap + 只有中间那段路径可收缩（文件名、按键都 flex-shrink:0）→ 挤不下就省略号截断路径，永不换行。 */
+.sr-head-doc { flex-wrap: nowrap; }
+.sr-head-doc > .panel-sub { flex: 0 1 auto; min-width: 0; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sr-head-doc > .sr-doc-name { flex: 0 0 auto; max-width: 30%; }
+/* 窗口二（自我复盘 · 库）专用：**当前文件夹的完整路径**并进标题行，可拖选、可单击复制（用户要求）；
+   副标题（同一条根路径）整条收掉、「只读」徽标去掉 → 原来三排（标题+副标题 / 面包屑 / 列表）压成一排。
+   路径过长时省略号截断（DOM 里仍是完整路径，拖选复制到的还是全的），按键 flex-shrink:0 不会被挤走。 */
+.sr-head-files { flex-wrap: nowrap; }
+.sr-fpath { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 10.5px; color: var(--text-dim); cursor: pointer; }
+.sr-fpath:hover { color: #9fd0ff; text-decoration: underline; }
+/* 操作提示（「✓ 已复制…」）搬进标题行后的样子：以前是内容区底部一整排，空着也占 21px，
+   看着就像一条很粗的下边框、正文永远碰不到下沿 */
+.sr-head-tip { flex: 0 1 auto; min-width: 0; min-height: 0; padding: 0; font-size: 10.5px; color: #ffd479;
+  max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-doc-meta { flex: 1 1 auto; font-size: 10.5px; opacity: .55; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.sr-doc-acts { flex: 0 0 auto; display: flex; gap: 4px; }
+.sr-md { flex: 1 1 auto; overflow: auto; min-height: 0; padding: 10px 18px 4px; font-size: 13px; line-height: 1.78; }
+.sr-md h1, .sr-md h2, .sr-md h3, .sr-md h4, .sr-md h5, .sr-md h6 {
+  color: #e6efff; margin: 16px 0 8px; line-height: 1.35; font-weight: 600; }
+.sr-md > h1:first-child, .sr-md > h2:first-child { margin-top: 2px; }
+.sr-md h1 { font-size: 20px; border-bottom: 1px solid rgba(255,255,255,.12); padding-bottom: 6px; }
+.sr-md h2 { font-size: 17px; border-bottom: 1px solid rgba(255,255,255,.08); padding-bottom: 4px; }
+.sr-md h3 { font-size: 15px; }
+.sr-md h4, .sr-md h5, .sr-md h6 { font-size: 13.5px; }
+.sr-md p { margin: 8px 0; }
+.sr-md ul, .sr-md ol { margin: 6px 0 10px; padding-left: 22px; }
+.sr-md ul { list-style: disc; }
+.sr-md ul.sr-ol { list-style: decimal; }
+.sr-md li { margin: 3px 0; }
+.sr-md code { background: rgba(255,255,255,.09); border-radius: 4px; padding: 1px 4px; font-size: 12px;
+  font-family: Consolas, "Cascadia Mono", monospace; }
+.sr-md pre.sr-code { background: rgba(0,0,0,.32); border: 1px solid rgba(255,255,255,.09);
+  border-radius: 8px; padding: 9px 11px; overflow: auto; margin: 9px 0; }
+.sr-md pre.sr-code code { background: none; padding: 0; font-size: 12px; line-height: 1.6; }
+.sr-md blockquote { margin: 9px 0; padding: 4px 12px; border-left: 3px solid rgba(91,157,255,.55);
+  background: rgba(91,157,255,.07); border-radius: 0 6px 6px 0; }
+.sr-md blockquote p { margin: 4px 0; }
+.sr-md table.sr-tb { border-collapse: collapse; margin: 10px 0; font-size: 12.5px; }
+.sr-md table.sr-tb th, .sr-md table.sr-tb td { border: 1px solid rgba(255,255,255,.14); padding: 5px 9px;
+  text-align: left; vertical-align: top; }
+.sr-md table.sr-tb th { background: rgba(255,255,255,.06); white-space: nowrap; }
+.sr-md a { color: #79b0ff; text-decoration: none; border-bottom: 1px dashed rgba(121,176,255,.5); cursor: pointer; }
+.sr-md a:hover { color: #a8cbff; }
+.sr-md hr { border: none; border-top: 1px solid rgba(255,255,255,.12); margin: 14px 0; }
+.sr-md .sr-cb { font-family: monospace; opacity: .85; }
+.sr-cut { font-size: 11px; color: #ffd479; padding: 4px 0 8px; }
+/* ---------- 左上「文件预览」：非文本类（图 / 视频 / 音频 / PDF / HTML）复用的通用预览区（2026-10-11） ----------
+   做法：这一块**不自己写**图/视频/PDF/HTML 的渲染 —— 直接把通用预览渲染器（renderers.view）挂进 .sr-md
+   ⇒ 图片滚轮缩放、视频/音频播放条、内核 PDF 阅读器、HTML 内嵌渲染全部复用同一份实现（一行都不重写）。
+   这里只做两件事：
+     ① 让 .sr-md 变成能容纳 view 的**列容器**（去掉正文的内边距与滚动；滚动交给 view 自己的 .view-body）；
+     ② 收掉 view 自己那条工具行 —— 它的按钮（⟳ 重读 / 🖥 系统打开 / 📂 定位）与面板标题行**完全重复**，
+        留着面板里就会上下挂两条工具行。⚠ 只收「工具行」，「状态行」要留着：它承载缩放百分比、
+        "图片没显示出来"这类**错误提示**，收掉就等于静默失败（用户明确要求不许白屏、不许静默失败）。 */
+.sr-md.sr-media { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.sr-md.sr-media > .view-bar { display: none; }
+/* 非 md 的文本（txt / json / 代码 / csv / log…）：保留原文换行与缩进，等宽字，不按 Markdown 解析
+   （以前所有文本都走 Markdown 渲染器 ⇒ json / 代码被并成一整段，看着像坏了） */
+.sr-md pre.sr-pre {
+  margin: 0; font-family: var(--mono); font-size: 12.5px; line-height: 1.7; color: var(--text);
+  white-space: pre-wrap; word-break: break-word; -webkit-user-select: text; user-select: text;
+}
+/* 内核渲染不了的打包格式（docx / xlsx / pptx / zip / psd…）：说清原因 + 卡片里的「用系统默认程序打开」按钮 */
+.sr-raw { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 34px 20px 18px; text-align: center; }
+.sr-raw-ic { font-size: 30px; opacity: .9; }
+.sr-raw-t { font-size: 14px; font-weight: 600; color: #dbe8ff; word-break: break-all; }
+.sr-raw-s { font-size: 12px; line-height: 1.8; color: var(--text-dim); max-width: 470px; }
+.sr-raw-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 2px; }
+.sr-raw-path { font-family: var(--mono); font-size: 10.5px; color: #9fb0d6; word-break: break-all; max-width: 100%; }
+
+html[data-theme="light"] .sr-btn { background: rgba(0,0,0,.04); border-color: rgba(0,0,0,.14); color: #24405e; }
+html[data-theme="light"] .sr-btn:hover { background: rgba(27,98,196,.12); border-color: rgba(27,98,196,.45); }
+html[data-theme="light"] .sr-input { background: #fff; border-color: rgba(0,0,0,.16); }
+html[data-theme="light"] .sr-bar, html[data-theme="light"] .sr-doc-bar { border-bottom-color: rgba(0,0,0,.10); }
+html[data-theme="light"] .sr-row:hover { background: rgba(0,0,0,.05); }
+html[data-theme="light"] .sr-doc-name, html[data-theme="light"] .sr-empty-t, html[data-theme="light"] .sr-raw-t { color: #16324f; }
+html[data-theme="light"] .sr-md h1, html[data-theme="light"] .sr-md h2, html[data-theme="light"] .sr-md h3,
+html[data-theme="light"] .sr-md h4, html[data-theme="light"] .sr-md h5, html[data-theme="light"] .sr-md h6 { color: #16324f; }
+html[data-theme="light"] .sr-md h1, html[data-theme="light"] .sr-md h2 { border-bottom-color: rgba(0,0,0,.12); }
+html[data-theme="light"] .sr-md code { background: rgba(0,0,0,.06); }
+html[data-theme="light"] .sr-md pre.sr-code { background: rgba(0,0,0,.05); border-color: rgba(0,0,0,.12); }
+html[data-theme="light"] .sr-md table.sr-tb th, html[data-theme="light"] .sr-md table.sr-tb td { border-color: rgba(0,0,0,.16); }
+html[data-theme="light"] .sr-md table.sr-tb th { background: rgba(0,0,0,.05); }
+html[data-theme="light"] .sr-md a { color: #1b62c4; }
+html[data-theme="light"] .sr-md hr { border-top-color: rgba(0,0,0,.12); }
+
+/* ============================================================================
+   顶栏「网页版 AI」四个官方图标 + 点开的浮动窗口（renderers.js 的 decorateWebAi）
+   —— 2026-09-20 用户要求：内置到窗口最顶上，排在「胡闹的工作台」字段后面，
+      用官方小图标，点一下就出来一个窗口，并且要**快**（= 启动后就预热，点开即用）。
+   为什么样式写这里、结构却由 renderers.js 现场建：styles.css 与 renderers.js 都是点「⟳」
+   就重新加载的 ⟳ 热更新文件，而 index.html 要重启 GUI ⇒ 必须能热更新，所以不写进 index.html。
+   ============================================================================ */
+.webai-strip {
+  display: flex; align-items: center; gap: 4px; margin-left: 2px;
+  flex: none;
+  /* ⚠ 同 .brand：父层 #titlebar 是 app-region: drag，拖拽区不把鼠标事件投给页面 ⇒ 不加这行
+     图标点了没反应、hover 也不亮。 */
+  -webkit-app-region: no-drag;
+}
+.webai-btn {
+  width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 7px;
+  background: transparent; cursor: pointer; position: relative;
+  display: flex; align-items: center; justify-content: center;
+  transition: background .14s ease, border-color .14s ease, transform .14s ease;
+}
+.webai-btn:hover { background: var(--bg-panel-hover); border-color: var(--border); transform: translateY(-1px); }
+.webai-btn:active { transform: translateY(0); }
+.webai-btn.on { background: var(--accent-soft); border-color: rgba(79,140,255,.55); }
+.webai-btn img { width: 16px; height: 16px; border-radius: 4px; object-fit: contain; display: block; pointer-events: none; }
+/* 图标抓不到时的兜底：显示名字首字（页面 onerror 会给按钮加 .noimg 并填 data-fb） */
+.webai-btn.noimg img { display: none; }
+.webai-btn.noimg::after {
+  content: attr(data-fb);
+  font-size: 12px; font-weight: 700; color: var(--text-dim); line-height: 1;
+}
+/* 预热状态点：灰=没预热 / 黄闪=正在加载 / 绿=就绪（和画布工具节点的状态点同一套语义） */
+.webai-btn::before {
+  content: ''; position: absolute; right: 1px; bottom: 1px;
+  width: 5px; height: 5px; border-radius: 50%;
+  background: #4a5266; box-shadow: 0 0 0 1px rgba(0,0,0,.35);
+}
+.webai-btn[data-st="loading"]::before { background: #f5a524; animation: webaiBlink 1s ease-in-out infinite; }
+.webai-btn[data-st="ready"]::before { background: #3ddc84; }
+.webai-btn[data-st="fail"]::before { background: #ff5f56; }
+@keyframes webaiBlink { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
+
+/* ---- 浮动窗口 ---- */
+.webai-layer { position: fixed; inset: 0; z-index: 2400; pointer-events: none; }
+.webai-win {
+  position: fixed; pointer-events: auto;
+  display: flex; flex-direction: column;
+  min-width: 360px; min-height: 240px;
+  background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: 0 18px 60px rgba(0,0,0,.55);
+  overflow: hidden;
+  resize: both;                       /* 右下角可拖大小（resize 需要 overflow != visible） */
+  contain: layout paint;
+}
+.webai-win.warm { opacity: 0; pointer-events: none; }   /* 预热中：在屏幕位置上但不挡人 */
+.webai-win.mini .webai-body { display: none; }
+.webai-head {
+  display: flex; align-items: center; gap: 8px; flex: none;
+  height: 34px; padding: 0 6px 0 10px;
+  background: #10141d; border-bottom: 1px solid var(--border);
+  cursor: move; user-select: none;
+}
+.webai-head img { width: 15px; height: 15px; border-radius: 3px; }
+.webai-title { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.webai-host { font-size: 11px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; }
+.webai-spacer { flex: 1; }
+.webai-tb {
+  width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--text-dim); font-size: 13px; line-height: 1; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.webai-tb:hover { background: var(--bg-panel-hover); color: var(--text); }
+.webai-tb:disabled { opacity: .32; cursor: default; background: transparent; }
+.webai-tb.close:hover { background: #b3271e; color: #fff; }
+.webai-body { position: relative; flex: 1; min-height: 0; background: #fff; }
+.webai-body webview { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.webai-mask {
+  position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px;
+  align-items: center; justify-content: center;
+  background: var(--bg-panel); color: var(--text-dim); font-size: 12.5px;
+}
+.webai-mask .webai-spin {
+  width: 22px; height: 22px; border-radius: 50%;
+  border: 2px solid rgba(79,140,255,.28); border-top-color: var(--accent);
+  animation: webaiSpin .8s linear infinite;
+}
+@keyframes webaiSpin { to { transform: rotate(360deg); } }
+.webai-mask .webai-err { color: #ff8a80; }
+.webai-mask .webai-act { color: var(--accent); cursor: pointer; text-decoration: underline; }
+html[data-theme="light"] .webai-head { background: #eef1f6; }
+html[data-theme="light"] .webai-win { box-shadow: 0 18px 50px rgba(20,30,50,.28); }
+/* ============================================================================
+   2026-09-21 追加 · 画布「视频·全工作流」本轮三件事：三类添加入口 / 官网图标 / 可滚动菜单
+   —— 只追加，上面任何一条既有规则都没动。
+   为什么有几条非放这儿不可：菜单项的两行排版（图标 + 名字 + tip）和滚动条外观要用伪元素 /
+   flex-basis，内联样式写不出来；能内联的那两条（max-height / overflow-y）在 renderers.js 里
+   也写了一份 —— 这样"菜单能不能滚、会不会跑出可视区"不依赖本文件是否加载成功，两边口径一致。
+   ============================================================================ */
+/* 三个「＋ …节点 ▾」入口：分类色是 JS 内联设的（from FLOW_CATS），这里只补悬停底色 */
+.flow-bar .file-refresh[data-cat]:hover { background: var(--bg-panel-hover); }
+/* 类型菜单：工具菜单有 8 项，小面板里一屏放不下 ⇒ 限高 + 纵向滚动；
+   滚动条要细、深色主题下看得见（⚠ 定了 ::-webkit-scrollbar 就别再写 scrollbar-width/scrollbar-color，
+   两套机制会打架）。JS 那边还会按实际可用空间把 max-height 再收紧一次。 */
+.flow-menu {
+  min-width: 208px; max-width: min(340px, 94%);
+  max-height: 46vh; overflow-y: auto; overscroll-behavior: contain;
+}
+.flow-menu::-webkit-scrollbar { width: 7px; }
+.flow-menu::-webkit-scrollbar-track { background: transparent; }
+.flow-menu::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 4px; }
+.flow-menu::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+/* 菜单项从"一行文字"变成"图标 + 名字 + 一句 tip"：flex-wrap 让 tip 自动占满第二行 */
+.flow-menu-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.flow-menu-ic { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: 14px; }
+.flow-menu-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flow-menu-tip {
+  flex: 0 0 100%; box-sizing: border-box; padding-left: 20px;
+  font-size: 10px; line-height: 1.35; color: var(--text-dim); opacity: .85;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+/* 官网图标（5 个免费网页版 AI）：菜单里 14px、节点卡上 13px（≈ 原来那个 12px 的 emoji 图标位），
+   圆角 + object-fit:contain ⇒ 方图不会拉变形 */
+.flow-menu-img, .flow-node-img { border-radius: 3px; object-fit: contain; display: block; }
+.flow-menu-img { width: 14px; height: 14px; }
+.flow-node-img { width: 13px; height: 13px; }
+/* 节点卡图标位里要放 <img> ⇒ 把这个 span 变成居中的 flex 盒子（放单字兜底时同样是居中的一行字，
+   观感与原来一致；原规则里的 font-size / line-height / flex-shrink 全部保留生效） */
+.flow-node-icon { display: flex; align-items: center; justify-content: center; }
+
+/* ============================================================================
+   2026-09-21 追加（第二批）· 画布「视频·全工作流」：节点卡片生动化 / 三种线型 / 预设只读预览
+   —— 仍然只追加，上面任何一条既有规则都没动（同名规则靠"后来者胜"覆盖，覆盖的都是本批要改的口径）。
+   为什么这几条非放这儿不可：
+     · 卡片"抬起来"的位移是 JS 内联加的（卡片位置全靠内联 transform）⇒ CSS 只管过渡、描边与发光；
+     · 三种线型的颜色/粗细/虚线是 JS 逐条内联写的（要能各自选中、各自被 hover 照亮）
+       ⇒ 这里只补"悬停变亮"和"箭头不吃鼠标事件"（内联的 stroke 会压掉老规则的 :hover 改色）；
+     · 预设的只读小图（.view-preset*）和只读文档（.view-doc*）是新类，样式表里原本没有。
+   ============================================================================ */
+/* ---- 1. 节点卡片：类别色变量 --fc（JS 每帧按类别写）+ 悬浮抬起 + 选中同色发光 ---- */
+.flow-node { --fc: var(--accent); transition: box-shadow .14s ease, border-color .14s ease; }
+/* 悬浮：描边换成**类别色**、影子加大 = "这张卡活了"（内容=蓝 / 方式=紫 / 工具=绿 / 看板=黄） */
+.flow-node.hover { border-color: var(--fc); box-shadow: var(--sh-2); }
+/* 选中：同色发光（比原来那条强调色描边更能看出"选的是哪一类"）。
+   ⚠ 这条必须排在 L1880 那条 .flow-node.on 之后才生效 —— 追加段就在文件末尾，位置天然满足 */
+.flow-node.on { border-color: var(--fc); box-shadow: 0 0 0 1px var(--fc), var(--sh-2); }
+/* 图标位：12px → 15px、不再压暗（用户要的"图标更大更亮"）。
+   官网图标那 5 个是 <img>，尺寸由 .flow-node-img 单独定，跟这里的字号无关 */
+.flow-node-icon { font-size: 15px; opacity: 1; }
+.flow-node-img { width: 15px; height: 15px; }
+/* 副行（"段落 · 5-15s" / "参考图 · 备注" / "默认干什么"）：比描述行再小一号、颜色偏蓝，和路径行区分开 */
+.flow-node-seg { color: var(--text-dim); }
+/* ---- 2. 三种线型：主线=粗实线 / 方式线=紫实线 / 依据线=灰虚线（颜色·粗细·虚线都由 JS 内联）
+   悬停只加亮度：内联的 stroke 会压掉老规则里的 :hover 改色，改 filter 才不会打架 ---- */
+.flow-wire:hover { filter: brightness(1.35); }
+/* 箭头是单独的一条 <path>（不是 marker）：绝不能吃掉点击 —— 点在箭头上要能选中它那条线 */
+.flow-arrow { pointer-events: none; }
+/* 刚连完线冒出来的"线型"小气泡（三个键 + 关闭）：底色 hover 一下，看得出哪个能点 */
+.flow-kind-bubble .file-refresh:hover { background: var(--bg-panel-hover); }
+/* ---- 3. 预览面板里的两种"只读预览"（画布双击「固定流程预设」摊出来的）---- */
+/* 只读文档（预览形式 = 文字说明）：整块能滚，等宽字，样子和 .view-ta 近似但**不可编辑** */
+.view-doc { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 12px 14px; }
+.view-doc-pre {
+  margin: 0; font-family: var(--mono); font-size: 12px; line-height: 1.7; color: var(--text);
+  white-space: pre-wrap; word-break: break-word;
+}
+/* 流程图小图（预览形式 = 流程图小图）：小方块 + 箭头，**纯静态**（不拖不连不存盘，见 JS 注释） */
+.view-preset {
+  flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 12px 14px;
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+}
+.view-preset-step {
+  width: 100%; max-width: 430px; box-sizing: border-box;
+  display: flex; align-items: center; gap: 8px;
+  background: var(--bg); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+  border-radius: 7px; padding: 7px 10px; box-shadow: var(--sh-1);
+}
+.view-preset-no {
+  flex: 0 0 18px; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: #ffffff;
+  font-size: 10.5px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+}
+.view-preset-txt { font-size: 12px; line-height: 1.5; color: var(--text); word-break: break-word; }
+.view-preset-arrow { color: var(--accent); font-size: 13px; line-height: 1; opacity: .9; }
+.view-preset-cap { margin-top: 6px; align-self: center; font-size: 11px; font-weight: 600; color: var(--text-dim); }
+.view-preset-prompt {
+  width: 100%; max-width: 560px; box-sizing: border-box; margin: 0; padding: 8px 10px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 7px;
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.6; color: var(--text);
+  white-space: pre-wrap; word-break: break-word;
+}
+.view-preset-tip { margin-top: 5px; font-size: 10.5px; line-height: 1.5; color: var(--text-dim); opacity: .85; text-align: center; }
+.view-preset-empty { font-size: 11.5px; color: var(--text-dim); }
+
+/* ============================================================================
+   2026-09-21 追加（第三批）· 修「添加的节点移动会乱跳」
+   真因：节点的**位置**写在卡片的内联 transform 上（render 写 translate(x,y) 并缓存进 dataset.tf），
+        而"悬浮抬起来"写的也是同一个 transform、鼠标离开时按那份缓存还原；拖动只改 transform、
+        **从不更新缓存** ⇒ 拖完一松手、鼠标一移开，mouseleave 就把卡片按旧值拉回拖动前的位置
+        （下一次 render 又把它拽回去）= 用户看到的"乱跳"。
+   本轮口径（铁律）：**位置只走 left/top**（.flow-node 本来就是 absolute + left/top），
+        **transform 只留给悬浮动效** —— 定位与动效绝不共用一个属性；
+        拖动期间再把动效整个让位（下面这条 .dragging）。
+   ============================================================================ */
+.flow-node.dragging { transition: none !important; transform: none !important; }
+
+/* ============================================================================
+   2026-09-23 追加（第七轮）· 画布「素材性质 / 生成路径 + 拖文件自动建节点」
+   —— 只追加，上面任何一条既有规则都没动。
+   ============================================================================ */
+/* 拖文件进画布时的落点高亮：整块画布亮一圈内描边 + 微光（用户拖文件时知道"放这儿能建节点"） */
+.flow-viewport.flow-drop-zone {
+  box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 46px rgba(79, 140, 255, .16);
+}
+/* 「待生成」状态点：紫色 ◎（区别于 ✓ 在 / ⚠ 找不到 / ● 端口在跑没运作） */
+.flow-node-dot.gen { color: #c084fc; }
+
+
+/* ══ 演示脱敏（2026-09-27）：眼睛按钮 + 端口挪到内容最底部 ══ */
+.stat-eye {
+  flex: none; margin-left: 6px; padding: 0 3px; line-height: 0;
+  background: transparent; border: 0; cursor: pointer;
+  color: #94a3b8; opacity: .6; transition: opacity .15s, color .15s;
+}
+.stat-eye:hover { opacity: 1; color: #667eea; }
+.stat-eye:active { transform: scale(.92); }
+.stat-foot {
+  margin-top: 8px; padding: 7px 10px 3px;
+  border-top: 1px dashed rgba(148, 163, 184, .38);
+  font-size: 11px; line-height: 1.5; color: #94a3b8; word-break: break-all;
+}
+
+/* ══ 网址·快捷监控（2026-09-27）：这排是 nowrap 窄排（≈353px，3 个按钮 + 标题 + 秒数 + 汇总），
+   眼睛沿用 .stat-eye 但吃掉自带左边距，只留 .kun-web-head 的 gap ⇒ 不额外占宽、不挤动按钮组 ══ */
+.kun-web-head > .stat-eye { margin-left: 0; flex: 0 0 auto; }
+
+/* ============================================================================
+   2026-09-27 追加 · 画布「视频·全工作流」卡片改版（用户原话：
+   「内容卡片只显示标题以及对应的图片视频或者音频以及提示，文案内容卡片只显示标题以及提示。其他卡片也要美观」）
+   —— 只追加，上面任何一条既有规则都没动；本轮**只碰 .flow-node* 这一族**，别的面板一个选择器都没沾。
+   一张卡从今往后只有四行：
+     ① .flow-node-head（图标 + 标题 12px/600）
+     ② .flow-node-media（类型徽标「视频 · MP4」；有真文件时让位给 .flow-node-thumb 的真图/首帧）
+     ③ .flow-node-hint（唯一一行提示 = 要求文字第一句 ~40 字）
+     ④ .flow-node-path（状态点 + 文件/端口/待生成 —— 完成指示灯长在这儿）
+   被删掉的四行：.flow-node-note（多行正文）/ -method（方式链）/ -plot（前 16 字）/ -seg（段落·秒数·素材性质）。
+   为什么不直接删掉上面那几条老规则：热重载时可能还留着旧实例的 DOM，留着老规则不至于把它画崩；
+   而且删了也没有任何收益（那几个类名不会再被创建）。真正要压掉的是 .flow-node-note 的 min-height ——
+   它以前会把"内容很少的卡"也撑高（用户点名"内容少的卡不许被撑高"）。
+   ⚠ 内联样式（renderers.js 里那几段 cssText）与本段**口径一致**：⟳ 只重求值 renderers.js 时样式也得在，
+     两边都写一份是这套代码的老规矩（见 .flow-menu 那两条注释）。
+   ============================================================================ */
+/* 卡片：圆角 / 内边距 / 描边统一（原来就是这几个值，本段只是把它写死成本批的口径，防以后被别处改花） */
+.flow-node {
+  border-radius: 8px;
+  padding: 7px 10px 8px;
+  min-height: 0;                      /* ★内容少的卡不许被撑高★（老规则里的 min-height 一律作废） */
+}
+/* 标题：12px / 600（原来是 12.5px，本批统一到 12px，和提示行 10.5px 拉开层级） */
+.flow-node-title { font-size: 12px; font-weight: 600; line-height: 1.3; }
+/* 老的四行的类名：即使热重载时残留也不占位（新实例根本不会创建它们） */
+.flow-node-note { min-height: 0; margin-top: 0; }
+.flow-node-note, .flow-node-method, .flow-node-plot, .flow-node-seg { display: none; }
+/* 媒体位：徽标宿主。高度只由里面的徽标撑（~17px），没有媒体位的卡由 JS 写 display:none ⇒ 卡片自然矮一截。
+   ⚠ 这里**不能**写 display:none 当默认值：JS 显隐走的是 `style.display = ''`（清内联），
+     CSS 要是把它压成 none，徽标就永远出不来（这类"内联清空 vs CSS 默认"的打架，本文件吃过好几次亏）。 */
+.flow-node-media { margin: 5px 0 0; line-height: 0; }
+/* 类型徽标：小而克制 —— 9.5px、15px 高、圆角胶囊、中性色（类别色已经在左侧 2px 色条与描边上表达过了） */
+.flow-node-badge {
+  display: inline-block; box-sizing: border-box; max-width: 100%;
+  padding: 1px 7px; border-radius: 999px;
+  border: 1px solid var(--border); background: rgba(127, 140, 170, .10);
+  font-size: 9.5px; line-height: 15px; letter-spacing: .2px; color: var(--text-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 提示行：唯一一行要求文字（10.5px 次要色，一行超出省略号；全文在悬停提示里） */
+.flow-node-hint {
+  margin-top: 3px; font-size: 10.5px; line-height: 1.35; color: var(--text-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 缩略图（真图 / 视频首帧）：4px 圆角、贴着媒体位（尺寸是 JS 内联定的 84px 高，这里只管外观） */
+.flow-node-thumb { border-radius: 4px; overflow: hidden; background: #0b0f18; }
+.flow-node-thumb-img, .flow-node-thumb-video { display: block; width: 100%; height: 84px; object-fit: cover; }
+
+/* ========================================================================
+   🔔 选股建议 · 提示页（本地规则盯盘，2026-09-29 加）
+   与选股器其余页签同一视觉家族：卡片淡底 + 灰字；命中用红色左边条（A 股"涨"色）
+   ======================================================================== */
+.scr-alert-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding: 7px 10px; margin-bottom: 8px; border-radius: 7px;
+  background: var(--bg-panel); border: 1px solid var(--line-1);
+  font-size: 11.5px; color: var(--text-dim);
+}
+.scr-alert-dot { font-size: 11.5px; color: var(--text-dim); }
+.scr-alert-dot.on { color: #ff5c5c; }
+.scr-alert-log { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.scr-alert-hit {
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  padding: 6px 9px; border-radius: 6px; font-size: 12px;
+  background: rgba(255, 92, 92, .07); border-left: 3px solid #ff5c5c;
+}
+.scr-alert-hit-time { font-size: 10.5px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.scr-alert-hit-name { font-weight: 600; color: var(--text, #dfe4ee); }
+.scr-alert-hit-cur { color: #ff5c5c; font-variant-numeric: tabular-nums; }
+.scr-alert-hit-text { color: var(--text-dim); flex: 1 1 160px; min-width: 0; }
+.scr-sec-title { margin: 10px 0 5px; font-size: 11.5px; font-weight: 600; color: var(--text-dim); }
+.scr-alert-sub { margin: 4px 0 3px; font-size: 10.5px; color: var(--text-dim); }
+.scr-rules { display: flex; flex-direction: column; gap: 3px; }
+.scr-rule {
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+  padding: 4px 8px; border-radius: 5px; font-size: 11.5px;
+  background: var(--bg-panel); border: 1px solid var(--line-1);
+}
+.scr-rule.off { opacity: .45; }
+.scr-rule-code { font-variant-numeric: tabular-nums; color: var(--text, #dfe4ee); font-weight: 600; }
+.scr-rule-name { color: var(--text-dim); min-width: 56px; }
+.scr-rule-cond { color: var(--text, #dfe4ee); flex: 1 1 120px; }
+.scr-rule-val { color: #7fb2ff; font-variant-numeric: tabular-nums; min-width: 62px; text-align: right; }
+.scr-rule-tag {
+  font-size: 10px; padding: 1px 5px; border-radius: 3px;
+  background: rgba(127, 178, 255, .13); color: #7fb2ff;
+}
+.scr-rule-btn {
+  font-size: 10.5px; padding: 1px 7px; border-radius: 4px; cursor: pointer;
+  background: transparent; border: 1px solid var(--line-1); color: var(--text-dim);
+}
+.scr-rule-btn:hover { color: #7fb2ff; border-color: #7fb2ff; }
+.scr-rule-btn.primary { color: #7fb2ff; border-color: #7fb2ff; }
+.scr-rule-add { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.scr-inp {
+  font-size: 11px; padding: 2px 6px; height: 22px; border-radius: 4px; min-width: 78px;
+  background: var(--bg); border: 1px solid var(--line-1); color: var(--text, #dfe4ee);
+}
+.scr-inp-wide { flex: 1 1 140px; min-width: 120px; }
+.scr-alert-note { margin-top: 9px; font-size: 10.5px; line-height: 1.5; color: var(--text-dim); }
+/* 新命中时页签变红（提醒用户切过去看） */
+.scr-mode.hit { color: #ff5c5c; border-color: #ff5c5c; }
+
+/* ---------- 组合窗（combo 渲染器）：多个子面板合成一个窗口 + 顶栏切预览 ----------
+   用户诉求（2026-09-27）：① "把三个窗口变成一个，连接处不留黑" ② 顶栏中间一个按钮，切出来的大窗当预览用
+   （md / 图片，图片滚轮缩放）③ 切换要"丝滑"，且**场景稳定**（组合窗与其它面板一格不动）。
+   ▸ 无缝：容器底色 = 面板底色（--bg-panel），slot 之间只有一条 1px 极淡的分隔线；
+     没有 gap / 边框 / 外阴影 —— 原来三块之间露的是 #grid 的 10px 缝（底色 --bg ≈ 近黑），那才是"黑缝"。
+   ▸ 排格（2026-09-27 修）：工位区是**按 subPanels 的 w/h 排出来的迷你网格**，不是等高均分的 flex 列。
+     例：oa-ops = SSH(w1h1) + 云端文件(w1h1) + 操作日志(w2h1) ⇒ 2 列 2 行，第一行两块并排各半、
+     第二行日志通栏 —— 与用户原来三个独立窗口的摆法一致。排格逻辑见 renderers.js 的 planComboGrid()。
+   ▸ 丝滑：工位区与预览区是**同一个固定尺寸盒子里的两层**（absolute + inset:0），切换 =
+     交叉淡入淡出，**只动 opacity / transform**。
+   ⛔ 全程不碰 width / height / display / flex：动画期间改尺寸会让里面内容逐帧重排而"抖"
+      （技能 gui-workbench reference/布局与展开.md §二），而且盒子一动"别的面板一格不动"就没了。
+   ▸ 隐藏层 opacity:0 + pointer-events:none（**不是 display:none**）：① 终端 / webview 的尺寸测量不失真
+      ② 层留在流里 ⇒ SSH 会话、滚动位置、日志后台照跑。
+   ▸ 减少动态效果：JS 侧 panelMotionOff() 直接跳变（不排过渡）；CSS 侧由本文件上面那条全局
+      @media (prefers-reduced-motion: reduce){ transition-duration: .001ms !important } 兜底 —— 不重复写第二份。
+   ▸ 唯一的例外：**预览层不做位移**（只淡入淡出）。view 里会出现 <webview>（PDF / HTML），
+      而 guest view 对"祖先 transform"跟随不稳（同一份 reference 里踩过）⇒ transform 只给工位层。 */
+.panel-body.combo-body { padding: 0; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+.combo-wrap {
+  position: relative;             /* 两层的定位基准；它的尺寸 = 面板内容区，**切换全程一个像素都不变** */
+  flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden;
+  background: var(--bg-panel);    /* 无缝的关键：缝隙底色 = 面板体底色 */
+}
+.combo-layer { position: absolute; inset: 0; transition: opacity .22s ease, transform .22s ease; }
+.combo-layer.combo-off { opacity: 0; pointer-events: none; transform: translateY(6px); }
+.combo-view, .combo-view.combo-off { transform: none; }   /* webview 安全：预览层只淡，不移位 */
+/* 工位区 = 迷你网格（不是"上下排的 flex 列"）：列数 / 行数由 JS 按各 subPanel 的 w/h 算出来，
+   写成内联 grid-template-columns/rows（`repeat(N, minmax(0,1fr))`）⇒ 左右各占一半、上下各占一半。
+   gap:0 + 行列 minmax(0,1fr) ⇒ 相邻格严丝合缝；格子底下露的是 .combo-wrap 的 --bg-panel，没有黑缝。 */
+.combo-stage { display: grid; gap: 0; }
+/* ⛔ 这里**不许**留 `flex: 1 1 0`：slot 现在是网格项、不是 flex 子项，留着就是两套布局规则打架。
+   min-width:0 / min-height:0 必须保留：网格轨道的自动最小值就是被它俩按住的，
+   否则某格内容的 min-content（日志表 / 文件列表）会把整行整列撑大，比例就不是"各占一半"了。 */
+.combo-slot { min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+/* 分隔线跟着**真实格位**走（JS 按排格结果加类）：第 2 行起画上边线、第 2 列起画左边线。
+   1px 极淡 = 分隔线不是空隙；原来的 `.combo-slot + .combo-slot` 是按"上下排"写的，
+   网格里会把线画在并排那格的**顶边**上 ⇒ 改成按行/列判定的两个类。 */
+.combo-slot-sep-t { border-top: 1px solid rgba(255, 255, 255, .07); }
+.combo-slot-sep-l { border-left: 1px solid rgba(255, 255, 255, .07); }
+html[data-theme="light"] .combo-slot-sep-t { border-top-color: rgba(15, 23, 42, .10); }
+html[data-theme="light"] .combo-slot-sep-l { border-left-color: rgba(15, 23, 42, .10); }
+/* slot 自己的细条 header（子渲染器把连接状态 / 刷新 / 眼睛挂这儿）：矮，不抢内容高度，风格与面板标题栏一致 */
+.panel-head.combo-slot-head {
+  padding: 3px 10px; gap: 6px; min-height: 0;
+  background: transparent;                                   /* 跟面板体同色 ⇒ 更像"一个窗口" */
+  border-bottom-color: rgba(255, 255, 255, .07);
+}
+html[data-theme="light"] .panel-head.combo-slot-head { background: transparent; border-bottom-color: rgba(15, 23, 42, .10); }
+.panel-head.combo-slot-head > .panel-title { font-size: 11.5px; }
+.panel-head.combo-slot-head > .panel-sub { font-size: 10.5px; }
+/* 顶栏正中的切换按钮：绝对定位居中（不改标题栏的 flex 布局 ⇒ 不会把左右两侧的东西挤动） */
+.combo-switch {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2;
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 20px; padding: 0 10px; border-radius: 999px;
+  background: var(--bg); color: var(--text-dim); border: 1px solid var(--border);
+  font-size: 11px; line-height: 1; white-space: nowrap; cursor: pointer;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.combo-switch:hover { color: var(--accent); border-color: var(--accent); background: var(--bg-panel-hover); }
+.combo-switch:active { background: var(--bg-panel-hover); }
+
+/* ===== 场景标签「正在工作」光效（2026-09-29 立）=====
+   谁触发：renderer\renderers.js 的 glowTick() 给该场景标签加/去 .tab-working
+   （判定 = 引擎按会话的状态缓存里 sessionStats.openStep 非空 / pendingCalls 非空；
+    父会话等子代理时 openStep 全程开着 ⇒ 派子代理也亮）。
+   观感：图标发光 + 标签一圈呼吸光环。浅色主题调暗；系统开了"减少动态效果"就只留静态光、不呼吸。 */
+@keyframes tab-work-ring {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(90, 190, 255, .55), 0 0 8px rgba(90, 190, 255, .22); }
+  50%      { box-shadow: 0 0 0 3px rgba(90, 190, 255, .12), 0 0 16px rgba(90, 190, 255, .55); }
+}
+@keyframes tab-work-ico {
+  0%, 100% { filter: drop-shadow(0 0 4px rgba(90, 200, 255, .75)) brightness(1.10); }
+  50%      { filter: drop-shadow(0 0 9px rgba(120, 215, 255, 1)) brightness(1.35); }
+}
+@keyframes tab-work-ring-light {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(37, 120, 220, .45), 0 0 6px rgba(37, 120, 220, .18); }
+  50%      { box-shadow: 0 0 0 3px rgba(37, 120, 220, .10), 0 0 12px rgba(37, 120, 220, .45); }
+}
+#scenario-tabs .tab.tab-working {
+  animation: tab-work-ring 1.8s ease-in-out infinite;
+  border-radius: 8px;
+}
+#scenario-tabs .tab.tab-working .tab-ico,
+#scenario-tabs .tab.tab-working .tab-ico-img {
+  animation: tab-work-ico 1.8s ease-in-out infinite;
+}
+html[data-theme="light"] #scenario-tabs .tab.tab-working { animation-name: tab-work-ring-light; }
+@media (prefers-reduced-motion: reduce) {
+  #scenario-tabs .tab.tab-working,
+  #scenario-tabs .tab.tab-working .tab-ico,
+  #scenario-tabs .tab.tab-working .tab-ico-img {
+    animation: none;
+    box-shadow: 0 0 8px rgba(90, 190, 255, .6);
+    filter: drop-shadow(0 0 5px rgba(90, 200, 255, .85)) brightness(1.2);
+  }
+}
+
+/* ===== 电脑清理场景：磁盘分区面板（2026-10-06 立 · 2026-10-10 美化占满）=====
+   谁用：scenarios\pc-cleanup.json 的 pc-drives 面板（renderers['pc-drives']）。
+   结构：① 顶部总览条（总容量/已用/剩余/最紧张）② 四张"占比环"卡 C/D/E/F ③ 底部图例。
+   ⚠ 撑满的关键：`grid-template-rows: auto minmax(...) minmax(...) auto` + 容器 height:100%
+     （老版是 `align-content:start`，四张卡堆在顶上、下半格全空）。
+   危险度配色：<70% 绿 · 70~89% 黄 · ≥90% 红。 */
+.pc-drives-body { padding: 0; overflow: auto; container-type: inline-size; }
+.pc-drives {
+  height: 100%; box-sizing: border-box;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto minmax(108px, 1fr) minmax(108px, 1fr) auto;
+  gap: 12px; padding: 14px;
+}
+/* 面板被挤窄时（跨屏移动窗口 / 用户拖小）自动降成单列 —— 否则两列卡的实测最小宽度超过面板宽，
+   网格会横向溢出、右列被裁掉（2026-10-10 实测：窗口移到副屏那一刻就是这个状态）。 */
+@container (max-width: 560px) {
+  .pc-drives { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto repeat(4, minmax(92px, auto)) auto; }
+  .pc-ring-wrap { width: 68px; height: 68px; }
+  .pc-ring-txt { font-size: 16px; }
+  .pc-drive-card { gap: 12px; padding: 12px 14px; }
+}
+.pc-drives-note { grid-column: 1 / -1; grid-row: 1 / -1; font-size: 12.5px; color: var(--text-dim); line-height: 1.9; padding: 4px 2px; }
+
+/* ① 顶部总览条 */
+.pc-drives-sum {
+  grid-column: 1 / -1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 26px;
+  border: 1px solid rgba(255,255,255,.07); border-radius: 12px; padding: 9px 16px;
+  background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.012));
+}
+.pc-sum-item { display: flex; align-items: baseline; gap: 7px; }
+.pc-sum-k { font-size: 11.5px; color: var(--text-dim); letter-spacing: .6px; }
+.pc-sum-v { font-size: 18px; font-weight: 650; letter-spacing: .3px; font-variant-numeric: tabular-nums; }
+.pc-sum-hint { margin-left: auto; font-size: 11.5px; color: var(--text-dim); }
+.pc-sum-v.warn { color: #f5a524; }
+.pc-sum-v.bad { color: #e5484d; }
+.pc-sum-time { font-size: 11.5px; color: var(--text-dim); }
+
+/* ② 分区卡：左边占比环，右边三行数字
+   ⚠ 窄面板自愈靠**内在尺寸**，不靠 @container（面板被 AI 面板挤到 1 列宽时容器查询不一定来得及/不一定命中）：
+     卡 flex-wrap + info 的 flex-basis 150px ⇒ 横排不下就把文字整块落到环下面；行内也允许换行 ⇒ 数值永远不会被推出框外。 */
+.pc-drive-card {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 14px 18px; min-height: 0;
+  border: 1px solid rgba(255,255,255,.085); border-radius: 12px; padding: 14px 20px;
+  background: linear-gradient(180deg, rgba(255,255,255,.035), rgba(255,255,255,.01));
+}
+.pc-drive-card.off { opacity: .5; }
+.pc-ring-wrap { position: relative; flex: 0 0 auto; width: 92px; height: 92px; }
+.pc-ring { display: block; width: 100%; height: 100%; }
+.pc-ring-bg { fill: none; stroke: rgba(255,255,255,.09); stroke-width: 8; }
+.pc-ring-fg { fill: none; stroke: #3ddc84; stroke-width: 8; stroke-linecap: round; }
+.pc-ring-fg.warn { stroke: #f5a524; }
+.pc-ring-fg.bad { stroke: #e5484d; }
+.pc-ring-txt {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 21px; font-weight: 650; letter-spacing: .3px; font-variant-numeric: tabular-nums;
+}
+.pc-ring-txt.warn { color: #f5a524; }
+.pc-ring-txt.bad { color: #e5484d; }
+.pc-drive-info { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.pc-drive-top { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; }
+.pc-drive-name { font-size: 21px; font-weight: 650; letter-spacing: .5px; }
+.pc-drive-role { font-size: 11.5px; color: var(--text-dim); }
+.pc-drive-line { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 13px; }
+.pc-drive-line .pc-k { color: var(--text-dim); }
+.pc-drive-line .pc-v { font-variant-numeric: tabular-nums; margin-left: auto; }
+
+/* ③ 底部图例 */
+.pc-drives-legend {
+  grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px;
+  padding: 2px 4px; font-size: 11.5px; color: var(--text-dim);
+}
+.pc-lg { display: inline-flex; align-items: center; gap: 6px; }
+.pc-lg-dot { width: 9px; height: 9px; border-radius: 50%; background: #3ddc84; display: inline-block; }
+.pc-lg.warn .pc-lg-dot { background: #f5a524; }
+.pc-lg.bad .pc-lg-dot { background: #e5484d; }
+.pc-lg-note { margin-left: auto; }
+
+/* 浅色主题 */
+html[data-theme="light"] .pc-drive-card { border-color: rgba(15,23,42,.10); background: linear-gradient(180deg, rgba(15,23,42,.03), rgba(15,23,42,.008)); }
+html[data-theme="light"] .pc-drives-sum { border-color: rgba(15,23,42,.10); background: linear-gradient(180deg, rgba(15,23,42,.035), rgba(15,23,42,.01)); }
+html[data-theme="light"] .pc-ring-bg { stroke: rgba(15,23,42,.10); }
+
+/* ===== 电脑清理场景：三块数据面板（① 大户排行 ② 清理暂存 ③ 清理台账；2026-10-10 立）=====
+   谁用：scenarios\pc-cleanup.json 的 pc-r1 / pc-r2 / pc-r3（renderers['pc-toplarge' / 'pc-stage' / 'pc-ledger']）。
+   数据：①②读 data\pc-cleanup-scan.json（scripts\pc-scan.mjs 产出）；③读 data\pc-cleanup-log.json。
+   ⚠ 面板宽度不恒定（可能只有 1 列宽）⇒ 全部用 flex + min-width:0 + 省略号，绝不横向溢出。 */
+.pc-toplarge-body, .pc-junk-body, .pc-ledger-body { padding: 0; overflow: auto; }
+.pc-panel { display: flex; flex-direction: column; gap: 6px; padding: 11px 13px; min-height: 100%; box-sizing: border-box; }
+.pc-panel-head { font-size: 11px; color: var(--text-dim); line-height: 1.5; }
+.pc-hint { font-size: 12px; color: var(--text-dim); line-height: 1.75; padding: 6px 2px; }
+.pc-foot { margin-top: auto; font-size: 11px; color: var(--text-dim); padding-top: 8px; }
+
+/* ① 大户排行：条形做背景，名字 + 路径 + 体积 */
+.pc-rank { display: flex; flex-direction: column; gap: 2px; }
+.pc-rank-row { position: relative; display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer; overflow: hidden; }
+.pc-rank-row:hover { background: rgba(255,255,255,.055); }
+.pc-rank-bar { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; z-index: 0;
+  background: linear-gradient(90deg, rgba(61,220,132,.22), rgba(61,220,132,.04)); }
+.pc-rank-no { position: relative; z-index: 1; flex: 0 0 15px; font-size: 10.5px; color: var(--text-dim); text-align: right; }
+.pc-rank-name { position: relative; z-index: 1; flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; }
+.pc-rank-name b { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-rank-name i { font-style: normal; font-size: 10.5px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-rank-gb { position: relative; z-index: 1; flex: 0 0 auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* ②③ 大数字 + 明细行 */
+.pc-big { display: flex; align-items: baseline; gap: 8px; padding: 1px 0 5px; cursor: pointer; }
+.pc-big-num { font-size: 27px; font-weight: 650; letter-spacing: .5px; font-variant-numeric: tabular-nums; }
+.pc-big-k { font-size: 11px; color: var(--text-dim); }
+.pc-line { display: flex; align-items: baseline; gap: 8px; font-size: 12px; padding: 3px 0; }
+.pc-line-k { flex: 0 0 auto; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.pc-line-m { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-line-v { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.pc-line-v.accent { color: #3ddc84; }
+html[data-theme="light"] .pc-rank-row:hover { background: rgba(15,23,42,.05); }
+
+/* 选中态 + 面板头小控件（2026-10-10 加：点分区卡 ⇒ 大户排行切成单盘）
+   联动逻辑在 renderers.js：PC_SEL / pcSelectDrive / pcOnSelect（同文档模块级变量 + 订阅，不走 IPC）。 */
+.pc-drive-card:not(.off) { cursor: pointer; }
+.pc-drive-card:not(.off):hover { border-color: rgba(255,255,255,.20); }
+.pc-drive-card.sel { border-color: rgba(61,220,132,.55); background: linear-gradient(180deg, rgba(61,220,132,.07), rgba(61,220,132,.015)); }
+.pc-drive-badge { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: rgba(61,220,132,.16); color: #3ddc84; }
+.pc-sel-tag { font-size: 11.5px; font-weight: 600; color: #3ddc84; margin-right: 8px; }
+.pc-panel-head-sub { color: var(--text-dim); margin-left: 8px; }
+.pc-mini-btn {
+  font: inherit; font-size: 11px; padding: 1px 8px; margin-right: 4px; border-radius: 999px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.04); color: inherit;
+}
+.pc-mini-btn:hover { background: rgba(255,255,255,.09); }
+.pc-line.clickable { cursor: pointer; border-radius: 5px; padding-left: 4px; padding-right: 4px; }
+.pc-line.clickable:hover { background: rgba(255,255,255,.05); }
+html[data-theme="light"] .pc-line.clickable:hover { background: rgba(15,23,42,.05); }
+
