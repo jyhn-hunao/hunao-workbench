@@ -4236,11 +4236,82 @@ function sceneCardOf(s) {
     scriptEnv: scriptEnv,
     killTree: killTree,
   });
+
+  // ---- 对话导出 / 永久删除（2026-11-30，CRUD 清单 P2 第一项）----
+  // 数据面在 会话管理.js；这里只做两件事：① 给它一个「壳进程内直接打引擎 HTTP」的 fetch
+  //   （token 在内存里，照 建会话.mjs 的 token→cookie 范式换签名 cookie；导出路由是引擎
+  //   dsh-session-log-export 自带的 GET /api/session.markdown 与 /api/session.export）；
+  //   ② 告诉它 pet-ai 面板现在绑着哪条（当前主会话不许删）。
+  let engineCookie = '';
+  let engineCookieAt = 0;
+  function engineHttp(pathAndQuery, opt) {
+    const o = opt || {};
+    return new Promise(function (resolve) {
+      const useCookie = (function () {
+        if (engineCookie && Date.now() - engineCookieAt < 10 * 60 * 1000) return engineCookie;
+        return '';
+      })();
+      const run = function (cookie) {
+        const u = new URL(BASE + '/' + pathAndQuery);
+        const isRpc = !!o.rpc;
+        const body = isRpc ? JSON.stringify({ type: 'client-request', rpcId: 'r1', method: pathAndQuery.replace(/^api\//, ''), payload: { args: o.rpc } }) : '';
+        const req = http.request({
+          protocol: u.protocol, hostname: u.hostname, port: u.port, path: u.pathname + u.search,
+          method: o.method || (isRpc ? 'POST' : 'GET'),
+          headers: Object.assign({ cookie: cookie }, isRpc ? { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(body) } : {}),
+          timeout: 120000,
+        }, function (res) {
+          const chunks = [];
+          res.on('data', function (c) { chunks.push(c); });
+          res.on('end', function () {
+            const buf = Buffer.concat(chunks);
+            resolve({ status: res.statusCode, buffer: buf, text: buf.toString('utf8') });
+          });
+        });
+        req.on('timeout', function () { try { req.destroy(new Error('timeout')); } catch (e) { if (e) warnOnce('engine-http-timeout', e); } });
+        req.on('error', function (e) { resolve({ status: 0, error: String((e && e.message) || e) }); });
+        if (isRpc) req.write(body);
+        req.end();
+      };
+      if (useCookie) { run(useCookie); return; }
+      // 换 cookie：GET /?token=<t> 必须不跟随重定向，取 set-cookie（与 建会话.mjs 同一配方）
+      if (!harnessToken) { resolve({ status: 0, error: '引擎 token 还没拿到（引擎没就绪）' }); return; }
+      const u = new URL(BASE + '/');
+      const q = http.request({ protocol: u.protocol, hostname: u.hostname, port: u.port, path: '/?token=' + encodeURIComponent(harnessToken), method: 'GET', timeout: 15000 }, function (res) {
+        const sc = res.headers['set-cookie'] || [];
+        res.on('data', function () { /* 丢弃正文 */ });
+        res.on('end', function () {
+          const cookie = sc.map(function (c) { return c.split(';')[0]; }).join('; ');
+          if (!cookie) { resolve({ status: 0, error: '换不到 cookie（token 失效？）' }); return; }
+          engineCookie = cookie; engineCookieAt = Date.now();
+          run(cookie);
+        });
+      });
+      q.on('timeout', function () { try { q.destroy(new Error('timeout')); } catch (e) { if (e) warnOnce('engine-http-cookie-timeout', e); } });
+      q.on('error', function (e) { resolve({ status: 0, error: '换 cookie 失败：' + String((e && e.message) || e) }); });
+      q.end();
+    });
+  }
+  const sessionMgr = require('./会话管理').createService({
+    fsx: FSX,
+    dshHome: DSH_HOME,
+    scenariosDir: SCENARIOS_DIR,
+    log: log,
+    getSession: function () {
+      const sc = getScenario('pet') || {};
+      return ((sc.panels || []).find(function (p) { return String(p.id || '') === 'pet-ai'; })) || null;
+    },
+    listAll: sessAll,
+    engineFetch: engineHttp,
+  });
   require('./ipc/会话')({
     ipcMain: ipcMain,
     mainSessionSvc: mainSessionSvc,
+    sessionMgr: sessionMgr,
     broadcast: broadcast,
     warnOnce: warnOnce,
+    fs: fs,
+    shell: shell,
   });
 
   // ---- 场景 / 会话管理 IPC（16 个通道）：切项目、建/换会话、场景列表 ----

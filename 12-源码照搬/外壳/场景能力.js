@@ -83,8 +83,10 @@ const MECHANISMS = {
     '「歇着吧 / 起来吧」按身体状态类型映射：歇着 / 休息 / 困了 / 累了 / 躺 / 眯 / 小憩 / 安静 / 别动 / 停 → rest，起来 / 醒 / 起床 / 别睡 / 该干活 / 动起来 → wake；动作命令走 桌宠动作.js 的 114 个真实动作名 + 语义别名（跳个舞 → 轻快摇摆舞，唱首歌 → 悠闲哼歌，打个哈欠 → 哈欠连天）；intentOf() 先认状态再认动作，第一人称自述与状态问句不误触。输入框点播的动作会先给导演加 30 秒保护窗口，窗口内不自动点播待机 / 随机动作，避免刚起势就被循环动画盖掉',
     '上游更新只看形象 / 动作：工具\\桌宠上游监控.mjs 读 GitHub main 与本地 v 版本，只筛 assets/webm、assets/pic、logo / main-character、动作配置；壳每 6 小时查一次，有新增弹顶栏，只暂存不覆盖本地源码',
     '人格待办真源是 场景记忆\\胡闹的大肥鱼\\_待办.md；顶栏「人格待办」直接读写 Markdown，dsh-pet /todos 保持空',
+    '对话列表（人格场景左栏 pet-convs）是「胡闹的大肥鱼」的全部对话：新建 / 切换 / 归档，另有导出与永久删除（2026-11-30）——导出走引擎自带 dsh-session-log-export 的 `/api/session.markdown` 与 `/api/session.export`（md 或 zip，zip 带附件与子会话），落 `DSH_HOME\\会话导出\\<标题>-<时间>/`；永久删除先跑预览（几份文件 / 多大 / 有无投影缓存），两步确认后由 外壳\\会话管理.js 清四处落点（正文目录、投影缓存、session_projcache 总表、workspace 的归档/置顶/sessionIds），删前自动导出一份 md 当备份，导出失败就不删；当前对话、仍被别的场景面板绑着的、路由会话（QQ / 微信 / 飞书一个聊天一条上下文）一律拒删',
     '社交通道新消息由 外壳\\桌宠社交回声.js 只读轮询 社交.js transcript，私聊默认冒泡、群聊只 @、去重 / 免打扰 / 频率上限，不让身体 TTS 重念',
     '派活先 桌宠.mjs 路由：归哪个工位 / 认不出该归哪，两种结果都直说；一个 agent 多工位，认出来就当场切过去做，不开新会话',
+    '要并行：另开一条子会话走 工具\\派发.mjs --词 "<原话>"（自动认场景）或 --to "<会话标题>"，干完 回执.mjs 回收执、看门狗.mjs 巡检；同一条会话一次只做一件事，不假装并行',
     'routes 在 设置.json，没命中再用能力表兜底；所有场景（含社交与控制台）都归「本会话做」',
     '主动开口先过 proactiveGate：档位 / 免打扰 / 每小时上限 × 关系额度（生人 0 / 朋友 1 / 自己人 2），脚本记账',
     '派发日志落 场景记忆\\胡闹的大肥鱼\\派发日志.md',
@@ -195,11 +197,15 @@ function cardOf(s) {
   }
   // 常用命令只给业务工位：自场景里摆一排 CLI 等于告诉她「你有活要干」，正是要除掉的那层暗示
   if (!own && s.commands && s.commands.length) lines.push('常用命令：' + s.commands.slice(0, 2).join(' ； '));
-  // 机制清单同理由：自场景只留最贴「她在干什么」的三条，额度 / 命令这类细节去能力弹窗看
+  // 机制清单同理由：自场景只留最贴「她在干什么」的几条，额度 / 命令这类细节去能力弹窗看
+  // 2026-11-30：条数 6→3、每条截 48 字 —— 单 agent 8 个工位共用 5800 字注入预算，
+  //   原样全列让程序开发工位卡涨到 1095 字（半个预算被「手上有什么」吃掉）。
+  //   全量机制没丢：能力弹窗与 _场景索引.md 仍列全部，这里是每轮上下文里的摘要。
   if (s.mechanisms && s.mechanisms.length) {
-    const keep = own ? 3 : 6;
-    const more = own && s.mechanisms.length > keep ? '（其余细节在能力弹窗）' : '';
-    lines.push((own ? '手边：' : '手上：') + s.mechanisms.slice(0, keep).join('、') + more);
+    const keep = 3;
+    const clip = (t, n) => { const x = String(t); return x.length > n ? x.slice(0, n) + '…' : x; };
+    const more = s.mechanisms.length > keep ? '（其余 ' + (s.mechanisms.length - keep) + ' 条在能力弹窗 / _场景索引.md）' : '';
+    lines.push((own ? '手边：' : '手上：') + s.mechanisms.slice(0, keep).map((m) => clip(m, 48)).join('、') + more);
   }
   lines.push('换工位只换工作面，人还是同一个：人格、记忆、关系不分家。');
   return lines.join('\n');

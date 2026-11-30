@@ -25,7 +25,7 @@
 
 - **DSH 只剩一个 agent preset（2026-11-30）**：`引擎定制\profile\cordis.patch.yml` 已删除 7 个「手」preset（`code-dev` / `life` / `social` / `memory` / `console` / `pc-cleanup` / `self-review`）和 `preset-pet` 下的 `delegation` 组（`tool-subagent` / `tool-subagent-fork`），只保留 `pet` 一个自定义 agent preset。8 个 UI 场景仍由壳的 `scenarios\*.json` 提供，共用 `pet` 的全套工具；`workbench-capability` 的 `scenes` 白名单也只写 `pet`。⛔ 不要再加回场景 preset、不要再挂 `tool-subagent*`；`场景能力.mjs 核对` 已改成「同名优先，没有同名就落默认 preset」。上游 `standard` / `ptc` / `minimal` / `cordis` 是 DSH 自带预设，不在本次删除范围；主会话历史若仍挂在 `standard`，新建对话会按 `agent-preset-registry.default: pet` 走 `pet`。base 全局的 `subagent` / `agent-team` / `workflow` 行没关——它们还被上游 `standard` preset 使用，强关会弄坏现有主会话；要连这些一起关，必须另做“换主会话 preset”方案，不能只删 patch。
 
-- **个人规范每轮注入（2026-11-27）**：新项目不用再写 AGENTS.md —— `插件\记忆回响` 每轮 pre-step 注入一段「个人规范」，位置在「当前工位」之后、截断之前，三段拼成：① 铁律直注原文（`引擎数据\.dsh\standards\rules\iron-rules.txt` 的「开发与 AI 协作铁律」，约 1100 字，不写摘要以免漂移）；② 偏好 / 身份 / 提交摘要卡（`standards\cards\常驻卡.md`，591 字，frontmatter 带 `来源指纹`）；③ 按项目清单自动挑的栈纲要（`package.json`→前端 Vue3 / `pom.xml`→Java SpringBoot / `*.sql`→SQL / `requirements.txt` + `main.py`→Python FastAPI，只注节标题纲要，不注 3–5 KB 正文）。人格场景（`胡闹的大肥鱼`）只注铁律，其余场景三段全注。预算业务 5800 / 人格 6000 字（`capOf` 已 `export` 给探针复用同一真源）；超预算先砍项目记忆，规范段最后砍。改源文件后 `node 12-源码照搬\工具\规范卡.mjs check` 报漂移，`--fix` 重算指纹（写前留 `.bak`）。验收：`node 12-源码照搬\工具\工位探针.mjs`（每工位有「规范 N」列，缺段 = exit 1）。
+- **个人规范每轮注入（2026-11-27）**：新项目不用再写 AGENTS.md —— `插件\记忆回响` 每轮 pre-step 注入一段「个人规范」，位置在「当前工位」之后、截断之前，三段拼成：① 铁律直注原文（`引擎数据\.dsh\standards\rules\iron-rules.txt` 的「开发与 AI 协作铁律」，约 1100 字，不写摘要以免漂移）；② 偏好 / 身份 / 提交摘要卡（`standards\cards\常驻卡.md`，591 字，frontmatter 带 `来源指纹`）；③ 按项目清单自动挑的栈纲要（`package.json`→前端 Vue3 / `pom.xml`→Java SpringBoot / `*.sql`→SQL / `requirements.txt` + `main.py`→Python FastAPI，只注节标题纲要，不注 3–5 KB 正文）。人格场景（`胡闹的大肥鱼`）只注铁律；开发工位（`程序开发` / `工作台定制`）三段全注；**其余工位（2026-11-30 起）注铁律纲要（13 条每条前 44 字 + 全文路径）+ 常驻卡去掉「提交」节、不注技术栈** —— 单 agent 8 工位共用一条会话，生活 / 社交 / 记忆 / 本地电脑 / 自我复盘原先每轮白背 1895 字开发规范，既挤预算又让「刷视频」的工位动辄说「这个属 M 级」（实测规范段 1895→1129，各工位整段 3900→3100）。预算业务 5800 / 人格 6000 字（`capOf` 已 `export` 给探针复用同一真源）；超预算先砍项目记忆，规范段最后砍。改源文件后 `node 12-源码照搬\工具\规范卡.mjs check` 报漂移，`--fix` 重算指纹（写前留 `.bak`）。验收：`node 12-源码照搬\工具\工位探针.mjs`（每工位有「规范 N」列，缺段 = exit 1）。
 
 - **切项目只换 pin 不换会话（2026-11-27）**：`scene:switch-project` 的语义从「一个项目一条会话」改成「一个项目一个 pinTarget 定位」——`外壳\项目切换.js` 的 `patchScenario` 只写 `pinTarget`、`patchContextCard` 只改「当前项目」行、`patchIdentityIndex` 只改会话名/pin 那一格，**sessionId / sessionTitle 一个字节不动**（写前自证：动到就 `ok:false` 且不落盘）。`needOnboard` 的语义是「`项目.json` 里没登记」，不是「没会话」；`接入项目.mjs` 默认也**不建会话**（加 `--session` 才建独立会话，且默认不写进面板）。`projectList` 的 current 由 `namesOf`（正名 + aliases）比 `pinTarget` 首项判定；current 项目的会话字段返回面板当前值（主会话），其它项目返回历史独立会话（纯展示）。自检 `node 12-源码照搬\外壳\scripts\项目切换自检.mjs`（48 项，含 8 条 ★ 断言：切前切后面板会话字段一致、定位卡会话 id 一致、索引表会话 id 列没被改写）。
 
@@ -84,6 +84,7 @@
 | 场景记忆自检（发现定位卡指纹过期、`_索引.json` 缺失/过期会先自动重盖章/重建索引，只留 ⚠） | `node 12-源码照搬\工具\场景记忆.mjs check --场景 <目录名>` | `12-源码照搬/工具/场景记忆.mjs` `cmdCheck` |
 | 社交关系与情绪（查/建档/巡检/手设/预览；`check` 同时打印熟悉/好感/情绪三条曲线参数与现在/1/7/30/90 天未来值；真源 `外壳\data\社交关系.json` + `社交情绪.json`，镜像 `_共享记忆`） | `node 12-源码照搬\工具\社交状态.mjs check`；`建档 --all`；`巡检`；`设 --聊天 qq:group:123 --人 何笙 --熟悉 63 --好感 14 --称呼 胡闹 --身份 主人`；`情绪 --设 烦躁 --强度 38 --原因 "被催"`；`预览 --聊天 qq:group:123 --说话人 何笙`；`自检` | `12-源码照搬/工具/社交状态.mjs`；数据面 `12-源码照搬/外壳/社交状态.js` |
 | 自动维护（自动换会话 / 记忆整理 / 巡检 / 退出清缓存 / 孤儿 staging / 崩溃回滚：开关、阈值、上次与下次、巡检失败项、清缓存最近结果） | `node 12-源码照搬\工具\自动维护.mjs status [--json]`；`set --rotate on --threshold 88 --turns 20 --idle 10 --cooldown 30`；`set --tidy off --inspect off --cache off --staging off --rollback off`；`set --tidy-days 7 --inspect-hours 12 --cache-mb 800`；`run --tidy` / `run --inspect` | `12-源码照搬/工具/自动维护.mjs`；真源 `外壳\data\自动换会话.json` + `外壳\data\自动维护.json`；控制台「自动维护」卡 |
+| 会话体征（主会话现在多肿：窗口 / surface / 引擎压力 / 轮次 / 物理体量 / 每轮注入量；≥40% 偏长、≥60% 留意、≥88% 建议换；只读不换会话） | `node 12-源码照搬\工具\会话体征.mjs [--json]`（读 `storages\session_projcache` 的 contextPressure / sessionStats） | `12-源码照搬/工具/会话体征.mjs` |
 | 场景记忆写一条（自动 frontmatter + 索引 + 同轮 check + 静默沉淀，§五 不再追加正文；可选 `--取代/--过期/--相关`） | `node 12-源码照搬\工具\场景记忆.mjs 写 --场景 <场景> --类 决策\|坑 --标题 "x" --要点 "a\|b" --证据 "<路径>::<片段>"` | `12-源码照搬/工具/场景记忆.mjs` `cmdWrite` |
 | 场景记忆拆分（存量 §五 条目 → 一条一个文件，先 `--dry` 看计划） | `node 12-源码照搬\工具\场景记忆.mjs 拆 --场景 <场景> [--dry]` | `12-源码照搬/工具/场景记忆.mjs` `cmdSplit` |
 | 场景记忆整理（>180 天条目搬 `归档\`；被 定论.sources / 他条 evidence 引用的不搬，`--强搬` 例外） | `node 12-源码照搬\工具\场景记忆.mjs 整理 --场景 <场景> [--days 180] [--dry] [--强搬]` | `12-源码照搬/工具/场景记忆.mjs` `cmdTidy` |
@@ -93,6 +94,7 @@
 | 每轮记忆注入插件（`agent/pre-step` 注入 §〇/近期/命中条目；有项目绑定的面板再自动召回项目薄卡当前状态 + 命中条目 top 3；装完**重启整壳**） | `node 12-源码照搬\工具\记忆回响.mjs --check`／`--apply`／`--mode shadow`／`--off` | `12-源码照搬/插件/记忆回响/index.js`、`12-源码照搬/工具/记忆回响.mjs` |
 | 社交策略插件（DSH 侧给已登记社交会话注入回复卡；飞书绑定事件 + 启动扫描自动登记；装完**重启整壳**） | `node 12-源码照搬\工具\社交策略.mjs --check`／`--apply`／`--mode shadow`／`--off` | `12-源码照搬/插件/社交策略/index.js`、`12-源码照搬/工具/社交策略.mjs` |
 | 回信路由闸门（面板来的消息只在面板回；通道发送工具（qq_send 等）只放行通道来源；装完**重启整壳**） | `node 12-源码照搬\工具\回信路由.mjs --check`／`--apply`／`--mode shadow`／`--off`；单测 `node 12-源码照搬\插件\回信路由\自检.mjs` | `12-源码照搬/插件/回信路由/index.js`、`12-源码照搬/工具/回信路由.mjs` |
+| 危险命令护栏（`tools/pre-execute` 硬拦：盘格式化 / 递归删系统目录 / 强推 / 关机 / 删系统注册表；默认 enforce，影子模式先看误伤；装完**重启整壳**） | `node 12-源码照搬\工具\护栏开关.mjs --status`／`--on [--mode shadow]`／`--off`；单测 `node 12-源码照搬\插件\命令护栏\自检.mjs` | `12-源码照搬/插件/命令护栏/index.js`、`12-源码照搬/工具/护栏开关.mjs` |
 | 场景记忆写入闸门（相似 ≥50% 拒写；拿不准进待确认；词像义不同写 `distinct`） | 写时加 `--不确定 "疑问"` → `待确认 --场景 X` → `确认 --场景 X --序号 N [--放弃]`；消歧加 `--不是同一条 "词：区别"`；收工 `收工 --场景 X`（索引 + 近期 + 自动沉淀定论 + check + 待确认计数） | `12-源码照搬/工具/场景记忆.mjs` `cmdPending`/`cmdConfirm`/`cmdFinish` |
 | 近期记忆重建（每场景一份 `_近期.md`，开场注入第三段；人格场景归 人格记忆.mjs） | `node 12-源码照搬\工具\近期记忆.mjs 生成 --场景 <场景>` ／ `生成 --all` | `12-源码照搬/工具/近期记忆.mjs` |
 | 读场景 §〇（只取这一节，约 2–4 KB） | `node 12-源码照搬\工具\场景记忆.mjs 读 --场景 程序开发 --节 §〇` | `12-源码照搬/工具/场景记忆.mjs` `cmdRead` |
@@ -121,6 +123,8 @@
 | 内置规范自检（文件齐全 + 入口无外部依赖） | `node 12-源码照搬\外壳\scripts\检查内置规范.mjs` | `12-源码照搬/外壳/scripts/检查内置规范.mjs` |
 
 > 「没跑」不等于「通过」：交付时每条命令写清实际执行结果，或写「未执行 + 原因」（`README.md` 的常见问题一栏说明多数故障先看日志）。
+>
+> ⚠ 脚本里复制目录**别用 `fs.cpSync`**：2026-11-30 实测本机 Node 24.9 + Windows，递归复制直接让进程 `0xC0000409` 崩掉（连 `try/catch` 都进不去，`护栏开关.mjs` 踩过一次）；用 `mkdirSync` + 逐文件 `copyFileSync`。
 
 ## 4. 技术栈与编码约定（项目值）
 

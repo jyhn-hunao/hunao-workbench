@@ -482,6 +482,8 @@
   color: var(--text-dim); font-size: 11px; padding: 2px 7px; cursor: pointer;
 }
 .conv-act:hover { color: var(--text); border-color: var(--accent); }
+/* 永久删除：平时和别的动作一样低调，悬停才显红，避免误点（还是两步确认兜底） */
+.conv-act.is-danger:hover { color: var(--err); border-color: var(--err); }
 .convs-empty { color: var(--text-dim); font-size: 12px; padding: 14px 4px; line-height: 1.7; }
 .convs-status { font-size: 11px; color: var(--text-dim); min-height: 16px; }
 .convs-status.bad { color: var(--err); }

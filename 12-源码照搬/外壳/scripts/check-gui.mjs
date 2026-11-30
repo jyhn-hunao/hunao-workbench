@@ -479,6 +479,13 @@ const ALLOWED_FILES = [
   '桌宠形象.js',   // 2026-11-27：形象面板数据面（读 / 写 display、size、position、fixed、font，保留其它字段）
   '桌宠对话.js',   // 2026-11-27：桌面「对话」输入框的本地桥（投人格主会话，回复回桌面气泡）
   '桌宠行为.js',   // 2026-11-27：动作导演（空闲时按情绪 / 作息 / 状态给 dsh-pet 派动作，不抢工作状态）
+  '主会话.js',     // 2026-11-30：一个 agent 一条主会话的壳侧服务（新建/切换/归档对话，换绑走 scripts\主会话绑.mjs）
+  '会话管理.js',   // 2026-11-30：对话导出 / 永久删除数据面（引擎自带导出路由 + 四处落点；删前自动备份）
+  '定时任务.js',   // 2026-11-30：定时.json 的唯一写入口（列表/保存/删除/开关/历史）
+  '桌宠动作.js',   // 2026-11-30：桌宠动作名与语义别名表（桌宠行为 与 /pet/chat 共用）
+  '记忆代谢.js',   // 2026-11-30：记忆代谢数据面（面板 mem-decay 读）
+  '需求库.js',     // 2026-11-30：需求库数据面（需求面板读写）
+  '需求SQL.js',    // 2026-11-30：需求库 SQL 视图 / 查询
 ];
 // 这些名字出现在 GUI 根目录 = 放错地方（技能/插件属于引擎侧，见 §18）
 const WRONG_PLACE_DIRS = ['skills', 'skill', 'plugins', 'plugin', 'extensions', 'extension',
@@ -498,10 +505,14 @@ if (!wrongPlace.length) ok('GUI 根目录没有 skills/插件/extensions 这类"
 for (const e of wrongPlace) bad('GUI 根目录出现「' + e.name + '」→ 技能放 .dsh/skills/、插件放 <工作台>\\引擎\\插件\\，别在 GUI 里另起一套');
 
 let junk = 0;
+// <file>.bak 有同名的正文件时是「设计内的备份」，不是垃圾：数据库.js 是唯一写盘入口，
+//   它每次写都留一份 .bak（2026-11-27 起强制）。孤儿 .bak（原文件已没了）才算垃圾。
+const isDesignBackup = (dir, name) => /\.bak$/.test(name) && fs.existsSync(path.join(dir, name.replace(/\.bak$/, '')));
 for (const rel of ['', 'renderer', 'scripts', 'scenarios', 'data']) {
   const dir = path.join(ROOT, rel);
   if (!fs.existsSync(dir)) continue;
   for (const e of fs.readdirSync(dir)) {
+    if (isDesignBackup(dir, e)) continue;
     if (JUNK_RE.test(e)) { bad('临时/垃圾文件：' + (rel ? rel + '/' : '') + e + '（确认无用后删掉，别留在目录里）'); junk++; }
   }
 }

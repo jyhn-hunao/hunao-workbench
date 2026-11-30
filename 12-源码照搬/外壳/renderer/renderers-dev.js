@@ -664,6 +664,14 @@ renderers.conversations = (body, meta, head) => {
   let archivedOpen = false;
   let timer = null;
 
+  // 对话体积只用来写确认文案（KB / MB），不需要精确
+  const sizeText = function (n) {
+    const b = Number(n) || 0;
+    if (b < 1024) return b + ' B';
+    if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+    return (b / 1024 / 1024).toFixed(1) + ' MB';
+  };
+
   const wrap = el('div', 'convs-wrap');
   const list = el('div', 'convs-list');
   const status = el('div', 'convs-status', '');
@@ -682,6 +690,17 @@ renderers.conversations = (body, meta, head) => {
   if (head) {
     head.classList.add('file-head');
     const acts = el('div', 'file-head-acts ai-head-acts');
+    // 导出目录常驻入口：导出完的文件在哪、留档的备份在哪，一眼能打开，不用记路径
+    const dirBtn = el('button', 'file-refresh', '📂 导出目录');
+    dirBtn.type = 'button';
+    dirBtn.title = '打开会话导出目录（导出的 md / zip 与删除前的备份都落在这里）';
+    dirBtn.addEventListener('click', function () {
+      if (typeof api.openSessionExportDir !== 'function') { toast('主进程还是旧的：重启工作台后再打开', true); return; }
+      Promise.resolve(api.openSessionExportDir('')).then(function (r) {
+        if (!r || !r.ok) toast('打不开导出目录：' + ((r && r.err) || '未知原因'), true);
+      }).catch(function (err) { toast('打不开导出目录：' + String((err && err.message) || err), true); });
+    });
+    acts.appendChild(dirBtn);
     acts.appendChild(addBtn);
     head.appendChild(acts);
   }
@@ -711,6 +730,26 @@ renderers.conversations = (body, meta, head) => {
         archiveRow(s);
       });
       foot.appendChild(act);
+    }
+    // 导出 / 永久删除（2026-11-30，CRUD 清单 P2）：归档只改名 + 藏起来，正文一个字节不动；
+    // 想带走或彻底处理掉一条对话，入口在这里，不用去翻引擎数据目录。
+    const exp = el('button', 'conv-act', '导出');
+    exp.type = 'button';
+    exp.title = '把这条对话导出成 Markdown（要带附件 / 原始日志选 zip）';
+    exp.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      exportRow(s);
+    });
+    foot.appendChild(exp);
+    if (!s.primary) {
+      const del = el('button', 'conv-act is-danger', '删除');
+      del.type = 'button';
+      del.title = '永久删除这条对话：会先自动导出 Markdown 当备份，再删正文与索引（不可恢复）';
+      del.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        removeRow(s);
+      });
+      foot.appendChild(del);
     }
     row.appendChild(foot);
     row.addEventListener('click', function (ev) {
@@ -768,6 +807,14 @@ renderers.conversations = (body, meta, head) => {
       rows = Array.isArray(r.sessions) ? r.sessions : [];
       status.textContent = rows.length ? (rows.length + ' 条对话') : '';
       render();
+      // 存储统计（条数 / 正文体积 / 已归档数）：让人看得见「删了能腾多少」，不是只在删除时才说
+      if (typeof api.sessionStorageStats === 'function') {
+        Promise.resolve(api.sessionStorageStats()).then(function (st) {
+          if (!st || !st.ok || !st.stats) return;
+          const s2 = st.stats;
+          status.textContent = rows.length + ' 条对话 · 正文 ' + sizeText(s2.bytes) + ' · 已归档 ' + s2.archived + ' 条';
+        }).catch(function (e) { wbWarn(e); });
+      }
     }).catch(function (err) {
       status.textContent = '读取失败：' + String((err && err.message) || err);
       status.classList.add('bad');
@@ -848,8 +895,109 @@ renderers.conversations = (body, meta, head) => {
     });
   };
 
-  addBtn.addEventListener('click', function () {
+  // 导出：先问 md 还是 zip（附件、子会话只有 zip 里才有），再调主进程
+  const exportRow = function (s) {
     if (busy) return;
+    const name = convPrettyTitle(s.title);
+    const askZip = function () {
+      return new Promise(function (resolve) {
+        if (typeof window.__wbConfirm !== 'function') { resolve(false); return; }
+        window.__wbConfirm({
+          kind: 'info',
+          title: '「' + name + '」导出成什么？',
+          message: 'Markdown（.md）适合收藏 / 贴到别处；zip（原始日志 + 附件 + 子会话）适合留档。',
+          okText: 'zip',
+          cancelText: 'Markdown',
+          info: '两个都会落到会话导出目录，导出完可以直接打开目录。'
+        }).then(function (go) { resolve(!!go); }).catch(function () { resolve(false); });
+      });
+    };
+    askZip().then(function (zip) {
+      busy = true;
+      status.textContent = '正在导出…';
+      status.classList.remove('bad');
+      return Promise.resolve(api.exportMainSession(s.id, { format: zip ? 'zip' : 'md' })).then(function (r) {
+        busy = false;
+        status.textContent = '';
+        if (!r || !r.ok) { toast('导出失败：' + ((r && r.err) || '未知原因'), true); return; }
+        toast('已导出「' + name + '」→ ' + r.file, false, 9000);
+        if (typeof api.openSessionExportDir === 'function') {
+          try { api.openSessionExportDir(r.dir); } catch (e) { wbWarn(e); }
+        }
+      }).catch(function (err) {
+        busy = false;
+        status.textContent = '';
+        toast('导出失败：' + String((err && err.message) || err), true);
+      });
+    });
+  };
+
+  // 永久删除：先预览（几份文件 / 多大 / 有没有缓存），再两步确认；主进程删前自动导出一份 md 当备份
+  const removeRow = function (s) {
+    if (busy) return;
+    if (typeof api.removePreviewMainSession !== 'function' || typeof api.removeMainSession !== 'function') {
+      toast('主进程还是旧的：重启工作台后再删', true);
+      return;
+    }
+    const name = convPrettyTitle(s.title);
+    busy = true;
+    status.textContent = '正在核对这条对话的落点…';
+    Promise.resolve(api.removePreviewMainSession(s.id)).then(function (p) {
+      busy = false;
+      status.textContent = '';
+      if (!p || !p.ok) { toast('删不了：' + ((p && p.err) || '未知原因'), true); return; }
+      const sizeTxt = p.bodyBytes ? sizeText(p.bodyBytes) : '没有正文文件';
+      const lines = [
+        '会删：正文目录 ' + (p.bodyFiles || 0) + ' 个文件（' + sizeTxt + '）' + (p.cache ? ' + 投影缓存' : '') + ' + 索引里的登记。',
+        '删之前会自动导出一份 Markdown 放在会话导出目录，导出失败就不删。',
+        '这条对话的消息、附件引用会一起消失，工作台里不可恢复。'
+      ];
+      const go = function () {
+        busy = true;
+        status.textContent = '正在删除…';
+        Promise.resolve(api.removeMainSession(s.id, { confirm: true })).then(function (r) {
+          busy = false;
+          status.textContent = '';
+          if (!r || !r.ok) { toast('删除失败：' + ((r && r.err) || '未知原因'), true); return; }
+          const warn = r.stillListed ? '（引擎里还有句柄，重启工作台后彻底消失）' : '';
+          toast('已删除「' + name + '」' + warn + '；备份：' + (r.backup || '无'), false, 12000);
+          fill();
+        }).catch(function (err) {
+          busy = false;
+          status.textContent = '';
+          toast('删除失败：' + String((err && err.message) || err), true);
+        });
+      };
+      if (typeof window.__wbConfirm !== 'function') {
+        let g = false;
+        try { g = window.confirm('永久删除「' + name + '」？\n\n' + lines.join('\n')); } catch (e) { wbWarn(e); }
+        if (g) go();
+        return;
+      }
+      busy = true;
+      window.__wbConfirm({
+        kind: 'danger',
+        title: '永久删除「' + name + '」？',
+        message: lines.join('\n\n'),
+        hint: '删前会先导出一份 Markdown 当备份；备份也留不住附件，只有 zip 导出能带走附件。',
+        okText: '永久删除',
+        cancelText: '取消'
+      }).then(function (ok) {
+        busy = false;
+        if (ok) go();
+      }).catch(function (err) {
+        busy = false;
+        wbWarn(err);
+        toast('确认框没弹出来：' + String((err && err.message) || err), true);
+      });
+    }).catch(function (err) {
+      busy = false;
+      status.textContent = '';
+      toast('核对失败：' + String((err && err.message) || err), true);
+    });
+  };
+
+  addBtn.addEventListener('click', function () {    if (busy) return;
     busy = true;
     addBtn.disabled = true;
     addBtn.textContent = '新建中…';

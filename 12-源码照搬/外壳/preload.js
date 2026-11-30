@@ -93,6 +93,12 @@ contextBridge.exposeInMainWorld('app', {
   switchMainSession: (id) => ipcRenderer.invoke('session:switch-main', id),
   archiveMainSession: (id) => ipcRenderer.invoke('session:archive-main', id),
   mainSessionInfo: () => ipcRenderer.invoke('session:main-info'),
+  // 对话导出 / 永久删除（2026-11-30，CRUD 清单 P2）：导出走引擎自带路由，删除先自动备份一份 md
+  exportMainSession: (id, opt) => ipcRenderer.invoke('session:export', id, opt || {}),
+  removePreviewMainSession: (id) => ipcRenderer.invoke('session:remove-preview', id),
+  removeMainSession: (id, opt) => ipcRenderer.invoke('session:remove', id, opt || {}),
+  sessionStorageStats: () => ipcRenderer.invoke('session:storage'),
+  openSessionExportDir: (dir) => ipcRenderer.invoke('session:open-export-dir', dir),
   // 一个 agent 多工位：告诉主进程「现在在哪个工位」。引擎侧场景记忆按它注入场景卡与该工位的 §〇，
   // 会话还是同一条 —— 换工位只换工作面，不换人。
   setActiveScene: (id) => ipcRenderer.invoke('scene:active', id),

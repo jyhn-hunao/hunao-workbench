@@ -26,6 +26,12 @@ function isPersona(scene) {
   return PERSONA_SCENES.has(String(scene || ''))
 }
 
+/** 开发工位：只有它需要铁律全文 + 常驻卡全节 + 技术栈纲要。
+ *  2026-11-30：单 agent 8 工位共用一条会话，原先生活 / 社交 / 记忆 / 本地电脑 / 自我复盘
+ *  每轮也背 1895 字开发规范（铁律全文 + 提交规则 + 技术栈），既挤预算，
+ *  又会让「刷视频」的工位动不动说「这个属 M 级，先给方案」——注入串味。 */
+const DEV_SCENES = new Set(['程序开发', 'code-dev', '工作台定制', 'console'])
+
 function dshHome() {
   const fromEnv = process.env.DSH_HOME || process.env.DSH_CUSTOMER_HOME || ''
   if (fromEnv) return fromEnv
@@ -403,26 +409,29 @@ function logProjectRecall(project, q, hits, total, top) {
   } catch { /* 流水写不进不影响注入 */ }
 }
 
-/** 项目块：薄卡当前状态（必带）+ 本轮命中条目（只给指针，不灌全文）
+/** 项目块：命中才带薄卡状态 + 条目；没命中只带一行落点（项目名 + 状态首行）。
+ *  2026-11-30：原来「薄卡当前状态必带 260 字」+ 标题，让程序开发每轮固定多背 308 字；
+ *  单 agent 8 工位共用 5800 字预算，改成按需 —— 完整状态仍可用 `记忆.mjs recall` 取。
  *  路径相对项目根（面板会话 cwd = 项目根），比三条绝对路径省一半字符。 */
 function projectBlock(project, query) {
-  const status = projectStatus(project)
   const { total, hits } = projectRecall(project, query)
   logProjectRecall(project, query, hits.length, total, hits.map((h) => String(h.doc.path || '')))
-  if (!status && !hits.length) return ''
+  if (!hits.length) {
+    const first = String(projectStatus(project, 200) || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)[0] || ''
+    if (!first) return ''
+    const cut = (s, n) => (String(s || '').length > n ? String(s).slice(0, n) + '…' : String(s || ''))
+    return ['## 项目记忆（' + project.name + '）', '- 当前：' + cut(first, 80) + '（要细节用 `记忆.mjs recall`）'].join('\n')
+  }
+  const status = projectStatus(project, 160)
   const cut = (s, n) => (String(s || '').length > n ? String(s).slice(0, n) + '…' : String(s || ''))
   const lines = ['## 项目记忆（自动召回 · ' + project.name + '，根：' + String(project.root).replace(/\\/g, '/') + '）']
   if (status) lines.push('**当前状态**', status)
-  if (hits.length) {
-    lines.push('', '**本轮相关条目**（标题即结论；路径相对项目根）')
-    hits.forEach((h) => {
-      const d = h.doc
-      lines.push('- ' + String(d.date || '').slice(0, 10) + ' ' + String(d.category || '') + ' · ' + cut(d.title, 56)
-        + ' → `memory/' + String(d.path || '').replace(/\\/g, '/') + '`')
-    })
-  } else {
-    lines.push('', '（本轮没有够格的项目记忆条目；要细节再用 `记忆.mjs recall`）')
-  }
+  lines.push('', '**本轮相关条目**（标题即结论；路径相对项目根）')
+  hits.forEach((h) => {
+    const d = h.doc
+    lines.push('- ' + String(d.date || '').slice(0, 10) + ' ' + String(d.category || '') + ' · ' + cut(d.title, 56)
+      + ' → `memory/' + String(d.path || '').replace(/\\/g, '/') + '`')
+  })
   return lines.join('\n')
 }
 
@@ -922,17 +931,46 @@ function stackBlock(root) {
   ].join('\n')
 }
 
-/** 规范段：业务工位带铁律 + 常驻卡 + 技术栈；人格场景只带铁律 ——
- *  她是「在跟谁说话」的那一层，不是干活的手，偏好与提交规则对她没有意义。 */
+/** 铁律纲要：13 条每条取前 44 字 + 全文路径。
+ *  非开发工位用它 —— 底线没消失（全文路径在、动代码前能读），但不再每轮灌 1100 字。
+ *  机械截断而不是重写摘要：摘要会漂移，截断不会。 */
+function ironOutline() {
+  const raw = ironRules()
+  if (!raw) return ''
+  const lines = raw.split(/\r?\n/).filter((l) => /^\d+\.\s/.test(l))
+  if (!lines.length) return ''
+  const cut = lines.map((l) => (l.length > 44 ? l.slice(0, 44) + '…' : l))
+  return cut.join('\n') + '\n（全文 `rules\\iron-rules.txt`；动代码 / 提交 / 改界面前先读全文）'
+}
+
+/** 常驻卡按节裁：非开发只留「个人偏好 / 我是谁」，提交规则是开发专用 */
+function cardFor(dev) {
+  const raw = stripFm(readStd(path.join(standardsDir(), 'cards', '常驻卡.md')))
+  if (!raw) return ''
+  if (dev) return raw.replace(/^## /gm, '### ')
+  const i = raw.indexOf('## 提交')
+  const head = i > 0 ? raw.slice(0, i).trim() : raw
+  return head.replace(/^## /gm, '### ')
+}
+
+/** 规范段：三级 ——
+ *  人格场景只带铁律全文（她是「在跟谁说话」的那一层，偏好与提交规则对她没有意义）；
+ *  开发工位带铁律全文 + 常驻卡全节 + 技术栈；
+ *  其余工位带铁律纲要 + 常驻卡（去掉提交节），不注技术栈。 */
 function specBlock(scene, root) {
   const persona = isPersona(scene)
+  const dev = DEV_SCENES.has(String(scene || ''))
   const iron = ironRules()
-  const card = persona ? '' : stripFm(readStd(path.join(standardsDir(), 'cards', '常驻卡.md'))).replace(/^## /gm, '### ')
-  const stack = persona ? '' : stackBlock(root)
-  if (!iron && !card && !stack) return ''
+  const body = persona || dev ? iron : ironOutline()
+  const card = persona ? '' : cardFor(dev)
+  const stack = dev ? stackBlock(root) : ''
+  if (!body && !card && !stack) return ''
+  const ironTitle = persona || dev
+    ? '### 铁律（原文 `rules\\iron-rules.txt`，下面就是原文正文）\n'
+    : '### 铁律纲要（13 条每条取前 44 字；全文 `rules\\iron-rules.txt`）\n'
   return [
     '## 个人规范（跨项目 · 跟人走 · 每轮注入；新项目不用再写 AGENTS.md）',
-    iron ? '### 铁律（原文 `rules\\iron-rules.txt`，下面就是原文正文）\n' + iron : '',
+    body ? ironTitle + body : '',
     card ? '### 常驻卡（偏好 / 身份 / 提交要点；全文在 `specs\\`，摘要过期由 `工具\\规范卡.mjs` 查）\n' + card : '',
     stack,
     '判据以原文为准：`12-源码照搬\\引擎数据\\.dsh\\standards\\`。',
@@ -964,9 +1002,11 @@ function buildRaw(hit, query, skip, out) {
   const persona = isPersona(scene)
   const project = persona ? null : projectOf(hit)
   if (!fs.existsSync(main) && !handoff && !petCard && !project) return ''
-  // 2. §〇：人格场景是「她是谁」，整张卡都进（≤4 KB）；业务场景仍保尾，先保「下一步·卡点」
+  // 2. §〇：人格场景是「她是谁」，整张卡都进（≤4 KB）；业务场景保尾（先保「下一步·卡点」），
+  //    2026-11-30：业务 1600 → 1200 字节 —— 8 工位共用 5800 字预算，程序开发光 §〇 就 946 字；
+  //    被截掉的是「上次交接 / 私有记忆变更」这类历史，当轮最要紧的「下一步·卡点」仍在末尾。
   const zero = fs.existsSync(main) ? sectionZero(fs.readFileSync(main, 'utf8')) : ''
-  const z = zero ? (persona ? headOf(zero, 4096) : tailOf(zero, 1600)) : ''
+  const z = zero ? (persona ? headOf(zero, 4096) : tailOf(zero, 1200)) : ''
   let recent = ''
   try { recent = compactRecent(fs.readFileSync(path.join(dir, '_近期.md'), 'utf8')).slice(0, 700) } catch {}
   const rel = related(dir, query, 3, out)

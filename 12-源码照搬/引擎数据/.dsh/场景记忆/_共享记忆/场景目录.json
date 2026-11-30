@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-30T07:07:59.972Z",
+  "generatedAt": "2026-11-30T08:39:53.749Z",
   "scenes": [
     {
       "name": "本地电脑",
@@ -31,11 +31,11 @@
         "cd-req",
         "cd-search"
       ],
-      "entries": 106,
+      "entries": 107,
       "profile": "project",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-11-30T06:50:42.253Z"
+      "updatedAt": "2026-11-30T07:39:34.577Z"
     },
     {
       "name": "胡闹的大肥鱼",
@@ -49,7 +49,7 @@
       "profile": "persona",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-11-30T06:50:42.358Z"
+      "updatedAt": "2026-11-30T08:39:53.748Z"
     },
     {
       "name": "记忆",

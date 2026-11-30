@@ -33,6 +33,7 @@ renderers.neuron = (body, meta, head) => {
   const EDGE_LABEL = {
     area: '内核 → 区域', skill: '技能归属（→ owner 场景）', memory: '私有记忆归属',
     project: '项目 owner', dep: '区域互相提及（文本启发式）', chain: '提交链',
+    promem: '项目记忆（项目 → 记忆索引）',
     assoc: '共享主题（主题 → 场景）', petal: '人格瓣（她记得什么）',
     source: '数据源', doc: '共享文档'
   };
@@ -372,6 +373,9 @@ renderers.neuron = (body, meta, head) => {
         try { d = txt ? JSON.parse(txt) : null; } catch (e) { d = null; }
         if (!d || !Array.isArray(d.docs)) return;
         n.docCount = d.docs.length;
+        var catSet = {};
+        d.docs.forEach(function (x) { catSet[String(x.category || '')] = 1; });
+        n.docCatN = Object.keys(catSet).length;
         n.freshAt = d.docs.reduce(function (m, x) { return String(x.date || '') > m ? String(x.date || '') : m; }, '');
       });
     });
@@ -464,10 +468,31 @@ renderers.neuron = (body, meta, head) => {
     });
   }
 
+  // 项目记忆入口（2026-11-30）：全局图原来只有「项目」点，`<项目>\memory\` 里有几篇记忆全靠双击撞。
+  //   现在有索引、有篇数的项目挂一枚卫星（像私有记忆挂场景），双击 = 进「项目 → 分类 → 文档」；
+  //   文档本身仍不铺全局（一个项目几十篇，铺上去就糊），下钻再看。
+  //   数据来自 buildAssociations 刚读到的 docCount / docCatN / freshAt，不额外读盘。
+  function attachProjectMemory() {
+    nodes.filter(function (n) { return n.kind === 'project' && n.memoryIndex && n.docCount > 0; })
+      .forEach(function (p) {
+        var id = 'promem-' + p.id;
+        nodes.push({
+          id: id, label: '项目记忆 ' + p.docCount, kind: 'promem', group: 'memory',
+          path: p.memoryIndex, size: 0, projId: p.id,
+          docCount: p.docCount, catCount: p.docCatN || 0, freshAt: p.freshAt || '',
+          heat: p.freshAt ? heatOf(p.freshAt) : 0.5
+        });
+        edges.push({ a: p.id, b: id, kind: 'promem' });
+      });
+  }
+
   // ---------- 载入数据 ----------
   var lastSceneGen = '';       // 场景目录的 generatedAt：变了说明后台写进了新记忆
+  var lastProjSig = '';        // 各项目 memory\_索引.json 的体量签名：变了说明项目记忆新写/重写（2026-11-30）
+  var projIdxPaths = [];       // 全局载入时记下的项目记忆索引；下钻期间 nodes 被换掉，巡检仍按这一份
   function load() {
     stat.textContent = '正在读共享记忆…';
+    lastProjSig = '';          // 重读后由下一次巡检重建基线，避免自己刚读的新数据又触发一轮重读
     // 重读 = 回到全局视图：页签与下钻状态一起清掉（否则会在旧的页签上重建全局图）
     drill = null;
     drillPages = []; drillPageKey = ''; drillScene = null; drillProfile = '';
@@ -748,6 +773,11 @@ renderers.neuron = (body, meta, head) => {
       return Promise.all(jobs).then(function () { return Promise.all(jobs); }).then(function () {
         // 联想层（2026-11-13 B 层）：读每个场景的 _索引.json → 跨场景联想边 + 新鲜度权重
         return buildAssociations();
+      }).then(function () {
+        // 项目记忆卫星（2026-11-30）：要等 buildAssociations 读完各项目 memory\_索引.json 才有篇数
+        attachProjectMemory();
+        projIdxPaths = nodes.filter(function (n) { return n.kind === 'project' && n.memoryIndex; })
+          .map(function (n) { return n.memoryIndex; });
       });
     }).then(function () {
       // 路径校验（2026-10-27 审计⑤）：每个节点加载时验一次，失效的标红、详情里写明
@@ -836,6 +866,8 @@ renderers.neuron = (body, meta, head) => {
       var nDocN = nodes.filter(function (n) { return n.kind === 'doc'; }).length;
       var nSrcN = nodes.filter(function (n) { return n.kind === 'source'; }).length;
       var nProjN = nodes.filter(function (n) { return n.kind === 'project'; }).length;
+      var nProMemDocs = nodes.filter(function (n) { return n.kind === 'promem'; })
+        .reduce(function (s2, n) { return s2 + (n.docCount || 0); }, 0);
       var nAnchorN = nodes.filter(function (n) { return n.kind === 'chain'; }).reduce(function (a, n) { return a + (n.total || 0); }, 0);
       var nLoneN = nodes.filter(function (n) { return n.kind !== 'core' && !n.deg; }).length;
       var chips = [
@@ -845,7 +877,7 @@ renderers.neuron = (body, meta, head) => {
         { t: '共享 ' + nDocN },
         { t: '数据源 ' + nSrcN },
         { t: '提交链 ' + nChainN + ' 文件 / ' + nAnchorN + ' 锚点' },
-        { t: '项目 ' + nProjN },
+        { t: '项目 ' + nProjN + (nProMemDocs ? (' · 项目记忆 ' + nProMemDocs + ' 篇') : '') },
         { t: '主题 ' + nTopics },
         { t: '联想边 ' + nAssoc },
         { t: '连线 ' + edges.length },
@@ -874,7 +906,7 @@ renderers.neuron = (body, meta, head) => {
           stat.appendChild(el('span', 'kneu-seg' + (c.cls || ''), c.t));
         }
       });
-      stat.title = '数据源：引擎\\场景记忆\\_共享记忆（索引/项目/记忆地图/提交链）+ .dsh\\skills 目录'
+      stat.title = '数据源：引擎\\场景记忆\\_共享记忆（索引/项目/记忆地图/提交链）+ 各项目 memory\\_索引.json（项目记忆卫星/下钻）+ .dsh\\skills 目录'
         + ' · 核对时间 ' + new Date().toLocaleString('zh-CN', { hour12: false });
     }).catch(function (e) {
       stat.textContent = '读不到共享记忆：' + ((e && e.message) || e);
@@ -889,12 +921,13 @@ renderers.neuron = (body, meta, head) => {
   function layout() {
     var n = nodes.length;
     if (!n) return;
-    var R_KIND = { core: 13, area: 10, project: 6.6, topic: 6.8, memory: 5.2, skill: 4.8, source: 4.8, chain: 4.2, doc: 7, shareddoc: 6.4, petal: 7.5 };
-    var TIER = { core: 0, doc: 120, source: 170, area: 285, topic: 330, project: 350, memory: 380, skill: 445, chain: 475, shareddoc: 320, memcat: 150, memdoc: 285, drillproj: 0, petal: 90 };
-    var W_KIND = { area: 0.24, source: 0.30, skill: 0.55, project: 0.80, memory: 0.85, dep: 1.0, chain: 0.45, doc: 0.40, assoc: 0.90, petal: 0.95 };
-    // 1. 半径：场景按正文体量；其余按节点类型
+    var R_KIND = { core: 13, area: 10, project: 6.6, topic: 6.8, memory: 5.2, promem: 5.6, skill: 4.8, source: 4.8, chain: 4.2, doc: 7, shareddoc: 6.4, petal: 7.5 };
+    var TIER = { core: 0, doc: 120, source: 170, area: 285, topic: 330, project: 350, memory: 380, promem: 395, skill: 445, chain: 475, shareddoc: 320, memcat: 150, memdoc: 285, drillproj: 0, petal: 90 };
+    var W_KIND = { area: 0.24, source: 0.30, skill: 0.55, project: 0.80, memory: 0.85, promem: 1.0, dep: 1.0, chain: 0.45, doc: 0.40, assoc: 0.90, petal: 0.95 };
+    // 1. 半径：场景按正文体量；项目记忆按篇数；其余按节点类型
     nodes.forEach(function (x) {
       if (x.kind === 'area') x.r = 9 + Math.min(6, Math.sqrt((x.size || 0) / 900));
+      else if (x.kind === 'promem') x.r = 5.2 + Math.min(3.2, Math.sqrt(x.docCount || 0) / 2.2);
       else x.r = R_KIND[x.kind] || 5;
     });
     // 2. 初值：黄金角球面（确定性），层级只给初始半径，最终形态交给力
@@ -1146,7 +1179,7 @@ renderers.neuron = (body, meta, head) => {
       return false;
     }
     // 只看记忆：留下的种类（内核/场景/私有记忆/提交链/共享文档）
-    var MEM_KINDS = { core: 1, area: 1, memory: 1, chain: 1, doc: 1, shareddoc: 1, topic: 1 };
+    var MEM_KINDS = { core: 1, area: 1, memory: 1, promem: 1, project: 1, chain: 1, doc: 1, shareddoc: 1, topic: 1 };
     function keep(n) { return drill ? true : (!onlyMem || !!MEM_KINDS[n.kind]); }
     function col(group) { return kcolor(group); }
     function safeR(n, ps) { var r = n.r * ps; return (isFinite(r) && r > 0) ? Math.max(1.6, r) : 1.6; }
@@ -1176,7 +1209,7 @@ renderers.neuron = (body, meta, head) => {
       if (s.e.kind === 'skill') alpha *= 0.55;
       if (dimmed(s.a) && dimmed(s.b)) alpha *= 0.25;
       // 线的颜色按类型分（记忆=近白/石板、项目=青、依赖=青蓝、联想=青绿、其余=蓝），一眼能分出关系
-      var lc = (s.e.kind === 'memory') ? C.edge.memory
+      var lc = (s.e.kind === 'memory' || s.e.kind === 'promem') ? C.edge.memory
         : (s.e.kind === 'project') ? C.edge.project
         : (s.e.kind === 'assoc') ? C.edge.project
         : (s.e.kind === 'dep') ? C.edge.dep : C.edge.other;
@@ -1415,7 +1448,8 @@ renderers.neuron = (body, meta, head) => {
       else if (labelMode === 1) show = true;
       else show = n.kind === 'core' || (hoverN && n.id === hoverN.id) || (selN && n.id === selN.id)
         || (q && !dimmed(n)) || (n.kind === 'area' && p.s > 0.55)
-        || (n.kind === 'project' && (n.id === sel || n.id === hover || (p.s > 1.05 && n.deg > 0)));
+        || (n.kind === 'project' && (n.id === sel || n.id === hover || (p.s > 1.05 && n.deg > 0)))
+        || (n.kind === 'promem' && (n.id === sel || n.id === hover || p.s > 0.62));
       if (show) {
         labelItems.push({
           node: n, p: p, r: r, dim: dimmed(n),
@@ -1431,7 +1465,7 @@ renderers.neuron = (body, meta, head) => {
     if (!items.length) return;
     var ctx = cv.getContext('2d');
     var C = kpal();
-    var PRI = { core: 0, drillproj: 0, area: 1, petal: 1.4, project: 2, topic: 2.5, memory: 3, chain: 4, shareddoc: 5, memcat: 5, skill: 6, source: 7, doc: 8, memdoc: 9 };
+    var PRI = { core: 0, drillproj: 0, area: 1, petal: 1.4, project: 2, topic: 2.5, promem: 3.2, memory: 3, chain: 4, shareddoc: 5, memcat: 5, skill: 6, source: 7, doc: 8, memdoc: 9 };
     // 已占位方框：节点胞体全算（标签不许压住别的节点），HUD 那条也留出来
     var boxes = [{ x1: -1, x2: W, y1: -1, y2: 44 }];
     list.forEach(function (it) {
@@ -1670,7 +1704,17 @@ renderers.neuron = (body, meta, head) => {
       actsM.appendChild(bDirM); actsM.appendChild(bCpM);
       detail.appendChild(actsM);
     }
-    if (n.kind === 'project') detail.appendChild(el('div', 'kneu-ds', '双击进入项目记忆（分类 → 文档）'));
+    if (n.kind === 'project') {
+      detail.appendChild(el('div', 'kneu-ds', n.docCount
+        ? ('项目记忆 ' + n.docCount + ' 篇 · 分类 ' + (n.docCatN || 0) + ' 个'
+          + (n.freshAt ? (' · 最近 ' + n.freshAt) : '') + '（双击进入分类 → 文档）')
+        : '双击进入项目记忆（分类 → 文档）'));
+    }
+    if (n.kind === 'promem') {
+      detail.appendChild(el('div', 'kneu-ds', '项目记忆 ' + n.docCount + ' 篇 · 分类 ' + (n.catCount || 0) + ' 个'
+        + (n.freshAt ? (' · 最近 ' + n.freshAt) : '')));
+      detail.appendChild(el('div', 'kneu-ds', '双击进入「分类 → 文档」；全局只画这一枚入口，文档不铺开'));
+    }
     (n.paths && n.paths.length ? n.paths : [n.path]).filter(Boolean).forEach(function (pp) {
       detail.appendChild(el('div', 'kneu-dp', pp));
     });
@@ -2079,6 +2123,12 @@ renderers.neuron = (body, meta, head) => {
       return;
     }
     if (n && n.kind === 'area' && n.sceneIndex) { ev.stopPropagation(); enterSceneDrill(n); return; }
+    if (n && n.kind === 'promem') {
+      // 项目记忆卫星没有自己的下钻：借它挂的那个项目节点走同一套「项目 → 分类 → 文档」
+      var pj = nodes.filter(function (x) { return x.id === n.projId; })[0];
+      if (pj) { ev.stopPropagation(); enterDrill(pj); }
+      return;
+    }
     if (n && n.kind === 'project') { ev.stopPropagation(); enterDrill(n); }
   }
 
@@ -2264,15 +2314,16 @@ renderers.neuron = (body, meta, head) => {
     bMem.classList.toggle('on', onlyMem);
     if (onlyMem) {
       statAll = stat.textContent;
-      var c = { area: 0, memory: 0, chain: 0, doc: 0, chainSeg: 0 };
+      var c = { area: 0, memory: 0, proMem: 0, chain: 0, doc: 0, chainSeg: 0 };
       nodes.forEach(function (n) {
         if (n.kind === 'area') c.area++;
         else if (n.kind === 'memory') c.memory++;
+        else if (n.kind === 'promem') c.proMem += (n.docCount || 0);
         else if (n.kind === 'chain') { c.chain++; c.chainSeg += (n.total || 0); }
         else if (n.kind === 'doc') c.doc++;
         else if (n.kind === 'shareddoc') c.doc++;
       });
-      stat.textContent = '只看记忆 · 场景 ' + c.area + ' · 私有记忆 ' + c.memory + ' · 提交链 ' + c.chain + ' 条/' + c.chainSeg + ' 段 · 共享 ' + c.doc;
+      stat.textContent = '只看记忆 · 场景 ' + c.area + ' · 私有记忆 ' + c.memory + ' · 项目记忆 ' + c.proMem + ' 篇 · 提交链 ' + c.chain + ' 条/' + c.chainSeg + ' 段 · 共享 ' + c.doc;
     } else if (statAll) {
       stat.textContent = statAll;
     }
@@ -2313,11 +2364,21 @@ renderers.neuron = (body, meta, head) => {
     if (disposed || refreshing) return;
     paintAutoHealth();
     if (drill && !drillScene) return;   // 项目下钻不打断（它的数据不在 场景目录）
-    readText(ROOT + '\\场景目录.json').then(function (txt) {
+    // 项目记忆索引（memory\_索引.json）一重写体量就变：和场景目录一样静默重读，别让图上停在旧篇数
+    var projIdx = projIdxPaths;
+    var projChanged = false;
+    Promise.all(projIdx.map(function (pp) { return statSize(pp); })).then(function (szs) {
+      var sig = szs.join(',');
+      projChanged = !!lastProjSig && sig !== lastProjSig;
+      lastProjSig = sig;
+    }).then(function () {
+      return readText(ROOT + '\\场景目录.json');
+    }).then(function (txt) {
       var data = null;
-      try { data = txt ? JSON.parse(txt) : null; } catch (e) { return; }
+      try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = null; }
       var gen = String((data && data.generatedAt) || '');
-      if (!gen || gen === lastSceneGen) return;
+      var genChanged = !!(gen && gen !== lastSceneGen);
+      if (!genChanged && !projChanged) return;
       var keepId = drillScene ? drillScene.id : '';
       var keepKey = keepId ? drillPageKey : '';
       refreshing = true;
