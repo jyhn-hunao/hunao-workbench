@@ -131,6 +131,7 @@ const MECHANISMS = {
     '右侧按钮也有 DSH 工具：维护 / 自动换 / 能力 → workbench_scene（配置读写，危险项要 confirm）；跑一次整理 / 巡检 → workbench_ops 的 maintenance_run（confirm=true）；新对话 → workbench_conversation',
     '归档 >180 天；被 定论.sources 或他条 evidence 引用的不搬',
     '项目记忆证据失效默认自动归档（不拦换会话/收工），待复核抽屉（mem-review）人点才写：保持归档 / 恢复 / 打开',
+    '记忆条目可纠错（2026-11-30）：「记忆条目」抽屉（mem-entries）按场景管 决策/坑/通知 分条——查看原文、改标题与正文（留 .bak）、软删进 回收站\\ 可恢复、清空才永久删除（两步确认）；只人工纠错，不手工新增（新增走自动流水线 + 写 --类 决策|坑）',
     '技能进化（2026-11-26）：四根技能（project-dsh / project-agents / user-dsh / user-agents）管理 + 自进化；采集器按轮打分落 技能进化\\待复盘，工具是 ledger 唯一写入口（hash 栅栏 + 版本 + 回收站），改 SKILL.md 前先回测，面板「技能进化台」（skills-board）六个页签',
     '技能写操作一律过 hash 栅栏：别处改过就拒写，不覆盖；删除进回收站可还原，不回滚到「没有」'
   ],

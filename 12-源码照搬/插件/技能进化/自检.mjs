@@ -36,7 +36,7 @@ mod.apply(ctx)
 ok('挂了 session/event', handlers.length === 1, String(handlers.length))
 ok('启动日志有已挂载', logs.some((l) => l.includes('已挂载')), logs.join(' | '))
 
-const session = { id: 'session-abcdef12-3456-7890-abcd-ef1234567890' }
+const session = { id: 'session-00000000-0000-0000-0000-000000000000' }
 const emit = (type, data) => { for (const h of handlers) h(session, { type, data }) }
 
 let seq = 0

@@ -2219,6 +2219,221 @@ function cmdTidy(arg) {
   return 0
 }
 
+/* --------------------------------------------------- 记忆条目：纠错 / 软删 / 回收站（2026-11-30）
+//  用户偏好「记忆自动采集、人工只做纠错」：这里不提供手工新增（新增走自动流水线 + 写 --类 决策|坑），
+//  只提供三件事：① 纠错（改标题 / 要点 / 正文，原文件留 .bak）② 软删（进 回收站\，可恢复）③ 回收站（列 / 恢复 / 清空）。
+//  软删 ≠ 整理搬 归档\：归档是"旧了自动留档"，回收站是"错了人删"；回收站条目不进索引、不召回。
+*/
+
+const TRASH_DIR = '回收站'
+const TRASH_MANIFEST = '_清单.json'
+
+/** 把 rel（决策\xx.md）解析到 <场景目录>\决策\xx.md；只允许 KINDS 一层，拒绝越界 / 目录 / 非 md */
+function entryResolve(dir, rel) {
+  const r = String(rel || '').replace(/\//g, path.sep).trim()
+  if (!r || r.includes('..') || path.isAbsolute(r)) return { err: '路径不对：' + rel }
+  const seg = r.split(/[\\/]+/).filter(Boolean)
+  if (seg.length !== 2 || !KINDS.includes(seg[0]) || !seg[1].endsWith('.md')) return { err: '只收 决策\\ / 坑\\ / 通知\\ 下的一层 .md：' + rel }
+  const abs = path.join(dir, seg[0], seg[1])
+  if (!fs.existsSync(abs)) return { err: '条目不存在：' + rel }
+  const st = fs.lstatSync(abs)
+  if (st.isSymbolicLink() || !st.isFile()) return { err: '不是普通文件：' + rel }
+  return { kind: seg[0], file: seg[1], abs, rel: seg[0] + '\\' + seg[1] }
+}
+
+function trashDirOf(dir) { return path.join(dir, TRASH_DIR) }
+function trashManifestOf(dir) { return path.join(trashDirOf(dir), TRASH_MANIFEST) }
+
+function readTrash(dir) {
+  try {
+    const j = JSON.parse(fs.readFileSync(trashManifestOf(dir), 'utf8'))
+    return Array.isArray(j.items) ? j.items : []
+  } catch { return [] }
+}
+
+function writeTrash(dir, items) {
+  fs.mkdirSync(trashDirOf(dir), { recursive: true })
+  fs.writeFileSync(trashManifestOf(dir), JSON.stringify({ items }, null, 2) + '\n', 'utf8')
+}
+
+/** 重算 §五 下标（保留「原 §五 未归类条目」的旧备注），不动其它节 */
+function refreshPointer(dir, note) {
+  const mainPath = path.join(dir, '场景私有记忆.md')
+  if (!fs.existsSync(mainPath)) return
+  const text = fs.readFileSync(mainPath, 'utf8')
+  const sec = sectionOf(text, '五|坑与决策')
+  if (!sec) return
+  const keepLines = []
+  const km = sec.body.match(/### 原 §五 未归类条目[^\r\n]*\r?\n([\s\S]*)$/)
+  if (km) km[1].split(/\r?\n/).map((s) => s.trim()).filter(Boolean).forEach((s) => keepLines.push(s))
+  const lines = text.split(/\r?\n/)
+  fs.writeFileSync(mainPath, lines.slice(0, sec.start).join('\r\n') + '\r\n' + renderPointerSec(dir, note, keepLines) + lines.slice(sec.end).join('\r\n'), 'utf8')
+}
+
+function cmdEntries(arg) {
+  const name = findSceneDir(arg) || arg
+  const dir = path.join(MEMROOT, name)
+  if (!fs.existsSync(dir)) { console.error('✗ 找不到场景目录：' + arg); return 2 }
+  const items = []
+  for (const k of KINDS) for (const f of kindFiles(dir, k)) {
+    const abs = path.join(dir, k, f)
+    items.push({ rel: k + '\\' + f, kind: k, file: f, title: titleOf(abs), date: (f.match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || '', size: fs.statSync(abs).size, points: bulletsOfFile(abs).length })
+  }
+  items.sort((a, b) => String(b.date).localeCompare(String(a.date)) || a.kind.localeCompare(b.kind))
+  if (argv.includes('--json')) { console.log(JSON.stringify({ ok: true, scene: name, items, trash: readTrash(dir).length })); return 0 }
+  if (!items.length) { console.log(name + '：没有分条记忆（决策 / 坑 / 通知 都是空的）'); return 0 }
+  items.forEach((it) => console.log('  ' + it.rel + '  ' + (it.points ? it.points + ' 点 · ' : '') + it.title))
+  console.log('\n共 ' + items.length + ' 条；回收站 ' + readTrash(dir).length + ' 条')
+  return 0
+}
+
+function cmdReadEntry(arg) {
+  const name = findSceneDir(arg) || arg
+  const dir = path.join(MEMROOT, name)
+  if (!fs.existsSync(dir)) { console.error('✗ 找不到场景目录：' + arg); return 2 }
+  const rel = (val('--路径') || val('--rel') || '').trim()
+  const r = entryResolve(dir, rel)
+  if (r.err) { console.error('✗ ' + r.err); return 2 }
+  const text = fs.readFileSync(r.abs, 'utf8')
+  if (argv.includes('--json')) { console.log(JSON.stringify({ ok: true, rel: r.rel, kind: r.kind, title: titleOf(r.abs), text })); return 0 }
+  console.log(text)
+  return 0
+}
+
+function cmdEditEntry(arg) {
+  const name = findSceneDir(arg) || arg
+  const dir = path.join(MEMROOT, name)
+  if (!fs.existsSync(dir)) { console.error('✗ 找不到场景目录：' + arg); return 2 }
+  const rel = (val('--路径') || val('--rel') || '').trim()
+  const r = entryResolve(dir, rel)
+  if (r.err) { console.error('✗ ' + r.err); return 2 }
+  const newTitle = (val('--标题') || val('--title') || '').trim()
+  const bodyFile = val('--正文') || val('--body')
+  const points = val('--要点')
+  if (!newTitle && !bodyFile && !points) { console.error('✗ 至少要改一样：--标题 / --要点 / --正文'); return 2 }
+  if (newTitle && !slugOf(newTitle)) { console.error('✗ 标题全是符号，改不出有效文件名：' + newTitle); return 2 }
+  const orig = fs.readFileSync(r.abs, 'utf8')
+  const oldTitle = titleOf(r.abs)
+  const title = newTitle || oldTitle
+  let body = null
+  if (bodyFile) {
+    if (!fs.existsSync(path.resolve(bodyFile))) { console.error('✗ 正文文件不存在：' + bodyFile); return 2 }
+    body = fs.readFileSync(path.resolve(bodyFile), 'utf8').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '')
+  } else if (points) {
+    body = '## 要点\r\n' + points.split('|').map((s) => s.trim()).filter(Boolean).map((s) => '- ' + s).join('\r\n')
+  }
+  if (body != null) body = body.replace(/^\s*#\s+[^\r\n]*\r?\n/, '').trim().replace(/\r?\n/g, '\r\n')
+  const keepFm = fmOfText(orig).split(/\r?\n/).filter((l) => l && !/^title:\s*/.test(l))
+  const fmOut = ['---', 'title: ' + title].concat(keepFm).concat(['---']).join('\r\n')
+  const bodyOut = body != null ? body : orig.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').replace(/^\s*#\s+[^\r\n]*\r?\n/, '').trim()
+  const text = fmOut + '\r\n\r\n# ' + title + '\r\n\r\n' + bodyOut + '\r\n'
+  fs.writeFileSync(r.abs + '.bak', orig, 'utf8')
+  let file = r.file
+  const renamed = newTitle && slugOf(newTitle) !== slugOf(oldTitle)
+  if (renamed) {
+    const d = (r.file.match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || dayStr()
+    let nf = d + '-' + slugOf(title) + '.md'
+    let n = 1
+    while (fs.existsSync(path.join(dir, r.kind, nf))) nf = d + '-' + slugOf(title) + '-' + (++n) + '.md'
+    fs.unlinkSync(r.abs)
+    file = nf
+    fs.writeFileSync(path.join(dir, r.kind, nf), text, 'utf8')
+    indexAdd(dir, r.kind + '\\' + nf, title)
+  } else {
+    fs.writeFileSync(r.abs, text, 'utf8')
+  }
+  cmdIndex(name, true)
+  refreshPointer(dir, '条目已纠错' + (renamed ? '（标题改了）' : '') + '。')
+  if (argv.includes('--json')) { console.log(JSON.stringify({ ok: true, rel: r.kind + '\\' + file, title, renamed })); return 0 }
+  console.log('✓ 已改：' + r.kind + '\\' + file + '（原文件留 .bak）')
+  return 0
+}
+
+function cmdSoftDelete(arg) {
+  const name = findSceneDir(arg) || arg
+  const dir = path.join(MEMROOT, name)
+  if (!fs.existsSync(dir)) { console.error('✗ 找不到场景目录：' + arg); return 2 }
+  const rel = (val('--路径') || val('--rel') || '').trim()
+  const reason = (val('--原因') || val('--reason') || '').trim().slice(0, 200)
+  const r = entryResolve(dir, rel)
+  if (r.err) { console.error('✗ ' + r.err); return 2 }
+  const items = readTrash(dir)
+  if (items.some((x) => x.rel === r.rel)) { console.error('✗ 这条已在回收站：' + r.rel); return 1 }
+  fs.mkdirSync(path.join(trashDirOf(dir), r.kind), { recursive: true })
+  const dest = path.join(trashDirOf(dir), r.kind, r.file)
+  if (fs.existsSync(dest)) { console.error('✗ 回收站已有同名文件：' + r.rel + '（先恢复或清空再删）'); return 1 }
+  fs.renameSync(r.abs, dest)
+  items.push({ kind: r.kind, file: r.file, rel: r.rel, at: dayStr(), reason })
+  writeTrash(dir, items)
+  cmdIndex(name, true)
+  refreshPointer(dir, '已软删 ' + r.rel + (reason ? '（' + reason + '）' : '') + '，进 回收站\\。')
+  if (argv.includes('--json')) { console.log(JSON.stringify({ ok: true, rel: r.rel })); return 0 }
+  console.log('✓ 已软删进 回收站\\：' + r.rel + (reason ? '（' + reason + '）' : ''))
+  return 0
+}
+
+function cmdTrash(arg) {
+  const name = findSceneDir(arg) || arg
+  const dir = path.join(MEMROOT, name)
+  if (!fs.existsSync(dir)) { console.error('✗ 找不到场景目录：' + arg); return 2 }
+  const items = readTrash(dir)
+  if (argv.includes('--json')) { console.log(JSON.stringify({ ok: true, scene: name, items })); return 0 }
+  if (!items.length) { console.log(name + '：回收站是空的'); return 0 }
+  items.forEach((it) => console.log('  ' + it.rel + '  ' + it.at + (it.reason ? '  ' + it.reason : '')))
+  console.log('\n共 ' + items.length + ' 条')
+  return 0
+}
+
+function cmdRestore(arg) {
+  const name = findSceneDir(arg) || arg
+  const dir = path.join(MEMROOT, name)
+  if (!fs.existsSync(dir)) { console.error('✗ 找不到场景目录：' + arg); return 2 }
+  const rel = (val('--路径') || val('--rel') || '').trim()
+  const items = readTrash(dir)
+  const it = items.find((x) => x.rel === rel)
+  if (!it) { console.error('✗ 回收站里没有：' + rel); return 2 }
+  const src = path.join(trashDirOf(dir), it.kind, it.file)
+  if (!fs.existsSync(src)) { console.error('✗ 回收站文件丢了：' + rel + '（清单里有，文件不在）'); return 2 }
+  const dest = path.join(dir, it.kind, it.file)
+  if (fs.existsSync(dest)) { console.error('✗ 原位置已有同名文件：' + rel + '（先把活文档改名再恢复）'); return 1 }
+  fs.renameSync(src, dest)
+  writeTrash(dir, items.filter((x) => x.rel !== rel))
+  cmdIndex(name, true)
+  refreshPointer(dir, '已从回收站恢复 ' + rel + '。')
+  if (argv.includes('--json')) { console.log(JSON.stringify({ ok: true, rel })); return 0 }
+  console.log('✓ 已恢复：' + rel)
+  return 0
+}
+
+function cmdPurgeTrash(arg) {
+  const name = findSceneDir(arg) || arg
+  const dir = path.join(MEMROOT, name)
+  if (!fs.existsSync(dir)) { console.error('✗ 找不到场景目录：' + arg); return 2 }
+  const items = readTrash(dir)
+  if (!items.length) { console.log(name + '：回收站是空的，没什么可清'); return 0 }
+  if (flagOn('--dry')) { console.log('[dry] 将永久删除 ' + items.length + ' 条回收站条目（不可恢复）：'); items.forEach((x) => console.log('  ' + x.rel)); return 0 }
+  for (const it of items) { const p = path.join(trashDirOf(dir), it.kind, it.file); if (fs.existsSync(p)) fs.unlinkSync(p) }
+  writeTrash(dir, [])
+  if (argv.includes('--json')) { console.log(JSON.stringify({ ok: true, purged: items.length })); return 0 }
+  console.log('✓ 已永久删除 ' + items.length + ' 条（不可恢复）')
+  return 0
+}
+
+function cmdSceneList() {
+  const dirs = fs.existsSync(MEMROOT) ? fs.readdirSync(MEMROOT, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('_')).map((e) => e.name) : []
+  const reg = readSceneReg().scenes || []
+  const out = dirs.map((name) => {
+    const sc = reg.find((x) => x.name === name) || {}
+    const dir = path.join(MEMROOT, name)
+    let n = 0
+    for (const k of KINDS) n += kindFiles(dir, k).length
+    return { name, id: String(sc.id || ''), entries: n, trash: readTrash(dir).length }
+  }).sort((a, b) => a.name.localeCompare(b.name, 'zh'))
+  if (argv.includes('--json')) { console.log(JSON.stringify({ ok: true, scenes: out })); return 0 }
+  out.forEach((s) => console.log('  ' + s.name + (s.id ? '  [' + s.id + ']' : '') + '  分条 ' + s.entries + ' · 回收站 ' + s.trash))
+  console.log('\n共 ' + out.length + ' 个场景')
+  return 0
+}
 /* ------------------------------------------------------------------ 入口 */
 
 const argv = process.argv.slice(2)
@@ -2267,7 +2482,7 @@ if (cmd === 'check' && argv.includes('--all')) {
 }
 
 // `索引 --all` / `沉淀 --all` / `召回 --all` 不需要 --场景
-if (!arg && !(argv.includes('--all') && ['索引', 'index', '沉淀', 'distill', '召回', 'recall'].includes(cmd))) { console.error('用法：node 场景记忆.mjs <init|stamp|交接|check|list|读|写|待确认|确认|收工|拆|整理|索引|沉淀|召回> --场景 <目录名>（索引/check/沉淀/召回 支持 --all）'); process.exit(2) }
+if (!arg && !(argv.includes('--all') && ['索引', 'index', '沉淀', 'distill', '召回', 'recall'].includes(cmd)) && !['场景清单', 'scenes'].includes(cmd)) { console.error('用法：node 场景记忆.mjs <init|stamp|交接|check|list|读|写|条目|读条目|改|软删|回收站|恢复|清空回收站|待确认|确认|收工|拆|整理|索引|沉淀|召回> --场景 <目录名>（索引/check/沉淀/召回 支持 --all）'); process.exit(2) }
 
 if (cmd === 'list') process.exit(0)
 if (cmd === 'init') process.exit(cmdInit(arg))
@@ -2291,5 +2506,14 @@ if (cmd === 'check') {
   if (ex && ex.handler === 'oa') process.exit(cmdCheckOa())
   process.exit(cmdCheck(findSceneDir(arg) || arg))
 }
+// 2026-11-30：记忆条目——纠错 / 软删 / 回收站（人工只纠错，不手工新增）
+if (cmd === '场景清单' || cmd === 'scenes') process.exit(cmdSceneList())
+if (cmd === '条目' || cmd === 'entries') process.exit(cmdEntries(arg))
+if (cmd === '读条目' || cmd === 'entry-read') process.exit(cmdReadEntry(arg))
+if (cmd === '改' || cmd === 'edit') process.exit(cmdEditEntry(arg))
+if (cmd === '软删' || cmd === 'softdelete') process.exit(cmdSoftDelete(arg))
+if (cmd === '回收站' || cmd === 'trash') process.exit(cmdTrash(arg))
+if (cmd === '恢复' || cmd === 'restore') process.exit(cmdRestore(arg))
+if (cmd === '清空回收站' || cmd === 'purge-trash') process.exit(cmdPurgeTrash(arg))
 console.error('未知命令：' + cmd)
 process.exit(2)

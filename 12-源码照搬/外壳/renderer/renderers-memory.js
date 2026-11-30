@@ -1,6 +1,6 @@
 // 渲染分区 · memory（从 renderers.js 拆出 · 2026-11-27 · M2）
 //
-// 本组面板：mem-review · mem-inject · skills-board
+// 本组面板：mem-review · mem-inject · mem-decay · mem-entries · skills-board
 // 为什么按领域一个文件：renderers.js 已 2.9 万行，改一个面板就是一整文件 diff；
 //   同领域的面板一起改、一起 review、一起回滚，比一个类型一个碎文件好找。
 //
@@ -2587,5 +2587,314 @@ renderers['mem-decay'] = (body, meta, head) => {
   paintDetail();
   load(true);
 
+  return () => { disposed = true; };
+};
+
+/* ══════════════════════════════════════════════════════════════════
+   记忆 · 记忆条目（type = "mem-entries"，右侧抽屉，2026-11-30）
+   为什么要有这块：分条记忆（决策/坑/通知）一直只能靠命令行 写/整理 维护，
+   界面只有只读的神经元图。这里补「人工纠错 / 软删 / 回收站」——
+   按用户偏好「记忆自动采集、人工只做纠错」，不提供手工新增。
+   写操作全部走 工具\场景记忆.mjs（条目/读条目/改/软删/回收站/恢复/清空回收站），
+   渲染层不自己动文件；软删进 回收站\，可恢复，清空才永久删除（两步确认）。
+   ══════════════════════════════════════════════════════════════════ */
+
+renderers['mem-entries'] = (body, meta, head) => {
+  body.classList.add('mement-body');
+  body.innerHTML = '';
+
+  const A = window.app && window.app.memEntries;
+  if (!A || typeof A.list !== 'function') {
+    body.appendChild(el('div', 'mement-empty', '这个宿主没有「记忆条目」接口（preload / main 还是旧的）—— 重启一次工作台。'));
+    return () => {};
+  }
+
+  let disposed = false;
+  let scenes = [];
+  let curScene = '';
+  let mode = 'entries';
+  let items = [];
+  let detail = null;
+  let editing = null;
+  let deleting = null;
+  let purging = false;
+
+  function toast(msg, bad) { try { window.__tbsToast(msg, !!bad, bad ? 8000 : 2500); } catch (e) { wbWarn(e, 'memEntries.toast'); } }
+
+  const bar = el('div', 'mement-bar');
+  const sel = el('select', 'mement-select');
+  sel.title = '选要管理的记忆场景';
+  const bEntries = el('button', 'memrv-btn', '条目');
+  bEntries.type = 'button';
+  const bTrash = el('button', 'memrv-btn', '回收站');
+  bTrash.type = 'button';
+  const bRefresh = el('button', 'memrv-btn', '刷新');
+  bRefresh.type = 'button';
+  const sum = el('div', 'memrv-sum', '读取中…');
+  bar.appendChild(sel); bar.appendChild(bEntries); bar.appendChild(bTrash); bar.appendChild(sum); bar.appendChild(bRefresh);
+
+  const content = el('div', 'mement-content');
+  body.appendChild(bar);
+  body.appendChild(content);
+
+  function setMode(m) {
+    if (mode === m) return;
+    mode = m;
+    bEntries.classList.toggle('is-on', mode === 'entries');
+    bTrash.classList.toggle('is-on', mode === 'trash');
+    detail = null; editing = null; deleting = null; purging = false;
+    load();
+  }
+
+  function pickScene() {
+    curScene = sel.value;
+    detail = null; editing = null; deleting = null; purging = false;
+    load();
+  }
+
+  async function load() {
+    if (disposed) return;
+    let r = null;
+    try {
+      r = mode === 'trash' ? await A.trash({ scene: curScene }) : await A.list({ scene: curScene });
+    } catch (e) { r = null; }
+    if (disposed) return;
+    items = (r && r.ok && Array.isArray(r.items)) ? r.items : [];
+    if (mode === 'trash') sum.textContent = '回收站 ' + items.length + ' 条 · ' + (curScene || '—');
+    else sum.textContent = '分条 ' + items.length + ' 条 · 回收站 ' + ((r && r.trash) || 0) + ' · ' + (curScene || '—');
+    render();
+  }
+
+  async function loadScenes() {
+    let r = null;
+    try { r = await A.scenes(); } catch (e) { r = null; }
+    scenes = ((r && r.ok && r.scenes) || []).filter((s) => s && s.id);
+    const keep = curScene;
+    sel.innerHTML = '';
+    scenes.forEach((s) => {
+      const op = el('option', '', s.name + '（' + s.entries + '）');
+      op.value = s.name;
+      sel.appendChild(op);
+    });
+    curScene = keep && scenes.some((s) => s.name === keep) ? keep : (scenes.length ? scenes[0].name : '');
+    sel.value = curScene;
+    if (!scenes.length) {
+      sum.textContent = '没有可管理的场景';
+      content.innerHTML = '';
+      content.appendChild(el('div', 'mement-empty', '没有找到任何带场景 json 的记忆目录。'));
+      return;
+    }
+    load();
+  }
+
+  function render() {
+    content.innerHTML = '';
+    if (detail) { renderDetail(); return; }
+    if (editing) renderEdit();
+    else if (deleting) renderDelete();
+    if (purging && mode === 'trash') renderPurge();
+    renderList();
+  }
+
+  function renderList() {
+    if (!items.length) {
+      content.appendChild(el('div', 'mement-empty', mode === 'trash' ? '回收站是空的：软删的条目先到这儿，可恢复；清空才永久删除。' : '这个场景没有分条记忆（决策 / 坑 / 通知 都是空的）。'));
+      return;
+    }
+    const l = el('div', 'mement-list');
+    items.forEach((it) => l.appendChild(mode === 'trash' ? trashRow(it) : entryRow(it)));
+    content.appendChild(l);
+  }
+
+  function entryRow(it) {
+    const row = el('div', 'mement-row');
+    const main = el('div', 'mement-main');
+    const l1 = el('div', 'mement-l1');
+    l1.appendChild(el('span', 'mement-kind', it.kind));
+    l1.appendChild(el('b', 'mement-title', it.title));
+    main.appendChild(l1);
+    main.appendChild(el('div', 'mement-l2', (it.date || '') + (it.points ? ' · ' + it.points + ' 点' : '') + ' · ' + it.size + ' B'));
+    row.appendChild(main);
+    const acts = el('div', 'mement-acts');
+    const bView = el('button', 'memrv-btn memrv-ghost', '查看');
+    bView.type = 'button';
+    bView.addEventListener('click', () => openDetail(it));
+    const bEdit = el('button', 'memrv-btn memrv-restore', '纠错');
+    bEdit.type = 'button';
+    bEdit.addEventListener('click', () => openEdit(it));
+    const bDel = el('button', 'memrv-btn memrv-keep', '软删');
+    bDel.type = 'button';
+    bDel.addEventListener('click', () => { deleting = { rel: it.rel, title: it.title }; render(); });
+    acts.appendChild(bView); acts.appendChild(bEdit); acts.appendChild(bDel);
+    row.appendChild(acts);
+    return row;
+  }
+
+  function trashRow(it) {
+    const row = el('div', 'mement-row');
+    const main = el('div', 'mement-main');
+    const l1 = el('div', 'mement-l1');
+    l1.appendChild(el('span', 'mement-kind', it.kind));
+    l1.appendChild(el('b', 'mement-title', it.rel));
+    main.appendChild(l1);
+    main.appendChild(el('div', 'mement-l2', (it.at || '') + (it.reason ? ' · ' + it.reason : '')));
+    row.appendChild(main);
+    const acts = el('div', 'mement-acts');
+    const bRestore = el('button', 'memrv-btn memrv-restore', '恢复');
+    bRestore.type = 'button';
+    bRestore.addEventListener('click', () => doRestore(it.rel));
+    acts.appendChild(bRestore);
+    row.appendChild(acts);
+    return row;
+  }
+
+  function bodyOfText(text) {
+    let t = String(text || '').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
+    t = t.replace(/^\s*#\s+[^\r\n]*\r?\n/, '');
+    return t.trim();
+  }
+
+  async function openDetail(it) {
+    let r = null;
+    try { r = await A.read({ scene: curScene, rel: it.rel }); } catch (e) { r = null; }
+    if (!r || !r.ok) { toast('读条目没成：' + ((r && r.err) || '未知'), true); return; }
+    detail = { rel: it.rel, title: r.title, text: r.text };
+    render();
+  }
+
+  function renderDetail() {
+    const box = el('div', 'mement-detail');
+    const top = el('div', 'mement-detail-head');
+    const bBack = el('button', 'memrv-btn', '← 返回');
+    bBack.type = 'button';
+    bBack.addEventListener('click', () => { detail = null; render(); });
+    top.appendChild(bBack);
+    top.appendChild(el('b', 'mement-detail-title', detail.title));
+    box.appendChild(top);
+    const pre = el('pre', 'mement-pre');
+    pre.textContent = detail.text;
+    box.appendChild(pre);
+    content.appendChild(box);
+  }
+
+  async function openEdit(it) {
+    let r = null;
+    try { r = await A.read({ scene: curScene, rel: it.rel }); } catch (e) { r = null; }
+    if (!r || !r.ok) { toast('读条目没成：' + ((r && r.err) || '未知'), true); return; }
+    editing = { rel: it.rel, title: r.title, body: bodyOfText(r.text) };
+    render();
+  }
+
+  function renderEdit() {
+    const box = el('div', 'mement-form');
+    box.appendChild(el('div', 'mement-form-head', '纠错 · ' + editing.rel + '（保存后原文件留 .bak）'));
+    const f1 = el('div', 'mement-field');
+    f1.appendChild(el('span', 'mement-flabel', '标题'));
+    const iTitle = el('input', 'mement-input');
+    iTitle.value = editing.title || '';
+    iTitle.maxLength = 120;
+    f1.appendChild(iTitle);
+    box.appendChild(f1);
+    const f2 = el('div', 'mement-field');
+    f2.appendChild(el('span', 'mement-flabel', '正文'));
+    const ta = el('textarea', 'mement-input mement-ta');
+    ta.rows = 10;
+    ta.value = editing.body || '';
+    f2.appendChild(ta);
+    box.appendChild(f2);
+    const acts = el('div', 'mement-form-acts');
+    const bSave = el('button', 'memrv-btn memrv-restore', '保存');
+    bSave.type = 'button';
+    bSave.addEventListener('click', () => doSave(iTitle, ta, bSave));
+    const bCancel = el('button', 'memrv-btn', '取消');
+    bCancel.type = 'button';
+    bCancel.addEventListener('click', () => { editing = null; render(); });
+    acts.appendChild(bSave); acts.appendChild(bCancel);
+    box.appendChild(acts);
+    content.appendChild(box);
+  }
+
+  async function doSave(iTitle, ta, btn) {
+    const title = (iTitle.value || '').trim();
+    const bodyText = ta.value || '';
+    if (!title) { toast('标题不能为空', true); return; }
+    if (!bodyText.trim()) { toast('正文不能为空', true); return; }
+    if (title === editing.title && bodyText === editing.body) { toast('没改任何内容'); return; }
+    btn.disabled = true;
+    let r = null;
+    try { r = await A.save({ scene: curScene, rel: editing.rel, title: title, body: bodyText }); } catch (e) { r = null; }
+    btn.disabled = false;
+    if (r && r.ok) { toast('已保存' + (r.renamed ? '（标题改了，文件名已跟着改）' : '')); editing = null; load(); }
+    else { toast('保存没成：' + ((r && r.err) || '未知'), true); }
+  }
+
+  function renderDelete() {
+    const box = el('div', 'mement-form');
+    box.appendChild(el('div', 'mement-form-head', '软删 · ' + deleting.title + '（进回收站，可恢复）'));
+    const f = el('div', 'mement-field');
+    f.appendChild(el('span', 'mement-flabel', '原因（可选）'));
+    const iReason = el('input', 'mement-input');
+    iReason.placeholder = '为什么删这条';
+    iReason.maxLength = 200;
+    f.appendChild(iReason);
+    box.appendChild(f);
+    const acts = el('div', 'mement-form-acts');
+    const bOk = el('button', 'memrv-btn memrv-keep', '确认进回收站');
+    bOk.type = 'button';
+    bOk.addEventListener('click', () => doRemove(iReason.value, bOk));
+    const bCancel = el('button', 'memrv-btn', '取消');
+    bCancel.type = 'button';
+    bCancel.addEventListener('click', () => { deleting = null; render(); });
+    acts.appendChild(bOk); acts.appendChild(bCancel);
+    box.appendChild(acts);
+    content.appendChild(box);
+  }
+
+  async function doRemove(reason, btn) {
+    btn.disabled = true;
+    let r = null;
+    try { r = await A.remove({ scene: curScene, rel: deleting.rel, reason: reason }); } catch (e) { r = null; }
+    btn.disabled = false;
+    if (r && r.ok) { toast('已软删进回收站'); deleting = null; load(); }
+    else { toast('软删没成：' + ((r && r.err) || '未知'), true); }
+  }
+
+  function renderPurge() {
+    const box = el('div', 'mement-form');
+    box.appendChild(el('div', 'mement-form-head', '清空回收站 · 会永久删除，不可恢复'));
+    const acts = el('div', 'mement-form-acts');
+    const bOk = el('button', 'memrv-btn memrv-keep', '确认永久删除');
+    bOk.type = 'button';
+    bOk.addEventListener('click', () => doPurge(bOk));
+    const bCancel = el('button', 'memrv-btn', '取消');
+    bCancel.type = 'button';
+    bCancel.addEventListener('click', () => { purging = false; render(); });
+    acts.appendChild(bOk); acts.appendChild(bCancel);
+    box.appendChild(acts);
+    content.appendChild(box);
+  }
+
+  async function doPurge(btn) {
+    btn.disabled = true;
+    let r = null;
+    try { r = await A.purge({ scene: curScene }); } catch (e) { r = null; }
+    btn.disabled = false;
+    if (r && r.ok) { toast('已清空回收站'); purging = false; load(); }
+    else { toast('清空没成：' + ((r && r.err) || '未知'), true); }
+  }
+
+  async function doRestore(rel) {
+    let r = null;
+    try { r = await A.restore({ scene: curScene, rel: rel }); } catch (e) { r = null; }
+    if (r && r.ok) { toast('已恢复'); load(); }
+    else { toast('恢复没成：' + ((r && r.err) || '未知'), true); }
+  }
+
+  bEntries.addEventListener('click', () => setMode('entries'));
+  bTrash.addEventListener('click', () => setMode('trash'));
+  bRefresh.addEventListener('click', () => load());
+  sel.addEventListener('change', pickScene);
+
+  loadScenes();
   return () => { disposed = true; };
 };

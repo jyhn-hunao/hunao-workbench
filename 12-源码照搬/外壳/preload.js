@@ -316,6 +316,18 @@ contextBridge.exposeInMainWorld('app', {
     act: (o) => ipcRenderer.invoke('mem-review:act', o || {}),
     open: (o) => ipcRenderer.invoke('mem-review:open', o || {})
   },
+  // ---- 记忆条目（2026-11-30）：纠错 / 软删 / 回收站，场景「记忆」的「记忆条目」抽屉用 ----
+  // 缺这个命名空间 = 主进程/预加载还是旧的 ⇒ 抽屉提示「重启一次工作台」。
+  memEntries: {
+    scenes: () => ipcRenderer.invoke('mem-entries:scenes'),
+    list: (o) => ipcRenderer.invoke('mem-entries:list', o || {}),
+    read: (o) => ipcRenderer.invoke('mem-entries:read', o || {}),
+    save: (o) => ipcRenderer.invoke('mem-entries:save', o || {}),
+    remove: (o) => ipcRenderer.invoke('mem-entries:remove', o || {}),
+    trash: (o) => ipcRenderer.invoke('mem-entries:trash', o || {}),
+    restore: (o) => ipcRenderer.invoke('mem-entries:restore', o || {}),
+    purge: (o) => ipcRenderer.invoke('mem-entries:purge', o || {})
+  },
   // ---- 技能进化（2026-11-26）：记忆场景「技能进化台」抽屉用 ----
   // 一个 call(action, opt) 走完所有动作（动作白名单在主进程，渲染层不能传任意命令）。
   // 缺这个命名空间 = 主进程/预加载还是旧的 ⇒ 抽屉提示「重启一次工作台」。
