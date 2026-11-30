@@ -27,7 +27,7 @@
 const path = require('path');
 const { createDatabase } = require('./数据库');
 
-// 会话 id 形如 session-22222222-2222-2222-2222-222222222222（老格式没有 session- 前缀，引擎按裸 id 认人）
+// 会话 id 形如 session-<uuid>（老格式没有 session- 前缀，引擎按裸 id 认人）
 const SESSION_ID_RE = /^session-[0-9a-fA-F][0-9a-fA-F-]{7,}$/;
 const BARE_ID_RE = /^[0-9a-fA-F][0-9a-fA-F-]{7,}$/;
 

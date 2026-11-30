@@ -56,6 +56,15 @@
   config:
     default: pet
 
+# ---- 2026-12-01 上下文总线：把各插件每轮注入合并成一条消息（工具\上下文总线.mjs 装）----
+# 必须排在最前：agent/pre-step 是瀑布，最先注册的插件最后处理，才收得齐各插件的 add()
+- insert:
+    - id: context-bus
+      name: "dsh-context-bus"
+      config:
+        mode: enforce
+        budget: 6800
+
 - insert:
     # ───────────────────── 全局：整台工作台的人格卡 ─────────────────────
     - id: workbench-persona
@@ -182,3 +191,7 @@
 - insert:
     - id: workbench-rail
       name: "dsh-workbench-rail"
+- id: ui-settings-general
+  name: "@deepseek-ai/dsh-client-ui-settings-general"
+  config:
+    welcomeNoticeVersion: 2026-09-28.1

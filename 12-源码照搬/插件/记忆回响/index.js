@@ -1108,6 +1108,8 @@ export function apply(ctx, config) {
   const skip = Array.isArray(config && config.skip) ? config.skip : []
   // 同一轮（会话#turn）只注入一次：引擎 0.2.1 的 turn 是数字，原来的 WeakSet 那套失效
   const turns = new Map()
+  // 2a. 上下文总线（可选）：每步现取，防服务重建；拿不到就走原来的 append
+  const busOf = () => { try { return typeof ctx.get === 'function' ? ctx.get('context-bus') : null } catch { return null } }
   // 0. 启动自证：壳只把 token 行转发进 server.log，所以另写一份 <DSH_HOME>/logs/memory-recall.log
   if (!NO_LOG) try {
     const dir = path.join(dshHome(), 'logs')
@@ -1141,6 +1143,18 @@ export function apply(ctx, config) {
           if (turns.size > 200) turns.delete(turns.keys().next().value)
         }
         noteInject(hit, 'shadow', text.length, null, { rel: relOut.rel.length, mem: 0 })
+        return downstream
+      }
+      // 2b. 先问上下文总线（2026-12-01）：接管了就只登记，由总线把它和别的插件合成一条消息；
+      //     拿不到总线（没装 / shadow）就往下走原来的 append，两边都能单独工作。
+      const bus = busOf()
+      if (bus && bus.add({ id: 'memory-recall', title: '记忆回想', text, priority: 10, meta: { scene: hit.scene, panel: hit.panel } })) {
+        if (turnKey) {
+          turns.set(turnKey, 1)
+          if (turns.size > 200) turns.delete(turns.keys().next().value)
+        }
+        const mem = reviewInjected(text, relOut.rel)
+        noteInject(hit, mode, text.length, null, { rel: relOut.rel.length, mem: mem, bus: 1 })
         return downstream
       }
       const msg = {

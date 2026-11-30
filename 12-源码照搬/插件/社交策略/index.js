@@ -865,6 +865,31 @@ export function apply(ctx, config) {
         return downstream
       }
 
+      // 先问上下文总线（2026-12-01）：接管了就只登记，由总线合并成一条
+      const bus = typeof ctx.get === 'function' ? ctx.get('context-bus') : null
+      if (bus && typeof bus.add === 'function' && bus.add({ id: 'social-policy', title: '关系与情绪', text, priority: 30, meta: { channel: entry.channel } })) {
+        if (turnKey) {
+          turns.set(turnKey, 1)
+          if (turns.size > 200) turns.delete(turns.keys().next().value)
+        }
+        writeStatus('inject', {
+          mode,
+          sessionId: sid,
+          channel: entry.channel,
+          chatType: entry.chatType,
+          chatId: entry.chatId,
+          title: entry.title,
+          chars: text.length,
+          people: built.relation.people,
+          mood: built.relation.mood,
+          relationChars: built.relation.chars,
+          stage: built.relation.stage
+        })
+        noteInject('inject', mode, entry, text.length, null, built.relation)
+        try { ctx.logger.info('[social-policy] 交给上下文总线（' + text.length + ' B）') } catch { /* logger 不可用 */ }
+        return downstream
+      }
+
       const msg = {
         id: randomUUID(),
         role: 'user',

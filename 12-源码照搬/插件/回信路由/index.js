@@ -282,6 +282,14 @@ export function apply(ctx, config) {
         return downstream
       }
 
+      // 2b. 先问上下文总线（2026-12-01）：接管了就只登记，由总线合并成一条
+      const bus = typeof ctx.get === 'function' ? ctx.get('context-bus') : null
+      if (bus && typeof bus.add === 'function' && bus.add({ id: 'reply-router', title: '回信路由', text: routeText(), priority: 15 })) {
+        markSeen(turnKey)
+        log('inject', { sessionId: sid, origin: where.origin, allow, bus: 1 })
+        return downstream
+      }
+
       const msg = {
         id: randomUUID(),
         role: 'user',
