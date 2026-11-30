@@ -162,7 +162,7 @@ function buildSpecs(ctx) {
       }
     ],
 
-    // 程序开发场景：端口（能改）；变更单 / 登记项目属于台账，已从按钮里撤掉（项目在「AI多项目管理」里接）
+    // 程序开发场景：端口（能改）；变更单 / 登记项目属于台账，已从按钮里撤掉（接项目走 `工具\接入项目.mjs`，2026-11-27 起「AI多项目管理」面板已下线）
     'code-dev': [
       {
         key: 'ports', kind: 'edit', title: '端口', desc: '引擎/站点/预览/网页版 AI 各自占哪个口', file: path.join(DSH, '机器配置.json'), danger: true, brief: ['ports.dsh', 'ports.site', 'ports.preview'],

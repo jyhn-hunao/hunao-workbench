@@ -26,6 +26,9 @@ import { port } from '../../工具/环境.mjs';
 import { engineTokens } from '../../工具/引擎token.mjs';
 // 2026-11-20：交接判定收敛到唯一实现（§〇 + 面板交接任一；收据优先，不再靠墙钟猜）
 import { RECEIPT_FLAG, evaluateHandoff } from '../../工具/交接闸门.mjs';
+// 2026-11-30：一个 agent 一条主会话 —— 换绑必须整台工作台一次改完（所有面板 + 定位卡 + 身份索引 + 当前场景）。
+//   只改被点的那一个面板，其余场景会继续指向已归档的旧会话（切过去就是空白页）。
+import { rebind as rebindMainSession } from './主会话绑.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PROJECT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -316,12 +319,19 @@ if (!checkOnly && !rotating) {
 // 校验场景 ↔ 会话对应关系（轮换模式跳过：轮换流程回写 json 后会以子进程再跑一次 --check）
 if (!rotating) {
 let bad = 0, checked = 0;
+// 2026-11-30：一个 agent 一条主会话 —— 所有 harness 面板必须绑同一条；
+//   以前每个场景各绑一条，换会话只改一个面板，其余很快漂到已归档的旧会话。
+const mainBindings = new Map();
 for (const sc of scenarios) {
   const panels = (sc.panels || []).filter(p => p.type === 'harness');
   for (const p of panels) {
     checked++;
     const wantTitle = String(p.sessionTitle || '').trim();
     const wantId = String(p.sessionId || '').trim();
+    if (wantId && wantId !== '__待填__') {
+      if (!mainBindings.has(wantId)) mainBindings.set(wantId, []);
+      mainBindings.get(wantId).push(String(sc.id || sc.file) + '·' + String(p.id || ''));
+    }
     const targets = (Array.isArray(p.pinTarget) ? p.pinTarget : (p.pinTarget ? [p.pinTarget] : [])).map(t => String(t).trim()).filter(Boolean);
     const idHit = wantId ? sessions.find(s => s.id === wantId || s.id === wantId.replace(/^session-/, '')) : null;
     const exact = wantTitle ? sessions.find(s => s.title === wantTitle) : null;
@@ -377,6 +387,17 @@ for (const sc of scenarios) {
     console.log((sc.id || sc.file) + ' · ' + p.id + '  面板「' + (p.title || '') + '」');
     console.log('    ' + verdict);
   }
+}
+if (mainBindings.size > 1) {
+  bad++;
+  console.log('✗ 一个 agent 只能有一条主会话，但 AI 面板绑了 ' + mainBindings.size + ' 条：');
+  for (const [sid, where] of mainBindings) {
+    console.log('    ' + sid + ' ← ' + where.join('、'));
+  }
+  console.log('    ⇒ 换会话后必须整台工作台一起改（跑 外壳\\scripts\\切换主会话.mjs，或重新换绑）。');
+} else if (mainBindings.size === 1) {
+  const [sid, where] = Array.from(mainBindings.entries())[0];
+  console.log('主会话统一 ✓ ' + sid.slice(0, 24) + '…（' + where.length + ' 个 AI 面板共用）');
 }
 if (!checked) { console.log('没有找到任何 harness 面板（AI 面板）'); }
 console.log('');
@@ -612,55 +633,28 @@ if (rotating && !STRAY) {
                 if (!seedSeen) say('    （3 秒内没看到轮次开始就取消了；开场消息通常已入队，侧边栏可能晚一点出现）');
                 say('  ' + (cx.status === 200 ? '✓' : '✗ HTTP ' + cx.status) + ' 已打断这轮（开场消息明令它别干活，所以这轮不会动任何东西）' + (cx.status === 200 && cx.j && cx.j.result && cx.j.result.value ? '（accepted=' + cx.j.result.value.accepted + '）' : ''));
               } else say('  （默认不写开场消息：交接由「记忆回响」插件每轮注入；侧边栏可能要等它被打开过才显示，--seed 恢复旧行为）');
-              // ⑤ 原子回写 json（先备份）
-              const bdir = path.join(root, 'data', 'scenario-backup');
-              fs.mkdirSync(bdir, { recursive: true });
-              const bfile = path.join(bdir, path.basename(hit.sc.__path) + '.' + Date.now() + '.bak.json');
-              fs.copyFileSync(hit.sc.__path, bfile);
-              pruneScenarioBackups(bdir, 10);   // 2026-11-12：只留最近 10 份，别让 backup 目录无限长
-              const obj = readJson(hit.sc.__path);
-              let patched = 0;
-              for (const p of (obj.panels || [])) {
-                if (p.type === 'harness' && p.id === hit.p.id) { p.sessionId = newId; patched++; }
+              // ⑤ 原子换绑（2026-11-30）：一个 agent 一条主会话 ⇒ 所有场景面板 + 定位卡 +
+              //    身份索引 + 当前场景一起改；任一失败整体回滚，绝不留「一半新、一半旧」。
+              //    --scenario 测试模式只改它所在的临时目录，并把当前场景那一步关掉（activeFile:false）。
+              const rb = rebindMainSession({
+                shellRoot: root,
+                scenariosDir: scenOverride ? path.dirname(scenOverride) : path.join(root, 'scenarios'),
+                activeFile: scenOverride ? false : path.join(root, 'data', '当前场景.json'),
+                oldId: oldId,
+                newId: newId,
+                newTitle: title,
+              });
+              if (!rb || !rb.ok) {
+                die((rb && rb.err) || '全局换绑失败 ⇒ 已回滚，旧会话仍在绑定');
+              } else {
+                say('  ✓ 复核：' + rb.changed.panels + ' 个面板 / ' + rb.changed.scenarioFiles
+                  + ' 份场景 json 一起指向 ' + newId + '「' + title + '」'
+                  + '；定位卡 ' + rb.changed.docs + ' 份、当前场景 ' + (rb.changed.active ? '已更新' : '未变')
+                  + '（备份 ' + path.relative(root, rb.backups || '') + '）');
               }
-              const tmp = hit.sc.__path + '.tmp';
-              fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n', 'utf8');
-              fs.renameSync(tmp, hit.sc.__path);
-              // ★2026-11-12（P0）：回写后**当场复核三处一致**，不一致就还原备份并报错 ——
-              //   不再出现「json 写了、界面却是别的会话」这种半成品状态。
-              {
-                const chk = readJson(hit.sc.__path) || {};
-                const nowP = (chk.panels || []).find((x) => x.id === hit.p.id) || {};
-                const same = String(nowP.sessionId || '') === String(newId) && String(nowP.sessionTitle || '') === String(title);
-                if (!same) {
-                  try { fs.copyFileSync(bfile, hit.sc.__path); } catch (e2) { /* 还原失败也要报错退出 */ }
-                  die('回写复核失败：json 里 ' + hit.p.id + ' 仍是「' + String(nowP.sessionId || '(空)') + ' / ' + String(nowP.sessionTitle || '') +
-                    '」，期望「' + newId + ' / ' + title + '」⇒ 已还原备份 ' + path.relative(root, bfile));
-                }
-                say('  ✓ 复核：json 面板 ' + hit.p.id + ' = ' + newId + ' 「' + title + '」');
-              }
-              say('  ✓ 已回写 ' + path.relative(root, hit.sc.__path) + '（改了 ' + patched + ' 处；备份 ' + path.relative(root, bfile) + '）');
-              // 2026-10-16 补（dg-dsh 派单 · 轮换后名册漂移）：**名册也要跟着改** ——
-              //   `scenarios\_场景身份索引.md` §二 那行是"这个面板绑哪条会话"的权威记载；以前只改 scenarios\*.json，
-              //   于是每次 --rotate 都留下"名册还写旧 id"的漂移（全量标准化体检因此报 2 条 ⛔：身份对不上 + 会话库里找不到）。
-              //   只改"同一行里既有旧 id、又有这个面板 id"的那一行 —— 免得误伤历史记录里提到的旧 id。
-              try {
-                const rp = path.join(root, 'scenarios', '_场景身份索引.md');
-                if (fs.existsSync(rp)) {
-                  const rl = fs.readFileSync(rp, 'utf8').split('\n');
-                  let rn = 0;
-                  const rl2 = rl.map((l) => {
-                    if (l.indexOf(oldId) < 0) return l;
-                    if (l.indexOf('`' + hit.p.id + '`') < 0) return l;
-                    rn++;
-                    return l.split(oldId).join(newId);
-                  });
-                  if (rn) { fs.writeFileSync(rp, rl2.join('\n'), 'utf8'); say('  ✓ 已同步名册 scenarios\\_场景身份索引.md（' + oldId.slice(0, 20) + '… → ' + newId.slice(0, 20) + '…，改了 ' + rn + ' 行）'); }
-                  else say('  （名册里这一行没写旧 id，无需同步）');
-                }
-              } catch (e) { say('  ⚠ 名册同步失败：' + ((e && e.message) || e)); }
-              // ⑥ 自动验收
-              if (scenOverride) say('\n（用了 --scenario，跳过 --check：真面板的 scenarios 一个字都没动）');
+              // ⑥ 自动验收（换绑失败就跳过，别拿旧绑定跑 6 次假红）
+              if (failed) say('\n✗ 全局换绑失败 ⇒ 跳过验收；旧会话仍在绑定，按上面的备份目录回滚');
+              else if (scenOverride) say('\n（用了 --scenario，跳过 --check：真面板的 scenarios 一个字都没动）');
               else {
                 // 引擎把新会话写进投影缓存有 1~3 秒延迟 ⇒ 刚建完立刻 --check 会假红（2026-09-21 实测踩到），这里重试
                 let ok = false;
@@ -709,7 +703,7 @@ if (rotating && !STRAY) {
                   //   改成 WARN：绑定已生效，另外明确给出回退命令，别让人以为没换成。
                   say('\n⚠ --check 重试 6 次仍未通过：绑定已写进 json，但全局校验还有红项。');
                   say('   先看：node scripts\\sessions.mjs --check');
-                  say('   要回退这一次：copy "' + bfile + '" "' + hit.sc.__path + '"');
+                  say('   要回退这一次：从备份目录 ' + (rb.backups || '（无）') + ' 还原 scenarios 下的 json / md 与 当前场景.json');
                   warned = true;
                 }
               }
