@@ -1,8 +1,8 @@
 {
   "name": "dsh-workbench",
-  "version": "0.2.1-rc.3",
+  "version": "0.2.2-rc.5",
   "private": true,
-  "description": "胡闹的工作台 · 可安装的 AI 多场景工作台（8 场景：命令 / B站 / 自我复盘 / 本地电脑 / 程序开发 / 胡闹的大肥鱼 / 社交 / 工作台控制台）",
+  "description": "胡闹的工作台 · 可安装的 AI 多场景工作台（8 场景 / 1 个 agent：胡闹的大肥鱼 / 生活 / 程序开发 / 社交 / 记忆 / 自我复盘 / 本地电脑 / 工作台控制台）",
   "author": "胡闹的工作台",
   "main": "main.js",
   "scripts": {
@@ -37,6 +37,14 @@
       {
         "from": "../插件",
         "to": "插件"
+      },
+      {
+        "from": "../桌宠",
+        "to": "桌宠",
+        "filter": [
+          "**/*",
+          "!**/node_modules/.bin/**"
+        ]
       },
       {
         "from": "../引擎数据/.dsh/skills",
