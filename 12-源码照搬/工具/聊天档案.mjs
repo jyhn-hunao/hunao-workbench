@@ -15,7 +15,12 @@ const __HERE = path.dirname(fileURLToPath(import.meta.url))
 // 安装版：工具在 resources\工具，引擎 home 由 DSH_HOME 指定
 const DSH_HOME = process.env.DSH_HOME || process.env.DSH_CUSTOMER_HOME || path.join(__HERE, '..', '引擎数据', '.dsh')
 const SRC = path.join(__HERE, '..', '插件', '聊天档案')
-const PROFILE = path.join(DSH_HOME, 'profiles', 'web')
+// 装到哪个 profile：默认 web（npm 引擎那套）；fork 引擎的定制 profile 是 workbench（--profile workbench）
+const PROFILE_NAME = (() => {
+  const a = process.argv.slice(2), i = a.indexOf('--profile')
+  return String((i >= 0 ? a[i + 1] : '') || process.env.DSH_PROFILE || 'web')
+})()
+const PROFILE = path.join(DSH_HOME, 'profiles', PROFILE_NAME)
 const DEST = path.join(PROFILE, 'node_modules', 'dsh-chat-archive')
 const PATCH = path.join(PROFILE, 'cordis.patch.yml')
 const MARK = 'dsh-chat-archive'

@@ -366,10 +366,11 @@ function cmdSelfCheck() {
   })
 
   // 11. 情绪强度 8 → 卡里不出现情绪行
-  T('情绪低于阈值不注入', () => {
+  // 11. 心情行常驻（2026-11-27 改）：平静也说清「现在是平静」，但低于阈值不报标签与强度。
+  T('情绪低于阈值不报标签强度', () => {
     st.setMood({ label: '低落', intensity: 8 })
     const txt = st.relationFragment({ channel: 'qq', chatType: 'group', chatId: '100' })
-    return txt.indexOf('心情：') < 0
+    return txt.indexOf('心情：') >= 0 && txt.indexOf('低落（') < 0 && txt.indexOf('/100') < 0
   })
 
   // 12. 手动锁定好感 → 自动事件只记账不改值
@@ -541,6 +542,41 @@ function cmdSelfCheck() {
     return after.curves.familiarity.dailyGainCap === 4 &&
       after.curves.familiarity.gainScale === before.curves.familiarity.gainScale &&
       after.curves.mood.halfLifeMin === before.curves.mood.halfLifeMin
+  })
+
+  // 29. 语气层：七档都有两句样例与五个维度（指标要落到「怎么说」上，不只是「能说多少」）
+  T('七档语气都有样例与五个维度', () => {
+    const keys = ['hate', 'cold', 'stranger', 'known', 'friend', 'close', 'inner']
+    return Object.keys(state.STAGE_TONE).length === 7 && keys.every((k) => {
+      const raw = state.STAGE_TONE[k]
+      return (raw.samples || []).length === 2 && ['call', 'polite', 'tail', 'self', 'bite'].every((f) => String(raw[f] || '').length > 3)
+    })
+  })
+
+  // 30. 情绪改语气：烦躁 / 开心 / 低落 三句尾巴互相不同，烦躁明确不许撒娇
+  T('情绪会改语气（烦躁≠开心≠低落）', () => {
+    const line = (m) => (state.toneLines(state.toneOf('inner', m, { who: '胡闹', fam: 100 }))[1] || '')
+    return line('烦躁') !== line('开心') && line('开心') !== line('低落') && line('烦躁').includes('不撒娇')
+  })
+
+  // 31. 生人面前压掉熟人才有的尾巴：委屈不撒娇、不摆「熟到不用客套」
+  T('生人面前压掉熟人才有的尾巴', () => {
+    const tone = state.toneOf('stranger', '委屈', { who: '路人', fam: 0 })
+    const t1 = state.toneLines(tone)[1] || ''
+    return t1.includes('不外露') && tone.fam === '' && !t1.includes('撒娇')
+  })
+
+  // 32. 称呼按对方显示名替换 `{who}`，不是写死一个人的名字
+  T('称呼按对方显示名替换', () => {
+    const raw = state.STAGE_TONE.close.samples[0]
+    const a = state.toneOf('close', '', { who: '老张', fam: 90 }).samples[0]
+    const b = state.toneOf('close', '', { who: '小李', fam: 90 }).samples[0]
+    return raw.includes('{who}') && !raw.includes('老张') && !a.includes('{who}') && a.includes('老张') && b.includes('小李')
+  })
+
+  // 33. 熟悉深浅在同档位内再细一档（客气还剩几分）
+  T('熟悉深浅会细分语气', () => {
+    return state.famToneText(95) === '熟到不用客套' && state.famToneText(60) === '刚熟，客气还剩半分' && state.famToneText(10) === '还生'
   })
 
   console.log('\n自检：' + pass + '/' + total + ' 通过')
