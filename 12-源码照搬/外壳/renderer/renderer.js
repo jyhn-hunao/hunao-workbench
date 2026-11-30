@@ -16,49 +16,80 @@ const mkEl = (tag, cls, text) => kUtils().el(tag, cls, text);
 const mkPanel = (meta, idx) => kUtils().makePanel(meta, idx);
 
 // ---------- 统一确认框（2026-11-30）：替代 window.confirm 的系统灰弹窗 ----------
-// 用法：window.__wbConfirm({ kind:'warn', title:'归档这条对话？', message:'…', hint:'…', okText:'归档', danger:false })
-//   → Promise<boolean>；Esc / 点遮罩 = 取消，Enter = 确定；danger=true 时默认焦点落在「取消」上，防误触。
-let wbcCloseCurrent = null;
-let wbcSeq = 0;
+// 用法：window.__wbConfirm({ kind:'warn'|'danger'|'info', icon:'archive'|'trash', title, message, points:[], hint, okText, cancelText, danger })
+//   → Promise<boolean>；Esc / 点遮罩 / 右上 × = 取消，Enter = 确定；warn / danger 时默认焦点落在「取消」上，防误触。
+// ⛔ 类名只许用 wbd-*：旧版叫 wbc-*，和「客户与交付卡片墙」的 .wbc-card / .wbc-title / .wbc-count 撞名，
+//    浅色主题下会被 html[data-theme] .wbc-card 抢走大阴影与圆角、鼠标移上去还会整块上浮 —— 别再改回去。
+let wbdCloseCurrent = null;
+let wbdSeq = 0;
+const WBD_ICONS = {
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11.2v5"/><path d="M12 7.8h.01"/>',
+  warn: '<path d="M12 4.2 20.6 19H3.4z"/><path d="M12 10v4.2"/><path d="M12 17.1h.01"/>',
+  danger: '<circle cx="12" cy="12" r="9"/><path d="m9.2 9.2 5.6 5.6M14.8 9.2l-5.6 5.6"/>',
+  archive: '<path d="M4 7.6h16"/><path d="M5.6 7.6v11.2h12.8V7.6"/><path d="M9.6 11.6h4.8"/>',
+  trash: '<path d="M4.2 7h15.6"/><path d="M9.4 7V4.6h5.2V7"/><path d="m6.6 7 1 12.4h8.8L17.4 7"/>',
+  export: '<path d="M12 4.4v10.4"/><path d="m7.8 10.6 4.2 4.2 4.2-4.2"/><path d="M5 18.6h14"/>'
+};
+function wbdSvg(name) {
+  const d = WBD_ICONS[name] || WBD_ICONS.info;
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+}
 function wbConfirm(opts) {
   const o = (typeof opts === 'string') ? { message: opts } : (opts || {});
-  const kind = (o.kind === 'danger' || o.kind === 'warn') ? o.kind : 'info';
+  const kind = (o.kind === 'danger' || o.kind === 'warn' || o.kind === 'info') ? o.kind : 'info';
   const prevFocus = document.activeElement;
   return new Promise(function (resolve) {
-    if (typeof wbcCloseCurrent === 'function') {
-      try { wbcCloseCurrent(false); } catch (e) { wbWarn(e); }
+    if (typeof wbdCloseCurrent === 'function') {
+      try { wbdCloseCurrent(false); } catch (e) { wbWarn(e); }
     }
-    const mask = mkEl('div', 'wbc-mask');
-    const card = mkEl('div', 'wbc-card');
+    const mask = mkEl('div', 'wbd-mask');
+    const card = mkEl('div', 'wbd-card');
     card.dataset.kind = kind;
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-modal', 'true');
-    const titleId = 'wbc-title-' + (++wbcSeq);
+    const titleId = 'wbd-title-' + (++wbdSeq);
     card.setAttribute('aria-labelledby', titleId);
 
-    const main = mkEl('div', 'wbc-main');
-    main.appendChild(mkEl('div', 'wbc-badge', kind === 'info' ? 'i' : '!'));
-    const copy = mkEl('div', 'wbc-copy');
-    const title = mkEl('div', 'wbc-title', o.title || '请确认');
+    // 1. 右上关闭：除 Esc 外的第二出口，不抢主按钮的视线
+    const closeX = mkEl('button', 'wbd-x');
+    closeX.type = 'button';
+    closeX.setAttribute('aria-label', '关闭');
+    closeX.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></svg>';
+    card.appendChild(closeX);
+
+    // 2. 语义图标 + 标题 / 说明 / 影响清单 / 补充提示
+    const head = mkEl('div', 'wbd-head');
+    const ic = mkEl('span', 'wbd-ic');
+    ic.innerHTML = wbdSvg(o.icon || kind);
+    head.appendChild(ic);
+    const copy = mkEl('div', 'wbd-copy');
+    const title = mkEl('div', 'wbd-title', o.title || '请确认');
     title.id = titleId;
     copy.appendChild(title);
     const msg = String(o.message == null ? '' : o.message);
     if (msg) {
-      const text = mkEl('div', 'wbc-text');
+      const text = mkEl('div', 'wbd-sub');
       msg.split(/\n{2,}/).forEach(function (para) {
         if (!para.trim()) return;
         text.appendChild(mkEl('p', '', para));
       });
       copy.appendChild(text);
     }
-    if (o.hint) copy.appendChild(mkEl('div', 'wbc-hint', String(o.hint)));
-    main.appendChild(copy);
-    card.appendChild(main);
+    const points = Array.isArray(o.points) ? o.points.filter(function (p) { return p != null && String(p).trim(); }) : [];
+    if (points.length) {
+      const ul = mkEl('ul', 'wbd-points');
+      points.forEach(function (p) { ul.appendChild(mkEl('li', '', String(p))); });
+      copy.appendChild(ul);
+    }
+    if (o.hint) copy.appendChild(mkEl('div', 'wbd-hint', String(o.hint)));
+    head.appendChild(copy);
+    card.appendChild(head);
 
-    const foot = mkEl('div', 'wbc-foot');
-    const cancel = mkEl('button', 'wbc-btn', o.cancelText || '取消');
+    // 3. 底栏：取消在左、主按钮在右（危险操作主按钮走 err 色）
+    const foot = mkEl('div', 'wbd-foot');
+    const cancel = mkEl('button', 'wbd-btn', o.cancelText || '取消');
     cancel.type = 'button';
-    const ok = mkEl('button', 'wbc-btn ' + (o.danger ? 'wbc-btn-danger' : 'wbc-btn-ok'), o.okText || '确定');
+    const ok = mkEl('button', 'wbd-btn wbd-btn-primary', o.okText || '确定');
     ok.type = 'button';
     foot.appendChild(cancel);
     foot.appendChild(ok);
@@ -70,7 +101,7 @@ function wbConfirm(opts) {
     function close(v) {
       if (done) return;
       done = true;
-      if (wbcCloseCurrent === close) wbcCloseCurrent = null;
+      if (wbdCloseCurrent === close) wbdCloseCurrent = null;
       window.removeEventListener('keydown', onKey, true);
       if (mask.parentNode) mask.parentNode.removeChild(mask);
       try { if (prevFocus && prevFocus.focus) prevFocus.focus(); } catch (e) { wbWarn(e); }
@@ -80,18 +111,22 @@ function wbConfirm(opts) {
       if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(false); return; }
       if (ev.key === 'Tab') {
         ev.preventDefault(); ev.stopPropagation();
-        try { (document.activeElement === cancel ? ok : cancel).focus(); } catch (e) { wbWarn(e); }
+        const order = [closeX, cancel, ok];
+        let i = order.indexOf(document.activeElement);
+        i = (i + (ev.shiftKey ? order.length - 1 : 1)) % order.length;
+        try { order[i].focus(); } catch (e) { wbWarn(e); }
         return;
       }
       if (ev.key !== 'Enter') return;
       const ae = document.activeElement;
       // 焦点已在按钮上时交给原生点击：焦点在「取消」上按 Enter 绝不能变成确定
-      if (ae && ae.classList && ae.classList.contains('wbc-btn')) return;
+      if (ae && ae.classList && (ae.classList.contains('wbd-btn') || ae.classList.contains('wbd-x'))) return;
       ev.preventDefault();
       ev.stopPropagation();
       close(true);
     }
-    wbcCloseCurrent = close;
+    wbdCloseCurrent = close;
+    closeX.addEventListener('click', function () { close(false); });
     cancel.addEventListener('click', function () { close(false); });
     ok.addEventListener('click', function () { close(true); });
     mask.addEventListener('mousedown', function (ev) { if (ev.target === mask) close(false); });

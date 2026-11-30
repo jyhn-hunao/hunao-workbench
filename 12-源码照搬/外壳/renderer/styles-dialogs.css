@@ -1343,59 +1343,106 @@ html[data-theme] .scene-grid > .panel.panel-expanded {
 .req-ui-drop-s { font-size: 10px; line-height: 1.5; color: var(--text-dim); opacity: .85; }
 .req-ui-btns { margin: 3px 0 0; }
 
-/* ---------- 统一确认框（2026-11-30）：替代 window.confirm 的系统灰弹窗 ----------
-   入口 window.__wbConfirm；这里只管皮。只用设计令牌，浅色主题跟随主题。 */
-.wbc-mask {
+/* ---------- 统一确认框（2026-11-30 重做 UI）：替代 window.confirm 的系统灰弹窗 ----------
+   入口 window.__wbConfirm；这里只管皮。只用设计令牌，浅色主题跟随主题。
+   ⛔ 类名统一 wbd-*：上一版叫 wbc-*，和「客户与交付卡片墙」（.wbc-card / .wbc-title / .wbc-count）
+   撞名，被 html[data-theme] .wbc-card 抢走大阴影 / 圆角、hover 还会整块上浮 1px —— 别再改回去。 */
+.wbd-mask {
   position: fixed; inset: 0; z-index: 99990;
   display: flex; align-items: center; justify-content: center;
-  padding: 24px; background: rgba(4, 6, 11, .58);
-  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
-  animation: wbc-fade .14s ease-out both;
+  padding: 28px;
+  background: rgba(6, 8, 13, .62);
+  backdrop-filter: blur(6px) saturate(.92); -webkit-backdrop-filter: blur(6px) saturate(.92);
+  animation: wbd-fade .14s ease-out both;
 }
-html[data-theme="light"] .wbc-mask { background: rgba(15, 23, 42, .32); }
-.wbc-card {
-  width: min(432px, 92vw);
-  background: var(--bg-panel); border: 1px solid var(--border); border-radius: 14px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, .46), 0 1px 0 rgba(255, 255, 255, .04) inset;
-  overflow: hidden; animation: wbc-up .16s ease-out both;
+html[data-theme="light"] .wbd-mask { background: rgba(15, 23, 42, .30); }
+.wbd-card {
+  position: relative;
+  width: min(452px, 92vw);
+  padding: 22px 22px 16px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 32px 90px -12px rgba(0, 0, 0, .62), 0 0 0 1px rgba(255, 255, 255, .02) inset;
+  animation: wbd-up .18s cubic-bezier(.2, .8, .3, 1) both;
 }
-.wbc-main { display: flex; align-items: flex-start; gap: 12px; padding: 18px 18px 14px; }
-.wbc-badge {
-  flex: 0 0 auto; width: 28px; height: 28px; margin-top: 2px;
+html[data-theme="light"] .wbd-card {
+  box-shadow: 0 30px 80px -18px rgba(16, 24, 40, .32), 0 0 0 1px rgba(16, 24, 40, .06);
+}
+.wbd-x {
+  position: absolute; top: 12px; right: 12px;
+  width: 26px; height: 26px;
   display: flex; align-items: center; justify-content: center;
-  border-radius: 9px; border: 1px solid var(--border);
-  background: var(--bg); color: var(--text-dim);
-  font-size: 14px; font-weight: 700; line-height: 1;
+  border: 0; border-radius: 7px; background: transparent;
+  color: var(--text-dim); cursor: pointer;
+  transition: background .12s ease, color .12s ease;
 }
-.wbc-card[data-kind="warn"] .wbc-badge { color: var(--warn); border-color: var(--warn-line); background: var(--warn-soft); }
-.wbc-card[data-kind="danger"] .wbc-badge { color: var(--err); border-color: var(--err-line); background: var(--err-soft); }
-.wbc-copy { flex: 1 1 auto; min-width: 0; }
-.wbc-title { font-size: 14px; font-weight: 600; line-height: 1.5; color: var(--text); }
-.wbc-text { margin-top: 7px; font-size: 12.5px; line-height: 1.7; color: var(--text-dim); }
-.wbc-text p { margin: 0; }
-.wbc-text p + p { margin-top: 6px; }
-.wbc-hint {
-  margin-top: 10px; padding: 8px 10px;
-  border-left: 2px solid var(--accent); border-radius: 0 8px 8px 0;
+.wbd-x:hover { background: var(--bg-panel-hover); color: var(--text); }
+.wbd-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.wbd-x svg { width: 14px; height: 14px; }
+.wbd-head { display: flex; align-items: flex-start; gap: 14px; padding-right: 26px; }
+.wbd-ic {
+  flex: 0 0 auto; width: 40px; height: 40px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 12px;
+  background: var(--accent-soft); color: var(--accent);
+}
+.wbd-ic svg { width: 21px; height: 21px; }
+.wbd-card[data-kind="warn"] .wbd-ic { background: var(--warn-soft); color: var(--warn); }
+.wbd-card[data-kind="danger"] .wbd-ic { background: var(--err-soft); color: var(--err); }
+.wbd-copy { flex: 1 1 auto; min-width: 0; padding-top: 1px; }
+.wbd-title {
+  font-size: 14.5px; font-weight: 600; line-height: 1.5;
+  color: var(--text); word-break: break-word;
+}
+.wbd-sub { margin-top: 7px; font-size: 12.5px; line-height: 1.7; color: var(--text-dim); }
+.wbd-sub p { margin: 0; }
+.wbd-sub p + p { margin-top: 6px; }
+.wbd-points {
+  list-style: none;
+  margin: 13px 0 0; padding: 0;
+  display: flex; flex-direction: column; gap: 7px;
+}
+.wbd-points li {
+  position: relative; padding-left: 16px;
+  font-size: 12px; line-height: 1.65; color: var(--text-dim);
+}
+.wbd-points li::before {
+  content: ""; position: absolute; left: 3px; top: 7px;
+  width: 5px; height: 5px; border-radius: 2px;
+  background: var(--accent); opacity: .8;
+}
+.wbd-card[data-kind="warn"] .wbd-points li::before { background: var(--warn); }
+.wbd-card[data-kind="danger"] .wbd-points li::before { background: var(--err); }
+.wbd-hint {
+  margin-top: 13px; padding: 9px 11px;
+  border: 1px solid var(--border); border-radius: 9px;
   background: var(--bg); font-size: 11.5px; line-height: 1.65; color: var(--text-dim);
 }
-.wbc-foot {
+.wbd-foot {
   display: flex; align-items: center; justify-content: flex-end; gap: 8px;
-  padding: 12px 16px; border-top: 1px solid var(--border); background: var(--bg);
+  margin-top: 20px;
 }
-.wbc-btn {
-  min-width: 76px; height: 30px; padding: 0 14px;
-  border-radius: 8px; border: 1px solid var(--border);
-  background: var(--bg-panel); color: var(--text);
-  font-size: 12px; font-family: inherit; cursor: pointer;
+.wbd-btn {
+  min-width: 80px; height: 32px; padding: 0 16px;
+  border-radius: 9px; border: 1px solid var(--border);
+  background: transparent; color: var(--text);
+  font-size: 12.5px; font-family: inherit; cursor: pointer;
+  transition: background .12s ease, border-color .12s ease, filter .12s ease;
 }
-.wbc-btn:hover { border-color: var(--accent); }
-.wbc-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.wbc-btn-ok { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
-.wbc-btn-danger { border-color: var(--err-line); background: var(--err-soft); color: var(--err); font-weight: 600; }
-.wbc-btn-danger:hover { border-color: var(--err); }
-@keyframes wbc-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes wbc-up { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
+.wbd-btn:hover { background: var(--bg-panel-hover); }
+.wbd-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wbd-btn-primary {
+  border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent);
+  font-weight: 600;
+}
+.wbd-btn-primary:hover { background: var(--accent-soft); border-color: var(--accent); filter: brightness(1.06); }
+.wbd-card[data-kind="warn"] .wbd-btn-primary { border-color: var(--warn-line); background: var(--warn-soft); color: var(--warn); }
+.wbd-card[data-kind="warn"] .wbd-btn-primary:hover { border-color: var(--warn); }
+.wbd-card[data-kind="danger"] .wbd-btn-primary { border-color: var(--err-line); background: var(--err-soft); color: var(--err); }
+.wbd-card[data-kind="danger"] .wbd-btn-primary:hover { border-color: var(--err); }
+@keyframes wbd-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes wbd-up { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
 
 /* ==================================================================
    需求脉搏（2026-11-30）：创建时间 × 状态 × 项目

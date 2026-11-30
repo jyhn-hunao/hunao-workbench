@@ -880,9 +880,14 @@ renderers.conversations = (body, meta, head) => {
     busy = true;
     window.__wbConfirm({
       kind: 'warn',
+      icon: 'archive',
       title: '归档「' + name + '」？',
-      message: '这条对话会从列表消失，数据不删除。',
-      hint: '要恢复：工作台设置页「取消归档」。',
+      message: '这条对话会从列表里收起来，不算删除。',
+      points: [
+        '列表里不再显示，展开「已归档」可以查看',
+        '正文、附件、导出记录原样保留',
+        '随时可在工作台设置页「取消归档」恢复'
+      ],
       okText: '归档',
       cancelText: '取消'
     }).then(function (go) {
@@ -904,11 +909,12 @@ renderers.conversations = (body, meta, head) => {
         if (typeof window.__wbConfirm !== 'function') { resolve(false); return; }
         window.__wbConfirm({
           kind: 'info',
+          icon: 'export',
           title: '「' + name + '」导出成什么？',
           message: 'Markdown（.md）适合收藏 / 贴到别处；zip（原始日志 + 附件 + 子会话）适合留档。',
           okText: 'zip',
           cancelText: 'Markdown',
-          info: '两个都会落到会话导出目录，导出完可以直接打开目录。'
+          hint: '两个都会落到会话导出目录，导出完可以直接打开目录。'
         }).then(function (go) { resolve(!!go); }).catch(function () { resolve(false); });
       });
     };
@@ -977,9 +983,11 @@ renderers.conversations = (body, meta, head) => {
       busy = true;
       window.__wbConfirm({
         kind: 'danger',
+        icon: 'trash',
         title: '永久删除「' + name + '」？',
-        message: lines.join('\n\n'),
-        hint: '删前会先导出一份 Markdown 当备份；备份也留不住附件，只有 zip 导出能带走附件。',
+        message: '删除后工作台里不可恢复，动手前会先自动备份。',
+        points: lines,
+        hint: '备份是 Markdown，留不住附件；要连附件一起带走，先用 zip 导出。',
         okText: '永久删除',
         cancelText: '取消'
       }).then(function (ok) {
