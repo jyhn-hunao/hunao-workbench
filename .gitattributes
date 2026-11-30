@@ -1,0 +1,7 @@
+# 换行策略（V1 迭代 M1）
+# ⛔ 刻意不写 `* text=auto eol=crlf`：那会让本仓已有的 CRLF 文件在下次 add 时被重写成 LF 存储，
+#    一个内容没变的文件也会显示 modified，制造上百个假改动。只钉「必须 LF」的那几类。
+#
+# sh 脚本必须 LF：Git for Windows 的 sh 遇到 CRLF 会报 "bad interpreter: No such file or directory"
+*.sh text eol=lf
+.githooks/* text eol=lf

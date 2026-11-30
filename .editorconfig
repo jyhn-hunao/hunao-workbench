@@ -1,0 +1,23 @@
+# 编辑器统一约定（V1 迭代 M1）
+# 目的：止住「同一仓里 LF / CRLF 混着、git 每条命令刷一屏 warning」。
+root = true
+
+[*]
+charset = utf-8
+insert_final_newline = true
+trim_trailing_whitespace = true
+end_of_line = crlf
+
+[*.{js,mjs,cjs,json,yml,yaml,md,html,css}]
+indent_style = space
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+# shell 脚本必须 LF：CRLF 会让 Git for Windows 的 sh 报 "bad interpreter"
+[*.sh]
+end_of_line = lf
+
+[{.githooks/*,.git/hooks/*}]
+end_of_line = lf

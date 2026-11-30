@@ -1,0 +1,58 @@
+#!/bin/sh
+# pre-push 门禁（V1 迭代 M1）：push 前跑三道最便宜的检查，任一失败就拦下。
+#
+# 为什么只有三道：全量 8 个自检太重（切项目自检要建 fixture、体检要摊开 preset），
+#   塞进每次 push 会让人绕开钩子。三道挑的是「改坏不会报错、但会静默烂掉」的那类：
+#   静态测试（端口真源 / IPC 配对 / 场景契约 / 全量语法）、
+#   切项目自检（会话字段一字节不动）、
+#   未定义检查（no-undef，node --check 抓不到）。
+#
+# node 路径来自 .git/workbench-node.txt（由 工具\安装门禁.mjs --apply 写入，不进仓库）。
+# 本机 node 由 nvm 管、不在系统 PATH，所以不能直接调 `node`。
+
+GITDIR=$(git rev-parse --git-dir 2>/dev/null)
+NODEFILE="$GITDIR/workbench-node.txt"
+
+# hook 的 cwd 理论上是仓根，但显式钉一次更稳（相对路径按仓根算）
+TOP=$(git rev-parse --show-toplevel 2>/dev/null)
+[ -n "$TOP" ] && cd "$TOP"
+
+if [ -z "$GITDIR" ] || [ ! -f "$NODEFILE" ]; then
+  echo "[门禁] 没挂上：找不到 node 路径记录（$NODEFILE）"
+  echo "[门禁] 先跑：node 12-源码照搬/工具/安装门禁.mjs --apply"
+  echo "[门禁] 本次不拦，但等于没检查。"
+  exit 0
+fi
+
+NODE=$(cat "$NODEFILE")
+if [ ! -x "$NODE" ]; then
+  echo "[门禁] 记录的 node 已不存在：$NODE"
+  echo "[门禁] 重跑：node 12-源码照搬/工具/安装门禁.mjs --apply"
+  exit 0
+fi
+
+fail=0
+run() {
+  echo ""
+  echo "[门禁] ▶ $1"
+  "$NODE" "$2"
+  if [ $? -ne 0 ]; then
+    fail=1
+  fi
+}
+
+run "静态测试（测试.mjs）" "12-源码照搬/外壳/scripts/测试.mjs"
+if [ "$fail" -eq 0 ]; then
+  run "切项目自检（项目切换自检.mjs）" "12-源码照搬/外壳/scripts/项目切换自检.mjs"
+fi
+if [ "$fail" -eq 0 ]; then
+  run "未定义检查（未定义检查.mjs）" "12-源码照搬/工具/未定义检查.mjs"
+fi
+
+echo ""
+if [ "$fail" -ne 0 ]; then
+  echo "[门禁] ✗ 有检查没过，已拦下本次推送。修好再来（别用 --no-verify 绕）。"
+  exit 1
+fi
+echo "[门禁] ✓ 三道全过，放行。"
+exit 0
