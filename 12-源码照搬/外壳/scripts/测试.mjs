@@ -179,6 +179,36 @@ function checkIpc() {
   if (fromMain.length) add('IPC 广播通道', 'ok', '主进程 → 渲染层的广播 ' + fromMain.length + ' 个（' + fromMain.slice(0, 6).join(', ') + '…）');
 }
 
+// ── 3b. IPC 域模块的 ctx 依赖顺序（TDZ 护栏，2026-11-27）──────────────────────────────
+// 拆 main.js 时踩到两次真崩：require('./ipc/派发') 插在 APPROVAL_FILE 之前、require('./ipc/场景')
+// 插在 ACTIVE_SCENE_FILE 之前 → 启动报 ReferenceError: Cannot access 'X' before initialization。
+// node --check 与 no-undef 都抓不到「名字存在、但初始化在 require 之后」，只能靠行号判。
+// 判据：模块里 `const X = ctx.X` 的每个名字，main.js 里 const/let 定义的最后一处必须早于 require 行。
+// function 声明会 hoist，不参与；ctx 传的是 let 变量的快照（如 mainWindow）另需人工改 getter，这里只护顺序。
+function checkIpcCtxOrder() {
+  const files = listDir(path.join(SHELL, 'ipc'), (n) => n.endsWith('.js'));
+  if (!files.length) return;
+  const mainLines = read(path.join(SHELL, 'main.js')).replace(/\r\n/g, '\n').split('\n');
+  const bad = [];
+  for (const f of files) {
+    const base = path.basename(f, '.js');
+    const names = [...read(f).matchAll(/const\s+(\w+)\s*=\s*ctx\.\w+/g)].map((m) => m[1]);
+    if (!names.length) continue;
+    const reqLine = mainLines.findIndex((s) => s.includes("require('./ipc/" + base + "')"));
+    if (reqLine < 0) { bad.push(path.basename(f) + ' → main.js 里没有 require 它'); continue; }
+    let lastLine = -1; let last = '';
+    for (const n of names) {
+      const re = new RegExp('(^|\\W)(const|let)\\s+' + n + '\\b');
+      for (let i = 0; i < mainLines.length; i++) {
+        if (i > lastLine && re.test(mainLines[i])) { lastLine = i; last = n; }
+      }
+    }
+    if (lastLine >= reqLine) bad.push(path.basename(f) + ' → require 在 main.js L' + (reqLine + 1) + '，但 ' + last + ' 定义在 L' + (lastLine + 1) + '（启动会 ReferenceError）');
+  }
+  if (bad.length) add('IPC 依赖顺序', 'fail', 'ctx 依赖定义晚于 require（TDZ）' + bad.length + ' 处', bad);
+  else add('IPC 依赖顺序', 'ok', files.length + ' 个 ipc 域模块的 ctx 依赖都早于 require');
+}
+
 // ── 4. 场景 JSON 契约：id / name 唯一；面板 type 必填；AI 面板 sessionId 与 sessionTitle 成对 ──
 function checkScenarios() {
   const files = listDir(path.join(SHELL, 'scenarios'), (n) => n.endsWith('.json'));
@@ -202,6 +232,17 @@ function checkScenarios() {
       if (!p.title) bad.push(tag + ' → 缺 title');
       if ((p.sessionId && !p.sessionTitle) || (!p.sessionId && p.sessionTitle)) bad.push(tag + ' → sessionId / sessionTitle 必须成对');
     }
+    // ── 工具条「能力」按钮必须最后一枚（2026-11-30 用户定）：以后新增按钮一律插在它前面。
+    //    渲染层 renderers.rail 还会再兜一次（把 scene-abil:* 挪到最后），这里管的是 json 数据本身写对。
+    for (const r of panels.filter((p) => p.type === 'rail')) {
+      const list = Array.isArray(r.items) ? r.items : [];
+      const abilAt = list.map((it, i) => (/^scene-abil:/.test(String((it && it.open) || '')) ? i : -1)).filter((i) => i >= 0);
+      const tag = where + ' · 工具条 ' + (r.id || '(无 id)');
+      if (abilAt.length > 1) bad.push(tag + ' → 「能力」按钮有 ' + abilAt.length + ' 枚（只留一枚）');
+      if (abilAt.length && abilAt[abilAt.length - 1] !== list.length - 1) {
+        bad.push(tag + ' → 「能力」按钮不在最后一枚（第 ' + (abilAt[abilAt.length - 1] + 1) + '/' + list.length + ' 位，后面还有 ' + (list.length - 1 - abilAt[abilAt.length - 1]) + ' 枚）');
+      }
+    }
     // ── 行列覆盖（2026-11-25）：面板可以少铺，但「空着的列 / 行」在界面上就是一块留白。
     //    记忆场景就因为 mem-chat 只写到 w:6（占 17–22 列）而把第 23 列整列空着，右侧看着就是一条空白带。
     const grid = panels.filter((p) => !p.drawer && p.col && p.w);
@@ -222,13 +263,19 @@ function checkScenarios() {
     }
   }
   if (bad.length) add('场景 JSON 契约', 'fail', '违规 ' + bad.length + ' 条', bad);
-  else add('场景 JSON 契约', 'ok', files.length + ' 个场景 · id/name 唯一 · 面板字段齐全 · AI 面板 id 成对');
+  else add('场景 JSON 契约', 'ok', files.length + ' 个场景 · id/name 唯一 · 面板字段齐全 · AI 面板 id 成对 · 工具条「能力」收尾');
   return { types, scenarioCount: files.length };
 }
 
 // ── 5. 渲染器注册：场景 json 里用到的 type，renderers.js 必须有实现 ───────────────────────
 function checkRenderers(used) {
-  const src = read(path.join(SHELL, 'renderer', 'renderers.js'));
+  // 2026-11-27：渲染器按类型拆到 renderer/renderers-<type>.js，注册表必须合并着读，
+  //   否则拆出去的 type 会被误判成「场景用到但没注册」。
+  const rd = path.join(SHELL, 'renderer');
+  const src = [path.join(rd, 'renderers.js')]
+    .concat(listDir(rd, (n) => /^renderers-.+\.js$/.test(n)))
+    .map(read)
+    .join('\n');
   const re = /renderers(?:\[['"]([^'"]+)['"]\]|\.([A-Za-z_$][\w$]*))\s*=\s*(?:function|\()/g;
   const reg = new Set();
   let m;
@@ -266,7 +313,13 @@ function checkIcons() {
   }
   const scenarioDir = path.join(SHELL, 'scenarios');
   const ids = (listDir(scenarioDir, (n) => n.endsWith('.json')) || []).map((f) => { try { return JSON.parse(read(f)).id; } catch { return null; } }).filter(Boolean);
-  const unregistered = ids.filter((id) => !map[id]);
+  // 2026-11-27：手绘图 / 官方图那一层（renderers.js 的 SCENARIO_ICONS）也算"有图标" ——
+  //   「胡闹的大肥鱼」换成自己的立绘图标后不再进 MAP，原来这里会把它算成未登记，
+  //   未登记数刚好顶满兜底池（6 = 6），再加一个场景就误报"必然撞图"。两层一起看才对。
+  const customBlock = (read(path.join(SHELL, 'renderer', 'renderers.js')).match(/var SCENARIO_ICONS = \{[\s\S]*?\n\};/) || [''])[0];
+  const customIds = new Set();
+  for (const m of customBlock.matchAll(/^ {2,6}'([^']+)':/gm)) customIds.add(m[1]);
+  const unregistered = ids.filter((id) => !map[id] && !customIds.has(id));
   if (unregistered.length > pool.length) bad.push('未登记场景 ' + unregistered.length + ' 个 > 兜底池 ' + pool.length + ' 个，必然撞图');
   if (bad.length) add('场景图标', 'fail', '违规 ' + bad.length + ' 条', bad);
   else add('场景图标', 'ok', '登记 ' + Object.keys(map).length + ' 个 · 兜底池 ' + pool.length + ' 个 · 未登记场景 ' + unregistered.length + ' 个（各领一枚不重复的）');
@@ -536,9 +589,260 @@ function checkLayerWords() {
   if (!fs.existsSync(doc)) bad.push('doc\\分层设计理念.md 不见了')
   const agentsF = path.join(REPO, 'AGENTS.md')
   if (!fs.existsSync(agentsF) || !/分层理念/.test(read(agentsF))) bad.push('AGENTS.md 没接「分层理念」入口')
+  // 性格分叉回归（2026-11-30）：通道只做传输，不许借「社交回复规范」再写一套语气
+  //   真源只有人格卡（设置.json persona.speech）；这条红了 = 微信/QQ 里说话不像她。
+  for (const f of [path.join(REPO, '12-源码照搬', '插件', '社交策略', 'index.js'), path.join(SHELL, '社交回复.js')]) {
+    if (!exists(f)) { bad.push(rel(f) + ' 不见了'); continue }
+    const src = read(f)
+    if (/- 语气：|global\.tone|p\.global\.tone/.test(src)) bad.push(rel(f) + ' 又在通道规范里写语气（口吻只归人格卡）')
+  }
   if (bad.length) add('分层口径', 'fail', '越位写法 / 理念丢失 ' + bad.length + ' 处', bad)
   else if (warn.length) add('分层口径', 'warn', '句式干净（' + scanned + ' 份 SKILL），' + warn.length + ' 份缺「你是手」', warn)
-  else add('分层口径', 'ok', scanned + ' 份 SKILL 无越位写法 · ' + HAND_SCENES.length + ' 份业务场景都有「你是手」· 理念文档与入口在位')
+  else add('分层口径', 'ok', scanned + ' 份 SKILL 无越位写法 · ' + HAND_SCENES.length + ' 份业务场景都有「你是手」· 通道规范不再写语气 · 理念文档与入口在位')
+}
+
+// ── 桌宠身体：dsh-pet 源码在位 / 路由段对齐 / 令牌头 / 设置字段（2026-11-27）──────────
+// 为什么单列：身体从「引擎插件」改成「壳托管独立模式」后，三处最容易静默退化成不可用——
+//   源码目录被挪走、上游换版本换了路由段、客户端只带 ?token= 不带 x-dsh-pet-token。
+function checkPet() {
+  const bad = [];
+  const warn = [];
+  const procFile = path.join(SHELL, '桌宠进程.js');
+  const bodyFile = path.join(SHELL, '桌宠身体.js');
+  const vendor = path.join(path.dirname(SHELL), '桌宠', 'dsh-pet');
+  if (!exists(procFile)) bad.push('外壳\\桌宠进程.js 不见了（壳托管独立模式没进程面）');
+  else {
+    const src = read(procFile);
+    if (!/ROUTE_SEGMENT\s*=\s*'\/dsh-pet-7340'/.test(src)) bad.push('桌宠进程.js 的 ROUTE_SEGMENT 与上游 dsh-pet 服务端路由段不一致');
+    if (!/x-dsh-pet-token/.test(read(bodyFile) || '')) bad.push('桌宠身体.js 没带 x-dsh-pet-token（独立模式的写操作会 403）');
+  }
+  if (!exists(path.join(vendor, 'lib', 'standalone.js'))) bad.push('dsh-pet 源码没落盘：12-源码照搬\\桌宠\\dsh-pet\\lib\\standalone.js');
+  else {
+    let pkg = {};
+    try { pkg = JSON.parse(read(path.join(vendor, 'package.json'))); } catch (e) { bad.push('dsh-pet package.json 解析失败：' + e.message); }
+    if (!pkg.version) bad.push('dsh-pet package.json 没有 version');
+    if (!pkg.dsh || !pkg.dsh.compatibility) warn.push('dsh-pet 没声明 dsh.compatibility（引擎插件方式无法核对）');
+    let webmOk = false;
+    try { webmOk = fs.readdirSync(path.join(vendor, 'assets', 'webm')).some((n) => /\.webm$/.test(n)); } catch (e) { webmOk = false; }
+    if (!webmOk) warn.push('assets\\webm 是空的（动画会缺，跑 工具\\桌宠身体.mjs install）');
+    if (!fs.existsSync(path.join(vendor, 'node_modules', 'zod'))) warn.push('生产依赖没装（跑 工具\\桌宠身体.mjs install）');
+  }
+  try {
+    const dft = JSON.parse(read(path.join(SHELL, 'pet', '设置.默认.json')));
+    const b = dft.body || {};
+    if (!b.mode) bad.push('设置.默认.json 的 body 缺 mode');
+    if (!b.port) bad.push('设置.默认.json 的 body 缺 port');
+    if (b.autoRestart === undefined) bad.push('设置.默认.json 的 body 缺 autoRestart');
+  } catch (e) { bad.push('设置.默认.json 解析失败：' + e.message); }
+  const mainSrc = read(path.join(SHELL, 'main.js'));
+  if (!/petProc\(\).ensure\(/.test(mainSrc)) bad.push('main.js 没走 桌宠进程 的 ensure（身体不会被壳拉起）');
+  if (!/petProcSvc\.stopSync\(\)/.test(mainSrc)) bad.push('main.js 退出时没 stopSync（会留下孤儿桌宠进程）');
+  // P0–P2 收敛：菜单补丁 / 工作台菜单去重 / 人格待办 / 社交回声
+  const patchFile = path.join(path.dirname(SHELL), '桌宠', 'patch', '工作台菜单.mjs');
+  if (!exists(patchFile)) bad.push('工作台菜单补丁不见了：桌宠\\patch\\工作台菜单.mjs');
+  else if (!/workbench|DSH_PET_WORKBENCH/.test(read(patchFile))) bad.push('工作台菜单补丁没写工作台标志');
+  if (!/DSH_PET_WORKBENCH/.test(read(procFile) || '')) bad.push('桌宠进程.js 没注入 DSH_PET_WORKBENCH');
+  if (!/SKIP_SCENE_IDS/.test(mainSrc)) bad.push('buildPetMenu 没跳过 console/pet 重复项（菜单会回到 11 项）');
+  if (/map\['对话'\] = map\['人格会话'\]/.test(mainSrc)) bad.push('buildPetMenu 又把「对话」接成打开人格场景窗口了（对话应是输入框）');
+  if (!/petChatBridgeUrl\(\)/.test(mainSrc)) bad.push('main.js 没把 /pet/chat 地址传给桌面身体（输入框会退回未配置的原生 AI）');
+  if (!/u === '\/pet\/chat'/.test(mainSrc)) bad.push('main.js 的 webAiServer 没开 /pet/chat 路由（对话输入框发不出去）');
+  if (!/Access-Control-Allow-Origin/.test(mainSrc)) bad.push('main.js 的 /pet/chat 没给 CORS（dsh-pet 从 file:// 渲染端起 fetch 会被浏览器拦掉）');
+  const menuPatchSrc = exists(patchFile) ? read(patchFile) : '';
+  if (!/tools\.push\(\{ label: .*对话.*action: .*chat.*\}/.test(menuPatchSrc)) bad.push('工作台菜单补丁没把「对话」留成本地输入框（会弹未配置的原生 AI 或另开窗口）');
+  if (!/baseUrl:.*chatUrl.*pet\/chat/.test(menuPatchSrc)) bad.push('工作台菜单补丁没把对话提交地址指到 /pet/chat');
+  if (/clickLabel: '人格会话'|leaf\.clickLabel \|\| leaf\.label/.test(menuPatchSrc)) bad.push('工作台菜单补丁还留着 clickLabel（对话已改本地输入框，不该再借人格会话 label 上报）');
+  if (!/readPersonaTodo/.test(mainSrc)) bad.push('main.js 没接 _待办.md（人格待办真源没接顶栏）');
+  const socialFile = path.join(SHELL, '桌宠社交回声.js');
+  if (!exists(socialFile)) bad.push('桌宠社交回声.js 不见了（社交通道消息不会冒泡）');
+  else {
+    const soc = read(socialFile);
+    if (!/role !== 'them'/.test(soc)) bad.push('社交通道回声没按 role 区分进站消息');
+    if (!/role === 'her' && c\.outgoing/.test(soc)) bad.push('社交通道回声没按 outgoing 放行她发出去的回复');
+    if (!/speak: false/.test(soc)) bad.push('社交通道回声没关 TTS（会双嗓子）');
+  }
+  // 人格 / 关系 / 情绪同步：工作台 persona → dsh-pet 的 name + whisperPrompt；
+  // 不允许把 dsh-pet 独有的 workStatusTexts / sleep*Texts 丢掉，也不允许 PUT /config 走 save.ts 白名单。
+  const personaFile = path.join(SHELL, '桌宠人格.js');
+  if (!exists(personaFile)) bad.push('桌宠人格.js 不见了（人格 / 好感 / 熟悉 / 情绪不会同步到桌面身体）');
+  else {
+    const ps = read(personaFile);
+    if (!/whisperPrompt/.test(ps)) bad.push('桌宠人格.js 没写 whisperPrompt（dsh-pet 读不到工作台人格）');
+    if (!/relationSnapshot|relationBlock/.test(ps)) bad.push('桌宠人格.js 没接关系 / 情绪快照');
+    if (/target\.workStatusTexts\s*=/.test(ps)) bad.push('桌宠人格.js 在覆盖 dsh-pet 独有的 workStatusTexts（应只改 name + whisperPrompt）');
+    if (!/\.bak/.test(ps)) bad.push('桌宠人格.js 写 main-config.jsonc 前没留 .bak');
+  }
+  if (!/petPersona\.sync\(/.test(mainSrc)) bad.push('main.js 启动/保存性格时没调用 petPersona.sync（桌面身体会读旧人格）');
+  if (!/pet:persona-sync/.test(mainSrc)) bad.push('main.js 没挂 pet:persona-sync（设置面板无法手动同步）');
+  if (!/pet:body-open-settings/.test(mainSrc)) bad.push('main.js 没挂 pet:body-open-settings（设置页只能裸开，会 chat HTTP 403）');
+  const preloadSrc = read(path.join(SHELL, 'preload.js'));
+  const gitRenderer = read(path.join(SHELL, 'renderer', 'renderers-git.js'));
+  // 形象面板：右侧按钮 → openPetAppearance；所有外观字段走 pet:appearance-get/set；
+  // 只改 display/size/position/fixed/font/clickSound/confine，不碰人格与台词。
+  const lookFile = path.join(SHELL, '桌宠形象.js');
+  if (!exists(lookFile)) bad.push('桌宠形象.js 不见了（形象面板没有数据面）');
+  else {
+    const ls = read(lookFile);
+    if (!/before-appearance/.test(ls)) bad.push('桌宠形象.js 写 main-config.jsonc 前没留 .before-appearance');
+    if (/target\.whisperPrompt\s*=/.test(ls)) bad.push('桌宠形象.js 不应碰 whisperPrompt（人格归 桌宠人格.js）');
+    if (!/display|sizePercent|fixedEnabled|font/.test(ls)) bad.push('桌宠形象.js 没接形象字段');
+  }
+  if (!/pet:appearance-get/.test(mainSrc) || !/pet:appearance-set/.test(mainSrc)) bad.push('main.js 没挂 pet:appearance-get/set（形象面板读不到 / 存不了）');
+  // 动作导演：空闲时按情绪 / 作息选动作；工作状态仍归 work-status，不能被随机链或导演抢。
+  const behaviorFile = path.join(SHELL, '桌宠行为.js');
+  if (!exists(behaviorFile)) bad.push('桌宠行为.js 不见了（桌面动作不会按情绪 / 作息变化）');
+  else {
+    const bh = req(behaviorFile);
+    if (typeof bh.createDirector !== 'function') bad.push('桌宠行为.js 没导出 createDirector');
+    if (!/petBehavior\.createDirector\(/.test(mainSrc)) bad.push('main.js 没启动动作导演（动作仍只会走 dsh-pet 随机链）');
+    if (!/body\.anim\(/.test(read(path.join(SHELL, '桌宠行为.js')))) bad.push('动作导演没走 body.anim（不会真正点播动作）');
+    if (!/anim:\s*anim/.test(read(bodyFile) || '') || !/\/anim\?pet=.*surface=desktop/.test(read(bodyFile) || '')) bad.push('桌宠身体.js 没暴露 anim 或没带 surface（动作导演发不出 /anim）');
+    // 动作名必须落在 assets/webm 的真实文件里；错名会被 dsh-pet /anim 拒绝。
+    try {
+      const webm = new Set(fs.readdirSync(path.join(vendor, 'assets', 'webm')).map((n) => n.replace(/\.webm$/, '')));
+      for (const name of Object.keys(bh.MOOD_ACTIONS).reduce((all, k) => all.concat(bh.MOOD_ACTIONS[k]), [])
+        .concat(bh.NIGHT_ACTIONS, bh.MORNING_ACTIONS, bh.LUNCH_ACTIONS, bh.DINNER_ACTIONS, bh.LATE_ACTIONS)) {
+        if (!webm.has(name)) bad.push('动作导演用了不存在的动作：' + name);
+      }
+      for (const name of (Array.isArray(bh.ACTION_NAMES) ? bh.ACTION_NAMES : [])) {
+        if (!webm.has(name)) bad.push('动作表用了不存在的动作：' + name);
+      }
+      for (const rule of (Array.isArray(bh.ACTION_INTENTS) ? bh.ACTION_INTENTS : [])) {
+        if (!webm.has(rule.anim)) bad.push('动作意图「' + rule.id + '」指向不存在的动作：' + rule.anim);
+      }
+    } catch (e) { warn.push('动作池无法核对 assets/webm：' + e.message); }
+    // 作息边界：23:40 夜间、08:45 晨间、12:00 午间、18:00 晚间。
+    const cfg = { quiet: { from: '23:30', to: '08:00' }, speak: { wakeFrom: '08:30', wakeTo: '00:30' } };
+    if (bh.phaseOf(cfg, new Date(2026, 10, 27, 23, 40)) !== 'night') bad.push('动作导演 23:40 不是夜间');
+    if (bh.phaseOf(cfg, new Date(2026, 10, 27, 8, 45)) !== 'morning') bad.push('动作导演 08:45 不是晨间');
+    if (bh.phaseOf(cfg, new Date(2026, 10, 27, 12, 0)) !== 'lunch') bad.push('动作导演 12:00 不是午间');
+    if (bh.phaseOf(cfg, new Date(2026, 10, 27, 18, 0)) !== 'dinner') bad.push('动作导演 18:00 不是晚间');
+    if (bh.normalizeMood({ label: '烦躁', intensity: 4 }).label !== '平静') bad.push('动作导演把低强度情绪当成高情绪');
+    if (bh.normalizeMood({ label: '烦躁', intensity: 40 }).label !== '烦躁') bad.push('动作导演没接住高强度情绪');
+    // 身体命令按“类型”认，不是单个短语：歇着 / 休息 / 困 / 累 / 躺 / 眯 / 安静 都归 rest；
+    // 起来 / 醒 / 起床 / 别睡 / 干活 都归 wake；第一人称自述和状态问句不能误触。
+    if (typeof bh.commandOf !== 'function') bad.push('桌宠行为.js 没导出 commandOf');
+    else {
+      const cases = [
+        ['歇着吧', 'rest'], ['歇着了', 'rest'], ['你歇会儿', 'rest'], ['去睡', 'rest'],
+        ['睡觉', 'rest'], ['困了', 'rest'], ['你累了吧', 'rest'], ['没精神', 'rest'],
+        ['安静点', 'rest'], ['别动了', 'rest'], ['停一下', 'rest'], ['你还不睡？', 'rest'],
+        ['咱们歇会儿', 'rest'],
+        ['起来吧', 'wake'], ['醒醒', 'wake'], ['起床', 'wake'], ['别睡了', 'wake'],
+        ['别休息了', 'wake'], ['不要睡了', 'wake'], ['该干活了', 'wake'], ['动起来', 'wake'],
+        ['我有点想歇着', null], ['我困了', null], ['我累了', null], ['你困了吗', null],
+        ['你睡了吗', null], ['你起来了吗', null], ['别起来', null],
+        ['我昨天qq给你发消息了，你不理我', null], ['困难', null]
+      ];
+      for (const [text, want] of cases) {
+        const got = bh.commandOf(text);
+        if (got !== want) bad.push('身体意图「' + text + '」=> ' + got + '，应为 ' + want);
+      }
+      if (!Array.isArray(bh.BODY_INTENTS) || bh.BODY_INTENTS.length < 2) bad.push('桌宠行为.js 没导出 BODY_INTENTS 类型表');
+      if (typeof bh.intentOf !== 'function') bad.push('桌宠行为.js 没导出 intentOf（动作命令接不上）');
+      else {
+        const actionCases = [
+          ['跳个舞吧', '轻快摇摆舞'], ['给我跳一个', '轻快摇摆舞'], ['唱首歌', '悠闲哼歌'],
+          ['放个烟花', '放烟花'], ['吃西瓜', '吃西瓜'], ['打个哈欠', '哈欠连天'],
+          ['照镜子', '照镜子'], ['变魔术', '扑克魔术'], ['庆祝一下', '工作状态-雀跃庆祝'],
+          ['工作状态-雀跃庆祝', '工作状态-雀跃庆祝'],
+          ['我想吃西瓜', null], ['你会跳舞吗', null], ['我有点想歇着', null]
+        ];
+        for (const [text, want] of actionCases) {
+          const got = bh.intentOf(text);
+          const anim = got && got.kind === 'action' ? got.anim : null;
+          if (anim !== want) bad.push('动作意图「' + text + '」=> ' + anim + '，应为 ' + want);
+        }
+      }
+      if (!Array.isArray(bh.ACTION_NAMES) || bh.ACTION_NAMES.length < 100) bad.push('桌宠动作.js 没导出完整动作名表');
+      if (!Array.isArray(bh.ACTION_INTENTS) || bh.ACTION_INTENTS.length < 20) bad.push('桌宠动作.js 没导出动作语义表');
+      // 手动动作保护：输入框点播后导演要暂停自动点播；busy / 非 idle 分支只能改 nextAt，
+      // 不能把这个保护窗口清掉，否则“跳个舞”刚起势就被待机动作盖掉。
+      if (typeof bh.MANUAL_HOLD_MS !== 'number' || bh.MANUAL_HOLD_MS < 20000) bad.push('桌宠行为.js 没导出足够长的 MANUAL_HOLD_MS');
+      if (!/if \(now < manualUntil\) return;/.test(read(behaviorFile))) bad.push('动作导演没有 manualUntil 保护窗口（手动动作会被自动点播盖掉）');
+      if (!/petBehaviorDirector\.noteManualAction\(bodyIntent\.anim/.test(mainSrc)) bad.push('main.js 的手动动作没通知导演加保护窗口');
+      if (typeof bh.createDirector === 'function') {
+        const dir = bh.createDirector({
+          body: { anim: async function () { return { ok: true }; } },
+          tickMs: 600000,
+          startDelayMs: 600000,
+        });
+        const started = Date.now();
+        dir.noteManualAction('轻快摇摆舞', bh.MANUAL_HOLD_MS);
+        const st = dir.state();
+        if (st.lastAction !== '轻快摇摆舞') bad.push('手动动作保护没写进导演 lastAction（下一拍可能重播）');
+        if (st.manualUntil - started < bh.MANUAL_HOLD_MS - 1000) bad.push('手动动作保护窗口没有落到 manualUntil');
+        if (st.nextAt < st.manualUntil) bad.push('手动动作保护窗口没有把 nextAt 推到窗口之后');
+        dir.stop();
+      }
+    }
+    if (!exists(path.join(SHELL, '桌宠动作.js'))) bad.push('桌宠动作.js 不见了（动作名 / 语义别名没真源）');
+    if (!/body\.sleep\(/.test(read(behaviorFile)) || !/body\.wake\(/.test(read(behaviorFile))) bad.push('动作导演没接 sleep / wake（命令只会写日志）');
+    if (!/body\.anim\(command\.anim\)/.test(read(behaviorFile))) bad.push('动作导演没接动作命令');
+    if (!/sleep\?pet=.*surface=desktop/.test(read(bodyFile) || '') || !/wake\?pet=.*surface=desktop/.test(read(bodyFile) || '')) bad.push('桌宠身体.js 没暴露 sleep / wake 或没带 surface');
+    if (!/if \(resting\) return \{ ok: false, reason: 'resting' \}/.test(read(bodyFile) || '')) bad.push('桌宠身体.js 的 say 没拦休息态（任务气泡会把睡姿叫醒）');
+    if (!/正在休息，跳过气泡/.test(mainSrc)) bad.push('main.js 的 speakPetText 没拦休息态');
+    if (!/petBehavior\.commandOf\(/.test(mainSrc) || !/petBehavior\.intentOf\(/.test(mainSrc) || !/petBodyClient\.sleep\(/.test(mainSrc)) bad.push('main.js 的对话入口没接身体命令（桌面输入“歇着吧”仍会投给大脑）');
+  }
+  if (!/appearanceGet/.test(preloadSrc) || !/appearanceSet/.test(preloadSrc)) bad.push('preload.js 没暴露 appearanceGet/appearanceSet');
+  if (!/openPetAppearance/.test(gitRenderer)) bad.push('renderers-git.js 没实现 openPetAppearance');
+  // 上游监控：只查形象 / 动作，不自动覆盖本地；壳要真的定时跑它。
+  const upstreamFile = path.join(path.dirname(SHELL), '工具', '桌宠上游监控.mjs');
+  if (!exists(upstreamFile)) bad.push('桌宠上游监控.mjs 不见了（上游形象 / 动作更新没人看）');
+  else {
+    const us = read(upstreamFile);
+    if (!/PC2005-cloud\/dsh-pet/.test(us)) bad.push('上游监控没指向 PC2005-cloud/dsh-pet');
+    if (!/assets\/webm/.test(us) || !/assets\/pic/.test(us)) bad.push('上游监控没筛 assets/webm 与 assets/pic');
+    if (!/--stage/.test(us) || !/manifest\.json/.test(us)) bad.push('上游监控没有 --stage / manifest（素材只能看不能暂存）');
+    if (!/上游监控\.json/.test(us)) bad.push('上游监控没落状态文件（无法判断上次检查）');
+    if (!/PET_UPSTREAM_TOOL/.test(mainSrc) || !/startPetUpstreamWatch\(/.test(mainSrc)) bad.push('main.js 没启动上游监控（只能手动查）');
+    if (!/newRelevant/.test(mainSrc)) bad.push('main.js 没只按 newRelevant 提示（会把历史变更反复弹）');
+  }
+  const petScene = read(path.join(SHELL, 'scenarios', 'pet.json'));
+  if (!/openPetAppearance/.test(petScene)) bad.push('pet.json 右侧工具栏没接「形象」按钮');
+  if (!/bodyPersonaSync/.test(preloadSrc)) bad.push('preload.js 没暴露 bodyPersonaSync');
+  if (!/bodyOpenSettings/.test(preloadSrc)) bad.push('preload.js 没暴露 bodyOpenSettings');
+  if (!/bodyPersonaSync/.test(gitRenderer)) bad.push('设置面板没接「同步人格与关系」按钮');
+  if (!/bodyOpenSettings/.test(gitRenderer)) bad.push('设置面板没接「打开设置页」按钮');
+  if (bad.length) add('桌宠身体接入', 'fail', '违规 ' + bad.length + ' 条', bad);
+  else if (warn.length) add('桌宠身体接入', 'warn', '结构在位，' + warn.length + ' 项待补', warn);
+  else add('桌宠身体接入', 'ok', 'dsh-pet 源码在位 · 路由段 / 令牌头 / 设置字段 / 壳启停都对齐');
+}
+
+// ── 路由口径：一个 agent 多工位 · routes 只能归工位，不能派给独立会话（2026-11-30）────
+// 为什么单列：2026-11-27 合并成一个 agent 后，同步路由表的那一步漏了 ——
+//   生活 / 程序开发·工作区 / 本地电脑 / 自我复盘 / 记忆 五条 route 仍写着 to=<旧会话标题>，
+//   桌宠一认就真的派进旧独立会话（一个 agent 长出五个分身）。这里把「不许有独立会话目标」锁成红灯。
+function checkRoutes() {
+  const bad = []
+  const readJson = (p) => { try { return JSON.parse(read(p).replace(/^\uFEFF/, '')) } catch { return null } }
+  const mainId = (() => {
+    const pet = readJson(path.join(SHELL, 'scenarios', 'pet.json'))
+    const panel = pet && Array.isArray(pet.panels) ? pet.panels.find((x) => x && x.id === 'pet-ai') : null
+    return String((panel && panel.sessionId) || '')
+  })()
+  const files = [
+    // 入库模板：换机器 / 新装都从它起，必须干净
+    [path.join(SHELL, 'pet', '设置.默认.json'), true],
+    // 本机运行配置：可能在，也可能还没生成
+    [path.join(SHELL, 'data', 'pet', '设置.json'), false]
+  ]
+  for (const [file, template] of files) {
+    if (!exists(file)) continue
+    const j = readJson(file)
+    if (!j || !Array.isArray(j.routes)) { bad.push(rel(file) + ' 读不到 routes'); continue }
+    j.routes.forEach((r, i) => {
+      const to = String((r && r.to) || '').trim()
+      if (!to) {
+        if (!String((r && r.scene) || '').trim()) bad.push(rel(file) + ' routes[' + i + '] 没写 scene（归哪个工位看不出来）')
+        return
+      }
+      if (!template && mainId && to === mainId) return          // 指回主会话 = 自己，算合规
+      if (!template && to === '胡闹的大肥鱼') return
+      bad.push(rel(file) + ' routes[' + i + '] to=「' + to + '」——一个 agent 多工位，不许派给独立会话')
+    })
+  }
+  if (bad.length) add('路由口径', 'fail', 'routes 仍指向独立会话 / 缺工位名 ' + bad.length + ' 处', bad)
+  else add('路由口径', 'ok', '模板与本机 routes 都只归工位（to 为空，或指回主会话），没有独立会话目标')
 }
 
 // ── 跑 ───────────────────────────────────────────────────────────────────────────────
@@ -549,14 +853,16 @@ try {
   if (want('ports')) checkPorts();
   if (want('outbound')) checkOutbound();
   if (want('catch')) checkCatch();
-  if (want('ipc')) checkIpc();
+  if (want('ipc')) { checkIpc(); checkIpcCtxOrder(); }
   const sc = checkScenarios();
   types = sc.types; count = sc.scenarioCount;
   if (want('renderers')) checkRenderers(types);
   if (want('icons')) checkIcons();
   if (want('timers')) checkTimerCatchUp();
+  if (want('pet')) checkPet();
   if (want('handoff')) checkHandoffGate();
   if (want('layers')) checkLayerWords();
+  if (want('routes')) checkRoutes();
   if (want('syntax')) checkSyntax();
   if (want('meta')) checkMeta(count);
   if (want('features')) checkFeatureDesk();

@@ -15,6 +15,94 @@ const kRender = () => window.APP_RENDERERS || {};
 const mkEl = (tag, cls, text) => kUtils().el(tag, cls, text);
 const mkPanel = (meta, idx) => kUtils().makePanel(meta, idx);
 
+// ---------- 统一确认框（2026-11-30）：替代 window.confirm 的系统灰弹窗 ----------
+// 用法：window.__wbConfirm({ kind:'warn', title:'归档这条对话？', message:'…', hint:'…', okText:'归档', danger:false })
+//   → Promise<boolean>；Esc / 点遮罩 = 取消，Enter = 确定；danger=true 时默认焦点落在「取消」上，防误触。
+let wbcCloseCurrent = null;
+let wbcSeq = 0;
+function wbConfirm(opts) {
+  const o = (typeof opts === 'string') ? { message: opts } : (opts || {});
+  const kind = (o.kind === 'danger' || o.kind === 'warn') ? o.kind : 'info';
+  const prevFocus = document.activeElement;
+  return new Promise(function (resolve) {
+    if (typeof wbcCloseCurrent === 'function') {
+      try { wbcCloseCurrent(false); } catch (e) { wbWarn(e); }
+    }
+    const mask = mkEl('div', 'wbc-mask');
+    const card = mkEl('div', 'wbc-card');
+    card.dataset.kind = kind;
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    const titleId = 'wbc-title-' + (++wbcSeq);
+    card.setAttribute('aria-labelledby', titleId);
+
+    const main = mkEl('div', 'wbc-main');
+    main.appendChild(mkEl('div', 'wbc-badge', kind === 'info' ? 'i' : '!'));
+    const copy = mkEl('div', 'wbc-copy');
+    const title = mkEl('div', 'wbc-title', o.title || '请确认');
+    title.id = titleId;
+    copy.appendChild(title);
+    const msg = String(o.message == null ? '' : o.message);
+    if (msg) {
+      const text = mkEl('div', 'wbc-text');
+      msg.split(/\n{2,}/).forEach(function (para) {
+        if (!para.trim()) return;
+        text.appendChild(mkEl('p', '', para));
+      });
+      copy.appendChild(text);
+    }
+    if (o.hint) copy.appendChild(mkEl('div', 'wbc-hint', String(o.hint)));
+    main.appendChild(copy);
+    card.appendChild(main);
+
+    const foot = mkEl('div', 'wbc-foot');
+    const cancel = mkEl('button', 'wbc-btn', o.cancelText || '取消');
+    cancel.type = 'button';
+    const ok = mkEl('button', 'wbc-btn ' + (o.danger ? 'wbc-btn-danger' : 'wbc-btn-ok'), o.okText || '确定');
+    ok.type = 'button';
+    foot.appendChild(cancel);
+    foot.appendChild(ok);
+    card.appendChild(foot);
+    mask.appendChild(card);
+    document.body.appendChild(mask);
+
+    let done = false;
+    function close(v) {
+      if (done) return;
+      done = true;
+      if (wbcCloseCurrent === close) wbcCloseCurrent = null;
+      window.removeEventListener('keydown', onKey, true);
+      if (mask.parentNode) mask.parentNode.removeChild(mask);
+      try { if (prevFocus && prevFocus.focus) prevFocus.focus(); } catch (e) { wbWarn(e); }
+      resolve(!!v);
+    }
+    function onKey(ev) {
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(false); return; }
+      if (ev.key === 'Tab') {
+        ev.preventDefault(); ev.stopPropagation();
+        try { (document.activeElement === cancel ? ok : cancel).focus(); } catch (e) { wbWarn(e); }
+        return;
+      }
+      if (ev.key !== 'Enter') return;
+      const ae = document.activeElement;
+      // 焦点已在按钮上时交给原生点击：焦点在「取消」上按 Enter 绝不能变成确定
+      if (ae && ae.classList && ae.classList.contains('wbc-btn')) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      close(true);
+    }
+    wbcCloseCurrent = close;
+    cancel.addEventListener('click', function () { close(false); });
+    ok.addEventListener('click', function () { close(true); });
+    mask.addEventListener('mousedown', function (ev) { if (ev.target === mask) close(false); });
+    window.addEventListener('keydown', onKey, true);
+    setTimeout(function () {
+      try { (o.danger || kind === 'warn' ? cancel : ok).focus(); } catch (e) { wbWarn(e); }
+    }, 30);
+  });
+}
+window.__wbConfirm = wbConfirm;
+
 // ---------- 场景切换 ----------
 const harnessView = document.getElementById('harness-view');
 const scenarioView = document.getElementById('scenario-view');
@@ -66,11 +154,31 @@ function reloadScriptOnce(src, id) {
     document.head.appendChild(s);
   });
 }
+// 渲染分区重载（2026-11-27）：分区清单的唯一真源是 index.html 的 <script id="renderers-part-*">，
+//   这里照着 DOM 重载，不再抄一份数组 —— 加分区只改 index.html 一处。
+async function reloadRendererParts() {
+  let nodes = [];
+  try { nodes = Array.from(document.querySelectorAll('script[id^="renderers-part-"]')); } catch (e) { wbWarn(e); return false; }
+  let ok = true;
+  for (const n of nodes) {
+    const src = String(n.getAttribute('src') || '').replace(/^\.\//, '').split('?')[0];
+    if (!src) continue;
+    const one = await reloadScriptOnce(src, n.id);
+    if (!one) ok = false;
+  }
+  return ok;
+}
 async function hotReloadRenderers() {
-  // 样式表同样带时间戳刷新，让 styles.css 改动热生效
+  // 样式表同样带时间戳刷新，让样式改动热生效。
+  // ⚠ 2026-11-27 起样式拆成 21 份（styles.css + styles-<组>.css）：只刷 styles.css 会让分区里的改动
+  //   看着「没变化」。这里一次刷全部，`href*="styles"` 不会误伤 vendor/codemirror.css。
   try {
-    const css = document.querySelector('link[href*="styles.css"]');
-    if (css) css.href = './styles.css?t=' + Date.now();
+    const stamp = Date.now();
+    document.querySelectorAll('link[rel="stylesheet"][href*="styles"]').forEach((l) => {
+      const file = (l.getAttribute('href') || '').split('?')[0];
+      if (!/styles(-[\w-]+)?\.css$/.test(file)) return;
+      l.href = file + '?t=' + stamp;
+    });
   } catch (e) { wbWarn(e) }
   // 2026-11-04：行情数据不随公开版发布，热加载已移除。
   // 2026-11-13：图标登记表（scene-icons.js）也必须先重载 —— 改 MAP / 新加场景图标后 ⟳ 就生效，
@@ -78,8 +186,12 @@ async function hotReloadRenderers() {
   const libOk = await reloadScriptOnce('scene-icons.js', 'scene-icons-script');
   if (!libOk) console.warn('[图标] scene-icons.js 重载失败，沿用上一份登记表，继续更新渲染器');
   const okR = await reloadScriptOnce('renderers.js', 'renderers-script');
+  // 2026-11-27：renderers.js 拆成「主文件 + renderers-<type>.js 分区」。主文件重建了 renderers 对象，
+  //   分区必须跟着重挂一遍，否则 ⟳ 之后那些面板会整块变成「没有渲染器」。
+  const okParts = await reloadRendererParts();
+  if (!okParts) setStatus('渲染分区热更新失败，请重启 GUI', true);
   if (!okR) setStatus('渲染器热更新失败，请重启 GUI', true);
-  return okR;
+  return okR && okParts;
 }
 
 // 刷新按钮：热更新渲染器 + 重建当前场景（重新读取 scenarios/*.json）
@@ -801,11 +913,11 @@ function initBalance() {
         if (Number(v.total) <= 5) chip.classList.add('low');
         chip.title = 'DeepSeek 余额 ' + sym + v.total + '（充值 ' + v.toppedUp + ' · 赠送 ' + v.granted + '）'
           + (v.isAvailable ? '' : '\n⚠ 账户余额不足')
-          + '\n点击打开用量页';
+          + '\n点击查看余额明细';
       } else {
         chip.textContent = '¥ --';
         chip.classList.add('err');
-        chip.title = '余额获取失败：' + (v.err || '未知错误') + '\n点击打开用量页';
+        chip.title = '余额获取失败：' + (v.err || '未知错误') + '\n点击查看余额明细';
       }
     });
   };
@@ -1111,6 +1223,9 @@ function activateStage(stage) {
   applyBadges();
   // 场景 A⇄B：旧 stage 里的 webview 必须立刻停车（Electron guest view 不认父级的透明）
   try { if (window.__dshParkSync) window.__dshParkSync(); } catch (e) { wbWarn(e) }
+  // 3. 报给主进程「现在在哪个工位」：引擎侧场景记忆照它注入场景卡 + 改读该工位的 §〇。
+  //    一个 agent 多工位 —— 会话不换、人格不换，只换工作面；写失败不影响界面（回落上次那份）。
+  try { if (window.app && window.app.setActiveScene) window.app.setActiveScene(stage.id); } catch (e) { wbWarn(e) }
 }
 
 function suspendActiveStage() {   // 切去引擎视图：只暂停，不销毁（草稿 / 滚动 / 会话都留着）
@@ -1216,8 +1331,8 @@ function nextPaint() {
 // 场景 json 里带 "drawer": "left|right|modal|swap" 的面板**不走常驻网格排布**：
 //   left/right = 侧抽屉；modal = 居中弹窗（带遮罩，点遮罩空白 / ✕ / Esc 关闭）；
 //   swap = 占住 `swap` 指定面板的网格位（打开时把原面板藏起来，关掉还原；不浮层，见 code-dev 右侧功能条）。
-//   为什么：程序开发右侧只留「AI·项目」常驻；「AI多项目管理」是低频的跨项目入口，按需打开、Esc 关，
-//   不跟预览 / 对话抢宽度（宿主 2026-11-24 原话：「不作为常驻面板，作为可打开可收起的面板」）。
+//   为什么：低频入口不该占常驻网格位（宿主 2026-11-24 原话：「不作为常驻面板，作为可打开可收起的面板」）。
+//   现在 `cd-search`（全局搜索）用 modal；`cd-req`（需求记录）用 left 左侧抽屉；swap 目前无人使用，但代码保留（后续要「同格两视图」时直接写 `drawer: "swap"` + `swap: "<原面板id>"`）。
 // 入口：`drawerLauncher` 指定面板标题栏上的文字按钮（找不到就退到场景右上角一颗胶囊，不做黑盒）；
 // 关闭：再点入口 / 抽屉自己的 ✕ / Esc。
 // 内容：首次打开才渲染（AI webview 不预热）；关掉只隐藏不销毁，场景重建时随 stage.cleanups 回收。
@@ -1485,7 +1600,12 @@ async function mountPanels(sc, stage) {
     if (!fn) { f.body.appendChild(mkEl('div', 'stat-sub', '未知面板类型: ' + p.type)); continue; }
     try {
       const cleanup = fn(f.body, p, f.head);
-      if (typeof cleanup === 'function') stage.cleanups.push(cleanup);
+      if (typeof cleanup === 'function') {
+        // 2026-11-30：面板级清理也挂到 wrap 上，换主会话时只重挂这一块，不整场重建；
+        // stage.cleanups 仍保留同一份，场景销毁时统一收。
+        f.wrap.__cleanup = cleanup;
+        stage.cleanups.push(cleanup);
+      }
     } catch (err) {
       f.body.appendChild(mkEl('div', 'stat-sub', '面板渲染失败: ' + err.message));
     }
@@ -1650,6 +1770,124 @@ window.APP_RELOAD_SCENE = function (sceneId) {
   return loadScenario(id, { force: true });
 };
 
+// 只重挂一块面板：保留它的格子、展开态和标题栏骨架，清掉旧内容与旧定时器，
+// 再调同一渲染器建新内容。用于主会话换人后只刷新 AI 对话面板（2026-11-30）。
+function remountPanel(stage, wrap, meta) {
+  if (!stage || !stage.alive || !wrap || !meta) return false;
+  const body = wrap.querySelector('.panel-body');
+  const head = wrap.querySelector('.panel-head');
+  if (!body || !head) return false;
+  const oldCleanup = wrap.__cleanup;
+  if (typeof oldCleanup === 'function') {
+    try { oldCleanup(); } catch (e) { wbWarn(e) }
+    const ci = stage.cleanups.indexOf(oldCleanup);
+    if (ci >= 0) stage.cleanups.splice(ci, 1);
+    try { delete wrap.__cleanup; } catch (e) { wbWarn(e) }
+  }
+  while (body.firstChild) {
+    try { body.removeChild(body.firstChild); } catch (e) { wbWarn(e); break; }
+  }
+  // 渲染器往标题栏挂的右侧动作也清掉；harness / conversations 都挂在 .file-head-acts
+  Array.prototype.forEach.call(head.querySelectorAll('.file-head-acts'), function (n) {
+    try { n.remove(); } catch (e) { wbWarn(e) }
+  });
+  const fn = kRender()[meta.type];
+  if (typeof fn !== 'function') {
+    body.appendChild(mkEl('div', 'stat-sub', '未知面板类型: ' + meta.type));
+    return false;
+  }
+  try {
+    const cleanup = fn(body, meta, head);
+    if (typeof cleanup === 'function') {
+      wrap.__cleanup = cleanup;
+      stage.cleanups.push(cleanup);
+    }
+    return true;
+  } catch (err) {
+    body.appendChild(mkEl('div', 'stat-sub', '面板渲染失败: ' + (err && err.message || err)));
+    return false;
+  }
+}
+
+// 把磁盘上的新场景 JSON 换回当前舞台的面板 meta：主进程刚完成全局换绑，
+// 内存里 panel.meta.sessionId 还是旧值，直接重挂会拿旧分区建 webview。
+function syncStageMeta(stage, sc) {
+  if (!stage || !sc) return;
+  const byId = Object.create(null);
+  (sc.panels || []).forEach(function (p) {
+    if (!p || !p.id) return;
+    p.scenario = sc.id;
+    byId[p.id] = p;
+  });
+  Array.prototype.forEach.call(stage.grid.querySelectorAll('.panel'), function (w) {
+    const old = w.__meta;
+    if (old && byId[old.id]) w.__meta = byId[old.id];
+  });
+  stage.sc = sc;
+  stage.name = sc.name || stage.name;
+}
+
+// 刷新兜底：局部重挂失败或读不到新场景时，退回整场重建；Promise 失败也留痕
+function safeFullSceneRebuild(stage) {
+  if (!stage || !stage.id) return;
+  try {
+    const done = window.APP_RELOAD_SCENE(stage.id);
+    if (done && typeof done.catch === 'function') {
+      done.catch(function (err) {
+        sceneLog(stage.id + ' 整场重建失败：' + ((err && err.message) || err));
+      });
+    }
+  } catch (err) { wbWarn(err) }
+}
+
+// 主会话换人后的轻量刷新：只重挂当前场景的 AI 对话面板（harness / conversations）。
+// 其它场景的缓存直接作废，等用户切过去时按新 sessionId 冷建 —— 不在这里把整台工作台重画。
+window.APP_REFRESH_HARNESS = function () {
+  // 1. 后台缓存场景只回收，不重建
+  Array.from(sceneStages.keys()).forEach(function (id) {
+    if (id === activeStageId) return;
+    const st = sceneStages.get(id);
+    if (st) {
+      sceneLog('缓存作废 ' + id);
+      disposeStage(st);
+    }
+  });
+  const stage = activeStageId ? sceneStages.get(activeStageId) : null;
+  if (!stage || stage.placeholder) return false;
+  if (!window.app || typeof window.app.getScenario !== 'function') return false;
+  // 2. 先重读场景 JSON：全局换绑刚改过 sessionId，内存里的 meta 还是旧值
+  Promise.resolve(window.app.getScenario(stage.id)).then(function (sc) {
+    if (!stage.alive || !sc) {
+      sceneLog(activeStageId + ' 重读场景失败，回退整场重建');
+      safeFullSceneRebuild(stage);
+      return;
+    }
+    syncStageMeta(stage, sc);
+    // 3. 当前场景只挑 AI 对话面板重挂；对话列表也一起，当前对话高亮要跟着换
+    const targets = [];
+    Array.prototype.forEach.call(stage.grid.querySelectorAll('.panel'), function (w) {
+      const meta = w.__meta;
+      if (!meta) return;
+      if (meta.type === 'harness' || meta.type === 'conversations') targets.push({ wrap: w, meta: meta });
+    });
+    if (!targets.length) { sceneLog(activeStageId + ' 没有 AI 对话面板可刷'); return; }
+    // 4. 分帧重挂，避免一次重建多块 webview 卡住界面
+    let i = 0;
+    const step = function () {
+      if (!stage.alive) return;
+      const item = targets[i++];
+      if (!item) { sceneLog(activeStageId + ' AI 面板重挂完成 · ' + targets.length + ' 块'); return; }
+      remountPanel(stage, item.wrap, item.meta);
+      setTimeout(step, 0);
+    };
+    step();
+  }).catch(function (err) {
+    sceneLog(activeStageId + ' 重挂 AI 面板失败：' + ((err && err.message) || err) + '，回退整场重建');
+    safeFullSceneRebuild(stage);
+  });
+  return true;
+};
+
 // 渲染层兜底：任何一步失败都在界面上留痕，不出现"窗口开了但空白、还不知道为啥"
 function bootFail(where, err) {
   const msg = where + '：' + ((err && (err.message || err)) || '未知错误');
@@ -1771,6 +2009,13 @@ async function init() {
   const ICONS = {
     'life': 'assets/bilibili-icon.png',   // 2026-10-19 宿主新建「B站」场景（官方 favicon.svg）
     'harness': 'assets/deepseek-whale.png',
+    // 胡闹的大肥鱼（pet，2026-11-27）：她本人的 Q 版立绘图标（**白底方形** PNG，assets/pet-icon.png）。
+    // 这里写成整段 <img> 而不是光路径 —— 为的是和 renderers.js 的 SCENARIO_ICONS['pet'] **逐字一致**
+    //   （两边一致 ⟳ 才不会互相覆写，也是首屏不闪 🧩 的原因）。
+    // ⚠ 不加 tab-ico-svg 类：那是给"透明线图标"去掉方底描边用的；这枚要的就是方底 + 圆角 + 描边环
+    //   （B站图标同一形态，圆角与环由 .tab-ico-img 给）。原图白蕾丝/白肚皮与白底同色、蕾丝上缘无线，
+    //   抠成透明会在深色标签栏上"白色变深色"，所以保留白底。
+    'pet': '<img class="tab-ico-img" src="assets/pet-icon.png" width="17" height="17" alt="">',
     'self-review': 'data:image/svg+xml;utf8,' + encodeURIComponent(REVIEW_SVG),  // 自我复盘（环形箭头 + 文档）
     'code-dev': 'data:image/svg+xml;utf8,' + encodeURIComponent(CODE_SVG),
     'pc-cleanup': 'data:image/svg+xml;utf8,' + encodeURIComponent(CLEAN_SVG),   // 本地电脑（用量环）
