@@ -1,0 +1,11 @@
+{
+  "name": "dsh-requirements",
+  "version": "1.0.0",
+  "description": "程序开发需求台账：给 DSH agent 提供需求增删改查工具，读写外壳\\data\\需求库.db。",
+  "type": "module",
+  "main": "index.js",
+  "private": true,
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "*"
+  }
+}

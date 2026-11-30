@@ -1,0 +1,11 @@
+{
+  "name": "dsh-life-content",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "生活场景内容工具：脑自己调 status/browse/read/note 刷内容，手只提供源、网络、账本与劲儿",
+  "main": "index.js",
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "*"
+  }
+}
