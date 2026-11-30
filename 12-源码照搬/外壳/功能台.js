@@ -537,6 +537,54 @@ const BASE_FEATURES = [
       { id: 'scenes', label: '场景·会话·记忆表', args: () => ['场景'] },
     ],
   },
+  {
+    id: 'dispatch', group: 'flow', name: '派活给另一个会话',
+    plain: '把一条任务投给另一个场景的会话：写派发单 → 投消息（自动附回执命令）→ 后台等回执。这就是并行开发的那只手。',
+    why: '原来只有 `node 工具\\派发.mjs --to "会话标题" "任务"`：标题要逐字对、单号要自己记、授权范围也得背参数。',
+    script: '工具\\派发.mjs', timeout: 900000,
+    actions: [
+      {
+        id: 'by-word', label: '按原话派（自动认场景）', danger: 'write',
+        inputs: [{ key: 'text', label: '要做的事', kind: 'text', required: true, long: true, hint: '原话就行；认不出场景会列候选，不会瞎猜' }],
+        args: (v) => ['--词', v.text],
+      },
+      {
+        id: 'by-session', label: '指定会话派', danger: 'write',
+        inputs: [
+          { key: 'to', label: '会话标题或 id', kind: 'text', required: true, hint: '标题要逐字相等；拿不准就用上面「按原话派」' },
+          { key: 'text', label: '任务', kind: 'text', required: true, long: true },
+          { key: 'mandate', label: '本次授权范围', kind: 'text', hint: '可留空；例：只改 工具\\X.mjs，不动引擎、不提交' },
+          {
+            key: 'wait', label: '等不等回执', kind: 'select', def: 'wait',
+            options: [{ v: 'wait', t: '等（后台等，回执自动回来）' }, { v: 'now', t: '不等（投完就返回）' }],
+          },
+        ],
+        args: (v) => ['--to', v.to, v.text]
+          .concat(v.mandate ? ['--mandate', v.mandate] : [])
+          .concat(v.wait === 'now' ? ['--no-watch'] : []),
+      },
+      {
+        id: 'dry', label: '只核对不投（空跑）',
+        inputs: [
+          { key: 'to', label: '会话标题或 id', kind: 'text', required: true },
+          { key: 'text', label: '任务', kind: 'text', required: true, long: true },
+        ],
+        args: (v) => ['--to', v.to, v.text, '--dry'],
+      },
+    ],
+  },
+  {
+    id: 'dispatch-watch', group: 'flow', name: '派发单巡检（看门狗）',
+    plain: '超时没回执、干完没回执的单子都在这里；默认只读，要补投才点「补投」。',
+    why: '派出去的单子以前只能自己翻 `引擎数据\\.dsh\\派发\\回执日志.md` 对账。',
+    script: '工具\\看门狗.mjs', statusArgs: ['--json'],
+    actions: [
+      { id: 'check', label: '看派发单', args: () => [] },
+      { id: 'all', label: '连历史一起看', args: () => ['--all'] },
+      { id: 'strict', label: '严格模式（有超时就亮红）', okCodes: [1], args: () => ['--strict'] },
+      { id: 'redispatch', label: '补投（把漏的再投一次）', danger: 'write', args: () => ['--补'] },
+    ],
+  },
 
   // ── 自动维护（2026-11-20）─────────────────────────────────────────────
   {
@@ -861,6 +909,8 @@ const CFG = {
   'patrol': { kind: 'none', noWhy: '只读巡检，无持久配置；结果落 外壳\\data\\巡检.json（清理由巡检自己按天节流）' },
   'send-msg': { kind: 'none', noWhy: '每次发一条，无持久配置' },
   'rename-session': { kind: 'none', noWhy: '每次改一条会话，无持久配置' },
+  'dispatch': { kind: 'none', noWhy: '会话 / 任务 / 授权范围按次传入，无跨次策略可配' },
+  'dispatch-watch': { kind: 'none', noWhy: '只读巡检；补投是一次性动作，无持久配置' },
   'package-build': { kind: 'none', noWhy: '输出目录按次传入，无持久配置' },
 };
 
