@@ -17,6 +17,7 @@
 // 约定：--from 不写就是当前会话（DSH_SESSION_ID）；--to 按会话标题逐字相等或 session id 认；
 //   --词 用 `外壳\场景能力.js` 的 KEYWORDS 按原话认场景（认不出列候选并退出，不静默猜）；
 //   --project 按 `_共享记忆\项目.json` 的 name / aliases 认项目，再按 cwd 找该项目当前会话
+//   ⛔ 2026-11-30：owner=程序开发 的项目一律拒绝——一个 agent 一条主会话，切 pinTarget 直接做，不派给项目会话
 //   （认不出就列候选并退出，不静默猜）。
 
 import fs from 'node:fs';
@@ -199,6 +200,15 @@ function resolveProjectSession(sessions, want, fromId) {
     return { ok: false, err: '「' + want + '」命中了多个项目', candidates: hit.map((p) => p.name + ' → ' + (p.paths || []).join(' , ')) };
   }
   const proj = hit[0];
+  // 2026-11-30：一个 agent 一条主会话。项目只是 pinTarget，任务在当前工位用手直接做；
+  // 不再按项目找独立会话，避免把「提交 mlw」又变成派给 mlw 会话的多 Agent 路径。
+  if (String(proj.owner || '').trim() === '程序开发') {
+    return {
+      ok: false,
+      err: '「' + proj.name + '」归「程序开发」工位，现在是同一个 agent：切项目只换 pinTarget，直接在程序开发工位用 Git / Shell 做；⛔ 不派给独立项目会话',
+      candidates: ['把工作台切到「程序开发」并选中项目「' + proj.name + '」，然后在当前会话直接执行', '只有用户明确说「让另一个会话做」才改用 --to <会话标题>']
+    };
+  }
   const norm = (s) => String(s || '').replace(/[\\/]+$/, '').toLowerCase();
   const roots = (proj.paths || []).map(norm).filter(Boolean);
   const names = [proj.name, ...(proj.aliases || [])].map((x) => String(x || '').trim().toLowerCase()).filter(Boolean);

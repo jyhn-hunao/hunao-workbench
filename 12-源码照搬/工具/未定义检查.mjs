@@ -36,6 +36,9 @@ const GLOBALS = {
   SECTOR_DATA: 'readonly',
   US_SECTOR_DATA: 'readonly',
   POP: 'readonly',
+  // 2026-11-27：渲染器按类型拆到 renderer/renderers-<type>.js，这些分区文件只往 renderers 上挂 type，
+  //   对象本身由 renderers.js 先建（index.html 按序加载），单文件分析看不到
+  renderers: 'readonly',
 }
 
 const cfg = (env, sourceType) => ({
