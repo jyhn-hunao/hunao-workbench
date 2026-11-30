@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-30T06:39:32.904Z",
+  "generatedAt": "2026-11-30T07:07:59.972Z",
   "scenes": [
     {
       "name": "本地电脑",
@@ -17,7 +17,7 @@
       "profile": "ops",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-11-25T08:46:42.861Z"
+      "updatedAt": "2026-11-30T06:50:41.902Z"
     },
     {
       "name": "程序开发",
@@ -35,7 +35,7 @@
       "profile": "project",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-11-30T06:22:46.738Z"
+      "updatedAt": "2026-11-30T06:50:42.253Z"
     },
     {
       "name": "胡闹的大肥鱼",
@@ -49,7 +49,7 @@
       "profile": "persona",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-11-30T06:39:32.902Z"
+      "updatedAt": "2026-11-30T06:50:42.358Z"
     },
     {
       "name": "记忆",
@@ -59,15 +59,16 @@
         "mem-neuron",
         "mem-chat",
         "mem-review",
+        "mem-entries",
         "mem-inject",
         "mem-decay",
         "mem-skills"
       ],
-      "entries": 15,
+      "entries": 16,
       "profile": "meta",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-11-30T01:09:23.742Z"
+      "updatedAt": "2026-11-30T07:07:59.970Z"
     },
     {
       "name": "社交",
@@ -81,7 +82,7 @@
       "profile": "channel",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-11-30T06:22:52.377Z"
+      "updatedAt": "2026-11-30T06:50:42.032Z"
     },
     {
       "name": "生活",
@@ -95,7 +96,7 @@
       "profile": "life",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-11-30T04:04:08.456Z"
+      "updatedAt": "2026-11-30T06:50:41.978Z"
     },
     {
       "name": "自我复盘",
@@ -111,7 +112,7 @@
       "profile": "review",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-11-25T08:46:43.187Z"
+      "updatedAt": "2026-11-30T06:50:42.437Z"
     }
   ]
 }
