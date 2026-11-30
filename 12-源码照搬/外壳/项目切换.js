@@ -5,17 +5,23 @@
 //   ② 这里的判断要能脱离 Electron 单测（scripts\项目切换自检.mjs 直接 require 本文件）；
 //   ③ 以后命令行脚本要复用同一套口径，不必复制粘贴。
 //
-// 口径（与 code-dev.json 的场景说明、场景私有记忆 2026-11-10 的决策一致）：
-//   · 一个项目 = 一条会话，会话 cwd = 项目根（那个仓的 AGENTS.md 因此自动生效）；
-//   · 「换项目」= 把场景 json 里 AI 面板的 sessionId / sessionTitle / pinTarget 指向那条会话，
-//     同时把 Git 面板的 repo 换到项目根，并把定位卡与场景索引里的「当前项目 / 会话 id」同步掉；
-//   · 没有会话的项目**不硬切**：返回 needOnboard，让人先跑 接入项目.mjs（不静默兜底）；
+// 口径（2026-11-27 改：一个 agent 多工位之后，切项目不再换会话）：
+//   · 一个项目 = 一个「定位」（pinTarget 首项），**不是**一条会话。会话永远是主会话那一条，
+//     人格卡 / 工位卡 / 关系情绪 / 场景记忆都跟着会话走，换项目不该把它们一起换掉；
+//   · 「换项目」= 只改 AI 面板的 pinTarget（项目名 + 场景名兜底），再把 Git 面板的 repo
+//     换到项目根、把定位卡的「当前项目」一行同步掉；sessionId / sessionTitle 一个字节都不动；
+//   · 项目规矩不再靠「会话 cwd = 项目根 ⇒ 引擎读项目 AGENTS.md」，改由 插件\记忆回响 每轮注入
+//     个人规范（铁律 + 偏好卡 + 按项目清单挑的栈纲要）—— 所以不带项目会话也能守住规矩；
+//   · 没登记的项目**不硬切**：返回 needOnboard，让人先跑 接入项目.mjs（不静默兜底）；
 //   · 项目根不是 git 仓库时**不动 Git 面板**，把原因放进 warnings（不假装切好了）。
+// ⛔ 别再让这里改 sessionId：那会把面板从主会话换走，人格与工位卡当场失效，而且下拉里
+//    没有「主会话」这一项，用户回不去（2026-11-27 实测过这个死路）。
 //
 // 纯函数优先：文件读写由调用方注入 fsx（main 用 fs，测试用内存/临时目录），本文件不 require('fs')。
 'use strict';
 
 const path = require('path');
+const { createDatabase } = require('./数据库');
 
 // ---------- 路径与 JSON ----------
 function norm(p) {
@@ -92,6 +98,13 @@ function pickSession(pool, name, currentId, currentTitle) {
   const fuzzy = cand.filter((s) => s.title && (s.title.indexOf(name) >= 0 || name.indexOf(s.title) >= 0));
   if (fuzzy.length === 1) return fuzzy[0];
   return cand[0];
+}
+
+// 一个项目能被 pinTarget 认出来的名字：正名 + 别名（插件的 projectOf 按同一套口径匹配）
+function namesOf(item) {
+  const name = String((item && item.name) || '').trim();
+  const aliases = Array.isArray(item && item.aliases) ? item.aliases.map(String) : [];
+  return uniq([name].concat(aliases));
 }
 
 // ---------- 扫描同级目录：把"还没接入的项目"也列出来 ----------
@@ -188,14 +201,12 @@ function patchScenario(text, opts) {
   const range = findObjectRangeById(text, target.id);
   if (!range) return { ok: false, err: '定位不到面板对象：' + target.id };
 
-  // 按仓库现有写法（逗号后留一个空格）拼，避免切换一次就把整行格式改掉。
-  // 第二项沿用 接入项目.mjs 的约定 = 场景名（程序开发），作为标题匹配不到时的兜底候选。
-  const pin = '[' + uniq([opts.sessionTitle, opts.sceneName]).map(function (x) { return JSON.stringify(x); }).join(', ') + ']';
-  const patched = setKeys(text.slice(range.start, range.end + 1), {
-    sessionId: JSON.stringify(opts.sessionId),
-    sessionTitle: JSON.stringify(opts.sessionTitle),
-    pinTarget: pin
-  });
+  // 只拼 pinTarget：第一项 = 项目名（插件的 projectOf 按 name / aliases 认项目），
+  // 第二项沿用 接入项目.mjs 的约定 = 场景名，作为名字对不上时的兜底候选。
+  const want = uniq([opts.projectName, opts.sceneName]);
+  if (!want.length) return { ok: false, err: '没有项目名可写进 pinTarget' };
+  const pin = '[' + want.map(function (x) { return JSON.stringify(x); }).join(', ') + ']';
+  const patched = setKeys(text.slice(range.start, range.end + 1), { pinTarget: pin });
   if (!patched.ok) return { ok: false, err: patched.err + '（面板 ' + target.id + '）' };
 
   let out = text.slice(0, range.start) + patched.text + text.slice(range.end + 1);
@@ -212,22 +223,26 @@ function patchScenario(text, opts) {
     out = out.slice(0, gr.start) + gp.text + out.slice(gr.end + 1);
   }
 
-  // 写完先自证：JSON 仍合法且目标字段真的变了
+  // 写完先自证：JSON 仍合法、pinTarget 真的变了、**会话字段一个没动**（最后这条是硬要求，
+  // 动一个字节就等于把面板从主会话换走，人格与工位卡当场失效）
   let check;
   try { check = JSON.parse(out); } catch (e) { return { ok: false, err: '改写后 JSON 不合法（未写入）：' + e.message }; }
   const p2 = (check.panels || []).filter((p) => p.id === target.id)[0];
-  if (!p2 || p2.sessionId !== opts.sessionId || p2.sessionTitle !== opts.sessionTitle) {
-    return { ok: false, err: '改写后的字段与预期不一致（未写入）' };
+  if (!p2 || !Array.isArray(p2.pinTarget) || p2.pinTarget[0] !== want[0]) {
+    return { ok: false, err: '改写后的 pinTarget 与预期不一致（未写入）' };
+  }
+  if (p2.sessionId !== target.sessionId || p2.sessionTitle !== target.sessionTitle) {
+    return { ok: false, err: '改写把会话字段动了（未写入）—— 切项目不该换会话' };
   }
   return { ok: true, text: out, warnings };
 }
 
 // ---------- 定位卡 / 场景索引的同步点 ----------
-// 定位卡 §一 两行：当前项目、会话 id；场景索引表一行：会话名、会话 id。
-// 只改这两处已知的行，其余正文（含历史记录里的旧 id）一律不动。
+// 定位卡 §一 一行：当前项目；场景索引表一行：会话名（pinTarget 名称）。
+// 只改这两处已知的行，其余正文（含历史记录里的旧项目/旧 id）一律不动。
+// ⛔ 两处都**不写会话 id**：切项目不换会话，写了就是把「面板钉在哪条会话」这条事实抹掉。
 function patchContextCard(text, opts) {
   const name = String(opts.name || '').trim();
-  const sid = String(opts.sessionId || '').trim();
   let out = text, changed = false;
   const notes = [];
   const nameRe = /(\|\s*当前项目（pinTarget 首项）\s*\|\s*`)([^`]*)`/;
@@ -236,13 +251,6 @@ function patchContextCard(text, opts) {
     if (n !== out) { out = n; changed = true; }
   } else {
     notes.push('定位卡里没有「当前项目（pinTarget 首项）」行');
-  }
-  const idRe = /(\|\s*会话 id\s*\|\s*`)([^`]*)`/;
-  if (idRe.test(out)) {
-    const n = out.replace(idRe, function (m, head) { return head + sid + '`'; });
-    if (n !== out) { out = n; changed = true; }
-  } else {
-    notes.push('定位卡里没有「会话 id」行');
   }
   return { changed, text: out, notes };
 }
@@ -273,7 +281,7 @@ function patchIdentityIndex(text, opts) {
   }
   const cells = lines[pick.i].split('|');
   cells[4] = ' ' + opts.name + ' ';
-  cells[5] = ' `' + opts.sessionId + '` ';
+  // cells[5] 会话 id 保持原值：切项目不换会话（2026-11-27）
   lines[pick.i] = cells.join('|');
   return { changed: true, text: lines.join(eol), notes };
 }
@@ -283,6 +291,9 @@ function createService(ctx) {
   const fsx = ctx.fsx;
   const scenariosDir = ctx.scenariosDir;
   const dshHome = ctx.dshHome;
+  // 唯一落盘入口（2026-11-27）：切项目要写三份文件（场景 json / 定位卡 / 身份索引）。
+  // 三份全部自证通过才写，避免「场景切了、索引没跟上」的半个提交。
+  const db = ctx.db || createDatabase({ fsx: fsx, onWarn: ctx.dbWarn || function () { } });
 
   function projectList(sceneId, panelId) {
     const sceneFile = path.join(scenariosDir, sceneId + '.json');
@@ -310,7 +321,13 @@ function createService(ctx) {
       const owner = String(p.owner || '');
       // 登记表是全局的；别的场景的项目不进本场景的下拉（owner 空 = 不挑场景）
       if (owner && owner !== sceneName && owner !== sceneId) continue;
-      byRoot.set(norm(root), { name: String(p.name || path.basename(root)), root: root, registered: true, owner: owner });
+      byRoot.set(norm(root), {
+        name: String(p.name || path.basename(root)),
+        root: root,
+        aliases: Array.isArray(p.aliases) ? p.aliases.map(String) : [],
+        registered: true,
+        owner: owner
+      });
     }
     // 工作区只用来"补会话"，不单独成为一项：DSH 的工作区不一定是一个项目
     // （本机就有个「工作区」是外壳的临时目录，里面躺着其它场景的会话——列出来会让 AI 面板钉到别人的会话上）。
@@ -324,13 +341,17 @@ function createService(ctx) {
 
     const currentId = String(panel.sessionId || '');
     const currentTitle = String(panel.sessionTitle || '').trim();
+    // 当前项目不再靠「面板指向哪条会话」认，而是靠 pinTarget 首项（2026-11-27 起切项目不换会话）
+    const pinFirst = Array.isArray(panel.pinTarget) && panel.pinTarget.length ? String(panel.pinTarget[0] || '').trim() : '';
 
-    // 扫同级目录：只补"还没有工作区/没登记"的项目；已有的不覆盖。
-    // 目录来源 = 当前面板会话的 cwd（也就是当前项目根）的父目录。
-    const curSession = sessions.get(currentId);
-    const curRoot = (curSession && curSession.cwd) || '';
-    if (curRoot && ctx.scan !== false) {
-      for (const d of scanProjects(fsx, curRoot, ctx.exclude)) {
+    // 扫同级目录：补「还没登记、但就在旁边」的项目。
+    // 目录来源不再是面板会话的 cwd（2026-11-27 起切项目不换会话，主会话 cwd 是壳自己的工作区，
+    // 不是项目盘）⇒ 改成「当前 pin 命中项目根的父目录」，没有就用第一个已登记项目根的父目录。
+    const regRoots = Array.from(byRoot.values()).map((v) => v.root).filter(Boolean);
+    const pinHit = Array.from(byRoot.values()).filter((v) => namesOf(v).indexOf(pinFirst) >= 0)[0];
+    const scanRoot = (pinHit && pinHit.root) || regRoots[0] || '';
+    if (scanRoot && ctx.scan !== false) {
+      for (const d of scanProjects(fsx, scanRoot, ctx.exclude)) {
         const k = norm(d.root);
         if (byRoot.has(k)) continue;
         byRoot.set(k, { name: d.name, root: d.root, registered: false, discovered: true, owner: '', sessionIds: [] });
@@ -354,12 +375,16 @@ function createService(ctx) {
       const chosen = pickSession(pool, item.name, currentId, currentTitle);
       // 没标题的会话（引擎里的「无标题」）不能当钉子用：pinTarget 只能靠标题认人
       const usable = chosen && chosen.title ? chosen : null;
+      const isCur = namesOf(item).indexOf(pinFirst) >= 0;
       list.push(Object.assign({}, item, {
-        hasSession: !!usable,
-        sessionId: usable ? usable.id : '',
-        sessionTitle: usable ? usable.title : '',
+        // 「会话」这两个字段只用于显示「切过去之后面板用哪条」：
+        //   · 当前项目 = 面板现在这条（主会话）本身；
+        //   · 其它项目 = 它历史上的独立会话，纯展示，选中**不会**切过去（切项目不换会话）。
+        hasSession: isCur ? !!currentId : !!usable,
+        sessionId: isCur ? currentId : (usable ? usable.id : ''),
+        sessionTitle: isCur ? currentTitle : (usable ? usable.title : ''),
         sessionCount: pool.length,
-        current: !!usable && usable.id === currentId
+        current: isCur
       }));
     }
     list.sort(function (a, b) {
@@ -382,58 +407,265 @@ function createService(ctx) {
     if (!res.ok) return res;
     const item = res.projects.filter((p) => norm(p.root) === norm(root))[0];
     if (!item) return { ok: false, notListed: true, err: '项目列表里没有这个目录：' + root };
-    if (!item.sessionId || !item.sessionTitle) {
+    // 没登记的项目不硬切：记忆根 / owner 要先落到 项目.json，否则项目薄卡与召回都读不到
+    if (!item.registered) {
       return {
         ok: false,
         needOnboard: true,
         root: item.root,
         name: item.name,
-        err: !item.sessionId
-          ? '「' + item.name + '」还没有可用会话：先跑 node 外壳\\scripts\\接入项目.mjs --root "' + item.root + '"'
-          : '「' + item.name + '」的会话没有标题（引擎里叫「无标题」），没法钉：先跑 node 外壳\\scripts\\接入项目.mjs --root "' + item.root + '" 建一条有标题的会话'
+        err: '「' + item.name + '」还没接入工作台：先跑 node 外壳\\scripts\\接入项目.mjs --root "' + item.root + '"'
       };
     }
 
+    // ---- 阶段 1：算（一份都不落盘）----
     const sceneFile = path.join(scenariosDir, sceneId + '.json');
     const text = fsx.readText(sceneFile);
     if (text == null) return { ok: false, err: '场景文件读不到：' + sceneFile };
     const patched = patchScenario(text, {
       panelId: res.panelId,
-      sessionId: item.sessionId,
-      sessionTitle: item.sessionTitle,
+      projectName: item.name,
       sceneName: res.sceneName || sceneId,
       gitRoot: item.root,
       isGit: function (p) { return fsx.exists(path.join(p, '.git')); }
     });
     if (!patched.ok) return patched;
-    fsx.writeText(sceneFile, patched.text);
 
     const docs = [];
+    const jobs = [{
+      file: sceneFile, text: patched.text, label: '场景 json',
+      // 只许动这两个字段：pinTarget（钉项目）+ repo（Git 面板换仓库）；其余结构必须一模一样
+      opts: { allowFields: ['pinTarget', 'repo'] }
+    }];
+
     const cardFile = path.join(scenariosDir, sceneId + '-context.md');
     if (fsx.exists(cardFile)) {
-      const r = patchContextCard(fsx.readText(cardFile) || '', { name: item.name, sessionId: item.sessionId });
-      if (r.changed) fsx.writeText(cardFile, r.text);
+      const r = patchContextCard(fsx.readText(cardFile) || '', { name: item.name });
       docs.push({ file: cardFile, changed: r.changed, notes: r.notes });
+      if (r.changed) jobs.push({ file: cardFile, text: r.text, label: '定位卡', opts: { maxChangedLines: 2 } });
     }
     const idxFile = path.join(scenariosDir, '_场景身份索引.md');
     if (fsx.exists(idxFile)) {
-      const r = patchIdentityIndex(fsx.readText(idxFile) || '', { sceneId: sceneId, panelId: res.panelId, name: item.sessionTitle || item.name, sessionId: item.sessionId });
-      if (r.changed) fsx.writeText(idxFile, r.text);
+      const r = patchIdentityIndex(fsx.readText(idxFile) || '', { sceneId: sceneId, panelId: res.panelId, name: item.name });
       docs.push({ file: idxFile, changed: r.changed, notes: r.notes });
+      if (r.changed) jobs.push({ file: idxFile, text: r.text, label: '场景索引', opts: { maxChangedLines: 2 } });
     }
+
+    // ---- 阶段 2：验（三份全部预检通过才动盘）----
+    // 旧写法是边算边写：场景写了、索引对不上只留一条 note —— 那等于半个提交，用户看到「切了」但台账没跟上。
+    for (const j of jobs) {
+      const ck = db.check(j.file, j.text, j.opts);
+      if (!ck.ok) return { ok: false, err: j.label + ' 未通过自证（未写入）：' + ck.err, docs: docs };
+    }
+
+    // ---- 阶段 3：落（每份自动留 .bak；fsx 有 rename 就是原子写）----
+    const written = [];
+    for (const j of jobs) {
+      const w = db.write(j.file, j.text, j.opts);
+      if (!w.ok) return { ok: false, err: j.label + ' 写入失败：' + w.err, written: written, docs: docs };
+      written.push(path.basename(j.file));
+    }
+
+    // 会话没换：从刚自证过的文本里取回面板当前会话值，界面据此显示「会话保持 …」
+    let kept = { sessionId: '', sessionTitle: '' };
+    try {
+      const j = JSON.parse(patched.text);
+      const p = (j.panels || []).filter((x) => x.id === res.panelId)[0] || {};
+      kept = { sessionId: String(p.sessionId || ''), sessionTitle: String(p.sessionTitle || '') };
+    } catch (e) { /* 解析坏了也不影响：三份都已通过自证，这里只是给界面显示 */ }
 
     return {
       ok: true,
       sceneId: sceneId,
       panelId: res.panelId,
-      project: { name: item.name, root: item.root, registered: !!item.registered },
-      panel: { sessionId: item.sessionId, sessionTitle: item.sessionTitle },
+      project: { name: item.name, root: item.root, registered: !!item.registered, aliases: item.aliases || [] },
+      sessionUnchanged: true,
+      panel: kept,
       docs: docs,
+      written: written,
       warnings: patched.warnings
     };
   }
 
-  return { list: projectList, switchTo: switchTo };
+  // ---------- 项目登记 CRUD（2026-11-30）----------
+  // 原来只有「接入项目.mjs」一条写入口：改名 / 改别名 / 换路径 / 取消登记都得手改 项目.json。
+  // 现在面板能改，但写盘仍只走这里：先校验、再自证（allowFields 只放行 projects / pinTarget）、最后 db.write（自动 .bak + 原子写）。
+  function regFile() { return path.join(dshHome, '场景记忆', '_共享记忆', '项目.json'); }
+
+  function readReg() {
+    const r = readJson(fsx, regFile());
+    return (r && Array.isArray(r.projects)) ? r : { projects: [] };
+  }
+
+  function aliasesOf(p) {
+    return Array.isArray(p && p.aliases) ? p.aliases.map(String) : [];
+  }
+
+  // 名字就是 pinTarget 的第一项：空 / 带路径分隔符 / 太长都会让「认项目」在半路失配
+  function badName(n) {
+    if (!n) return '项目名不能为空';
+    if (n.length > 60) return '项目名太长（上限 60 字）';
+    if (/[\\/:*?"<>|]/.test(n)) return '项目名不能带 \\ / : * ? " < > |';
+    return '';
+  }
+
+  // 改名 / 取消登记后，场景 json 里的 pinTarget 还指着旧名字 ⇒ 一起改掉，否则工位卡与 Git 面板读的是个已失效的定位
+  function repointPins(names, want) {
+    const out = { cleared: [], renamed: [], failed: [] };
+    let files = [];
+    try { files = (fsx.readDir(scenariosDir) || []).filter((f) => /\.json$/.test(f) && !/^_/.test(f)); } catch (e) { return out; }
+    for (const f of files) {
+      const file = path.join(scenariosDir, f);
+      const text = fsx.readText(file);
+      if (text == null) continue;
+      let scene;
+      try { scene = JSON.parse(text); } catch (e) { continue; }
+      const hits = (scene.panels || []).filter((p) => p.type === 'harness' && Array.isArray(p.pinTarget)
+        && names.indexOf(String(p.pinTarget[0] || '')) >= 0);
+      if (!hits.length) continue;
+      let doc = text;
+      let touched = false;
+      for (const p of hits) {
+        const range = findObjectRangeById(doc, p.id);
+        if (!range) { out.failed.push(f + ' · 面板 ' + p.id); continue; }
+        const pin = want ? '[' + [want, String(scene.name || scene.id) || ''].filter(Boolean)
+          .map(function (x) { return JSON.stringify(x); }).join(', ') + ']' : '[]';
+        const r = setKeys(doc.slice(range.start, range.end + 1), { pinTarget: pin });
+        if (!r.ok) { out.failed.push(f + ' · 面板 ' + p.id + '：' + r.err); continue; }
+        doc = doc.slice(0, range.start) + r.text + doc.slice(range.end + 1);
+        touched = true;
+      }
+      if (!touched) continue;
+      const wr = db.write(file, doc, { allowFields: ['pinTarget'] });
+      if (!wr.ok) { out.failed.push(f + '：' + wr.err); continue; }
+      (want ? out.renamed : out.cleared).push(f.replace(/\.json$/, ''));
+    }
+    return out;
+  }
+
+  function saveProject(req) {
+    req = req || {};
+    const root = String(req.root || '').trim();
+    if (!root) return { ok: false, err: '没有指定项目根目录' };
+    const reg = readReg();
+    const list = reg.projects;
+    const idx = list.findIndex(function (p) { return norm((p.paths || [])[0] || '') === norm(root); });
+    if (idx < 0) return { ok: false, err: '项目.json 里没有这个目录：' + root + '（新目录用「＋ 接入新项目…」）' };
+    const cur = list[idx];
+    const oldName = String(cur.name || '').trim();
+
+    // ---- 1. 校验（一条不过就整体不写）----
+    const name = String(req.name == null ? cur.name : req.name).trim();
+    const e1 = badName(name);
+    if (e1) return { ok: false, err: e1 };
+    const clashN = list.filter(function (p, i) {
+      if (i === idx) return false;
+      return String(p.name || '').trim() === name || aliasesOf(p).indexOf(name) >= 0;
+    })[0];
+    if (clashN) return { ok: false, err: '「' + name + '」已经是另一个项目的名字或别名：' + ((clashN.paths || [])[0] || '') };
+
+    const aliases = (function () {
+      const raw = req.aliases == null ? cur.aliases : req.aliases;
+      const arr = Array.isArray(raw) ? raw : String(raw || '').split(/[,，;；\s]+/);
+      const out = [];
+      for (const a of arr) {
+        const v = String(a || '').trim();
+        if (!v || v === name || out.indexOf(v) >= 0) continue;
+        out.push(v);
+      }
+      return out;
+    })();
+    const clashA = list.filter(function (p, i) {
+      return i !== idx && aliasesOf(p).some(function (a) { return aliases.indexOf(a) >= 0; });
+    })[0];
+    if (clashA) return { ok: false, err: '别名和「' + String(clashA.name || '') + '」重复：' + aliases.join(' / ') };
+
+    const newRoot = String(req.path == null || !String(req.path).trim() ? root : req.path).trim();
+    if (!fsx.exists(newRoot) || (typeof fsx.isDir === 'function' && !fsx.isDir(newRoot))) {
+      return { ok: false, err: '这个目录不存在（或不是目录）：' + newRoot };
+    }
+    const clashP = list.filter(function (p, i) {
+      return i !== idx && norm((p.paths || [])[0] || '') === norm(newRoot);
+    })[0];
+    if (clashP) return { ok: false, err: '这个目录已经登记给「' + String(clashP.name || '') + '」了' };
+
+    const owner = String(req.owner == null ? (cur.owner || '') : req.owner).trim();
+    const warnings = [];
+
+    // ---- 2. 项目记忆跟着名字 / 路径走（接入项目.mjs 的约定：记忆文件名 = 项目名）----
+    const next = Object.assign({}, cur, {
+      name: name,
+      paths: uniq([newRoot].concat((cur.paths || []).slice(1).map(String))),
+      aliases: aliases,
+      owner: owner
+    });
+    if (cur.memory && oldName && oldName !== name) {
+      const dir = path.dirname(String(cur.memory));
+      const src = String(cur.memory);
+      const dst = path.join(dir, name + '.md');
+      if (fsx.exists(src)) {
+        if (norm(src) === norm(dst)) {
+          next.memory = dst;
+        } else if (fsx.exists(dst)) {
+          warnings.push('项目记忆没搬：' + dst + ' 已存在，仍指向旧文件');
+        } else {
+          try {
+            if (typeof fsx.rename === 'function') {
+              fsx.rename(src, dst);
+              next.memory = dst;
+            } else warnings.push('项目记忆没搬：缺 rename 能力');
+          } catch (e) { warnings.push('项目记忆没搬：' + String((e && e.message) || e)); }
+        }
+      }
+    }
+    if (cur.memoryRoot && norm(cur.memoryRoot) === norm(root) && norm(newRoot) !== norm(root)) next.memoryRoot = newRoot;
+    if (cur.memoryIndex && /memory[\\/]_索引\.json$/.test(String(cur.memoryIndex)) && norm(newRoot) !== norm(root)) {
+      next.memoryIndex = path.join(newRoot, 'memory', '_索引.json');
+    }
+
+    // ---- 3. 写登记（allowFields 自证：只允许 projects 变）----
+    const nextList = list.slice();
+    nextList[idx] = next;
+    const text = JSON.stringify(Object.assign({}, reg, { projects: nextList }), null, 1) + '\n';
+    const w = db.write(regFile(), text, { allowFields: ['projects'] });
+    if (!w.ok) return { ok: false, err: '项目.json 未写入：' + w.err };
+
+    // ---- 4. 场景里的 pinTarget 同步（改名才需要）----
+    let pins = null;
+    if (oldName && oldName !== name) {
+      pins = repointPins(uniq([oldName].concat(aliasesOf(cur))), name);
+      if (pins.failed.length) warnings.push('这些场景的 pinTarget 没改过来：' + pins.failed.join('；'));
+    }
+    return { ok: true, project: next, renamed: oldName !== name, pins: pins, warnings: warnings };
+  }
+
+  function unregister(req) {
+    const root = String((req && req.root) || '').trim();
+    if (!root) return { ok: false, err: '没有指定项目' };
+    const reg = readReg();
+    const list = reg.projects;
+    const idx = list.findIndex(function (p) { return norm((p.paths || [])[0] || '') === norm(root); });
+    if (idx < 0) return { ok: false, err: '项目.json 里没有这个目录：' + root };
+    const gone = list[idx];
+    const text = JSON.stringify(Object.assign({}, reg, { projects: list.filter(function (p, i) { return i !== idx; }) }), null, 1) + '\n';
+    const w = db.write(regFile(), text, { allowFields: ['projects'] });
+    if (!w.ok) return { ok: false, err: '项目.json 未写入：' + w.err };
+    const pins = repointPins(uniq([String(gone.name || '')].concat(aliasesOf(gone))), '');
+    return {
+      ok: true,
+      removed: { name: String(gone.name || ''), root: root },
+      cleared: pins.cleared,
+      warnings: pins.failed.length ? ['这些场景的 pinTarget 没清掉：' + pins.failed.join('；')] : [],
+      note: '只删了登记：磁盘目录、项目记忆文件都还在；要恢复用「＋ 接入新项目…」重接一次'
+    };
+  }
+
+  return {
+    list: projectList,
+    switchTo: switchTo,
+    saveProject: saveProject,
+    unregister: unregister
+  };
 }
 
 module.exports = {
