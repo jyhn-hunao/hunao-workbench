@@ -187,12 +187,20 @@ r = run(['体检', '--project', root, '--noscene'])
 ok('体检 通过', r.code === 0 && r.out.includes('结论：✓'), r.out)
 ok('体检 自动补备份（不再要求人手动跑 备份）', r.out.includes('已自动补备份') && /备份：memory-\d{8}-\d{6}/.test(r.out), r.out)
 
-// 证据失效 → 体检必须失败（这是「记忆漂移」的唯一自动发现手段）
+// 证据失效：默认自动归档（移出活跃池、保留留痕）；--no-auto-archive 恢复「失效即硬拦」
 const badDoc = path.join(mem, 'pitfalls', '坏证据.md')
-write(badDoc, '---\ntitle: 坏证据\ndescription: 指向不存在的片段\nevidence:\n  - draft.md::根本没有这句话\n---\n\n# 坏证据\n\n正文\n')
+const badMd = '---\ntitle: 坏证据\ndescription: 指向不存在的片段\nevidence:\n  - draft.md::根本没有这句话\n---\n\n# 坏证据\n\n正文\n'
+write(badDoc, badMd)
 run(['index', '--project', root])
 r = run(['体检', '--project', root, '--noscene'])
-ok('证据失效 → 体检失败', r.code === 1 && r.out.includes('证据失效'), r.out)
+ok('证据失效 → 体检默认通过并自动归档', r.code === 0 && r.out.includes('已自动归档'), r.out)
+ok('自动归档落进 archive/ 且留痕原路径', fs.existsSync(path.join(mem, 'archive', '坏证据.md')) && read(path.join(mem, 'archive', '坏证据.md')).includes('memory/pitfalls/坏证据.md'), '缺 archive/坏证据.md')
+ok('自动归档写入 _待复核 队列', read(path.join(mem, '_待复核.md')).includes('坏证据'), '缺 _待复核.md')
+fs.rmSync(path.join(mem, 'archive', '坏证据.md'))
+write(badDoc, badMd)
+run(['index', '--project', root])
+r = run(['体检', '--project', root, '--noscene', '--no-auto-archive'])
+ok('--no-auto-archive 恢复硬拦', r.code === 1 && r.out.includes('证据失效'), r.out)
 fs.rmSync(badDoc)
 run(['index', '--project', root])
 

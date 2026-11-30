@@ -26,7 +26,7 @@
  *   node 场景记忆.mjs 收工    --场景 刷抖音       # 索引 + 近期记忆 + 沉淀定论 + check + 待确认计数（exit 0 才算收工）
  *   node 场景记忆.mjs 拆      --场景 刷抖音 [--dry]   # 把 §五 存量条目拆成 决策\/坑\ 分条，原文整份进 归档\
  *   node 场景记忆.mjs 整理    --场景 刷抖音 [--days 180] [--dry]  # 旧条目搬 归档\（被 定论/证据 引用的不搬，--强搬 强制），§五 下标重算
- *   node 场景记忆.mjs 召回    --场景 刷抖音 --词 "关键词" [--条 8] [--含归档]  # 场景级检索；归档条目默认不召回，--含归档 按 ×0.3 降权并标注
+ *   node 场景记忆.mjs 召回    --场景 刷抖音 --词 "关键词" [--条 8] [--含归档] [--不含冻结]  # 场景级检索：标题×3/标签×2/正文×1 + 记忆代谢 R；翻到即解冻
  *
  * --场景 可传目录名（刷抖音）或场景 id（douyin）。
  */
@@ -35,6 +35,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { withLock } from './派发-公共.mjs'
+import memoryDecay from '../外壳/记忆代谢.js'
 
 // 公开模板：根 = --root 参数 > 脚本所在目录的上一级；记忆在 <根>\引擎数据\.dsh\场景记忆
 import { fileURLToPath as __f2u } from 'node:url'
@@ -42,6 +43,8 @@ const __HERE = path.dirname(__f2u(import.meta.url))
 const __ARGV_ROOT = (() => { const i = process.argv.indexOf('--root'); return i >= 0 ? process.argv[i + 1] : '' })()
 const WORKBENCH_ROOT = __ARGV_ROOT || process.env.DSH_WORKBENCH_ROOT || path.resolve(__HERE, '..')
 const MEMROOT = process.env.DSH_SCENE_MEMORY || path.join(WORKBENCH_ROOT, '引擎数据', '.dsh', '场景记忆')
+// 记忆代谢（2026-11-27）：召回按 S/D/R 打分，冻结的不主动喂但查得到；真源在 外壳\记忆代谢.js
+const DECAY = memoryDecay.createCore({ shellDir: path.join(WORKBENCH_ROOT, '外壳'), memRoot: MEMROOT })
 // 场景目录（派生清单，2026-11-13）：神经元不再靠手工登记表 索引.json，也不用目录扫描 IPC
 const SCENE_REG = path.join(MEMROOT, '_共享记忆', '场景目录.json')
 // 跨进程索引锁：索引 / 场景目录都是读改写；采集、通道、日记可能同时跑索引
@@ -509,7 +512,8 @@ function sceneMdFiles(dir) {
       const p = path.join(base, f)
       let st; try { st = fs.statSync(p) } catch { continue }
       if (st.isDirectory()) {
-        if (f === '面板交接') continue
+        // 面板交接 / 开口 都是独立日志（各自带 _索引.md 或 _索引.json），不进场景索引
+        if (f === '面板交接' || f === '开口') continue
         walk(p, rel ? rel + '\\' + f : f)
         continue
       }
@@ -1716,9 +1720,14 @@ function cmdIndexInner(arg, quiet) {
     entries.push(entryOf(path.join(dir, k, f), k))
   }
   // 「记忆\」是人格/桌宠这类非 决策/坑 的要点存储，有就一起收（不强制）
+  // 2026-11-26 修：原来只扫顶层，人格的学习笔记落在 `记忆\学习\` 子目录 ⇒ 索引缺条目、check/体检 exit 1。
+  //   改成整棵子树收（与 sceneMdFiles 对账口径一致），path 保留子目录，图上才能点开原文件。
   const memDir = path.join(dir, '记忆')
   if (fs.existsSync(memDir)) {
-    for (const f of fs.readdirSync(memDir).filter((x) => x.endsWith('.md') && !x.startsWith('_')).sort()) entries.push(entryOf(path.join(memDir, f), '记忆'))
+    for (const abs of walkMd(memDir)) {
+      const rel = path.relative(memDir, abs).replace(/\\/g, '\\')
+      entries.push(entryOf(abs, '记忆', { path: '记忆\\' + rel }))
+    }
   }
   // 「定论\」是 `沉淀` 产出的语义层（派生草案），一起进索引 ⇒ 神经元下钻能看到
   const disDir = path.join(dir, DISTILL_DIR)
@@ -1994,10 +2003,11 @@ function cmdDistill(arg, opts = {}) {
   return 0
 }
 
-/* --------------------------------------------------- 召回（按需检索，2026-11-13）
-//  场景层原来只能 `读 --节 §〇`，85 条分条没有检索入口；heat 只亮不排。
-//  `召回` 在标题（×3）/标签（×2）/正文（×1）上算命中，叠 IDF 与 45 天热度，输出前 N 条。
+/* --------------------------------------------------- 召回（按需检索，2026-11-13；记忆代谢 2026-11-27）
+//  场景层原来只能 `读 --节 §〇`，85 条分条没有检索入口。
+//  `召回` 在标题（×3）/标签（×2）/正文（×1）上算命中，叠 IDF 与记忆代谢的 R（原来的固定 45 天热度）。
 //  2026-11-14：归档条目默认不召回（搬进归档≠全忘，--含归档 按 ×0.3 降权并标注）；expires 已过的条目不再召回。
+//  2026-11-27：R < 冻结线的条目不主动喂，但 `召回` 仍查得到（--不含冻结 才排除）；翻到一次即 hard 复习、当场解冻。
 */
 function cmdRecall(arg) {
   const all = process.argv.slice(2).includes('--all')
@@ -2011,13 +2021,20 @@ function cmdRecall(arg) {
   if (!names.length) { console.error('✗ 缺 --场景 <目录名>（或 --all）'); return 2 }
   const grams = gramsOfTitle(q)
   const words = (String(q).toLowerCase().match(/[a-z0-9][a-z0-9_.-]{2,}/g) || [])
+  const noFrozen = flagOn('--不含冻结')
+  const dst = DECAY.loadState()
+  const decayOn = dst.settings.mode !== 'off'
+  const weight = Number(dst.settings.weight) || 0
+  const now = Date.now()
   const rows = []
   for (const name of names) {
     const dir = path.join(MEMROOT, name)
     if (!fs.existsSync(dir)) continue
     if (!fs.existsSync(path.join(dir, '_索引.json'))) cmdIndex(name, true)
-    let entries = []
-    try { entries = (JSON.parse(fs.readFileSync(path.join(dir, '_索引.json'), 'utf8')).entries || []) } catch {}
+    let idxObj = null
+    try { idxObj = JSON.parse(fs.readFileSync(path.join(dir, '_索引.json'), 'utf8')) } catch { /* 坏索引当空 */ }
+    const entries = (idxObj && idxObj.entries) || []
+    const profile = String((idxObj && idxObj.profile) || '')
     for (const e of entries) {
       // 归档默认不召回；--含归档 时 ×0.3 降权并标注（2026-11-14：半记得 ≠ 和活条目同权）
       const isArc = String(e.kind) === '归档'
@@ -2035,17 +2052,25 @@ function cmdRecall(arg) {
       for (const w of words) { if ((title + ' ' + tags.join(' ')).toLowerCase().includes(w)) hit += 3 }
       grams.forEach((g) => { if (body.includes(g)) hit += 1 })
       if (!hit) continue
-      const days = e.date ? Math.max(0, (Date.now() - Date.parse(e.date)) / 86400000) : 60
-      const heat = Math.exp(-days / 45)
-      rows.push({ scene: name, kind: String(e.kind || ''), title, date: e.date || '', path: file, rel: e.path, score: (hit + 0.6 * heat) * (isArc ? 0.3 : 1), archived: isArc })
+      // 2. 记忆代谢：R 替代原来固定的 45 天热度；冻结条目不主动喂，但仍查得到（--不含冻结 才排除）
+      const meta = DECAY.metaOf(name, e, profile)
+      const du = DECAY.decorate(meta, dst, now, 0)
+      if (noFrozen && du.frozen) continue
+      rows.push({ scene: name, kind: String(e.kind || ''), title, date: e.date || '', path: file, rel: e.path, R: du.R, frozen: du.frozen, meta: meta, score: (hit + (decayOn ? weight * du.R : 0)) * (isArc ? 0.3 : 1), archived: isArc })
     }
   }
   rows.sort((a, b) => b.score - a.score)
   const top = rows.slice(0, limit)
+  // 3. 翻到即想起一次（hard = 费劲查到的）：冻结的当场解冻，但打印仍标「翻到时是冻结的」
+  if (decayOn) top.forEach((r) => {
+    const a = DECAY.review(r.meta, 'hard')
+    if (a && a.ok && !a.skipped && a.unit) { r.wasFrozen = r.frozen; r.R = a.unit.R; r.frozen = false; r.reviewed = true }
+  })
   if (!top.length) { console.log(`· 召回「${q}」：0 条命中（场景 ${names.join('/')}）`); return 0 }
   console.log(`召回「${q}」· 命中 ${rows.length} 条，取前 ${top.length}：`)
   top.forEach((r, i) => {
-    console.log(`  ${String(i + 1).padStart(2)}. [${r.score.toFixed(1)}] ${r.date} ${r.scene}/${r.kind} · ${r.title}` + (r.archived ? '（归档，降权）' : ''))
+    const mark = r.wasFrozen ? '（原冻结 · 这次翻到已解冻）' : (r.frozen ? '（冻结）' : (r.archived ? '（归档，降权）' : ''))
+    console.log(`  ${String(i + 1).padStart(2)}. [${r.score.toFixed(1)}] R ${r.R.toFixed(2)} ${r.date} ${r.scene}/${r.kind} · ${r.title}${mark}`)
     console.log(`      ${r.path}`)
   })
   // 记账：召回有没有被真的调用，事后可查（不写进正文）

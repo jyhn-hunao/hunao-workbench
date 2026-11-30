@@ -10,16 +10,20 @@
 //   node 工具\记忆.mjs check   --project <项目根> [--strict]
 //   node 工具\记忆.mjs 写      --project <根> --类 <类目> --标题 <标题> [--正文 <md>|--要点 "a|b|c"]
 //                              [--描述 <一句话>] [--标签 a,b] [--证据 "<路径>::<片段>"] [--dry]
-//   node 工具\记忆.mjs 体检    --project <项目根> [--noscene|--scene]  ← 收工/换会话前的总闸门，exit 0 才算健康
+//   node 工具\记忆.mjs 体检    --project <项目根> [--noscene|--scene] [--no-auto-archive]  ← 收工/换会话前的总闸门，exit 0 才算健康
 //                              工作台本体默认带场景层；外部项目默认只验项目层（--scene 强制带，--noscene 强制跳）
+//                              证据失效默认自动归档（移入 archive/，留痕不删除）；--no-auto-archive 恢复「失效即硬拦」
 //   node 工具\记忆.mjs 备份    --project <根> [--to <目录>] [--keep 10]
+//   node 工具\记忆.mjs 待复核 列 [--json]                 ← 聚合各项目 memory/_待复核.md（人审自动归档）
+//   node 工具\记忆.mjs 待复核 确认 --project <根> --路径 <memory/xxx.md> --动作 keep|restore
+//   node 工具\记忆.mjs 待复核 打开 --project <根> --路径 <memory/xxx.md>（打印归档文件路径，主进程负责 shell.openPath）
 //   node 工具\记忆.mjs migrate --from <.mnemon> [--dry] [--json]
 //
 // 约定：
 //   - 记忆正文只住 <项目根>\memory\**\*.md；本工具不复制正文。
 //   - `_索引.json` 是可再生产物；`archive/` 不进索引、不参与召回。
 //   - 默认把 memory/、AGENTS.md、.memory-backup/ 写进目标仓 .gitignore（--track 关闭）。
-//   - 每条记忆的 frontmatter 可带 evidence（`路径::文件里的片段`），体检时逐条复核，用来发现「记忆还在说，代码已经变了」。
+//   - 每条记忆的 frontmatter 可带 evidence（`路径::文件里的片段`），体检时逐条复核，用来发现「记忆还在说，代码已经变了」；失效条目默认自动归档（见 autoArchiveBroken）。
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -40,7 +44,7 @@ function parseArgs(argv) {
   const pos = []
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
-    if (a === '--dry' || a === '--json' || a === '--force' || a === '--track' || a === '--strict' || a === '--no-log' || a === '--noscene' || a === '--scene') { flags[a.slice(2)] = true; continue }
+    if (a === '--dry' || a === '--json' || a === '--force' || a === '--track' || a === '--strict' || a === '--no-log' || a === '--noscene' || a === '--scene' || a === '--no-auto-archive') { flags[a.slice(2)] = true; continue }
     if (a.startsWith('--')) {
       const k = a.slice(2)
       const v = argv[i + 1]
@@ -739,6 +743,197 @@ function verifyEvidence(root, ref) {
   return { ok: true }
 }
 
+/** git 溯源：该片段最近一次被改动（出现次数变化）的提交，返回 `hash 日期 主题`；非 git 仓/超时返回空。
+//  用 `-S`（pickaxe）而不是 `-G`：-S 按出现次数找，片段从有到无正好被它抓到（改名也会让旧串次数 1→0）。 */
+function gitProvenance(root, relPath, needle) {
+  if (!needle) return ''
+  let rel = relPath
+  if (path.isAbsolute(rel)) rel = path.relative(root, rel)
+  if (!rel || rel.startsWith('..')) return ''
+  try {
+    const r = spawnSync('git', ['-C', root, 'log', '-S', needle, '--format=%h %ad %s', '--date=short', '--', rel], { encoding: 'utf8', timeout: 8000 })
+    if (r.status !== 0) return ''
+    const line = String(r.stdout || '').trim().split(/\r?\n/).filter(Boolean)[0]
+    return line || ''
+  } catch (e) { return '' }
+}
+
+/** 证据失效的自动处置：把整条记忆移入 archive/（不删除），文末追加留痕，并产出待复核队列行。
+//  2026-11-26：换会话/收工/巡检都跑 体检，之前证据一失效就硬拦、逼人手工归档；
+//  现在默认自动归档——archive/ 不进索引、不参与召回，正好当「待人工复核」的隔离区。
+//  整条归档而非只删失效 evidence：一条记忆只要有一条 evidence 对不上，自证就已站不住，
+//  留在活跃池会让新会话读到无法自证的内容。传 --no-auto-archive 恢复「失效即硬拦」。 */
+function autoArchiveBroken(root, brokenByDoc) {
+  const mem = memoryRoot(root)
+  const dst = path.join(mem, 'archive')
+  fs.mkdirSync(dst, { recursive: true })
+  let n = 0
+  const rows = []
+  for (const [rel, refs] of brokenByDoc) {
+    const src = path.join(mem, rel)
+    if (!fs.existsSync(src)) continue
+    const ext = path.extname(src)
+    const base = path.basename(src, ext)
+    let target = path.join(dst, base + ext)
+    if (fs.existsSync(target)) target = path.join(dst, base + '-' + Date.now() + ext)   // 同名冲突绝不覆盖
+    const detail = refs.map((r) => ({ ref: r.ref, why: r.why, git: gitProvenance(root, r.rel, r.needle) }))
+    const gits = [...new Set(detail.map((d) => d.git).filter(Boolean))]
+    const note = '\n\n## 自动归档（' + new Date().toLocaleString('zh-CN', { hour12: false }) + '）\n\n'
+      + '- 原因：体检发现 evidence 对不上代码（证据失效），已自动移出活跃池；archive/ 不进索引、不参与召回。\n'
+      + '- 原路径：`memory/' + rel + '`\n'
+      + '- 失效证据：\n' + detail.map((d) => '  - `' + d.ref + '`（' + d.why + '）' + (d.git ? '；git：' + d.git : '')).join('\n') + '\n'
+      + '- 恢复：确认内容仍有效 → 修正 evidence 后移回原目录；确认已过时 → 保持归档即可。\n'
+    let text = readText(src).replace(/\r\n/g, '\n')
+    text = text.replace(/\n*$/, '\n') + note
+    fs.writeFileSync(target, text.replace(/\n/g, '\r\n'), 'utf8')
+    fs.unlinkSync(src)
+    n++
+    rows.push({ path: rel, archived: path.relative(mem, target), gits })
+  }
+  return { n, rows }
+}
+
+/** 待复核队列：把自动归档的条目记进 memory/_待复核.md（下划线前缀不进索引、不参与召回），
+//  让「判断不了删还是改名」这件事从拦人变成可批量复核。 */
+function appendReviewQueue(root, rows) {
+  if (!rows.length) return
+  const file = path.join(memoryRoot(root), '_待复核.md')
+  const now = new Date().toLocaleString('zh-CN', { hour12: false })
+  const head = '# 待复核 · 证据失效自动归档\n\n> 体检自动归档的条目都记在这里（不拦换会话/收工）。偶尔批量复核：\n> 确认已过时 → 保持归档；内容仍有效 → 修正 evidence 后移回原目录，再删掉本条。\n'
+  const lines = rows.map((r) => '- [' + now + '] `' + r.path + '` → `' + r.archived + '` 证据失效已自动归档' + (r.gits.length ? '；git：' + r.gits.join('；') : ''))
+  let text = readText(file).replace(/\r\n/g, '\n').trimEnd()
+  if (!text) text = head.trimEnd()
+  text = text + '\n' + lines.join('\n') + '\n'
+  fs.writeFileSync(file, text.replace(/\n/g, '\r\n'), 'utf8')
+}
+// ---------- 待复核队列（自动归档后的人审入口，2026-11-26） ----------
+// 为什么独立成命令：体检自动归档只解决「不拦换会话/收工」，但归档对不对仍需人点头——
+// 之前只写 memory/_待复核.md，人要自己开文件。这里把队列做成可读、可逐条处置的接口，
+// 面板「待复核」直接调 列/确认/打开，不用再翻文件。
+
+const PROJECTS_JSON = path.join(CARD_DIR, '..', '..', '_共享记忆', '项目.json')
+
+function loadProjects() {
+  try {
+    const j = readJson(PROJECTS_JSON, {})
+    return Array.isArray(j.projects) ? j.projects : []
+  } catch { return [] }
+}
+
+function reviewFile(root) { return path.join(memoryRoot(root), '_待复核.md') }
+
+// 1. 解析 _待复核.md：每行 `- [时间] `rel` → `archive/xxx.md` 证据失效已自动归档；git：…`
+function parseReviewLines(text) {
+  const items = []
+  const re = /^- \[([^\]]+)\] `([^`]+)` → `([^`]+)` 证据失效已自动归档(?:；git：(.*))?$/gm
+  let m
+  while ((m = re.exec(text))) {
+    items.push({ rel: m[2].trim(), archived: m[3].trim(), time: m[1].trim(), gits: (m[4] || '').split('；').map(s => s.trim()).filter(Boolean) })
+  }
+  return items
+}
+
+function reviewItems(root) { return parseReviewLines(readText(reviewFile(root))) }
+
+// 2. 定位归档文件：优先用队列里记的归档名（同名多次归档也不歧义），否则按原路径留痕反查
+function archivePathOf(root, rel, archived) {
+  if (archived) {
+    const p = path.join(memoryRoot(root), archived)
+    if (fs.existsSync(p)) return p
+  }
+  const dir = path.join(memoryRoot(root), 'archive')
+  let hit = ''
+  walk(dir, (file) => {
+    if (hit || !/\.md$/i.test(file)) return
+    if (readText(file).includes('原路径：`memory/' + rel + '`')) hit = file
+  })
+  return hit
+}
+
+// 3. 从队列删掉某 rel 那一行
+function removeReviewLine(root, rel) {
+  const file = reviewFile(root)
+  const t = readText(file)
+  const out = t.split(/\r?\n/).filter(l => !(l.trim().startsWith('- [') && l.includes('`' + rel + '`')))
+  writeAtomic(file, toCRLF(out.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n'))
+}
+
+// 4. frontmatter 序列化（只用于恢复时重写 evidence / no_evidence）
+function fmToText(fm) {
+  const lines = []
+  for (const [k, v] of Object.entries(fm)) {
+    if (Array.isArray(v)) {
+      if (!v.length) continue
+      lines.push(k + ':')
+      v.forEach(x => lines.push('  - ' + x))
+    } else if (v === '' || v == null) continue
+    else lines.push(k + ': ' + v)
+  }
+  return '---\n' + lines.join('\n') + '\n---\n'
+}
+
+// 5. 恢复：归档文件移回原目录；失效证据剔除，全失效则写 no_evidence（不死循环，等补证）
+function restoreArchived(root, rel, archived) {
+  const src = archivePathOf(root, rel, archived)
+  if (!src) throw new Error('找不到归档文件（原路径 memory/' + rel + '）')
+  const text = readText(src).replace(/\r\n/g, '\n')
+  const cut = text.indexOf('\n\n## 自动归档')
+  const content = cut < 0 ? text : text.slice(0, cut)
+  const { fm, body } = parseFrontmatter(content)
+  const rawEv = Array.isArray(fm.evidence) ? fm.evidence.map(String) : (fm.evidence ? [String(fm.evidence)] : [])
+  const keepEv = rawEv.filter(ref => verifyEvidence(root, ref).ok)
+  const dropped = rawEv.length - keepEv.length
+  const nextFm = { ...fm }
+  if (keepEv.length) { nextFm.evidence = keepEv; delete nextFm.no_evidence }
+  else { delete nextFm.evidence; nextFm.no_evidence = '人工恢复：原证据已失效待补（' + (dropped || rawEv.length) + ' 条失效证据见归档留痕）' }
+  const dst = path.join(memoryRoot(root), rel)
+  fs.mkdirSync(path.dirname(dst), { recursive: true })
+  writeAtomic(dst, toCRLF(fmToText(nextFm) + body.replace(/^\n+/, '').replace(/\n*$/, '\n')))
+  fs.unlinkSync(src)
+  cmdIndex(root, true)
+  const cardPath = cardPathOf(root, {})
+  if (fs.existsSync(cardPath)) cmdCard(root, {})
+  return dropped
+}
+
+// 6. 命令分发：列（聚合所有项目）/ 确认 keep|restore / 打开（打印归档文件路径给主进程 shell.openPath）
+function cmdReview(flags, pos) {
+  const action = pos[0] || '列'
+  if (action === '列' || action === 'list') {
+    const list = loadProjects().map(p => {
+      const root = String(p.memoryRoot || (Array.isArray(p.paths) && p.paths[0]) || '')
+      return { name: p.name, root, items: root ? reviewItems(root) : [] }
+    }).filter(p => p.items.length)
+    const total = list.reduce((s, p) => s + p.items.length, 0)
+    if (flags.json) { console.log(JSON.stringify({ projects: list, total })); return 0 }
+    if (!list.length) { console.log('没有待复核条目'); return 0 }
+    list.forEach(p => {
+      console.log('【' + p.name + '】' + p.items.length + ' 条')
+      p.items.forEach(it => console.log('  - `' + it.rel + '`（' + it.time + '）' + (it.gits.length ? ' git：' + it.gits.join('；') : '')))
+    })
+    return 0
+  }
+  const root = requireProject(flags)
+  const rel = flags['路径'] || flags.path
+  if (!rel) throw new Error('缺少 --路径 <memory/xxx.md>')
+  if (action === '确认' || action === 'act') {
+    const act = flags['动作'] || flags.act || 'keep'
+    const it = reviewItems(root).find(x => x.rel === rel)
+    const archived = it ? it.archived : ''
+    if (act === 'keep') { removeReviewLine(root, rel); console.log('已保持归档：' + rel); return 0 }
+    if (act === 'restore') { const n = restoreArchived(root, rel, archived); removeReviewLine(root, rel); console.log('已恢复：' + rel + '（清理 ' + n + ' 条失效证据）'); return 0 }
+    throw new Error('未知动作：' + act + '（keep=保持归档 / restore=恢复）')
+  }
+  if (action === '打开' || action === 'open') {
+    const it = reviewItems(root).find(x => x.rel === rel)
+    const p = archivePathOf(root, rel, it ? it.archived : '')
+    if (!p) throw new Error('找不到归档文件：' + rel)
+    console.log(p)
+    return 0
+  }
+  throw new Error('用法：待复核 <列|确认|打开> [--project <根> --路径 <memory相对路径> --动作 keep|restore]')
+}
+
 function daysSince(dateStr) {
   const t = new Date(String(dateStr) + 'T00:00:00').getTime()
   if (!t) return -1
@@ -781,24 +976,54 @@ function cmdDoctor(root, flags) {
   else lines.push('词表：✓ ' + nLex + ' 组')
 
   // 3. 证据：分两段判——近 30 天的决策/坑必须能自证（✗），存量只提醒补（⚠）
-  const docs = scanDocs(root)
-  const withEv = docs.filter(d => (d.evidence || []).length)
+  //    2026-11-26：证据失效默认自动归档（移出活跃池、保留留痕），不再每次拦人手动修；
+  //    --no-auto-archive 恢复「失效即硬拦」的老行为。
+  let docs = scanDocs(root)
   const broken = []
-  for (const d of withEv) for (const ref of d.evidence) {
+  const brokenByDoc = new Map()
+  for (const d of docs) for (const ref of (d.evidence || [])) {
     const r = verifyEvidence(root, ref)
-    if (!r.ok) broken.push(d.path + ' → ' + ref + '（' + r.why + '）')
+    if (!r.ok) {
+      broken.push(d.path + ' → ' + ref + '（' + r.why + '）')
+      const i = String(ref).indexOf('::')
+      const rel = i < 0 ? String(ref) : String(ref).slice(0, i)
+      const needle = i < 0 ? '' : String(ref).slice(i + 2)
+      if (!brokenByDoc.has(d.path)) brokenByDoc.set(d.path, [])
+      brokenByDoc.get(d.path).push({ ref, rel, needle, why: r.why })
+    }
   }
+  if (broken.length && !flags['no-auto-archive']) {
+    let archived = 0
+    try {
+      const res = autoArchiveBroken(root, brokenByDoc)
+      archived = res.n
+      cmdIndex(root, true)
+      const cardPath = cardPathOf(root, {})
+      if (fs.existsSync(cardPath)) cmdCard(root, {})
+      appendReviewQueue(root, res.rows)
+      docs = scanDocs(root)
+    } catch (e) {
+      // 自动处置失败就退回硬拦，不让坏状态悄悄放行
+      problems.push('证据失效 ' + broken.length + ' 条，自动归档失败：' + ((e && e.message) || e) + '（可加 --no-auto-archive 或手动处理）')
+    }
+    if (!problems.length) {
+      const src = [...brokenByDoc.keys()].join('、')
+      warns.push('证据失效 ' + broken.length + ' 条 → 已自动归档 ' + archived + ' 篇（' + src + '），详见 memory/_待复核.md')
+    }
+  } else if (broken.length) {
+    problems.push('证据失效 ' + broken.length + ' 条：' + broken.slice(0, 3).join('；'))
+  }
+  const withEv = docs.filter(d => (d.evidence || []).length)
   const MUST_EV = ['decisions', 'pitfalls']
   const evDocs = docs.filter(d => MUST_EV.includes(d.category))
   const freshEv = evDocs.filter(d => daysSince(d.date) <= 30)
   const bare = (d) => !(d.evidence || []).length && !d.noEv
   const freshBare = freshEv.filter(bare)
   const oldBare = evDocs.filter(d => daysSince(d.date) > 30).filter(bare)
-  if (broken.length) problems.push('证据失效 ' + broken.length + ' 条：' + broken.slice(0, 3).join('；'))
   if (freshBare.length) problems.push('近 30 天的决策/坑缺证据 ' + freshBare.length + ' 篇：' + freshBare.slice(0, 3).map(d => d.path).join('、') + '（补 --证据，或写 no_evidence 说明）')
   if (oldBare.length) warns.push('存量 ' + oldBare.length + ' 篇决策/坑没有 evidence：有空补，不阻断')
   lines.push('证据：' + (withEv.length ? withEv.length + '/' + docs.length + ' 篇有声明' : '0 篇声明')
-    + (broken.length ? ' · ✗ ' + broken.length + ' 条失效' : ' ✓'))
+    + (broken.length ? (flags['no-auto-archive'] ? ' · ✗ ' + broken.length + ' 条失效' : ' · ⚠ ' + broken.length + ' 条已自动归档') : ' ✓'))
   if (freshEv.length) lines.push('证据：近 30 天决策/坑 ' + freshEv.length + ' 篇 · 缺证 ' + freshBare.length + ' 篇')
   if (!withEv.length && docs.length) warns.push('没有任何记忆写 evidence：内容漂移发现不了（新记录请带 --证据）')
 
@@ -984,8 +1209,9 @@ function main() {
     case '写': case 'write': return cmdWrite(requireProject(flags), flags)
     case '体检': case 'doctor': return cmdDoctor(requireProject(flags), flags)
     case '备份': case 'backup': return cmdBackup(requireProject(flags), flags)
+    case '待复核': case 'review': return cmdReview(flags, pos)
     default:
-      console.error('用法：node 工具\\记忆.mjs <init|index|recall|card|check|写|体检|备份|migrate> --project <根> [参数]')
+      console.error('用法：node 工具\\记忆.mjs <init|index|recall|card|check|写|体检|备份|待复核|migrate> --project <根> [参数]')
       return 2
   }
 }
