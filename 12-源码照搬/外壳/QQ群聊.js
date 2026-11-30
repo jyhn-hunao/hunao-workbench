@@ -469,7 +469,10 @@ function createService(options) {
     const recent = records.slice(-20).map((r) => shownName(r) + '：' + String(r.text).slice(0, 240));
     const speakerName = shownName(rec);
     const policy = socialReply.policyFor('qq', 'group', groupId);
-    const plan = moodPlan || socialReply.moodPlanFor({ maxChars: config.maxChars });
+    const plan = moodPlan || socialReply.moodPlanFor({ maxChars: config.maxChars }, {
+      channel: 'qq', chatType: 'group', chatId: groupId,
+      senderId: (rec && rec.senderId) || '', senderName: speakerName
+    });
     const ms = mediaSettings();
     const cats = ms.categories || [];
     // 随机接话现在允许带表情包（有图库且开关打开时）；语音由发送层按概率自动合成，
@@ -556,7 +559,10 @@ function createService(options) {
     chain = chain.then(async function () {
       const started = Date.now();
       const marker = '〔QQG#' + crypto.randomBytes(4).toString('hex') + '〕';
-      const moodPlan = socialReply.moodPlanFor({ maxChars: config.maxChars, maxSentences: 2 });
+      const moodPlan = socialReply.moodPlanFor({ maxChars: config.maxChars, maxSentences: 2 }, {
+        channel: 'qq', chatType: 'group', chatId: groupId,
+        senderId: (rec && rec.senderId) || '', senderName: (rec && rec.senderName) || ''
+      });
       let generated = null;
       try {
         generated = await callGroupSession(groupId, rec, marker, moodPlan);

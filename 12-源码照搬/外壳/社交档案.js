@@ -33,7 +33,8 @@ const DEFAULT_SETTINGS = {
   maxPagesPerSync: 8,
   includeSelfPrivate: false,
   snowlumaDataDir: '',
-  source: 'snowluma-messages-db'
+  source: 'snowluma-messages-db',
+  retentionDays: 0
 }
 
 function createService(opt) {
@@ -108,6 +109,8 @@ function createService(opt) {
     s.includeSelfPrivate = s.includeSelfPrivate === true
     s.snowlumaDataDir = String(s.snowlumaDataDir || '').trim()
     s.source = String(s.source || DEFAULT_SETTINGS.source)
+    // 保留策略：0 = 永久保存；1–3650 天，超出按边界夹住
+    s.retentionDays = clampInt(s.retentionDays, 0, 3650, 0)
     return s
   }
 
@@ -787,6 +790,15 @@ function createService(opt) {
       status.pulledLast = pulled
       status.lastNote = (reason || 'manual') + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + 's'
       if (!status.lastError) refreshSocialStats()
+      // 保留策略：用户把 retentionDays 设成 >0 就是明确要按天数裁，
+      // 不用每轮等手动点；失败只记状态，不影响同步结论。
+      const keepDays = Number(settingsGet().retentionDays) || 0
+      if (keepDays > 0) {
+        try {
+          const rr = lib.applyRetention(d, { days: keepDays })
+          if (rr.deleted) log('[archive] 保留 ' + keepDays + ' 天：本次清掉 ' + rr.deleted + ' 条')
+        } catch (re) { log('[archive] 保留策略清理失败：' + String((re && re.message) || re)) }
+      }
       return { ok: status.lastError ? false : true, inserted, pulled, accounts, status: statusGet() }
     } catch (e) {
       status.lastError = '同步失败: ' + ((e && e.message) || e)
@@ -823,7 +835,9 @@ function createService(opt) {
       db: dbStatus,
       settings: settingsGet(),
       running,
-      enabled: settingsGet().enabled
+      enabled: settingsGet().enabled,
+      exportDir: exportDir,
+      backupDir: backupDir
     })
   }
 
@@ -917,6 +931,174 @@ function createService(opt) {
     }
   }
 
+  function replyStatus(args) {
+    const a = args || {}
+    const d = ensureDb()
+    const from = a.date ? lib.dateStartMs(a.date) : (a.from ? lib.dateStartMs(a.from) : 0)
+    const to = a.date ? lib.dateEndMs(a.date) : (a.to ? lib.dateEndMs(a.to) : 0)
+    return lib.replyStatus(d, {
+      chatKey: a.chat || a.chatKey || '',
+      channel: String(a.channel || '').toLowerCase(),
+      chatType: String(a.chatType || a.chat_type || '').toLowerCase(),
+      fromMs: from,
+      toMs: to,
+      limit: a.limit
+    })
+  }
+
+  // ---------------- 导出 / 删除 / 保留策略（2026-11-30）----------------
+  // 三条线都要说清楚「落到哪个文件」，不靠界面猜：
+  //   导出 → <dsh>\社交档案\导出\*.md|json
+  //   删除前备份 → <dsh>\社交档案\备份\删除-*.json（删完仍可人工回看/回填）
+  //   删除 → 本库 messages + 墓碑 deleted_ranges（同步不再灌回来），绝不碰源库
+  const exportDir = path.join(dshHome, '社交档案', '导出')
+  const backupDir = path.join(dshHome, '社交档案', '备份')
+
+  function stamp() {
+    const d = new Date()
+    const p = (v) => (v < 10 ? '0' : '') + v
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds())
+  }
+
+  function safeSlug(s) {
+    return String(s || '').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 60) || '全部'
+  }
+
+  function rangeOf(a) {
+    const x = a || {}
+    const from = x.date ? lib.dateStartMs(x.date) : (x.from ? lib.dateStartMs(x.from) : 0)
+    const to = x.date ? lib.dateEndMs(x.date) : (x.to ? lib.dateEndMs(x.to) : 0)
+    return { from, to }
+  }
+
+  // 聊天名 → chat_key；给了名字但解析不出来就报候选，不猜
+  function chatKeyOf(a) {
+    const input = String((a && (a.chat || a.chatKey)) || '').trim()
+    if (!input) return { ok: true, chatKey: '' }
+    return resolveForArgs({ chat: input })
+  }
+
+  function buildMarkdown(rows, meta) {
+    const lines = []
+    lines.push('# 聊天档案导出')
+    lines.push('')
+    lines.push('- 范围：' + (meta.chatLabel || '全部聊天'))
+    lines.push('- 时间：' + (meta.fromLabel || '最早') + ' → ' + (meta.toLabel || '最晚'))
+    lines.push('- 条数：' + rows.length)
+    lines.push('- 导出时间：' + new Date().toLocaleString())
+    lines.push('')
+    let lastDay = ''
+    for (const m of rows) {
+      if (m.day !== lastDay) {
+        lines.push('')
+        lines.push('## ' + m.day)
+        lines.push('')
+        lastDay = m.day
+      }
+      const who = m.direction === 'out' ? '我' : (m.sender || '未知')
+      lines.push('- ' + (m.time || '') + '　' + who + '：' + String(m.text || '').replace(/\r?\n/g, ' / '))
+    }
+    return lines.join('\n') + '\n'
+  }
+
+  function exportArchive(args) {
+    const a = args || {}
+    const r = chatKeyOf(a)
+    if (!r.ok) return { ok: false, error: r.error, candidates: r.candidates || [] }
+    const { from, to } = rangeOf(a)
+    const d = ensureDb()
+    try {
+      const rows = lib.exportRows(d, { chatKey: r.chatKey, fromMs: from, toMs: to })
+      if (!rows.length) return { ok: false, error: '这个范围里没有可导出的原文' }
+      const fmt = String(a.format || 'md').toLowerCase() === 'json' ? 'json' : 'md'
+      const label = r.chatKey ? (lib.getChat(d, r.chatKey) || {}).displayName || r.chatKey : '全部聊天'
+      fs.mkdirSync(exportDir, { recursive: true })
+      const file = path.join(exportDir, '聊天档案-' + safeSlug(label) + '-' + stamp() + '.' + fmt)
+      const text = fmt === 'json'
+        ? JSON.stringify({ chatKey: r.chatKey, fromTs: from, toTs: to, count: rows.length, exportedAt: Date.now(), messages: rows }, null, 2) + '\n'
+        : buildMarkdown(rows, {
+          chatLabel: label,
+          fromLabel: from ? new Date(from).toLocaleString() : '',
+          toLabel: to ? new Date(to).toLocaleString() : ''
+        })
+      fs.writeFileSync(file, text, 'utf8')
+      log('[archive] 导出 ' + rows.length + ' 条 → ' + file)
+      return { ok: true, file, dir: exportDir, format: fmt, count: rows.length }
+    } catch (e) {
+      return { ok: false, error: '导出失败：' + String((e && e.message) || e) }
+    }
+  }
+
+  // 删除前预览：会删多少条、覆盖哪几天、涉及几个聊天（不删任何东西）
+  function rangePreview(args) {
+    const a = args || {}
+    const r = chatKeyOf(a)
+    if (!r.ok) return { ok: false, error: r.error, candidates: r.candidates || [] }
+    const { from, to } = rangeOf(a)
+    const d = ensureDb()
+    try {
+      const stats = lib.rangeStats(d, { chatKey: r.chatKey, fromMs: from, toMs: to })
+      const label = r.chatKey ? (lib.getChat(d, r.chatKey) || {}).displayName || r.chatKey : '全部聊天'
+      return Object.assign({ ok: true, chatKey: r.chatKey, chatLabel: label, fromTs: from, toTs: to }, stats)
+    } catch (e) { return { ok: false, error: String((e && e.message) || e) } }
+  }
+
+  function deleteArchive(args) {    const a = args || {}
+    if (a.confirm !== true) return { ok: false, error: '删除要显式确认（confirm=true），并且会先导出一份备份' }
+    const r = chatKeyOf(a)
+    if (!r.ok) return { ok: false, error: r.error, candidates: r.candidates || [] }
+    const { from, to } = rangeOf(a)
+    if (!r.chatKey && !from && !to) return { ok: false, error: '不给范围就删整库：拒绝执行' }
+    const d = ensureDb()
+    try {
+      const stats = lib.rangeStats(d, { chatKey: r.chatKey, fromMs: from, toMs: to })
+      if (!stats.count) return { ok: true, deleted: 0, backup: '', stats }
+      // 1. 先备份：删掉的原话整段落 JSON，删完还能人工翻
+      fs.mkdirSync(backupDir, { recursive: true })
+      const backup = path.join(backupDir, '删除-' + stamp() + '.json')
+      const rows = lib.exportRows(d, { chatKey: r.chatKey, fromMs: from, toMs: to })
+      fs.writeFileSync(backup, JSON.stringify({
+        chatKey: r.chatKey, fromTs: from, toTs: to, count: rows.length, deletedAt: Date.now(), messages: rows
+      }, null, 2) + '\n', 'utf8')
+      // 2. 再删：整聊天走 deleteChat（顺带清 chats 行），否则按范围删
+      const out = (r.chatKey && !from && !to)
+        ? lib.deleteChat(d, r.chatKey, 'manual-delete-chat')
+        : lib.deleteMessages(d, { chatKey: r.chatKey, fromMs: from, toMs: to, reason: 'manual-delete' })
+      log('[archive] 删除 ' + (out.deleted || 0) + ' 条，备份 ' + backup)
+      return { ok: true, deleted: out.deleted || 0, backup, dir: backupDir, stats }
+    } catch (e) {
+      return { ok: false, error: '删除失败：' + String((e && e.message) || e) }
+    }
+  }
+
+  function retentionPreview(args) {
+    const a = args || {}
+    const days = a.days === undefined ? Number(settingsGet().retentionDays) || 0 : Math.max(0, Number(a.days) || 0)
+    const d = ensureDb()
+    try { return Object.assign({ ok: true }, lib.retentionStats(d, { days })) }
+    catch (e) { return { ok: false, error: String((e && e.message) || e) } }
+  }
+
+  function retentionApply(args) {
+    const a = args || {}
+    const days = a.days === undefined ? Number(settingsGet().retentionDays) || 0 : Math.max(0, Number(a.days) || 0)
+    if (!days) return { ok: false, error: '保留天数还是 0（永久保存），没有要清理的' }
+    if (a.confirm !== true) return { ok: false, error: '清理要显式确认（confirm=true）' }
+    const d = ensureDb()
+    try {
+      const r = lib.applyRetention(d, { days })
+      log('[archive] 保留策略 ' + days + ' 天：清理 ' + r.deleted + ' 条')
+      return Object.assign({ ok: true }, r)
+    } catch (e) { return { ok: false, error: '清理失败：' + String((e && e.message) || e) } }
+  }
+
+  function deletedRanges(args) {
+    const a = args || {}
+    const d = ensureDb()
+    try { return { ok: true, ranges: lib.listDeletedRanges(d, a.chat || a.chatKey || '') } }
+    catch (e) { return { ok: false, error: String((e && e.message) || e) } }
+  }
+
   function start() {
     const settings = settingsGet()
     if (!settings.enabled || !settings.autoStart) {
@@ -951,6 +1133,9 @@ function createService(opt) {
   return {
     start, stop, close, syncOnce, statusGet, settingsGet, settingsSave,
     listChats: listChatsForUi, search, recent, quote, daily, memories, memoryAdd,
+    replyStatus,
+    exportArchive, deleteArchive, rangePreview, retentionPreview, retentionApply, deletedRanges,
+    exportDir: exportDir, backupDir: backupDir,
     archiveExternal,
     archiveWechat: function (x) { return archiveExternal(Object.assign({ channel: 'wechat', account: 'wechat' }, x || {})) },
     resolveChat: resolveForArgs, findAccounts: function () { return findAccounts(settingsGet()) },

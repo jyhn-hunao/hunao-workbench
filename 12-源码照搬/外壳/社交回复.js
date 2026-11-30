@@ -1,7 +1,7 @@
 'use strict';
 // 社交回复.js —— 通道无关的回复策略 + 社交会话总表（2026-11-19）
 //
-// 定位：微信 / QQ / 飞书只保留各自的传输与原生能力；回复语气、emoji、表情包频率、
+// 定位：微信 / QQ / 飞书只保留各自的传输与原生能力；emoji、表情包频率、
 // 严肃场景抑制、会话归属这些「回复机制」集中在这里，避免每接一个通道就复制一套。
 //
 // 为什么现在先做这一层：微信通道.js 的 _formatPrompt 之前只有一句固定 [[sticker:happy]]
@@ -101,11 +101,10 @@ function deepMerge(base, patch) {
 // 表情包开关不在这里重复：微信是否允许贴纸仍由鲸鲸设置里的 native.stickers 控制，
 // 这里只控制「策略允不允许提议」和频率，避免两套同名开关。
 const DEFAULT_POLICY = {
-  _说明: '通用社交回复策略。通道只做传输；语气、emoji、表情包频率、严肃抑制在这里。',
+  _说明: '通用社交回复策略。通道只做传输；口吻归人格卡，这里只管 emoji、表情包频率、严肃抑制与群接话。',
   version: 1,
   updatedAt: 0,
   global: {
-    tone: '像真人聊天：短句、自然、不写小作文，不用客服腔，不解释系统或工具。',
     emoji: {
       enabled: true,
       chance: 0.18,
@@ -148,7 +147,6 @@ function normalizePolicy(raw) {
   p.version = 1;
   p.updatedAt = Number(p.updatedAt) || 0;
   p.global = p.global && typeof p.global === 'object' ? p.global : {};
-  p.global.tone = String(p.global.tone || DEFAULT_POLICY.global.tone).slice(0, 300);
   p.global.emoji = p.global.emoji && typeof p.global.emoji === 'object' ? p.global.emoji : {};
   p.global.sticker = p.global.sticker && typeof p.global.sticker === 'object' ? p.global.sticker : {};
   p.global.emoji.enabled = p.global.emoji.enabled !== false;
@@ -295,7 +293,7 @@ function promptFragment(args) {
   const catText = categoriesText(categories);
   const plan = a.moodPlan || moodPlanFor({ maxChars: Number(a.maxChars) || 0 });
   const lines = ['【社交回复规范】'];
-  lines.push('- 语气：' + String(policy.tone || DEFAULT_POLICY.global.tone));
+  lines.push('- 口吻按人格卡：不要在通道里另立说话方式；本规范只管输出格式、emoji / 贴纸频率与群接话。');
   lines.push('- 输出：只写要发出去的消息；不要解释系统、工具、标记或本规范。');
   if (chatType === 'group') {
     const group = policy.group || {};
@@ -363,9 +361,9 @@ function promptFragment(args) {
   return out;
 }
 
-// 情绪联动：把「她现在什么心情」折算成通道能执行的参数。
-// 读不到就当没有这一层，返回中性 plan（系数 1 / 不限长），绝不阻断消息。
-function moodPlanFor(limits) {
+// 情绪 + 关系一起折算：关系档位决定「对这个人能到什么程度」，情绪决定「此刻什么状态」。
+// who 不传就只按情绪走（旧的调用点行为不变）；传了就按识别到的这个人合并档位。
+function moodPlanFor(limits, who) {
   const l = limits || {};
   const neutral = {
     label: '平静', visible: false, intensity: 0,
@@ -374,11 +372,25 @@ function moodPlanFor(limits) {
     emojiFactor: 1, stickerFactor: 1, stickerAllowed: true,
     voiceFactor: 1, voiceAllowed: true, groupFactor: 1, cause: ''
   };
-  if (!socialState || typeof socialState.moodPlan !== 'function') return neutral;
+  const st = socialState;
+  if (!st || typeof st.composeReplyPlan !== 'function') return neutral;
   try {
-    const rel = socialState.readRelations();
-    const mood = socialState.effectiveMood(socialState.readMood(), rel.config, Date.now());
-    const plan = socialState.moodPlan(mood, rel.config, l);
+    const rel = st.readRelations();
+    const mood = st.effectiveMood(st.readMood(), rel.config, Date.now());
+    const w = who || {};
+    // stageKey 留空 = 关系层不参与（不知道「对谁」的调用点保持纯情绪，行为与旧版一致）；
+    // 给了 chatId 却查不到人 = 这段关系还没建档，按生人处理，不拿别人的熟人档顶上。
+    let stageKey = '';
+    if (w.stageKey) {
+      stageKey = String(w.stageKey);
+    } else if (typeof st.chatKeyOf === 'function') {
+      const chatKey = st.chatKeyOf({ chatKey: w.chatKey, channel: w.channel, chatType: w.chatType, chatId: w.chatId });
+      if (chatKey) {
+        const r = st.findPerson(rel, chatKey, w.senderId || w.senderName);
+        stageKey = r && r.ok ? st.stageOf(r.person, rel.config, Date.now()).key : 'stranger';
+      }
+    }
+    const plan = st.composeReplyPlan({ stageKey: stageKey, moodEff: mood, config: rel.config, limits: l });
     return Object.assign({}, neutral, plan);
   } catch (e) {
     if (process.env.DSH_DEBUG) console.warn('[social-reply] moodPlan 失败', e);
@@ -784,7 +796,6 @@ function settingsGet(dshHome) {
 function patchOf(input) {
   const raw = input && typeof input === 'object' ? input : {};
   const out = {};
-  if (typeof raw.tone === 'string' && raw.tone.trim()) out.tone = raw.tone.trim().slice(0, 300);
   if (raw.emoji && typeof raw.emoji === 'object') {
     out.emoji = {};
     if (raw.emoji.enabled !== undefined) out.emoji.enabled = raw.emoji.enabled !== false;

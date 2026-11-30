@@ -3304,7 +3304,10 @@ class WechatService {
         senderId: p.senderId || '', senderName: rawWho
       })
       : '') || rawWho;
-    const plan = moodPlan || socialReply.moodPlanFor({ maxChars: max });
+    const plan = moodPlan || socialReply.moodPlanFor({ maxChars: max }, {
+      channel: 'wechat', chatType: p.chatType, chatId: p.chatId,
+      senderId: p.senderId || '', senderName: rawWho
+    });
     const roster = p.chatType === 'group' && Array.isArray(p.groupMembers) && p.groupMembers.length
       ? '\n群成员：' + p.groupMembers.slice(0, 30).map((n) => {
         var raw = String(n || '');
@@ -3547,7 +3550,10 @@ class WechatService {
 
   async _reply(p, cfg) {
     const max = this._maxChars(cfg, p.chatType);
-    const moodPlan = socialReply.moodPlanFor({ maxChars: max, maxSentences: 2 });
+    const moodPlan = socialReply.moodPlanFor({ maxChars: max, maxSentences: 2 }, {
+      channel: 'wechat', chatType: p.chatType, chatId: p.chatId,
+      senderId: p.senderId || '', senderName: p.senderName || ''
+    });
     const nativeCfg = Object.assign({}, NATIVE_DEFAULTS, (cfg && cfg.native) || {});
     const marker = '〔WX#' + crypto.randomBytes(4).toString('hex') + '〕';
     const prompt = this._formatPrompt(p, cfg, max, marker, moodPlan);

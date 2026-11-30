@@ -145,6 +145,18 @@ function ensureSchema(db) {
       initial_done INTEGER NOT NULL DEFAULT 0,
       updated_at INTEGER NOT NULL DEFAULT 0
     );
+
+    -- 删除墓碑（2026-11-30）：用户在面板里删掉的时段，同步时必须继续拦住。
+    -- 只记 [from_ts, to_ts) 与原因，不记正文；一条删除操作一行，量很小。
+    CREATE TABLE IF NOT EXISTS deleted_ranges (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      chat_key TEXT NOT NULL,
+      from_ts INTEGER NOT NULL DEFAULT 0,
+      to_ts INTEGER NOT NULL DEFAULT 0,
+      reason TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS deleted_ranges_chat ON deleted_ranges(chat_key, from_ts, to_ts);
   `)
 }
 
@@ -220,6 +232,8 @@ function insertMessage(db, row) {
   if (!key) return { inserted: false, error: '缺 chat_key' }
   const ts = Number(r.ts) || nowMs()
   const day = String(r.day || dayOf(ts))
+  // 1. 先过删除墓碑：人删掉的时段，同步再灌回来也必须拦住（不然「删除」是假的）
+  if (isDeletedAt(db, key, ts)) return { inserted: false, blocked: true }
   const text = String(r.text == null ? '' : r.text)
   const srcId = String(r.sourceMessageId == null ? '' : r.sourceMessageId)
   const srcSeq = String(r.sourceSeq == null ? '' : r.sourceSeq)
@@ -294,6 +308,175 @@ function setSyncState(db, key, patch) {
 
 function escapeLike(v) {
   return String(v || '').replace(/[\\%_]/g, (s) => '\\' + s)
+}
+
+// ---------------- 删除 / 导出 / 保留策略（2026-11-30）----------------
+// 口径：
+//   · 删除 = 从本库里拿掉原文 + 记一条墓碑，之后同步不再灌回来；
+//   · 墓碑只记时段与原因，不记正文；同聊天相邻/重叠的时段会合并，避免越删越多行；
+//   · 导出与删除都只碰本库 chat-archive.db，绝不写 SnowLuma / 微信源库。
+
+function isDeletedAt(db, chatKey, ts) {
+  const key = String(chatKey || '')
+  if (!key) return false
+  const n = Number(ts) || 0
+  const hit = db.prepare(
+    'SELECT 1 AS x FROM deleted_ranges WHERE chat_key=? AND ?>=from_ts AND ?<to_ts LIMIT 1'
+  ).get(key, n, n)
+  return !!hit
+}
+
+function addDeletedRange(db, opts) {
+  const o = opts || {}
+  const key = String(o.chatKey || '')
+  if (!key) throw new Error('删除墓碑缺 chat_key')
+  const from = Math.max(0, Number(o.fromMs) || 0)
+  const to = Math.max(from + 1, Number(o.toMs) || (from + 1))
+  const reason = String(o.reason || '').slice(0, 60)
+  // 1. 与同聊天的旧时段重叠/相接就并成一段：从=最小，到=最大
+  const rows = db.prepare('SELECT id, from_ts, to_ts FROM deleted_ranges WHERE chat_key=? AND from_ts<=? AND to_ts>=?').all(key, to, from)
+  if (rows.length) {
+    const lo = Math.min(from, ...rows.map((r) => Number(r.from_ts) || 0))
+    const hi = Math.max(to, ...rows.map((r) => Number(r.to_ts) || 0))
+    db.prepare('DELETE FROM deleted_ranges WHERE chat_key=? AND from_ts<=? AND to_ts>=?').run(key, to, from)
+    db.prepare('INSERT INTO deleted_ranges(chat_key, from_ts, to_ts, reason, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(key, lo, hi, reason, nowMs())
+    return { ok: true, fromTs: lo, toTs: hi }
+  }
+  db.prepare('INSERT INTO deleted_ranges(chat_key, from_ts, to_ts, reason, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(key, from, to, reason, nowMs())
+  return { ok: true, fromTs: from, toTs: to }
+}
+
+function listDeletedRanges(db, chatKey) {
+  const key = String(chatKey || '')
+  const rows = key
+    ? db.prepare('SELECT * FROM deleted_ranges WHERE chat_key=? ORDER BY from_ts').all(key)
+    : db.prepare('SELECT * FROM deleted_ranges ORDER BY created_at DESC LIMIT 200').all()
+  return rows.map((r) => ({
+    id: Number(r.id), chatKey: r.chat_key, fromTs: Number(r.from_ts || 0), toTs: Number(r.to_ts || 0),
+    reason: r.reason || '', createdAt: Number(r.created_at || 0)
+  }))
+}
+
+// 删除前先算清楚：会删多少条、覆盖哪几天、涉及几个聊天
+function rangeStats(db, opts) {
+  const o = opts || {}
+  const chat = String(o.chatKey || '')
+  const from = Number(o.fromMs) || 0
+  const to = Number(o.toMs) || 0
+  const f = []
+  const p = []
+  if (chat) { f.push('chat_key=?'); p.push(chat) }
+  if (from) { f.push('ts>=?'); p.push(from) }
+  if (to) { f.push('ts<?'); p.push(to) }
+  const w = f.length ? 'WHERE ' + f.join(' AND ') : ''
+  const row = db.prepare(`SELECT COUNT(*) AS n, MIN(ts) AS a, MAX(ts) AS b, COUNT(DISTINCT chat_key) AS c FROM messages ${w}`).get(...p) || {}
+  const days = db.prepare(`SELECT COUNT(DISTINCT day) AS n FROM messages ${w}`).get(...p) || {}
+  return {
+    count: Number(row.n || 0),
+    chats: Number(row.c || 0),
+    days: Number(days.n || 0),
+    firstTs: Number(row.a || 0),
+    lastTs: Number(row.b || 0),
+    chatKeys: db.prepare(`SELECT DISTINCT chat_key FROM messages ${w}`).all(...p).map((r) => r.chat_key)
+  }
+}
+
+// 导出用：按时间正序取原文（limit 只是护栏，不是分页）
+function exportRows(db, opts) {
+  const o = opts || {}
+  const chat = String(o.chatKey || '')
+  const from = Number(o.fromMs) || 0
+  const to = Number(o.toMs) || 0
+  const limit = Math.max(1, Math.min(200000, Number(o.limit) || 100000))
+  const f = []
+  const p = []
+  if (chat) { f.push('chat_key=?'); p.push(chat) }
+  if (from) { f.push('ts>=?'); p.push(from) }
+  if (to) { f.push('ts<?'); p.push(to) }
+  const w = f.length ? 'WHERE ' + f.join(' AND ') : ''
+  return db.prepare(`
+    SELECT id, chat_key, ts, day, sender_id, sender_name, text, direction, source_message_id
+    FROM messages ${w} ORDER BY ts ASC, id ASC LIMIT ?
+  `).all(...p, limit).map((r) => ({
+    id: Number(r.id), chatKey: r.chat_key, ts: Number(r.ts || 0), day: r.day || '',
+    time: timeOf(r.ts), senderId: r.sender_id || '', sender: r.sender_name || r.sender_id || '',
+    text: r.text || '', direction: r.direction || 'in', sourceMessageId: r.source_message_id || ''
+  }))
+}
+
+// 真删：先数、再删、最后记墓碑；返回删了多少
+function deleteMessages(db, opts) {
+  const o = opts || {}
+  const chat = String(o.chatKey || '')
+  const from = Number(o.fromMs) || 0
+  const to = Number(o.toMs) || 0
+  const reason = String(o.reason || 'manual')
+  if (!chat && !from && !to) throw new Error('不给范围就删整库：拒绝执行')
+  const stats = rangeStats(db, { chatKey: chat, fromMs: from, toMs: to })
+  const f = []
+  const p = []
+  if (chat) { f.push('chat_key=?'); p.push(chat) }
+  if (from) { f.push('ts>=?'); p.push(from) }
+  if (to) { f.push('ts<?'); p.push(to) }
+  const w = f.length ? 'WHERE ' + f.join(' AND ') : ''
+  const endTs = to || (nowMs() + 1)
+  db.exec('BEGIN')
+  try {
+    db.prepare(`DELETE FROM messages ${w}`).run(...p)
+    // 墓碑按聊天分开记：全库范围删除时给每个受影响聊天各记一段
+    if (chat) addDeletedRange(db, { chatKey: chat, fromMs: from, toMs: endTs, reason })
+    else for (const key of stats.chatKeys) addDeletedRange(db, { chatKey: key, fromMs: from, toMs: endTs, reason })
+    db.exec('COMMIT')
+  } catch (e) {
+    try { db.exec('ROLLBACK') } catch (e2) { /* 回滚失败不盖住原错误 */ }
+    throw e
+  }
+  if (chat) refreshChatAggregates(db, chat)
+  else for (const c of listChats(db)) refreshChatAggregates(db, c.chatKey)
+  return { ok: true, deleted: stats.count, stats }
+}
+
+// 删整个聊天：删到此刻为止的历史，新消息仍会照常归档
+function deleteChat(db, chatKey, reason) {
+  const key = String(chatKey || '')
+  if (!key) throw new Error('没说删哪个聊天')
+  const now = nowMs()
+  const out = deleteMessages(db, { chatKey: key, fromMs: 0, toMs: now, reason: reason || 'delete-chat' })
+  db.prepare('DELETE FROM chats WHERE chat_key=?').run(key)
+  // 同步游标推到此刻：不重放，也不假装从没同步过
+  const st = getSyncState(db, key)
+  setSyncState(db, key, { lastTs: Math.max(Number(st.last_ts || 0), now), initialDone: true })
+  return { ok: true, chatKey: key, deleted: out.deleted }
+}
+
+// 保留策略：按天数算「会删哪些聊天、多少条」，先预览再执行
+function retentionStats(db, opts) {
+  const o = opts || {}
+  const days = Math.max(0, Number(o.days) || 0)
+  if (!days) return { days: 0, cutoff: 0, chats: [], total: 0 }
+  const cutoff = nowMs() - days * 24 * 3600 * 1000
+  const rows = db.prepare(`
+    SELECT chat_key, COUNT(*) AS n, MIN(ts) AS a, MAX(ts) AS b
+    FROM messages WHERE ts < ? GROUP BY chat_key ORDER BY n DESC
+  `).all(cutoff)
+  const chats = rows.map((r) => ({
+    chatKey: r.chat_key, count: Number(r.n || 0), firstTs: Number(r.a || 0), lastTs: Number(r.b || 0)
+  }))
+  return { days, cutoff, chats, total: chats.reduce((s, x) => s + x.count, 0) }
+}
+
+function applyRetention(db, opts) {
+  const o = opts || {}
+  const st = retentionStats(db, o)
+  if (!st.days) return { ok: true, days: 0, deleted: 0, cutoff: 0 }
+  let deleted = 0
+  for (const c of st.chats) {
+    const r = deleteMessages(db, { chatKey: c.chatKey, fromMs: 0, toMs: st.cutoff, reason: 'retention-' + st.days + 'd' })
+    deleted += r.deleted
+  }
+  return { ok: true, days: st.days, deleted, cutoff: st.cutoff, chats: st.chats.length }
 }
 
 function ftsPhrase(q) {
@@ -587,6 +770,124 @@ function addMemory(db, opts) {
   return { id: Number(out.lastInsertRowid || 0), chatKey: chat, text }
 }
 
+function replyStatus(db, opts) {
+  const o = opts || {}
+  const chat = String(o.chatKey || '')
+  const channel = String(o.channel || '').toLowerCase()
+  const chatType = String(o.chatType || '').toLowerCase()
+  const from = Number(o.fromMs) || 0
+  const to = Number(o.toMs) || 0
+  const limit = Math.max(1, Math.min(200, Number(o.limit) || 30))
+
+  // 1. 聊天级：最后一条是 in 还是 out，以及最后一条 in 之后有没有 out。
+  const cf = []
+  const cp = []
+  if (chat) { cf.push('c.chat_key=?'); cp.push(chat) }
+  if (channel) { cf.push('c.channel=?'); cp.push(channel) }
+  if (chatType) { cf.push('c.chat_type=?'); cp.push(chatType) }
+  if (from || to) {
+    cf.push('EXISTS (SELECT 1 FROM messages mx WHERE mx.chat_key=c.chat_key AND mx.ts>=? AND mx.ts<?)')
+    cp.push(from, to || Number.MAX_SAFE_INTEGER)
+  }
+  const cw = cf.length ? 'WHERE ' + cf.join(' AND ') : ''
+  const chats = db.prepare(`
+    SELECT c.chat_key, c.channel, c.chat_type, c.display_name, c.last_ts, c.message_count,
+      (SELECT m.direction FROM messages m WHERE m.chat_key=c.chat_key ORDER BY m.ts DESC, m.id DESC LIMIT 1) AS last_direction,
+      (SELECT m.ts FROM messages m WHERE m.chat_key=c.chat_key ORDER BY m.ts DESC, m.id DESC LIMIT 1) AS last_message_ts,
+      (SELECT m.text FROM messages m WHERE m.chat_key=c.chat_key ORDER BY m.ts DESC, m.id DESC LIMIT 1) AS last_text,
+      (SELECT m.sender_name FROM messages m WHERE m.chat_key=c.chat_key ORDER BY m.ts DESC, m.id DESC LIMIT 1) AS last_sender,
+      (SELECT MAX(m.ts) FROM messages m WHERE m.chat_key=c.chat_key AND m.direction='in') AS last_in_ts,
+      (SELECT MAX(m.ts) FROM messages m WHERE m.chat_key=c.chat_key AND m.direction='out') AS last_out_ts,
+      (SELECT m.id FROM messages m WHERE m.chat_key=c.chat_key AND m.direction='in' ORDER BY m.ts DESC, m.id DESC LIMIT 1) AS last_in_id,
+      (SELECT m.id FROM messages m WHERE m.chat_key=c.chat_key AND m.direction='out' ORDER BY m.ts DESC, m.id DESC LIMIT 1) AS last_out_id,
+      (SELECT COUNT(*) FROM messages m WHERE m.chat_key=c.chat_key AND m.direction='in'
+        AND (m.ts > COALESCE((SELECT MAX(o2.ts) FROM messages o2 WHERE o2.chat_key=c.chat_key AND o2.direction='out'), 0)
+          OR (m.ts = COALESCE((SELECT MAX(o2.ts) FROM messages o2 WHERE o2.chat_key=c.chat_key AND o2.direction='out'), 0)
+            AND m.id > COALESCE((SELECT o2.id FROM messages o2 WHERE o2.chat_key=c.chat_key AND o2.direction='out'
+              ORDER BY o2.ts DESC, o2.id DESC LIMIT 1), 0)))) AS unanswered_count
+    FROM chats c
+    ${cw}
+    ORDER BY c.last_ts DESC LIMIT ?
+  `).all(...cp, limit)
+
+  const mappedChats = chats.map((r) => {
+    const lastInTs = Number(r.last_in_ts || 0)
+    const lastOutTs = Number(r.last_out_ts || 0)
+    const lastInId = Number(r.last_in_id || 0)
+    const lastOutId = Number(r.last_out_id || 0)
+    const hasInbound = lastInId > 0
+    // 以时间为主、id 只做同一毫秒的先后；历史回填可能让 id 顺序和真实时间不一致。
+    const answered = hasInbound
+      ? (lastOutTs > lastInTs || (lastOutTs === lastInTs && lastOutId > lastInId))
+      : null
+    return {
+      chatKey: r.chat_key,
+      channel: r.channel,
+      chatType: r.chat_type,
+      displayName: r.display_name,
+      lastTs: Number(r.last_ts || 0),
+      messageCount: Number(r.message_count || 0),
+      lastDirection: r.last_direction || '',
+      lastMessageTs: Number(r.last_message_ts || 0),
+      lastText: r.last_text || '',
+      lastSender: r.last_sender || '',
+      lastInboundTs: lastInTs,
+      lastOutboundTs: lastOutTs,
+      lastInboundId: lastInId,
+      lastOutboundId: lastOutId,
+      unansweredCount: Number(r.unanswered_count || 0),
+      answered: answered
+    }
+  })
+
+  // 2. 消息级：只查 in；看这条之后有没有 out，用来回答「昨天那条回没回」。
+  const mf = ["m.direction='in'"]
+  const mp = []
+  if (chat) { mf.push('m.chat_key=?'); mp.push(chat) }
+  if (channel) { mf.push('c.channel=?'); mp.push(channel) }
+  if (chatType) { mf.push('c.chat_type=?'); mp.push(chatType) }
+  if (from) { mf.push('m.ts>=?'); mp.push(from) }
+  if (to) { mf.push('m.ts<?'); mp.push(to) }
+  const messages = db.prepare(`
+    SELECT m.id, m.chat_key, c.channel, c.chat_type, c.display_name, m.ts, m.day,
+      m.sender_id, m.sender_name, m.text,
+      (SELECT MIN(o.ts) FROM messages o WHERE o.chat_key=m.chat_key AND o.direction='out'
+        AND (o.ts>m.ts OR (o.ts=m.ts AND o.id>m.id))) AS replied_ts,
+      (SELECT MIN(o.id) FROM messages o WHERE o.chat_key=m.chat_key AND o.direction='out'
+        AND (o.ts>m.ts OR (o.ts=m.ts AND o.id>m.id))) AS replied_id
+    FROM messages m JOIN chats c ON c.chat_key=m.chat_key
+    WHERE ${mf.join(' AND ')}
+    ORDER BY m.ts DESC, m.id DESC LIMIT ?
+  `).all(...mp, limit).map((r) => ({
+    id: Number(r.id),
+    chatKey: r.chat_key,
+    channel: r.channel,
+    chatType: r.chat_type,
+    displayName: r.display_name,
+    ts: Number(r.ts || 0),
+    day: r.day || '',
+    senderId: r.sender_id || '',
+    sender: r.sender_name || r.sender_id || '',
+    text: r.text || '',
+    replied: Number(r.replied_id || 0) > 0,
+    repliedTs: Number(r.replied_ts || 0)
+  }))
+
+  const pending = messages.filter((x) => !x.replied)
+  const answered = messages.filter((x) => x.replied)
+  return {
+    ok: true,
+    range: { from: from, to: to },
+    chats: mappedChats,
+    pendingChats: mappedChats.filter((x) => x.answered === false),
+    answeredChats: mappedChats.filter((x) => x.answered === true),
+    messages: messages,
+    pending: pending,
+    answered: answered
+  }
+}
+
+
 function safeJson(text, fallback) {
   try { const v = JSON.parse(String(text || '')); return v == null ? fallback : v } catch { return fallback }
 }
@@ -633,6 +934,16 @@ module.exports = {
   senderStats,
   listMemories,
   addMemory,
+  replyStatus,
+  isDeletedAt,
+  addDeletedRange,
+  listDeletedRanges,
+  rangeStats,
+  exportRows,
+  deleteMessages,
+  deleteChat,
+  retentionStats,
+  applyRetention,
   getStatus,
   closeDb,
   dateStartMs,

@@ -183,6 +183,203 @@ const STAGE_GUIDE = {
   inner: '1–2 句；可以主动关心、记得细节；不替对方做主。'
 }
 
+// 关系档位 → 可执行表达参数（2026-11-27 补：原来只有 STAGE_GUIDE 一句软话，模型可以不听）。
+// 分工：情绪管「此刻什么状态」，档位管「对这个人能到什么程度」；
+// composeReplyPlan 里两者取严——长度/句数取更小值，概率类系数相乘，谁也放宽不了对方。
+// initiative 0–1 主动开口强度；tease 0–1 玩笑尺度；address none|name|nick 称呼策略；
+// care 0–1 主动关心；voiceFactor 0–2 语音概率；maxChars/maxSentences 为 0 表示不额外限（与 moodPlan 同语义）。
+const STAGE_PLAN = {
+  hate: { maxChars: 30, maxSentences: 1, initiative: 0, tease: 0, address: 'none', emojiFactor: 0, stickerFactor: 0, voiceFactor: 0, care: 0, note: '只回必要信息，不主动、不接玩笑' },
+  cold: { maxChars: 40, maxSentences: 1, initiative: 0, tease: 0, address: 'none', emojiFactor: 0.4, stickerFactor: 0, voiceFactor: 0, care: 0, note: '礼貌但短，不假装亲热' },
+  stranger: { maxChars: 45, maxSentences: 1, initiative: 0, tease: 0, address: 'none', emojiFactor: 0.6, stickerFactor: 0.5, voiceFactor: 0, care: 0, note: '客气，不追问私事、不用昵称' },
+  known: { maxChars: 60, maxSentences: 2, initiative: 0.2, tease: 0.2, address: 'name', emojiFactor: 0.9, stickerFactor: 0.8, voiceFactor: 0.5, care: 0.2, note: '被问才多接一句，可轻度接梗' },
+  friend: { maxChars: 75, maxSentences: 2, initiative: 0.4, tease: 0.4, address: 'name', emojiFactor: 1, stickerFactor: 1, voiceFactor: 1, care: 0.4, note: '可以接梗，偶尔主动' },
+  close: { maxChars: 90, maxSentences: 2, initiative: 0.6, tease: 0.6, address: 'nick', emojiFactor: 1.1, stickerFactor: 1.1, voiceFactor: 1.2, care: 0.7, note: '可以损一句，不用客气' },
+  inner: { maxChars: 110, maxSentences: 2, initiative: 0.85, tease: 0.7, address: 'nick', emojiFactor: 1.2, stickerFactor: 1.2, voiceFactor: 1.3, care: 1, note: '可以主动关心、记得细节' }
+}
+
+// 不传档位 = 关系层不参与（保持纯情绪的老行为，外发闸门和语音概率这类不知道「对谁」的地方用这条）。
+const NEUTRAL_RELATION_PLAN = {
+  stage: '', note: '', maxChars: 0, maxSentences: 0, initiative: 1, tease: 1,
+  address: 'name', emojiFactor: 1, stickerFactor: 1, voiceFactor: 1, care: 1
+}
+
+const ADDRESS_TEXT = { none: '只用「你」，不叫名字/昵称', name: '可以叫名字', nick: '可以叫昵称/外号' }
+
+// ---------- 语气层（2026-11-27）----------
+// 参数管「能说多少」，这里管「说出来是什么味儿」——字数上限听不出亲疏，语气才听得出来。
+// 用户明确要求：情绪 / 好感 / 熟悉要落到交流时的语气文字上，不能只是面板上的数字。
+// 每档五个维度（称呼 / 客气 / 句尾 / 自称 / 玩笑）+ 两句该档位的样例；`{who}` 由对方的显示名替换。
+// ⛔ 改这里先想清楚：样例是「味儿」的锚，写成通用助手腔会把整档带跑。
+const STAGE_TONE = {
+  hate: {
+    call: '只叫「你」，不叫名字',
+    polite: '公事公办，除必要的一句「麻烦」不加客套',
+    tail: '一句说完就停，用句号收，不拖省略号',
+    self: '「我」，不撒娇、不卖乖',
+    bite: '不接对方的玩笑，也不怼',
+    samples: ['这个我不清楚，你问别人。', '行，知道了。']
+  },
+  cold: {
+    call: '叫「你」，不叫名字',
+    polite: '保持客气：开头「你好」，收尾不用「拜拜」',
+    tail: '完整句，句号收尾，不堆语气词',
+    self: '「我」，客气但不亲',
+    bite: '不损人，只把话说完',
+    samples: ['嗯，我知道了。', '这事我这边处理不了。']
+  },
+  stranger: {
+    call: '叫「你」或对方的公开称呼，不叫昵称',
+    polite: '基本礼貌：要人帮忙先说「麻烦」，收尾一句「谢谢」',
+    tail: '句子说完整，别用「…」拖尾，也别连发三条',
+    self: '「我」，不套近乎',
+    bite: '不开玩笑、不损人；接梗也只接一句',
+    samples: ['麻烦你再说一遍，我没听清。', '谢谢，我知道了。']
+  },
+  known: {
+    call: '叫「{who}」，别加「哥」「姐」这类攀关系的',
+    polite: '客气降一档：可以不说「麻烦」，但也别张口就使唤人',
+    tail: '一到两句，句末可以带个「吧」「呢」，别一口一个语气词',
+    self: '「我」，正常说话',
+    bite: '能接一句轻梗，别主动损人',
+    samples: ['{who}，这个我看过了。', '行吧，回头再说。']
+  },
+  friend: {
+    call: '叫「{who}」；熟了点可以省掉称呼直接说事',
+    polite: '不用敬语，但也别太冲',
+    tail: '短句为主，可以带「哈」「欸」，偶尔省句号',
+    self: '「我」，不说「咱」',
+    bite: '可以接梗、可以自嘲；损人也只损半句',
+    samples: ['欸，你说的那个我看完了。', '行，那我等你。']
+  },
+  close: {
+    call: '叫「{who}」或外号，别喊全名',
+    polite: '不写敬语：「请问」「麻烦你」「谢谢」这类说了反而见外',
+    tail: '短句连发，句号可省，该拖就拖「…」；别写书面语、别排比',
+    self: '「我」，急了能说「我说」',
+    bite: '可以损一句，损完自己先笑；被夸别客气，接着',
+    samples: ['{who}，你又忘了。', '得，我等你到几点？']
+  },
+  inner: {
+    call: '叫「{who}」或外号，直接开口，不铺垫',
+    polite: '敬语一根都不留：不说「请」「麻烦」「感谢」——那是对外人说的',
+    tail: '短句连着说，句号可省，拖「…」、带「啊」「吧」「嘛」；不写书面语、不排比、不总结',
+    self: '「我」，偶尔「饭团」',
+    bite: '可以互相损；他夸你别客气，直接接',
+    samples: ['行吧，你说的都对。', '哟，今儿想起我了？']
+  }
+}
+
+// 情绪 → 语气尾巴（空串＝不加，平静时别啰嗦）
+const MOOD_TONE = {
+  平静: '',
+  开心: '松一点，可以用「哈」「欸」，别端着',
+  兴奋: '话稍微多一点，可以用感叹，但别连发',
+  得意: '尾巴翘一点，允许自夸半句',
+  低落: '句子更短，不硬撑、不解释，别用感叹号',
+  委屈: '软一点，带「…」；熟人才许撒半句娇，生人面前不许',
+  烦躁: '短促、直接：一句就完，不撒娇、不解释、不哄人',
+  疲惫: '能省就省，别铺陈，别用感叹号',
+  心虚: '少辩解，先认，话变短'
+}
+
+// 同档位按数值再细一档：熟悉的深浅决定「客气还剩几分」
+function famToneText(fam) {
+  const n = Number(fam) || 0
+  if (n >= 90) return '熟到不用客套'
+  if (n >= 75) return '熟'
+  if (n >= 55) return '刚熟，客气还剩半分'
+  return '还生'
+}
+
+function toneOf(stageKey, moodLabel, opts) {
+  const o = opts || {}
+  const key = STAGE_TONE[stageKey] ? stageKey : 'stranger'
+  const t = STAGE_TONE[key]
+  const who = String(o.who || '').replace(/[\r\n\t]/g, ' ').trim().slice(0, 20) || '你'
+  const fill = (s) => String(s || '').replace(/\{who\}/g, who)
+  const cozy = key === 'known' || key === 'friend' || key === 'close' || key === 'inner'
+  let mood = MOOD_TONE[moodLabel] || ''
+  if (key === 'hate' || key === 'cold') mood = ''
+  // 生人 / 还生：情绪只留「别铺开」一句，不放撒娇、自夸这些熟人才有的尾巴
+  else if (mood && !cozy) mood = '心情不外露，语气照旧，别把情绪铺开'
+  return {
+    stage: key,
+    who,
+    call: fill(t.call),
+    polite: fill(t.polite),
+    tail: fill(t.tail),
+    self: fill(t.self),
+    bite: fill(t.bite),
+    mood,
+    moodLabel: String(moodLabel || ''),
+    // 「熟到不用客套」是熟人才有的尾巴：生人 / 冷淡档不摆这句，否则自相矛盾
+    fam: (key === 'hate' || key === 'cold' || key === 'stranger') ? '' : famToneText(o.fam),
+    samples: (t.samples || []).map(fill)
+  }
+}
+
+// 注入用：三行以内说清「怎么说」，不是「能说多少」
+function toneLines(tone) {
+  const t = tone || {}
+  const bits = []
+  if (t.call) bits.push('称呼：' + t.call)
+  if (t.polite) bits.push('客气：' + t.polite)
+  if (t.tail) bits.push('句尾：' + t.tail)
+  if (t.self) bits.push('自称：' + t.self)
+  if (t.bite) bits.push('玩笑：' + t.bite)
+  if (t.fam) bits.push(t.fam)
+  const out = ['- 语气（照这个味儿说，别复述规则）：' + bits.join('｜')]
+  if (t.mood) out.push('- 这会儿（' + t.moodLabel + '）：' + t.mood)
+  if (t.samples && t.samples.length) out.push('- 这个味儿：①' + t.samples[0] + '　②' + (t.samples[1] || t.samples[0]))
+  return out
+}
+
+
+function initiativeText(v) {
+  const n = Number(v) || 0
+  if (n <= 0) return '不主动开口'
+  if (n < 0.3) return '很少主动'
+  if (n < 0.5) return '偶尔主动'
+  if (n < 0.7) return '会主动找你'
+  return '经常主动'
+}
+
+function teaseText(v) {
+  const n = Number(v) || 0
+  if (n <= 0) return '不开玩笑'
+  if (n < 0.3) return '只接轻梗'
+  if (n < 0.5) return '可以接梗'
+  if (n < 0.65) return '可以损一句'
+  return '可以互相损'
+}
+
+function careText(v) {
+  const n = Number(v) || 0
+  if (n <= 0) return '不主动关心私事'
+  if (n < 0.5) return '可以问一句近况'
+  return '可以主动关心、记得细节'
+}
+
+function relationPlan(stageKey) {
+  if (!stageKey) return Object.assign({}, NEUTRAL_RELATION_PLAN)
+  const key = STAGE_PLAN[stageKey] ? stageKey : 'stranger'
+  const p = STAGE_PLAN[key]
+  return {
+    stage: key,
+    note: p.note,
+    maxChars: p.maxChars,
+    maxSentences: p.maxSentences,
+    initiative: p.initiative,
+    tease: p.tease,
+    address: p.address,
+    emojiFactor: p.emojiFactor,
+    stickerFactor: p.stickerFactor,
+    voiceFactor: p.voiceFactor,
+    care: p.care
+  }
+}
+
 // 情绪事件标准分：模型只报标签，分数按这张表折算。
 // 2026-11-24 起不再让模型 / 面板自由填数字；单次仍受 curves.mood.eventMax 约束。
 const MOOD_STANDARD_DELTA = {
@@ -481,6 +678,24 @@ function isOwnerProfile(name, senderId, config) {
 function displayNameOf(p) {
   const x = p || {}
   return cleanName(x.preferredName || x.name || x.senderId || '无名') || '无名'
+}
+
+// 主人档：面板当面聊天借哪一条。取 role / 别名命中「主人」的档里数值最高的一条；
+// 一条主人档都没有时退回全部人里最高的——面板也不该凭空冒出一个陌生人。
+function ownerProfileOf(rel, config, now) {
+  const people = Object.values((rel && rel.people) || {})
+  if (!people.length) return null
+  const c = config || {}
+  const owners = people.filter((p) => isOwnerProfile(p.name, p.senderId, c) || (c.ownerRole && p.role === c.ownerRole))
+  const pool = owners.length ? owners : people
+  let best = pool[0]
+  let bestScore = -1e9
+  for (const p of pool) {
+    const st = stageOf(p, c, now)
+    const score = st.familiarity + st.affinity
+    if (score > bestScore) { bestScore = score; best = p }
+  }
+  return best
 }
 
 function normalizeStats(raw) {
@@ -811,20 +1026,65 @@ function moodPlan(moodEff, config, limits) {
   }
 }
 
-function stageGuide(stageKey, moodEff, plan) {
-  let g = STAGE_GUIDE[stageKey] || STAGE_GUIDE.stranger
-  // 情绪只补「本轮表达上限」，不再硬编码「负面就 1 句 / 开心就 2 句」；
-  // 具体字/句/贴纸/语音全由 config.moodEffects 的当前行决定。
-  if (moodEff && moodEff.visible && plan) {
-    if (plan.maxSentences) g = g.replace(/^\d+[–-]\d+\s*句[；;]?\s*/, '最多 ' + plan.maxSentences + ' 句；')
-    const bits = []
-    if (plan.maxChars) bits.push('最多 ' + plan.maxChars + ' 字')
-    if (plan.maxSentences) bits.push('最多 ' + plan.maxSentences + ' 句')
-    if (plan.stickerAllowed === false) bits.push('不发贴纸')
-    if (plan.voiceAllowed === false) bits.push('不发语音')
-    if (bits.length) g += ' 本轮表达：' + bits.join('、') + '。'
-    if (Number(plan.groupFactor) < 1) g += ' 群聊接话更克制。'
+// 合并关系档位与情绪状态：长度/句数取更严，概率类系数相乘。
+// 只给「通道出站」用来截断；面板当面聊天不做硬截断（写报告、代码不该被 110 字砍掉）。
+function composeReplyPlan(args) {
+  const a = args || {}
+  const config = normalizeConfig(a.config || {})
+  const rp = relationPlan(a.stageKey)
+  const moodEff = isObj(a.moodEff) ? a.moodEff : { visible: false, label: '平静', intensity: 0, valence: 0, energy: 0.35, cause: '' }
+  const limits = isObj(a.limits) ? a.limits : {}
+  const mp = moodPlan(moodEff, config, limits)
+  const pick = (x, y, z) => {
+    const xs = [x, y, z].map((v) => Number(v) || 0).filter((v) => v > 0)
+    return xs.length ? Math.min.apply(null, xs) : 0
   }
+  // 没给档位（= 不知道对谁）时完全按旧的情绪行为走；
+  // 给了档位且情绪不可见（平静）时，「平静」的 60 字 / 2 句只是基线不是限制，要让位给关系档位。
+  const hasRelation = !!rp.stage
+  const moodChars = hasRelation && !mp.visible ? (Number(limits.maxChars) || 0) : mp.maxChars
+  const moodSent = hasRelation && !mp.visible ? (Number(limits.maxSentences) || 0) : mp.maxSentences
+  return {
+    label: mp.label,
+    visible: mp.visible,
+    intensity: mp.intensity,
+    stage: rp.stage,
+    stageNote: rp.note,
+    maxChars: pick(moodChars, rp.maxChars, 0),
+    maxSentences: pick(moodSent, rp.maxSentences, 0),
+    emojiFactor: clamp(mp.emojiFactor * rp.emojiFactor, 0, 2),
+    stickerFactor: clamp(mp.stickerFactor * rp.stickerFactor, 0, 2),
+    stickerAllowed: mp.stickerAllowed !== false && rp.stickerFactor > 0,
+    voiceFactor: clamp(mp.voiceFactor * rp.voiceFactor, 0, 2),
+    voiceAllowed: mp.voiceAllowed !== false && rp.voiceFactor > 0,
+    groupFactor: clamp(mp.groupFactor, 0, 2),
+    initiative: rp.initiative,
+    tease: rp.tease,
+    address: rp.address,
+    care: rp.care,
+    cause: mp.cause || ''
+  }
+}
+
+// 关系行：既说人话（怎么对她），也给可执行上限（程序会照着截）。
+// 情绪可见时再叠一层「本轮」补充；关系是慢变量，始终显示。
+function stageGuide(stageKey, moodEff, plan, relation) {
+  const rp = relation || relationPlan(stageKey)
+  let g = STAGE_GUIDE[stageKey] || STAGE_GUIDE.stranger
+  const merged = plan || {}
+  const sentences = Number(merged.maxSentences || rp.maxSentences || 0)
+  if (sentences) g = g.replace(/^\d+[–-]\d+\s*句[；;]?\s*/, '最多 ' + sentences + ' 句；')
+  const bits = []
+  if (merged.maxChars || rp.maxChars) bits.push('≤' + (merged.maxChars || rp.maxChars) + ' 字')
+  bits.push(initiativeText(rp.initiative))
+  bits.push(teaseText(rp.tease))
+  bits.push(ADDRESS_TEXT[rp.address] || ADDRESS_TEXT.none)
+  bits.push(careText(rp.care))
+  if (merged.emojiFactor !== undefined && Number(merged.emojiFactor) <= 0) bits.push('不发 emoji')
+  if (merged.stickerAllowed === false) bits.push('不发贴纸')
+  if (merged.voiceAllowed === false) bits.push('不发语音')
+  g = g.replace(/[。；]\s*$/, '') + '。关系参数：' + bits.join('｜') + '。'
+  if (Number(merged.groupFactor) < 1) g += ' 群聊接话更克制。'
   return g
 }
 
@@ -1429,45 +1689,66 @@ function createStore(opts) {
   }
 
   // 5. 给模型看的一小段卡：只放「谁、什么档、什么心情、怎么调」，不放原始分数算法
+  // 面板当面聊天：没有通道登记，但人还是同一个人。
+  // 取「主人档」里数值最高的一条当面板关系（当面说话信息量最大），只读不落盘、不改分。
+  function panelPerson(rel, config) {
+    return ownerProfileOf(rel, config, nowFn())
+  }
+
   function relationFragment(args) {
     const a = args || {}
     const rel = readRelations()
     const config = rel.config
     if (!config.enabled || !config.inject) return ''
-    const chatKey = chatKeyOf(a)
+    const isPanel = normalizeChannel(a.channel) === 'panel'
+    const chatKey = isPanel ? 'panel:private:panel' : chatKeyOf(a)
     if (!chatKey) return ''
     const parsed = parseChatKey(chatKey)
     const group = parsed && parsed.chatType === 'group'
     const moodData = readMood()
     const moodEff = effectiveMood(moodData, config, nowFn())
-    const plan = moodPlan(moodEff, config, { maxChars: a.maxChars, maxSentences: a.maxSentences })
+    const limits = { maxChars: a.maxChars, maxSentences: a.maxSentences }
     const list = Object.entries(rel.people).filter(([, p]) => p.chatKey === chatKey)
+    const panelP = isPanel ? panelPerson(rel, config) : null
     let speaker = null
     if (a.senderId || a.senderName) {
       let r = findPerson(rel, chatKey, a.senderId || a.senderName)
       if (!r.ok && a.senderId && a.senderName) r = findPerson(rel, chatKey, a.senderName)
       if (r.ok) speaker = r.person
     }
-    if (!list.length && !moodEff.visible) return ''
-    if (!group && !list.length) return ''
+    if (!list.length && !moodEff.visible && !panelP) return ''
+    if (!group && !list.length && !panelP) return ''
+    // 当前这段关系归谁：群聊只认识别到的说话人；私聊是对方；面板是主人档。
+    const subject = group ? speaker : (speaker || (list.length ? list[0][1] : null) || panelP)
+    const st = subject ? stageOf(subject, config, nowFn()) : { key: 'stranger' }
+    const plan = composeReplyPlan({ stageKey: st.key, moodEff, config, limits })
 
     const lines = ['【关系与情绪 · 内部】']
     const rosterLines = []
     lines.push('这是你自己的状态，不是对方说的；不要复述、不要报分数、不要说「我对你好感度是 X」。')
+    if (isPanel) {
+      lines.push('- 场合：面板当面聊天。不用「只写要发出去的消息」那套通道格式；下面上限只管闲聊，写代码 / 长文档 / 查资料 / 派活不受字数限制。')
+    }
     // 主人线：称呼和身份是硬约束，不能因为原始微信名是「静音胡闹」就跟着叫。
-    const owner = list.map(([, p]) => p).find((p) => isOwnerProfile(p.name, p.senderId, config) || (config.ownerRole && p.role === config.ownerRole))
+    const owner = isPanel ? panelP : list.map(([, p]) => p).find((p) => isOwnerProfile(p.name, p.senderId, config) || (config.ownerRole && p.role === config.ownerRole))
     if (owner) {
       const own = displayNameOf(owner)
       const raw = cleanName(owner.name)
-      const rawNote = raw && raw !== own ? '（显示名「' + sanitizeLine(raw, 20) + '」，不要叫）' : ''
+      const rawNote = !isPanel && raw && raw !== own ? '（显示名「' + sanitizeLine(raw, 20) + '」，不要叫）' : ''
       lines.push('- ' + (owner.role || config.ownerRole || '主人') + '：' + own + rawNote +
         '。称呼必须用「' + own + '」；他是你的主人，优先回应、尊重、不顶撞；事实、安全边界不变。')
     }
+    // 心情始终在（2026-11-27）：平静时也要说清「现在是平静」，否则模型以为情绪这层不存在；
+    // 并且要告诉它心情是聊出来的、可以记，不然情绪永远是 0。
+    {
+      const left = moodEff.visible && moodEff.remainingMin > 0 ? '，约 ' + moodEff.remainingMin + ' 分钟后回平静' : ''
+      const moodWhat = moodEff.visible
+        ? moodEff.label + '（' + moodEff.intensity + '/100' + left + '）' + (moodEff.cause ? '；原因：' + sanitizeLine(moodEff.cause, 40) : '')
+        : '平静'
+      lines.push('- 心情：' + moodWhat + '。只影响语气长短和主动度，不改变礼貌、边界、事实和安全规则。')
+      lines.push('- 心情会变：聊着有明显变化（被夸、被怼、被催、被敷衍、踩雷、帮上忙）而且确实影响了你 → 用 social_note 记一笔（kind=情绪 + mood 标签）；分数由程序折算，不要自己填数字，也不要向对方报心情。')
+    }
     if (moodEff.visible) {
-      const left = moodEff.remainingMin > 0 ? '，约 ' + moodEff.remainingMin + ' 分钟后回平静' : ''
-      lines.push('- 心情：' + moodEff.label + '（' + moodEff.intensity + '/100' + left + '）' +
-        (moodEff.cause ? '；原因：' + sanitizeLine(moodEff.cause, 40) : '') +
-        '。只影响语气长短和主动度，不改变礼貌、边界、事实和安全规则。')
       lines.push('- 本轮表达联动：文字' + (plan.maxChars ? '最多 ' + plan.maxChars + ' 字' : '不额外限长') +
         (plan.maxSentences ? '、最多 ' + plan.maxSentences + ' 句' : '') +
         '；emoji' + (plan.emojiFactor > 0 ? '可用（×' + plan.emojiFactor + '）' : '不发') +
@@ -1493,23 +1774,25 @@ function createStore(opts) {
         }
       }
       if (speaker) {
-        const st = stageOf(speaker, config, nowFn())
-        lines.push('- 当前说话人：' + sanitizeLine(displayNameOf(speaker), 20) + ' → ' + stageGuide(st.key, moodEff, plan))
+        const gst = stageOf(speaker, config, nowFn())
+        const gplan = composeReplyPlan({ stageKey: gst.key, moodEff, config, limits })
+        lines.push('- 当前说话人：' + sanitizeLine(displayNameOf(speaker), 20) + ' → ' + stageGuide(gst.key, moodEff, gplan, relationPlan(gst.key)))
+        for (const ln of toneLines(toneOf(gst.key, moodEff.visible ? moodEff.label : '', { who: displayNameOf(speaker), fam: gst.familiarity, aff: gst.affinity }))) lines.push(ln)
       } else {
         lines.push('- 当前说话人：没识别到；按名单自己对应，拿不准按生人。')
       }
       lines.push('- 群聊仍默认旁听，一次一条；不要刷屏、不重复别人说过的话。')
     } else {
-      const p = speaker || (list.length ? list[0][1] : null)
-      if (p) {
-        const st = stageOf(p, config, nowFn())
-        lines.push('- 对方：' + personLine(p, st, 120).replace(/^· /, ''))
-        lines.push('- 表达：' + stageGuide(st.key, moodEff, plan))
+      if (subject) {
+        lines.push('- 对方：' + personLine(subject, st, 120).replace(/^· /, ''))
+        lines.push('- 表达：' + stageGuide(st.key, moodEff, plan, relationPlan(st.key)))
+        // 语气（2026-11-27）：指标落到「怎么说」上，不只是「能说多少」
+        for (const ln of toneLines(toneOf(st.key, moodEff.visible ? moodEff.label : '', { who: displayNameOf(subject), fam: st.familiarity, aff: st.affinity }))) lines.push(ln)
       }
     }
-    if (group) {
-      const st = speaker ? stageOf(speaker, config, nowFn()) : { key: 'stranger' }
-      lines.push('- 表达：' + stageGuide(st.key, moodEff, plan))
+    if (group && !speaker) {
+      lines.push('- 表达（没认出说话人，先按生人）：' + stageGuide('stranger', moodEff, composeReplyPlan({ stageKey: 'stranger', moodEff, config, limits }), relationPlan('stranger')))
+      for (const ln of toneLines(toneOf('stranger', moodEff.visible ? moodEff.label : '', {}))) lines.push(ln)
     }
 
     let text = '\n' + lines.join('\n') + '\n'
@@ -1531,7 +1814,8 @@ function createStore(opts) {
     }
     log('card', {
       chatKey, channel: parsed.channel, chatType: parsed.chatType, chatId: parsed.chatId,
-      speaker: speaker ? speaker.name : '', people: group ? list.length : (list.length ? 1 : 0),
+      speaker: speaker ? speaker.name : (panelP ? displayNameOf(panelP) : ''),
+      people: group ? list.length : (panelP || list.length ? 1 : 0),
       mood: moodEff.visible ? moodEff.label : '', moodIntensity: moodEff.intensity,
       chars: text.length, relationChars: text.length
     })
@@ -1545,10 +1829,32 @@ function createStore(opts) {
     const now = nowFn()
     const moodData = readMood()
     const moodEff = effectiveMood(moodData, rel.config, now)
-    const plan = moodPlan(moodEff, rel.config, { maxChars: a.maxChars, maxSentences: a.maxSentences })
-    const chatKey = chatKeyOf(a)
-    const peopleCount = Object.values(rel.people).filter((p) => p.chatKey === chatKey).length
-    return { ok: true, text, chars: text.length, peopleCount, mood: moodEff, moodPlan: plan, moodForecast: forecastMood(moodData, rel.config, now), curves: rel.config.curves, config: rel.config }
+    // 预览要给的是「模型这一轮实际看到的上限」：关系 + 情绪合并后的值，
+    // 不能只报情绪那一路，否则上面写 ≤60 字、下面关系卡写 ≤110 字，自相矛盾。
+    const isPanelPv = normalizeChannel(a.channel) === 'panel'
+    const pvChatKey = isPanelPv ? 'panel:private:panel' : chatKeyOf(a)
+    const pvParsed = pvChatKey ? parseChatKey(pvChatKey) : null
+    const pvGroup = !!(pvParsed && pvParsed.chatType === 'group')
+    let pvStage = ''
+    if (pvChatKey) {
+      const pvPeople = Object.values(rel.people).filter((p) => p.chatKey === pvChatKey)
+      const r = findPerson(rel, pvChatKey, a.senderId || a.senderName)
+      if (r && r.ok) pvStage = stageOf(r.person, rel.config, now).key
+      else if (!pvGroup && pvPeople.length === 1) pvStage = stageOf(pvPeople[0], rel.config, now).key
+      else if (pvPeople.length) pvStage = 'stranger'
+    }
+    if (!pvStage && isPanelPv) {
+      const owner = ownerProfileOf(rel, rel.config, now)
+      pvStage = owner ? stageOf(owner, rel.config, now).key : ''
+    }
+    const plan = composeReplyPlan({
+      stageKey: pvStage,
+      moodEff,
+      config: rel.config,
+      limits: { maxChars: a.maxChars, maxSentences: a.maxSentences }
+    })
+    const peopleCount = pvChatKey ? Object.values(rel.people).filter((p) => p.chatKey === pvChatKey).length : (isPanelPv ? 1 : 0)
+    return { ok: true, text, chars: text.length, peopleCount, mood: moodEff, moodPlan: plan, stage: pvStage, moodForecast: forecastMood(moodData, rel.config, now), curves: rel.config.curves, config: rel.config }
   }
 
   function inspect() {
@@ -1808,7 +2114,16 @@ module.exports = Object.assign(api, {
   DEFAULT_DSH_HOME: defaultDshHome(),
   lazyDefaultStore,
   STAGES,
+  STAGE_PLAN,
+  STAGE_TONE,
+  MOOD_TONE,
+  toneOf,
+  toneLines,
+  famToneText,
   MOOD_LABELS,
+  relationPlan,
+  composeReplyPlan,
+  ownerProfileOf,
   createStore,
   chatKeyOf,
   parseChatKey,
@@ -1834,6 +2149,9 @@ module.exports = Object.assign(api, {
     curveOf,
     chatKeyOf,
     personKeyOf,
-    FAM_BANDS
+    FAM_BANDS,
+    toneOf,
+    toneLines,
+    famToneText
   }
 })
