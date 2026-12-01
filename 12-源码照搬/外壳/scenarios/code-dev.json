@@ -47,7 +47,7 @@
       "filesPanel": "cd-files",
       "col": 7,
       "row": 1,
-      "w": 9,
+      "w": 7,
       "h": 6
     },
     {
@@ -61,9 +61,9 @@
       "nativeSidebar": true,
       "sessionProjectFollow": { "files": "cd-files", "git": "cd-git" },
       "expand": true,
-      "col": 16,
+      "col": 14,
       "row": 1,
-      "w": 7,
+      "w": 9,
       "h": 6
     },
     {
