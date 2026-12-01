@@ -8,8 +8,9 @@ const fs = require('fs');
 const { createDatabase } = require('./数据库');
 
 // 0. 落盘走数据层（2026-12-01）：原来是 fs.writeFileSync 整份覆盖，没有原子写、没有备份、
-//    也没有「只改了声明字段」的自证。设置面板动的是 机器配置.json 这种 40+ 处读写的公共文件，
-//    一次写坏就是装机参数全丢。这里注入薄 fs，写盘统一 db.write(..., { allowPaths: 改过的路径 })。
+//    也没有「只改了声明字段」的自证。设置面板动的是 机器配置.json 这种全仓一百多处读、
+//    另有三处受控写的公共文件，一次写坏就是装机参数全丢。这里注入薄 fs，写盘统一
+//    db.write(..., { allowPaths: 改过的路径 })。
 const FSX = {
   readText: function (p) { try { return fs.readFileSync(p, 'utf8'); } catch (e) { return null; } },
   writeText: function (p, t) { fs.writeFileSync(p, t, 'utf8'); },
@@ -341,7 +342,8 @@ module.exports = function createSceneConfig(ctx) {
   }
 
   // 统一落盘：CRLF + 原子写 + .bak；allowPaths 声明「只许动这几个路径」。
-  // 机器配置.json 有 40+ 处读写点，只有把「允许动的字段」写死在这里，面板才不会顺手洗掉装机参数。
+  // 机器配置.json 全仓有一百多处读点、三个受控写点（设置面板 / 首启种子 / 环境适配），
+  // 只有把「允许动的字段」写死在这里，面板才不会顺手洗掉装机参数。
   function writeJson(file, data, allowPaths) {
     const text = JSON.stringify(data, null, 2).replace(/\r?\n/g, '\r\n') + '\r\n';
     try {

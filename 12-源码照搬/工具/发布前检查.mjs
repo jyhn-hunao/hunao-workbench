@@ -204,6 +204,24 @@ portability()
   }
 }
 
+// ⑧ 设置闸门（2026-12-01 加）：设置面板的字段表 / 校验 / 落盘有没有被改坏。
+//   在临时目录里跑，不碰真实配置；判据是「能改的能改、该拒的会拒、原样保存字节不变」。
+{
+  const t = path.join(ROOT, '工具', '设置自检.mjs')
+  if (!fs.existsSync(t)) {
+    console.log('⚠ 找不到 设置自检.mjs ⇒ 跳过设置闸门')
+  } else {
+    const r = spawnSync(process.execPath, [t], { cwd: ROOT, encoding: 'utf8', timeout: 120000 })
+    const bad = String((r.stdout || '') + (r.stderr || '')).split(/\r?\n/).filter((l) => l.includes('✗'))
+    if (r.status === 0) console.log('✓ 设置闸门：字段表 / 校验 / 落盘 通过')
+    else {
+      hits += bad.length || 1
+      console.log('✗ 设置闸门：设置自检没过（' + (bad[0] || '见上方输出').trim() + '）')
+      bad.slice(1, 4).forEach((l) => console.log('   ' + l.trim()))
+    }
+  }
+}
+
 console.log('')
 if (hits) { console.log('命中 ' + hits + ' 处红线 ⇒ 不出包'); process.exit(1) }
 console.log('✓ 红线检查通过（0 命中）')
