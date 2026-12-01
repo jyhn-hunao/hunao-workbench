@@ -72,8 +72,8 @@ contextBridge.exposeInMainWorld('app', {
   setSceneOrder: (ids) => ipcRenderer.invoke('scenes:order:set', ids),
   // 主进程有没有存过顺序（渲染层据此决定要不要把老版本的 localStorage 顺序迁移过去）
   getSceneOrder: () => ipcRenderer.invoke('scenes:order:get'),
-  // opts.nativeSidebar：主进程那份布局注入要跟着面板走 —— 原生侧栏面板不能被压成单列（2026-12-01）
-  injectHarnessPanel: (webContentsId, pinTarget, opts) => ipcRenderer.invoke('harness:wv:inject', webContentsId, pinTarget, opts || {}),
+  // 只用于「截图 + 日志」排查；布局 CSS / 修复 JS 的唯一真源在渲染层（2026-12-01 收敛，别再往主进程塞第二份）
+  injectHarnessPanel: (webContentsId, note) => ipcRenderer.invoke('harness:wv:inject', webContentsId, note || ''),
   listScenarios: () => ipcRenderer.invoke('scenarios:list'),
   getScenario: (id) => ipcRenderer.invoke('scenario:get', id),
   // ---- 程序开发 · 项目下拉（2026-11-11）----

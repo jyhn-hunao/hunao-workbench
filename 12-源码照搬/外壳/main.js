@@ -2792,297 +2792,26 @@ ipcMain.handle('app:version', () => {
   };
 });
 
-// ---- 内嵌 Harness 面板精简模式：主进程向 webview 注入（只保留聊天流 + 输入框）----
-// 隐藏：左侧菜单栏 / 右侧详情列（框架内联 grid-template-columns「Npx minmax(0,1fr) Npx」，
-// 用 !important 强制 0/1fr/0，手柄 data-side 隐藏）；对话区顶部会话标题栏（data-phase > header）；
-// 对话轨迹 turn rail（[data-chat-flow] 前一兄弟）；宽度拖条（data-width-handle）。
-// ★会话列「铺满」★（2026-09-20 第三波，与 renderer\renderers.js 同名常量保持一致）
-// 真因（探针 `_排查脚本存档\probe-chat-width` 实测，renderers.js 里有完整说明）：会话列 [data-chat-flow] 的
-// `max-width: var(--dsh-chat-content-width)` 是**就地算**的 clamp(680px, 声明元素自身宽度×64%, 920px)，
-// 而 [data-phase] 在本版引擎里是"连接状态小圆点"，不是会话相位容器 ⇒ 老写法（往 [data-phase] 写变量）
-// 整条空转，列被钉在 887px。现在改成：① 直接盖 max-width；② 沿祖先链逐层压变量（就近生效，压过 .body）；
-// ③ CSS 兜底。两边都写 `calc(100% - 16px)` 时，由于父层内边距不同（32px / 16px），自动得到
-// "输入卡比会话列宽 32px"＝引擎原设计比例。改这个数之前先跑一次探针拿 before/after。
-const HARNESS_WIDE_COL = 'calc(100% - 16px)';
-const HARNESS_WIDE_CARD = 'calc(100% - 16px)';
-const HARNESS_WIDE_CSS = [
-  '[data-chat-flow] { max-width: ' + HARNESS_WIDE_COL + ' !important; }',
-  '[data-composer-card] { max-width: ' + HARNESS_WIDE_CARD + ' !important; }',
-  '[class*="embeddedBody"], [class*="column"] { --dsh-chat-content-width: ' + HARNESS_WIDE_COL +
-  ' !important; --dsh-composer-card-max-width: ' + HARNESS_WIDE_CARD + ' !important; }'
-].join('\n');
-// 自维持：宿主只投几次，页面重渲染后自己纠回来（window 级守卫，防止攒出一堆定时器）。
-const HARNESS_WIDE_PIN_JS = `(() => {
-  var COL = ${JSON.stringify(HARNESS_WIDE_COL)}, CARD = ${JSON.stringify(HARNESS_WIDE_CARD)};
-  // 2026-11-20：同值不写（沿祖先链每轮都 setProperty 会不停制造 style mutation），间隔 2s → 5s
-  var setIf = function (el, prop, val) {
-    try {
-      if (el.style.getPropertyValue(prop) === val && el.style.getPropertyPriority(prop) === 'important') return;
-      el.style.setProperty(prop, val, 'important');
-    } catch (e) { window.__kunErr = e; }
-  };
-  var pinOnce = function () {
-    if (window.__kunActive === false) return '0列 0/0px';
-    var pin = function (el) {
-      while (el && el.nodeType === 1) {
-        try {
-          setIf(el, '--dsh-chat-content-width', COL);
-          setIf(el, '--dsh-composer-card-max-width', CARD);
-        } catch (e) { warnOnce("main", e) }
-        el = el.parentElement;
-      }
-    };
-    var cols = document.querySelectorAll('[data-chat-flow]');
-    for (var i = 0; i < cols.length; i++) { setIf(cols[i], 'max-width', COL); pin(cols[i]); }
-    var cards = document.querySelectorAll('[data-composer-card]');
-    for (var j = 0; j < cards.length; j++) { setIf(cards[j], 'max-width', CARD); pin(cards[j]); }
-    var c0 = cols[0], w = 0, pw = 0;
-    if (c0) {
-      try {
-        w = c0.getBoundingClientRect().width;
-        // ⚠ 分母用父层**内容盒**（clientWidth 去左右内边距），不能用 border box —— max-width 的 % 就是这么算的
-        var p = c0.parentElement || c0, cs = null;
-        try { cs = getComputedStyle(p); } catch (e2) { warnOnce("main", e2) }
-        pw = p.clientWidth - ((cs && parseFloat(cs.paddingLeft)) || 0) - ((cs && parseFloat(cs.paddingRight)) || 0);
-      } catch (e) { warnOnce("main", e) }
-    }
-    return { cols: cols.length, cards: cards.length, w: Math.round(w), pw: Math.round(pw) };
-  };
-  var r = pinOnce();
-  try { if (!window.__kunWideTimer) window.__kunWideTimer = setInterval(pinOnce, 5000); } catch (e) { warnOnce("main", e) }
-  return r.cols + '列 ' + r.w + '/' + r.pw + 'px';
-})()`;
-// 2026-11-26 修「AI 面板会话没铺满」（用户截图：消息挤在右侧约 380px 窄条、左边整片空）：
-//   引擎 0.2.2 的 AppFrame 三列是**显式定位**（`.sidebarCol` grid-column:1 / `.centerCol` 2 / `.rightbarCol` 3），
-//   旧规则只把 grid-template-columns 压成单列、没动子元素的 grid-column ⇒ `.centerCol` 的 grid-column:2
-//   会创建一条**隐式 auto 列**，宽度由内容决定，会话列就塌成内容宽（实测 366/384px），第 1 列的 1fr 空在左边。
-//   ★列定义与子元素定位必须成对改★，所以这里成对加 `> * { grid-column: 1 / -1 }`；
-//   选择器也从裸 `[style*=...]` 收窄成 `[class*="frame"]`（AppFrame 根只有 css.frame 一个类），
-//   避免误伤页面里别的内联 grid。精确纠正在 fix() 里，CSS 这半边是 JS 没跑起来时的兜底。
-//   ⚠ 与 renderer\renderers.js 里的同名常量是同一份内容，改动必须两边同步。
-// 2026-12-01 nativeSidebar（用户口径：只有程序开发要引擎原生的目录 / 会话切换）：
-//   这条注入通道以前无条件压单列 + 藏侧栏，把渲染层放开的引擎左列又压回去了 ——
-//   表现为「点左上开关只出一层灰、列表不出来」「左侧列表展开又坏了」。
-//   ⇒ 按调用方传的 opts.nativeSidebar 分流：native 只收右侧详情列与宽度拖条，左侧留给引擎。
-const HARNESS_CHAT_CSS_NATIVE = [
-  '[class*="frame"][style*="grid-template-columns"] [class*="rightbarCol"], [class*="frame"][style*="grid-template-columns"] [data-side="details"] { display: none !important; }',
-  '[class*="frame"][style*="grid-template-columns"] [data-width-handle] { display: none !important; }',
-  HARNESS_WIDE_CSS
-].join('\n');
-const HARNESS_CHAT_CSS = [
-  '[class*="frame"][style*="grid-template-columns"] { grid-template-columns: minmax(0, 1fr) !important; }',
-  '[class*="frame"][style*="grid-template-columns"] > * { grid-column: 1 / -1 !important; }',
-  // 0.2.2 侧栏 / 详情列改用 CSS Module 的 sidebarCol / rightbarCol；老版靠 data-side，两套都留。
-  '[class*="frame"][style*="grid-template-columns"] [class*="sidebarCol"], [class*="frame"][style*="grid-template-columns"] [class*="rightbarCol"] { display: none !important; }',
-  '[class*="frame"][style*="grid-template-columns"] [data-side="sidebar"], [class*="frame"][style*="grid-template-columns"] [data-side="details"] { display: none !important; }',
-  '[class*="frame"][style*="grid-template-columns"] [data-phase] > header { display: none !important; }',
-  '[class*="frame"][style*="grid-template-columns"] [data-width-handle] { display: none !important; }',
-  // 文字铺满：老写法 `[data-phase] { --dsh-chat-content-width: 100% !important }` 在引擎 0.1.6 上整条空转，
-  // 换成上面那组「盖 max-width + 沿祖先链压变量」（与渲染层 renderers.js 用同一份内容）。
-  HARNESS_WIDE_CSS
-].join('\n');
-const HARNESS_FIX_JS = `(() => {
-  // 2026-11-20 卡顿治理（与 renderer/renderers.js 同一份逻辑，改动要两边同步）：
-  //   ① 同值不写，打断「fix 写样式 → MutationObserver → 再 fix」的自激循环；
-  //   ② 框架元素缓存，不再每秒跑一次全文档 [style*=...] 选择器；
-  //   ③ observer 合并到 350ms 一次，定时器 1s → 4s 只作保险；后台/隐藏场景整轮跳过。
-  const setIf = (el, prop, val, imp) => {
-    try {
-      if (el.style.getPropertyValue(prop) === val && el.style.getPropertyPriority(prop) === (imp ? 'important' : '')) return;
-      el.style.setProperty(prop, val, imp ? 'important' : '');
-    } catch (e) { window.__kunErr = e; }
-  };
-  const pick = () => {
-    const c = window.__kunFixFrame;
-    if (c && c.isConnected) {
-      const cv = c.style.gridTemplateColumns || '';
-      if (cv.indexOf('minmax(') >= 0) return c;
-    }
-    const all = document.querySelectorAll('[style*="grid-template-columns"]');
-    // 2026-11-26：优先认 AppFrame 根（CSS Module 类名带 frame）；只有它是要压的三列框架。
-    for (let i = 0; i < all.length; i++) {
-      if (String(all[i].className || '').indexOf('frame') < 0) continue;
-      const vf = all[i].style.gridTemplateColumns || '';
-      if (vf.indexOf('minmax(') >= 0) { window.__kunFixFrame = all[i]; return all[i]; }
-    }
-    for (let i = 0; i < all.length; i++) {
-      const v = all[i].style.gridTemplateColumns || '';
-      if (v.indexOf('minmax(') >= 0) { window.__kunFixFrame = all[i]; return all[i]; }
-    }
-    return null;
-  };
-  const fix = () => {
-    const f = pick();
-    if (!f) return false;
-    // 会话列铺满（见上方 HARNESS_WIDE_CSS / HARNESS_WIDE_PIN_JS 的实测说明）：每次 fix 重算一次，
-    // React 重渲染把 max-width 顶回去也能在几秒内纠回来。
-    try { window.__wideTxt = ${HARNESS_WIDE_PIN_JS}; } catch (e) { warnOnce("main", e) }
-    // 2026-12-01：native 面板（程序开发 cd-ai）不压列、不藏侧栏与顶栏 —— 引擎三列原样，
-    //   左侧会话列表 / 目录选择才能真的展开；其余面板保持「只显示聊天框」的老行为。
-    const NATIVE_SIDE = __NATIVE_SIDE__;
-    const flow = f.querySelector('[data-chat-flow]') || f.querySelector('[data-phase]');
-    if (!NATIVE_SIDE) {
-      // 单轨道：配合下方结构隐藏，仅剩的中心列占满整个框架
-      setIf(f, 'grid-template-columns', 'minmax(0, 1fr)', true);
-      // ★列定义与子元素定位成对改★（2026-11-26 修）：0.2.2 的 .centerCol 写死 grid-column:2，
-      //   只压列定义会让它掉进隐式 auto 列、塌成内容宽（内容贴右边一条、左边全空）。
-      //   把所有直接子元素归到第 1 列，中间列才真正吃满 1fr。幂等，每轮 fix 重写一遍。
-      {
-        const fk = f.children;
-        for (let i = 0; i < fk.length; i++) setIf(fk[i], 'grid-column', '1 / -1', true);
-      }
-      // 结构法：定位中心列（含聊天流/会话），隐藏框架其余非定位子元素（侧栏列/详情列）
-      let center = null;
-      if (flow) {
-        let n = flow;
-        while (n && n.parentElement && n.parentElement !== f) n = n.parentElement;
-        if (n && n.parentElement === f) center = n;
-      }
-      // 保护：中心列未定位到就不做结构隐藏，避免整面板空白
-      if (center) {
-        const kids = f.children;
-        for (let i = 0; i < kids.length; i++) {
-          const c = kids[i];
-          if (c === center) continue;
-          let pos = 'static';
-          try { pos = getComputedStyle(c).position; } catch (e) { warnOnce("main", e) }
-          if (pos === 'absolute') continue;
-          setIf(c, 'display', 'none', true);
-        }
-      }
-      f.querySelectorAll('[data-side="sidebar"], [data-side="details"], [data-width-handle]').forEach(function (h) {
-        setIf(h, 'display', 'none', true);
-      });
-      f.querySelectorAll('[data-phase]').forEach(function (r) {
-        // ⚠ 老代码这里往 [data-phase] 上写 --dsh-chat-content-width；本版 [data-phase] 是连接状态小圆点，
-        //   写在上面的变量到不了会话列（实测列仍被钉在 887px）。宽度改由上面的 HARNESS_WIDE_PIN_JS 负责，
-        //   **不再依赖 [data-phase] 这个会随版本漂移的锚点**。
-        // 隐藏不含聊天流的子元素（即会话顶栏；body 含 [data-chat-flow]，保留）
-        const kids = r.children;
-        let hasFlow = false;
-        for (let j = 0; j < kids.length; j++) {
-          if (kids[j].querySelector('[data-chat-flow]')) { hasFlow = true; break; }
-        }
-        if (!hasFlow) return;
-        for (let j = 0; j < kids.length; j++) {
-          const c = kids[j];
-          if (c.querySelector('[data-chat-flow]')) continue;
-          setIf(c, 'display', 'none', true);
-        }
-      });
-      if (flow) {
-        const sc = flow.parentElement;
-        if (sc && sc.firstElementChild && sc.firstElementChild !== flow) {
-          setIf(sc.firstElementChild, 'display', 'none', true);
-        }
-      }
-    }
-    return true;
-  };
-  fix();
-  // 幂等守卫：主进程也会 dom-ready/did-finish-load 各投一次，不守卫就会攒出多个 MutationObserver + 定时器。
-  if (window.__kunActive === undefined) window.__kunActive = true;
-  window.__kunSetActive = function (on) {
-    window.__kunActive = !!on;
-    if (on && window.__kunScheduleFix) { try { window.__kunScheduleFix(); } catch (e) { window.__kunErr = e; } }
-  };
-  if (!window.__kunFixOn) {
-    window.__kunFixOn = 1;
-    let fixPending = false;
-    const scheduleFix = () => {
-      if (fixPending) return;
-      fixPending = true;
-      setTimeout(() => {
-        fixPending = false;
-        if (window.__kunActive === false) return;
-        try { fix(); } catch (e) { window.__kunErr = e; }
-      }, 350);
-    };
-    window.__kunScheduleFix = scheduleFix;
-    try { new MutationObserver(scheduleFix).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] }); } catch (e) { warnOnce("main", e) }
-    setInterval(() => { if (window.__kunActive === false) return; scheduleFix(); }, 4000);
-  }
-  const all = document.querySelectorAll('[style*="grid-template-columns"]');
-  const f2 = pick();
-  const vals = [];
-  for (let i = 0; i < all.length && i < 5; i++) vals.push(all[i].style.gridTemplateColumns);
-  const rootEl = document.getElementById('root') || document.body;
-  let rect = null;
-  if (f2) { const r = f2.getBoundingClientRect(); rect = { x: r.x, y: r.y, w: r.width, h: r.height }; }
-  const kidsInfo = [];
-  if (f2) {
-    const kk = f2.children;
-    for (let i = 0; i < kk.length && i < 8; i++) {
-      const c = kk[i];
-      let pos = 'static', cr = { x: -1, w: -1 };
-      try { pos = getComputedStyle(c).position; cr = { x: Math.round(c.getBoundingClientRect().x), w: Math.round(c.getBoundingClientRect().width) }; } catch (e) { warnOnce("main", e) }
-      kidsInfo.push({ i: i, cls: (c.className && c.className.toString().slice(0, 30) || c.tagName), pos: pos, x: cr.x, w: cr.w, vis: c.offsetParent !== null });
-    }
-  }
-  window.__fixDiag = JSON.stringify({
-    found: !!f2,
-    grid: f2 ? f2.style.gridTemplateColumns : '',
-    grids: all.length,
-    vals: vals,
-    iframes: document.querySelectorAll('iframe').length,
-    hasPhase: document.querySelectorAll('[data-phase]').length,
-    hasChatFlow: document.querySelectorAll('[data-chat-flow]').length,
-    wide: window.__wideTxt || '',   // 铺满实测：「1列 1576/1592px」= 铺满几列 · 列宽/可用宽（只差十几像素＝已铺满）
-    rootKids: rootEl ? rootEl.children.length : -1,
-    frameTag: f2 ? f2.tagName : '',
-    frameCls: f2 ? (f2.className && f2.className.toString().slice(0, 60) || '') : '',
-    frameRect: rect,
-    kidsInfo: kidsInfo,
-    sidebarEls: f2 ? f2.querySelectorAll('[data-side="sidebar"]').length : 0,
-    winW: window.innerWidth,
-    winH: window.innerHeight,
-    title: document.title,
-    url: location.href,
-    pinDiag: (() => {
-      const T = 'oa系统运维';
-      const hits = [];
-      const all = document.querySelectorAll('*');
-      for (let i = 0; i < all.length; i++) {
-        const e = all[i];
-        const t = (e.textContent || '');
-        if (t.indexOf(T) < 0) continue;
-        hits.push({ tag: e.tagName, cls: String(e.className || '').slice(0, 40), len: t.replace(/\\s+/g, ' ').trim().length, vis: e.offsetParent !== null });
-        if (hits.length >= 8) break;
-      }
-      hits.sort(function (a, b) { return a.len - b.len; });
-      return { total: hits.length, top3: hits.slice(0, 3), selected: !!document.querySelector('[aria-selected="true"]') };
-    })()
-  });
-})();
-// ---- 钉住会话：已移交渲染层（renderer/renderers.js 的 HARNESS_PIN_JS）单独负责 ----
-// 原因（2026-09 根治）：这里原来还有一份"扫全文档模糊匹配 → 点击"的旧实现，每 4s 点一次，
-// 与渲染层新逻辑并存 → 两个循环抢着点，渲染层刚钉对的会话会被这里点到聊天记录里
-// 含同名字样的任意元素上，表现为「切场景后 AI 面板会话错乱 / 切不到对应会话」。
-// 现在分工：main 只负责插入布局精简 CSS、执行布局修复 JS、截图与日志；
-// 选会话/绑定会话 id 全部由渲染层完成（只在会话列表区域内匹配 + 绑定 id + 按 id 精确点）。
-`;
-// 2026-11-20 卡顿治理：每次注入都截图 + 落盘 + insertCSS + 全量诊断日志，是启动与切场景时最重的一串 I/O。
-//   现在按 webContents 记状态：截图 20 秒最多一张（且窗口不可见不截）、CSS 每页只插一次
-//   （重复 insertCSS 会在页面里叠同样规则，越叠越慢）、诊断只在内容变化时写日志。
-const wvInjectState = new Map();   // webContentsId -> { capAt, cssAt, diag, hooked }
-ipcMain.handle('harness:wv:inject', (e, webContentsId, pinTarget, opts) => {
+// ---- 内嵌 Harness 面板：布局注入只在渲染层（2026-12-01 收敛）----
+// 以前这里还有一份 HARNESS_CHAT_CSS / HARNESS_FIX_JS 副本（注释写着「改动必须两边同步」），
+// 结果主进程那份按老规矩压单列、藏侧栏，把渲染层放开的引擎左列又盖回去 —— 左侧会话列表「展开不了」。
+// 现在布局 CSS / 修复 JS 的唯一真源是 renderer\\renderers-dev.js（按面板 nativeSidebar 分流）；
+// 这条通道只留「截图 + 日志」，供排查「注入成功但界面没变」。
+const wvInjectState = new Map();   // webContentsId -> { capAt, hooked }
+ipcMain.handle('harness:wv:inject', (e, webContentsId, note) => {
   const wc = webContents.fromId(Number(webContentsId));
   if (!wc || wc.isDestroyed()) {
     log('[wv:inject] webContents 不存在: ' + webContentsId);
     return { ok: false, err: 'no-webcontents' };
   }
-  // nativeSidebar：面板要引擎原生的左列（目录 / 会话列表）⇒ 这份注入不能压单列、不能藏侧栏与顶栏
-  const NATIVE_SIDE = !!(opts && opts.nativeSidebar);
-  const st = wvInjectState.get(Number(webContentsId)) || { capAt: 0, cssAt: 0, diag: '', hooked: false, native: null };
-  // 同一个 webContents 换了模式（理论上只在新加载时）：让 CSS 重插一次，别沿用另一套
-  if (st.native !== null && st.native !== NATIVE_SIDE) st.cssAt = 0;
-  st.native = NATIVE_SIDE;
+  const st = wvInjectState.get(Number(webContentsId)) || { capAt: 0, hooked: false };
   wvInjectState.set(Number(webContentsId), st);
   if (!st.hooked) {
     st.hooked = true;
-    try { wc.once('destroyed', function () { wvInjectState.delete(Number(webContentsId)); }); } catch (ex) { warnOnce("main", ex) }
+    try { wc.once('destroyed', function () { wvInjectState.delete(Number(webContentsId)); }); } catch (ex) { warnOnce('main', ex) }
   }
-  // 顺手截一张面板实况图（覆盖保存），便于排查"注入成功但界面没变"；限流 + 不可见不截
+  if (note) log('[wv:inject] ' + String(note).slice(0, 200));
+  // 顺手截一张面板实况图（覆盖保存）；限流 + 不可见不截
   try {
     const win = BrowserWindow.fromWebContents(wc);
     const now = Date.now();
@@ -3095,47 +2824,11 @@ ipcMain.handle('harness:wv:inject', (e, webContentsId, pinTarget, opts) => {
             fs.mkdirSync(dir, { recursive: true });
             fs.writeFileSync(path.join(dir, 'panel-latest.png'), img.toPNG());
             log('[wv:inject] 截图已保存 panel-latest.png');
-          } catch (ex) { warnOnce("main", ex) }
+          } catch (ex) { warnOnce('main', ex) }
         }
       }, function () { /* ignore */ });
     }
-  } catch (ex) { warnOnce("main", ex) }
-  try {
-    if (!st.cssAt) {
-      st.cssAt = 1;   // 每页只插一次；页面重载由渲染层 dom-ready / did-finish-load 那条链路重新插
-      const p = wc.insertCSS(NATIVE_SIDE ? HARNESS_CHAT_CSS_NATIVE : HARNESS_CHAT_CSS);
-      if (p && typeof p.catch === 'function') p.catch(function (err) { log('[wv:inject] insertCSS 拒绝: ' + (err && err.message || err)); });
-    }
-  } catch (ex) { log('[wv:inject] insertCSS 失败: ' + (ex && ex.message || ex)); }
-  try {
-    // 钉住目标由调用方决定（OA 'oa系统运维' / 个人站 '个人站' / 分析助手 ['<机主>看盘助手','<机主>']）
-    // 支持字符串或字符串数组（多候选）；以 JSON 数组字面量注入，避免引号转义问题
-    const targets = (Array.isArray(pinTarget) ? pinTarget : [pinTarget])
-      .map(function (t) { return String(t == null ? '' : t).trim(); })
-      .filter(Boolean);
-    const fixJs = HARNESS_FIX_JS
-      .split('__DSH_PIN_TARGET__').join(JSON.stringify(targets.length ? targets : ['oa系统运维']))
-      .split('__NATIVE_SIDE__').join(NATIVE_SIDE ? 'true' : 'false');
-    wc.executeJavaScript(fixJs).then(
-      function (r) {
-        log('[wv:inject] js 结果: ' + String(r));
-        // 诊断信息挂在 window.__fixDiag（executeJavaScript 只返回最后表达式值，诊断用全局变量取回）
-        try {
-          wc.executeJavaScript('window.__fixDiag || null').then(
-            function (d) {
-              if (!d) return;
-              const s = String(d).slice(0, 900);
-              if (s === st.diag) return;   // 内容没变就不写日志（同一个面板每 2 秒一行会把 server.log 灌爆）
-              st.diag = s;
-              log('[wv:inject] diag: ' + s);
-            },
-            function () { /* ignore */ }
-          );
-        } catch (ex) { warnOnce("main", ex) }
-      },
-      function (err) { log('[wv:inject] js 失败: ' + (err && err.message || err)); }
-    );
-  } catch (ex) { log('[wv:inject] exec 异常: ' + (ex && ex.message || ex)); }
+  } catch (ex) { warnOnce('main', ex) }
   return { ok: true };
 });
 // → ipc/场景.js（16 个通道已搬走）

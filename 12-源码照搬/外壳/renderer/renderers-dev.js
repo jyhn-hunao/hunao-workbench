@@ -2345,20 +2345,16 @@ renderers.harness = (body, meta, head) => {
       } catch (e) { wbWarn(e) }
     }
   };
-  // 主进程通道注入（更可靠）：轮询 webview 的 webContentsId，让 main 直接注入并写日志
-  // ⚠ 注意：main.js 注入脚本里**旧版**还带一套"扫全文档模糊匹配后点击"的钉会话循环
-  //   （每 4s 点一次），它会和渲染层的新逻辑打架 —— 渲染层刚钉对，它又把面板点到
-  //   聊天记录里含同名字样的随便一个元素上，于是"切场景后会话错乱/切不过去"。
-  //   这里固定传一个**绝不可能匹配到任何元素**的哨兵目标（NUL 字符不会出现在任何 textContent 里），
-  //   于是 main 侧只保留"注入布局修复 + 截图 + 日志"，点击权完全交给本文件的 HARNESS_PIN_JS。
+  // 主进程那条通道：只用来截图 + 写日志，便于排查「注入成功但界面没变」。
+  // ⚠ 2026-12-01 收敛：布局 CSS / 修复 JS 的唯一真源就是本文件这两份常量（按 nativeSidebar 分流），
+  //   主进程那份副本已经删掉 —— 它以前按老规矩压单列、藏侧栏，把引擎左列盖回去（左侧列表「展开不了」）。
+  //   ⛔ 别再往 main.js 塞第二份布局注入。
   const mainInject = () => {
     try {
       if (!wv || !wv.getWebContentsId) return;
       const id = wv.getWebContentsId();
       if (id === -1 || typeof window.app.injectHarnessPanel !== 'function') return;
-      // opts.nativeSidebar（2026-12-01）：主进程那份注入也要知道本面板开着引擎原生左列，
-      //   否则它按老规矩把框架压成单列、藏掉侧栏与顶栏 —— 左侧列表就"又展开不了"了。
-      window.app.injectHarnessPanel(id, '\u0000no-pin\u0000', { nativeSidebar: NATIVE_SIDE });
+      window.app.injectHarnessPanel(id, '面板 ' + meta.id + (NATIVE_SIDE ? '（原生侧栏）' : '') + ' 布局已注入');
     } catch (e) { wbWarn(e) }
   };
 
