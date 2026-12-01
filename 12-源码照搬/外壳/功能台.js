@@ -29,7 +29,7 @@ const GROUPS = [
   { id: 'guard', title: '自检与发布', plain: '发布前红线、各层自检、引擎升级后接线核对（只读，跑完看输出）' },
   { id: 'pet', title: '桌宠', plain: '桌面身体、形象 / 动作素材上游更新（只读，跑完看输出）' },
   { id: 'flow', title: '协作与通道', plain: '人格引用同步、跨场景发消息、会话改名' },
-  { id: 'project', title: '项目', plain: '接入新目录 / 换当前项目：项目只是定位，不动会话（切目录也能直接在对话窗口里点）' },
+  { id: 'project', title: '项目', plain: '接入新目录 / 改名 / 取消登记：项目只是定位，不动会话（切目录也能直接在对话窗口里点）' },
 ];
 
 // 2. 功能登记：一条 = 一个脚本 + 它能干的几件事（args 是纯函数，只吃白名单输入）
@@ -52,6 +52,35 @@ const BASE_FEATURES = [
         id: 'go', label: '接入', danger: 'write',
         inputs: [{ key: 'root', label: '项目根目录', kind: 'text', required: true, hint: '同一路径；这条会真的写盘' }],
         args: (v) => ['--root', String(v.root || '')],
+      },
+    ],
+  },
+  {
+    id: 'project-admin', group: 'project', name: '项目登记管理',
+    plain: '改名 / 补别名 / 取消登记：只动登记与场景定位，不碰磁盘目录、不碰会话；取消登记后重接一次就能恢复。',
+    why: '「项目 ▾」下线后这几个动作没有界面入口（2026-12-01 补回功能台）。',
+    script: '外壳\\scripts\\项目管理.mjs',
+    statusArgs: ['列'],
+    actions: [
+      { id: 'list', label: '列项目', args: () => ['列'] },
+      {
+        id: 'rename', label: '改名 / 别名', danger: 'write',
+        inputs: [
+          { key: 'from', label: '原项目名（或别名）', kind: 'text', required: true, hint: '先点「列项目」看现有名字' },
+          { key: 'to', label: '新名字', kind: 'text', required: true, hint: '带 \\ / : * ? " < > | 会被拒' },
+          { key: 'aliases', label: '别名', kind: 'text', hint: '逗号分隔，可留空；自动去重、去掉和新名字相同的' },
+        ],
+        args: (v) => ['改名', '--从', String(v.from || ''), '--到', String(v.to || ''), '--别名', String(v.aliases || '')],
+      },
+      {
+        id: 'unreg-preview', label: '取消前先看',
+        inputs: [{ key: 'name', label: '项目名（或别名）', kind: 'text', required: true }],
+        args: (v) => ['取消', '--名', String(v.name || '')],
+      },
+      {
+        id: 'unregister', label: '取消登记', danger: 'destructive',
+        inputs: [{ key: 'name', label: '项目名（或别名）', kind: 'text', required: true, hint: '只删登记；磁盘目录与项目记忆都保留' }],
+        args: (v) => ['取消', '--名', String(v.name || ''), '--yes'],
       },
     ],
   },
