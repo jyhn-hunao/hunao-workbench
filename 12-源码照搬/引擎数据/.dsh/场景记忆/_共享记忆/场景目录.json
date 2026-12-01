@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-01T07:57:40.705Z",
+  "generatedAt": "2026-12-01T07:58:19.711Z",
   "scenes": [
     {
       "name": "本地电脑",
@@ -17,7 +17,7 @@
       "profile": "ops",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-12-01T07:57:40.704Z"
+      "updatedAt": "2026-12-01T07:58:19.710Z"
     },
     {
       "name": "程序开发",
