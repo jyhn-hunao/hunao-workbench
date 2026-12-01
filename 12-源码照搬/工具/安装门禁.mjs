@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// @功能台 {"name":"安装门禁","group":"发布与检查","freq":"一次","plain":"把 pre-push 门禁挂进本仓（写 node 路径 + 设 core.hooksPath）","why":"8 个自检靠人记得手动跑就等于没检查；挂上后 push 前自动跑三道最容易被静默改坏的","label":"安装门禁"}
-// 安装门禁.mjs —— 把 .githooks/pre-push 挂进本仓（V1 迭代 M1）
+// @功能台 {"name":"安装门禁","group":"发布与检查","freq":"一次","plain":"把 pre-commit / pre-push 门禁挂进本仓（写 node 路径 + 设 core.hooksPath）","why":"8 个自检靠人记得手动跑就等于没检查；挂上后提交查暂存区、push 前自动跑四道最容易被静默改坏的","label":"安装门禁"}
+// 安装门禁.mjs —— 把 .githooks 下的钩子挂进本仓（V1 迭代 M1）
 //
 // 为什么：本仓自检脚本的质量不低，但全靠记忆排着手动跑；没跑就等于没检查。
-//   门禁只跑三道最便宜、且「改坏不会报错」的检查（静态测试 / 切项目自检 / 未定义检查），
-//   全量自检留给 发布前检查 与 M2 的 CI，不塞进每次 push。
+//   提交前：查暂存区（文件数 / 行数上限 + 同文件混入告警）；
+//   push 前：四道最便宜、且「改坏不会报错」的检查（静态测试 / 切项目自检 / 未定义检查 / 启动冒烟打包判定），
+//   全量自检留给 发布前检查 与 CI，不塞进每次 push。
 //
 // 为什么 node 路径要单独存：本机 node 由 nvm 管、不在系统 PATH，git hook 的 sh 里 `node` 找不到。
 //   把当前 process.execPath 写进 .git\workbench-node.txt（不进仓库、不跟机器走），hook 读它。
@@ -77,7 +78,7 @@ if (check && !apply) {
     console.log('结论：还没挂好（' + badCount + ' 项）。跑 --apply 一次装好。');
     process.exit(1);
   }
-  console.log('结论：门禁已挂好：提交前查暂存区（文件数 / 行数 / 同文件混入），push 前跑三道。');
+  console.log('结论：门禁已挂好：提交前查暂存区（文件数 / 行数 / 同文件混入），push 前跑四道。');
   process.exit(0);
 }
 

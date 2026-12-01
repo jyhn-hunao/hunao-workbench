@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Module from 'node:module';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -29,9 +30,52 @@ const JSON_OUT = process.argv.includes('--json');
 // 数据目录隔离到临时区：冒烟只该读，绝不该往真实 外壳\data 写。
 // 引擎 home 仍指向真实目录（有些模块 require 时就要读机器配置，指临时会刷一堆 ENOENT 噪音）。
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-smoke-'));
-process.env.DSH_DATA_HOME = TMP;
-process.env.DSH_SHELL_DATA = path.join(TMP, 'data');
-process.env.DSH_CUSTOMER_HOME = process.env.DSH_CUSTOMER_HOME || path.join(SHELL, '..', '引擎数据', '.dsh');
+
+// SMOKE_CASE：打包判定的两条用例（父进程用 --打包判定 逐条起子进程跑）。
+//   packaged = 没设 DSH_SOURCE、electron 判 isPackaged → 数据必须落 %LOCALAPPDATA%\胡闹的工作台
+//   source   = 设了 DSH_SOURCE=1、electron 仍判 isPackaged → 数据必须留在 外壳\data
+// 这两条覆盖 main.js 顶部 `PACKAGED = process.env.DSH_SOURCE ? false : !!app.isPackaged`：
+// rcedit 改过资源的 exe 会被误判 packaged，只靠 isPackaged 会让源码数据全读不到（2026-12-01 踩过）。
+const CASE = process.env.SMOKE_CASE || '';
+
+if (CASE) {
+  process.env.LOCALAPPDATA = process.env.LOCALAPPDATA || path.join(TMP, 'la');
+  // 安装版分支要读 process.resourcesPath（真机上是 resources\，种子数据与引擎都在这一级）
+  process.resourcesPath = path.dirname(SHELL);
+} else {
+  process.env.DSH_DATA_HOME = TMP;
+  process.env.DSH_SHELL_DATA = path.join(TMP, 'data');
+  process.env.DSH_CUSTOMER_HOME = process.env.DSH_CUSTOMER_HOME || path.join(SHELL, '..', '引擎数据', '.dsh');
+}
+
+// ── 父模式：--打包判定 逐条起子进程（同一个 main.js 在不同 env 下各算一次路径）──────────
+if (process.argv.includes('--打包判定')) {
+  const self = fileURLToPath(import.meta.url);
+  const cases = [
+    { id: 'packaged', label: '打包版（无 DSH_SOURCE，electron 判 isPackaged）→ 数据落 %LOCALAPPDATA%\\胡闹的工作台', env: {} },
+    { id: 'source', label: '源码版（DSH_SOURCE=1，electron 仍判 isPackaged）→ 数据留在 外壳\\data', env: { DSH_SOURCE: '1' } },
+  ];
+  let bad = 0;
+  for (const c of cases) {
+    const env = { ...process.env };
+    for (const k of ['DSH_DATA_HOME', 'DSH_SHELL_DATA', 'DSH_CUSTOMER_HOME', 'DSH_SOURCE', 'SMOKE_CASE']) delete env[k];
+    Object.assign(env, c.env);
+    env.SMOKE_CASE = c.id;
+    const lap = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-lap-'));
+    env.LOCALAPPDATA = lap;
+    const r = spawnSync(process.execPath, [self], { env: env, encoding: 'utf8', timeout: 120000 });
+    const ok = r.status === 0;
+    if (!ok) bad++;
+    console.log((ok ? '✓ ' : '✗ ') + c.label);
+    if (!ok) {
+      for (const l of String(r.stdout || '').trim().split('\n')) if (l.trim()) console.log('    ' + l.trim());
+      for (const l of String(r.stderr || '').trim().split('\n').slice(-4)) if (l.trim()) console.log('    ! ' + l.trim());
+    }
+    try { fs.rmSync(lap, { recursive: true, force: true }); } catch (e) { /* 临时目录清不掉不影响结论 */ }
+  }
+  console.log(bad ? '结论：✗ 打包判定 ' + bad + ' 条不对' : '结论：✓ 打包判定两条都对（DSH_SOURCE 能顶掉 isPackaged）');
+  process.exit(bad ? 1 : 0);
+}
 
 const handlers = new Map();
 const ons = new Map();
@@ -80,7 +124,7 @@ FakeBW.fromWebContents = () => null;
 FakeBW.fromId = () => null;
 
 const app = {
-  isPackaged: false,
+  isPackaged: !!CASE,   // 打包判定用例统一按「electron 认为是安装版」起
   getPath: (k) => (k === 'appData' ? TMP : path.join(TMP, String(k))),
   setPath: noop, setName: noop, getName: () => 'workbench-smoke', getVersion: () => '43.0.0',
   whenReady: neverReady, on: noop, once: noop, off: noop, quit: noop, exit: noop,
@@ -142,6 +186,34 @@ try {
   out.events = ons.size;
   out.dup = dup;
   out.ok = dup.length === 0;
+
+  // 打包判定用例：main.js 会把算好的目录写回 env（41–47 行），这里核对照单
+  if (CASE) {
+    const norm = (p) => path.resolve(String(p || '')).toLowerCase();
+    const lap = path.join(process.env.LOCALAPPDATA, '胡闹的工作台');
+    const want = CASE === 'packaged'
+      ? {
+        data: lap,
+        shellData: path.join(lap, 'data'),
+        dsh: path.join(lap, 'engine-data', '.dsh'),
+      }
+      : {
+        data: path.join(SHELL, 'data'),
+        shellData: path.join(SHELL, 'data'),
+        dsh: path.join(path.dirname(SHELL), '引擎', '.dsh'),
+      };
+    const got = {
+      data: process.env.DSH_DATA_HOME,
+      shellData: process.env.DSH_SHELL_DATA,
+      dsh: process.env.DSH_HOME,
+    };
+    out.paths = got;
+    const miss = Object.keys(want).filter((k) => norm(got[k]) !== norm(want[k]));
+    out.ok = out.ok && miss.length === 0;
+    if (miss.length) {
+      out.pathMismatch = miss.map((k) => k + '：期望 ' + want[k] + '，实际 ' + got[k]);
+    }
+  }
 } catch (e) {
   out.error = { name: e.name, message: e.message, stack: String(e.stack || '').split('\n').slice(0, 6) };
 }
@@ -160,6 +232,10 @@ if (JSON_OUT) {
       for (const d of out.dup.slice(0, 20)) console.log('    ' + d);
     } else {
       console.log('✓ 无通道重复注册');
+    }
+    if (out.pathMismatch) {
+      console.log('✗ 数据目录算错 ' + out.pathMismatch.length + ' 处：');
+      for (const d of out.pathMismatch) console.log('    ' + d);
     }
   }
 }

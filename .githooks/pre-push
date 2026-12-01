@@ -1,11 +1,12 @@
 #!/bin/sh
-# pre-push 门禁（V1 迭代 M1）：push 前跑三道最便宜的检查，任一失败就拦下。
+# pre-push 门禁（V1 迭代 M1）：push 前跑四道最便宜的检查，任一失败就拦下。
 #
-# 为什么只有三道：全量 8 个自检太重（切项目自检要建 fixture、体检要摊开 preset），
-#   塞进每次 push 会让人绕开钩子。三道挑的是「改坏不会报错、但会静默烂掉」的那类：
+# 为什么只有这几道：全量 8 个自检太重（切项目自检要建 fixture、体检要摊开 preset），
+#   塞进每次 push 会让人绕开钩子。这几道挑的是「改坏不会报错、但会静默烂掉」的那类：
 #   静态测试（端口真源 / IPC 配对 / 场景契约 / 全量语法）、
 #   切项目自检（会话字段一字节不动）、
-#   未定义检查（no-undef，node --check 抓不到）。
+#   未定义检查（no-undef，node --check 抓不到）、
+#   启动冒烟 · 打包判定（DSH_SOURCE 能不能顶掉 isPackaged，数据目录别甩到 %LOCALAPPDATA%）。
 #
 # node 路径来自 .git/workbench-node.txt（由 工具\安装门禁.mjs --apply 写入，不进仓库）。
 # 本机 node 由 nvm 管、不在系统 PATH，所以不能直接调 `node`。
@@ -35,7 +36,11 @@ fail=0
 run() {
   echo ""
   echo "[门禁] ▶ $1"
-  "$NODE" "$2"
+  if [ -n "$3" ]; then
+    "$NODE" "$2" "$3"
+  else
+    "$NODE" "$2"
+  fi
   if [ $? -ne 0 ]; then
     fail=1
   fi
@@ -48,11 +53,14 @@ fi
 if [ "$fail" -eq 0 ]; then
   run "未定义检查（未定义检查.mjs）" "12-源码照搬/工具/未定义检查.mjs"
 fi
+if [ "$fail" -eq 0 ]; then
+  run "启动冒烟 · 打包判定（启动冒烟.mjs --打包判定）" "12-源码照搬/外壳/scripts/启动冒烟.mjs" "--打包判定"
+fi
 
 echo ""
 if [ "$fail" -ne 0 ]; then
   echo "[门禁] ✗ 有检查没过，已拦下本次推送。修好再来（别用 --no-verify 绕）。"
   exit 1
 fi
-echo "[门禁] ✓ 三道全过，放行。"
+echo "[门禁] ✓ 四道全过，放行。"
 exit 0
