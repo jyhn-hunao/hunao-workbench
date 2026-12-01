@@ -2,8 +2,26 @@
   "version": 2,
   "scene": "胡闹的大肥鱼",
   "profile": "persona",
-  "generatedAt": "2026-11-30T08:49:54.498Z",
+  "generatedAt": "2026-12-01T01:24:22.972Z",
   "entries": [
+    {
+      "path": "对话\\2026-12-01-面板.md",
+      "kind": "对话",
+      "title": "2026-12-01 · 面板对话",
+      "displayTitle": "2026-12-01 · 面板对话",
+      "summary": "`.env.development`：本地实例名 `-tjl`，还删了 gateway token，属于你自己的本地配置",
+      "date": "2026-12-01",
+      "tags": [],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 2052,
+      "archived": false,
+      "source": "面板",
+      "person": "",
+      "channel": "面板"
+    },
     {
       "path": "决策\\2026-11-30-定时任务-CRUD-归-定时任务-js.md",
       "kind": "决策",

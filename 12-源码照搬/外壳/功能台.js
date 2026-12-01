@@ -29,12 +29,32 @@ const GROUPS = [
   { id: 'guard', title: '自检与发布', plain: '发布前红线、各层自检、引擎升级后接线核对（只读，跑完看输出）' },
   { id: 'pet', title: '桌宠', plain: '桌面身体、形象 / 动作素材上游更新（只读，跑完看输出）' },
   { id: 'flow', title: '协作与通道', plain: '人格引用同步、跨场景发消息、会话改名' },
+  { id: 'project', title: '项目', plain: '接入新目录 / 换当前项目：项目只是定位，不动会话（切目录也能直接在对话窗口里点）' },
 ];
 
 // 2. 功能登记：一条 = 一个脚本 + 它能干的几件事（args 是纯函数，只吃白名单输入）
 //    —— 这张是「手写层」：按钮名 / 危险等级 / 参数能给准的才写这儿；
 //       新脚本不想手写，在头部加一行 `// @功能台 {...}` 就会自动进目录（见 2a）。
 const BASE_FEATURES = [
+  // ── 项目 ─────────────────────────────────────────────────────────────
+  {
+    id: 'add-project', group: 'project', name: '接入项目',
+    plain: '把一个新目录登记成项目：建项目记忆骨架 + 写 项目.json + 把面板 pinTarget 指过去（不建会话、不动当前会话）。',
+    why: '「项目 ▾」按钮已下线（切目录改走对话窗口自己的目录选择），接项目的入口收进这里。',
+    script: '外壳\\scripts\\接入项目.mjs',
+    actions: [
+      {
+        id: 'dry', label: '先看会改什么',
+        inputs: [{ key: 'root', label: '项目根目录', kind: 'text', required: true, hint: '例：D:\\codeData\\workData\\workCode\\mlw' }],
+        args: (v) => ['--root', String(v.root || ''), '--dry'],
+      },
+      {
+        id: 'go', label: '接入', danger: 'write',
+        inputs: [{ key: 'root', label: '项目根目录', kind: 'text', required: true, hint: '同一路径；这条会真的写盘' }],
+        args: (v) => ['--root', String(v.root || '')],
+      },
+    ],
+  },
   // ── 插件开关 ─────────────────────────────────────────────────────────
   {
     id: 'token-switch', group: 'switch', name: '省 token 开关',

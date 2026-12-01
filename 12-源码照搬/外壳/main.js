@@ -3139,6 +3139,29 @@ ipcMain.handle('app:reveal-path', (e, target) => {
   } catch (ex) { return { ok: false, err: String((ex && ex.message) || ex) }; }
 });
 
+// ---- 宿主通用能力：删除一个文件/文件夹（进系统回收站，2026-12-01）----
+// 为什么走回收站而不是 fs.rm：这个入口挂在右键菜单上，误点一次必须能找回来；
+//   回收站是唯一无损退路。trashItem 抛错（网络盘 / 被占用 / 回收站不可用）就原样报错，
+//   ⛔ 绝不退化成「永久删除」——删错了没地方捞。
+// 拒删清单：盘根（"D:\"）、根目录、.git（仓库本体，删了历史全没）。
+// 返回 isDir，让界面能把提示写准（文件夹 = 连同里面所有东西一起进回收站）。
+ipcMain.handle('app:trash-path', async (e, target) => {
+  const t = String(target || '').trim();
+  if (!t) return { ok: false, err: '空路径' };
+  try {
+    const abs = path.resolve(t);
+    if (!fs.existsSync(abs)) return { ok: false, err: '路径不存在：' + abs };
+    if (/^[A-Za-z]:\\?$/.test(abs) || abs === path.parse(abs).root) return { ok: false, err: '不允许删除盘根或根目录：' + abs };
+    if (path.basename(abs).toLowerCase() === '.git') return { ok: false, err: '不允许删除 .git（它是仓库本体，删了提交历史就没了）' };
+    const st = await fs.promises.lstat(abs);
+    await shell.trashItem(abs);
+    log('[trash] 已移到回收站：' + abs);
+    return { ok: true, path: abs, isDir: st.isDirectory() };
+  } catch (ex) {
+    return { ok: false, err: '删除失败（可能被占用，或回收站不可用）：' + String((ex && ex.message) || ex) };
+  }
+});
+
 // ---- 宿主通用能力：读写文本文件（2026-09-20 加，给「预览面板 / 流程画布节点」用）----
 // 为什么必须放主进程：渲染层在 file:// 下拿不到任意路径的文件内容（fetch 被禁、<webview> 只能看不能存），
 // 而"画布上一个节点 = 一个真实文件（文案.md / 字幕.srt …）"这套玩法必须能读、能改、能存。
@@ -4604,7 +4627,7 @@ function previewShellHtml(which) {
   fetch('http://127.0.0.1:${PREVIEW_PORT}/api/pin-state?which=${which}')
     .then(function (r) { return r.json(); })
     .then(function (d) { if (d && d.ok) setState(!!d.pinned); })
-    .catch(function () {});
+    .catch(function () { /* 同上：服务不在就保持默认未置顶 */ });
 })();
 </script>
 </body>
@@ -7822,12 +7845,25 @@ ipcMain.handle('kun:git:diff', async (_e, repo, file, hash) => {
       (err, stdout, stderr) => resolve({ ok: !err, out: String(stdout || ''), err: String(stderr || (err && err.message) || '') }));
   });
   // 指定了提交 ⇒ 看那次提交里这个文件的改动（历史详情用）
+  //   比较基准必须显式写死为「第一父提交 ↔ 本提交」：
+  //   ① git show 对**合并提交**默认出的是 combined diff（只列相对所有父都不同的行），
+  //      所以合并带进来的文件常常一个字节都不吐 —— 用户看到的就是「这个文件没有可显示的差异」；
+  //   ② git show 还会带上 commit / Author / Date 抬头，预览里全是噪音（标题我们自己写）。
+  //   根提交没有第一父 ⇒ 退回 show（等价于对着空树比），行为不变。
   if (hash) {
-    const rr = await run(['show', '--no-renames', '--no-color', String(hash), '--', rel]);
-    if (!rr.ok) return { ok: false, err: String(rr.err || '').trim() || 'git show 失败' };
-    const p2 = path.join(os.tmpdir(), 'dsh-git-diff-' + crypto.createHash('sha1').update(dir + '|' + hash + '|' + rel).digest('hex').slice(0, 10) + '.txt');
-    fs.writeFileSync(p2, '# ' + rel + ' @ ' + hash + '\n\n' + rr.out, 'utf8');
-    return { ok: true, path: p2, bytes: Buffer.byteLength(rr.out) };
+    const h = String(hash).trim();
+    const p1 = await run(['rev-parse', '--verify', '--quiet', h + '^1']);
+    const base = p1.ok ? String(p1.out || '').trim() : '';
+    const rr = base
+      ? await run(['diff', '--no-renames', '--no-color', base, h, '--', rel])
+      : await run(['show', '--no-renames', '--no-color', '--format=', h, '--', rel]);
+    if (!rr.ok) return { ok: false, err: String(rr.err || '').trim() || 'git diff 失败' };
+    const body = String(rr.out || '').trim();
+    if (!body) return { ok: false, err: '这次提交没有改动 ' + rel + '（合并提交按第一父对比；可能只是被合并带进来）' };
+    const p2 = path.join(os.tmpdir(), 'dsh-git-diff-' + crypto.createHash('sha1').update(dir + '|' + h + '|' + rel).digest('hex').slice(0, 10) + '.txt');
+    const head2 = '# ' + rel + ' @ ' + h.slice(0, 7) + (base ? '（对比 ' + base.slice(0, 7) + '）' : '（根提交）') + '\n\n';
+    fs.writeFileSync(p2, head2 + body, 'utf8');
+    return { ok: true, path: p2, bytes: Buffer.byteLength(body) };
   }
   if (!fs.existsSync(dir)) return { ok: false, err: '仓库目录不存在：' + dir };
   const [unstaged, staged, st] = await Promise.all([
@@ -7852,6 +7888,50 @@ ipcMain.handle('kun:git:diff', async (_e, repo, file, hash) => {
   const outPath = path.join(os.tmpdir(), 'dsh-git-diff-' + crypto.createHash('sha1').update(dir + '|' + rel).digest('hex').slice(0, 10) + '.txt');
   fs.writeFileSync(outPath, head + parts.join('\n\n'), 'utf8');
   return { ok: true, path: outPath, bytes: Buffer.byteLength(parts.join('\n')) };
+});
+
+// ---- git 两栏 diff（历史详情 / 与工作区比较）：只回补丁与两侧版本，排版交给预览面板 ----
+//   为什么不在主进程排版：行号、左右对齐、折叠都在显示层做；这里只说清「比的哪两个版本」「是不是二进制」。
+//   为什么用 git 的补丁而不自己算行级 diff：git 已经算过一遍了，前端再算一遍会和 git 的判定打架。
+ipcMain.handle('kun:git:diff2', async (_e, repo, file, opts) => {
+  const dir = String(repo || '').trim();
+  const rel = String(file || '').trim();
+  const o = opts || {};
+  const where = o.where === 'worktree' ? 'worktree' : 'commit';
+  const h = String(o.hash || '').trim();
+  if (!dir || !rel) return { ok: false, err: '缺少仓库或文件路径' };
+  if (!fs.existsSync(dir)) return { ok: false, err: '仓库目录不存在：' + dir };
+  if (!h) return { ok: false, err: '缺少提交号' };
+  // 1) 先定左右两个版本：commit = 第一父 ↔ 本提交；worktree = 本提交 ↔ 磁盘
+  //    根提交没有父 ⇒ 拿空树当左边（和 git show 对根提交的算法一致）
+  const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+  let leftRev = '', rightRev = h, leftLabel = '', rightLabel = h.slice(0, 7);
+  if (where === 'worktree') {
+    leftRev = h; rightRev = ''; leftLabel = h.slice(0, 7); rightLabel = '工作区';
+    if (!fs.existsSync(path.join(dir, rel))) return { ok: false, err: '工作区里没有这个文件（可能已删除）' };
+  } else {
+    const p1 = await gitRun(dir, ['rev-parse', '--verify', '--quiet', h + '^1'], 30000);
+    leftRev = p1.ok ? String(p1.out || '').trim() : '';
+    leftLabel = leftRev ? leftRev.slice(0, 7) : '（空）';
+  }
+  const a = leftRev || EMPTY_TREE;
+  // 2) 二进制判定：numstat 对二进制只给 "-\t-"，不读内容也能认出来
+  const statArgs = ['diff', '--numstat', '--no-renames', a];
+  if (rightRev) statArgs.push(rightRev);
+  statArgs.push('--', rel);
+  const stt = await gitRun(dir, statArgs, 60000);
+  if (!stt.ok) return { ok: false, err: String(stt.err || '').trim() || 'git diff --numstat 失败' };
+  const binary = /^-\t-\t/m.test(String(stt.out || ''));
+  // 3) 补丁：超过 4 MB 不往面板送（预览面板逐行建 DOM，几万行会把界面拖死）
+  if (binary) return { ok: true, patch: '', binary: true, where, leftLabel, rightLabel, leftRev, rightRev, path: rel, bytes: 0 };
+  const pargs = ['diff', '--no-color', '--no-renames', '--unified=3', a];
+  if (rightRev) pargs.push(rightRev);
+  pargs.push('--', rel);
+  const pr = await gitRun(dir, pargs, 60000);
+  if (!pr.ok) return { ok: false, err: String(pr.err || '').trim() || 'git diff 失败' };
+  const patch = String(pr.out || '');
+  if (Buffer.byteLength(patch) > 4 << 20) return { ok: false, err: '这次改动太大（超过 4 MB），先用命令行看：git diff ' + a + ' ' + (rightRev || '') + ' -- ' + rel };
+  return { ok: true, patch, binary: false, where, leftLabel, rightLabel, leftRev, rightRev, path: rel, bytes: Buffer.byteLength(patch) };
 });
 
 // ---- git 切分支 / fetch（写操作：只动工作区，不改远程）----
@@ -8018,10 +8098,11 @@ ipcMain.handle('kun:git:push', async (_e, repo) => {
 
 // ---- git pull（Update）：先 fetch，再**先判冲突**；没冲突直接合，有冲突交给面板解决 ----
 //   宿主 2026-11-18：「有冲突让我通过工具先解决冲突再合并，没有冲突就直接合并，不用询问」。
-//   所以不再因为「工作区脏」整单拒绝：
-//     ① 远程改动没碰到的本地未提交文件 ⇒ 合并根本不会碰它们，直接合；
-//     ② 会碰到的 ⇒ 回 code=conflict + 文件清单，工作区一个字不动；
-//     ③ 提交级冲突 ⇒ git merge-tree 试算（不碰工作区）先列出来，别等合到一半才发现。
+//   2026-12-01 改口径（宿主：「stash 会出现丢失代码的问题」）：**整条链路不再用 --autostash**。
+//     ① 本地改动会跟远程撞上 ⇒ 直接挡下（code=blocked-local），列出文件让用户先提交，工作区一个字不动；
+//     ② 暂存区不干净（git 合并会拿索引当旧树）⇒ 同样挡下（code=blocked-staged），不替用户暂存；
+//     ③ 提交级冲突 ⇒ merge-tree 试算先列出来，点「合并并解决冲突」才真合，冲突留在工作区逐个编辑；
+//     ④ 合并留下的现场就是 MERGE_HEAD + 冲突标记 + 索引三份，全部标记解决后「完成合并」。
 //   allowConflict=true（面板「合并并解决冲突」按钮）才真的合入并留下冲突标记，供面板逐个处理。
 ipcMain.handle('kun:git:pull', async (_e, repo, opts) => {
   const dir = String(repo || '').trim();
@@ -8030,7 +8111,7 @@ ipcMain.handle('kun:git:pull', async (_e, repo, opts) => {
   const allowConflict = !!o.allowConflict;
   if (!dir) return { ok: false, err: '缺少仓库路径' };
   if (!fs.existsSync(dir)) return { ok: false, err: '仓库目录不存在：' + dir };
-  // 0) 上一次拉取还留着合并现场 / autostash：先收尾，别再叠一次 merge --autostash
+  // 0) 上一次合并还留着现场（或旧版本留下的 autostash）：先收尾，别再叠一次合并
   const gd0 = await gitDirPath(dir);
   if (gd0 && fs.existsSync(path.join(gd0, 'MERGE_HEAD'))) return { ok: false, code: 'merging', err: '上一次合并还没收尾：先在冲突卡里完成或放弃，再更新' };
   if (await stashTopIsAutostash(dir)) return { ok: false, code: 'merging', err: '上一次拉取留下的本地改动还没收尾：先在冲突卡里完成或放弃更新，再更新' };
@@ -8051,8 +8132,8 @@ ipcMain.handle('kun:git:pull', async (_e, repo, opts) => {
   const behind = Number(nums[0] || 0);
   const ahead = Number(nums[1] || 0);
   if (!behind) return { ok: true, upToDate: true, branch, upstream, behind: 0, ahead, mode };
-  // 4) 冲突预检：三类会让 git 拒绝合并 / 留冲突的情况
-  //    4.1 本地未提交 vs 远程改动（以 merge-base 为界，只看远程这侧改了哪些文件）
+  // 4) 预检：分「挡住合并」和「提交级冲突」两类，两种都不动工作区
+  //    4.1 本地未提交改动 vs 远程改动（以 merge-base 为界，只看远程这侧改了哪些文件）
   const diffHead = await gitRun(dir, ['diff', '--name-only', '--no-renames', '-z', 'HEAD...' + upstream]);
   if (!diffHead.ok) return { ok: false, code: 'err', behind, ahead, err: String(diffHead.err || '').trim() || '两段历史没有共同起点，git 拒绝合并' };
   const incomingChanged = splitZ(diffHead.out);
@@ -8062,32 +8143,40 @@ ipcMain.handle('kun:git:pull', async (_e, repo, opts) => {
   st.forEach((r) => { if (r.code === '??') untrackedMap.set(r.path, 1); else dirtyMap.set(r.path, r.code); });
   const dirtyHit = incomingChanged.filter((p) => dirtyMap.has(p));
   const untrackedHit = incomingAdded.filter((p) => untrackedMap.has(p));
-  //    4.2 提交级冲突：merge-tree 试算（不创建工作区改动）；快进时不可能冲突，跳过省一次进程
+  const stagedList = st.filter((r) => r.code[0] !== ' ' && r.code[0] !== '?').map((r) => r.path);
+  //    4.2 提交级冲突：merge-tree 试算（不碰工作区）；快进时不可能冲突，跳过省一次进程
   const mt = ahead ? await mergeTreeConflicts(dir, upstream) : { supported: true, conflicts: [] };
   const commitConflicts = mt.conflicts;
-  const hasBlock = dirtyHit.length || untrackedHit.length || commitConflicts.length;
-  if (hasBlock && !allowConflict) {
+  //    4.3 本地改动会挡住合并 ⇒ **绝不 stash**（2026-12-01 宿主：stash 恢复撞车会丢代码）。
+  //        直接把清单交回面板：先提交或撤销，工作区一个字不动。
+  //        只挡「和远程改动撞上」的文件；没撞上的脏文件 git 自己留着，不用管。
+  if (dirtyHit.length || untrackedHit.length) {
     return {
-      ok: false, code: 'conflict', branch, upstream, behind, ahead, mode,
+      ok: false, code: 'blocked-local', branch, upstream, behind, ahead, mode,
       dirtyHit, untrackedHit, commitConflicts,
-      // 已跟踪的脏改动可以靠 merge --autostash 带进合并、事后在冲突卡里解决；
-      // 未跟踪文件 autostash 管不到（会被远程新增覆盖），只能先提交/改名；变基模式不接 autostash。
-      canForceMerge: mode === 'merge' && !untrackedHit.length,
-      err: '拉取会冲突：' + (dirtyHit.length + untrackedHit.length + commitConflicts.length) + ' 个文件'
+      err: '本地有 ' + (dirtyHit.length + untrackedHit.length) + ' 个文件会挡住合并'
     };
   }
-  // 5) 没冲突（或用户明确要「合入后解决」）：直接合；分叉默认 merge，不再弹合并/变基
-  //    本地已跟踪的脏改动用 --autostash：Git 自己暂存 → 合并 → 自动恢复；恢复撞车会留冲突 + autostash，
-  //    由下面的 code=local-conflict 交给面板逐个文件解决（不丢本地改动）。
-  //    5.1 暂存区不干净也要 autostash（2026-11-23 宿主实测 mlw）：Git 2.45 分叉合并会拿**索引**当旧树比较，
-  //        只要索引里有暂存改动（新增/修改都算），哪怕远端根本没碰这些文件，也直接拒单
-  //        「error: Your local changes ... would be overwritten by merge. Merge with strategy ort failed.」；
-  //        未暂存的改动不受影响。所以 ahead>0（真要建合并提交）时，一律带 --autostash 绕开这条。
-  const stagedChanges = st.some((r) => r.code[0] !== ' ' && r.code[0] !== '?');
-  const useAuto = mode === 'merge' && (dirtyHit.length > 0 || (ahead > 0 && stagedChanges));
-  const autoArg = useAuto ? ['--autostash'] : [];
+  //    4.4 暂存区不干净：git 2.45 分叉合并会拿索引当旧树比较，直接拒单 —— 也不 stash，先提交
+  if (ahead > 0 && stagedList.length) {
+    return {
+      ok: false, code: 'blocked-staged', branch, upstream, behind, ahead, mode,
+      staged: stagedList, commitConflicts,
+      err: '暂存区还有 ' + stagedList.length + ' 个文件没提交'
+    };
+  }
+  //    4.5 纯提交级冲突：先列出来，用户点「合并并解决冲突」才真合
+  if (commitConflicts.length && !allowConflict) {
+    return {
+      ok: false, code: 'conflict', branch, upstream, behind, ahead, mode,
+      dirtyHit: [], untrackedHit: [], commitConflicts,
+      canForceMerge: mode === 'merge',
+      err: '合并会冲突：' + commitConflicts.length + ' 个文件'
+    };
+  }
+  // 5) 合并：**不再带 --autostash**。分叉默认 merge，能快进就快进。
   const args = mode === 'rebase' ? ['rebase', upstream]
-    : (ahead ? ['merge', ...autoArg, '--no-edit', upstream] : ['merge', ...autoArg, '--ff-only', upstream]);
+    : (ahead ? ['merge', '--no-edit', upstream] : ['merge', '--ff-only', upstream]);
   const m = await gitRun(dir, args, 120000);
   if (!m.ok) {
     const err = String(m.err || '').trim() || '更新失败';
@@ -8095,23 +8184,16 @@ ipcMain.handle('kun:git:pull', async (_e, repo, opts) => {
       await gitRun(dir, ['rebase', '--abort']);
       return { ok: false, code: 'rebase-conflict', behind, ahead, err };
     }
-    // merge 留下的冲突：**保留现场**，面板能逐个文件解决（不自动 abort 把现场丢掉）
+    // merge 留下的冲突：**保留现场**（MERGE_HEAD + 工作区冲突标记 + 索引三份），
+    //   不自动 abort；面板打开合并编辑器逐个文件解决，全部标记解决后「完成合并」。
     const unmerged = await unmergedPaths(dir);
     if (unmerged.length) {
-      return { ok: false, code: 'conflict', mergeInProgress: true, behind, ahead, mode, dirtyHit: [], untrackedHit: [], commitConflicts: [], unmerged, stashed: useAuto, err };
+      return { ok: false, code: 'conflict', mergeInProgress: true, behind, ahead, mode, dirtyHit: [], untrackedHit: [], commitConflicts: [], unmerged, err };
     }
     // 工作区挡住（本地改动 / 未跟踪文件被覆盖）或其它失败：回滚，别留半截合并
     await gitRun(dir, ['merge', '--abort']);
     const code = /would be overwritten|commit your changes|Please commit/i.test(err) ? 'worktree' : 'err';
     return { ok: false, code, behind, ahead, err };
-  }
-  // 6) 合并成功 ≠ 收工：--autostash 在恢复本地改动时可能撞车（Git 退出码仍是 0），
-  //    留下未合并条目 + stash 顶部 autostash ⇒ 走「本地改动冲突」卡，不能当成已更新。
-  if (useAuto) {
-    const unmerged = await unmergedPaths(dir);
-    if (unmerged.length) {
-      return { ok: false, code: 'local-conflict', mergeInProgress: false, behind, ahead, mode, unmerged, stashed: true, err: '本地改动和拉取结果冲突：' + unmerged.length + ' 个文件' };
-    }
   }
   return { ok: true, branch, upstream, behind, ahead, mode: (mode === 'rebase' ? 'rebase' : (ahead ? 'merge' : 'ff')), out: String(m.out || '').trim() };
 });
@@ -8159,6 +8241,65 @@ ipcMain.handle('kun:git:conflict:mark', async (_e, repo, file) => {
   if (!a.ok) return { ok: false, err: String(a.err || '').trim() || 'git add 失败' };
   return { ok: true, path: rel };
 });
+// ---- 冲突文件的合并编辑器数据（2026-12-01 宿主：参考 IDEA，选文件 → 手动解决 → 继续合并）----
+//   三份版本都从索引里取（:1 基 / :2 本地 / :3 远程），工作区那份带冲突标记，原样交给编辑器。
+//   这样「用本地 / 用远程 / 自己改」三种解法都有依据，不靠 stash 中转。
+ipcMain.handle('kun:git:conflict:detail', async (_e, repo, file) => {
+  const dir = String(repo || '').trim();
+  const rel = String(file || '').trim();
+  if (!dir || !rel) return { ok: false, err: '缺少仓库或文件路径' };
+  if (!fs.existsSync(dir)) return { ok: false, err: '仓库目录不存在：' + dir };
+  // 1) 必须是「还没标记解决的冲突文件」，别对着普通文件开编辑器
+  const recs = splitZ((await gitRun(dir, ['ls-files', '-u', '-z', '--', rel], 60000)).out);
+  if (!recs.length) return { ok: false, err: '这个文件当前没有冲突（可能已经标记解决了）' };
+  // 2) 三份版本（哪一侧删了文件，那一份就是空串）
+  const readStage = async (stage) => {
+    const r = await gitRun(dir, ['show', ':' + stage + ':' + rel], 60000);
+    return r.ok ? String(r.out || '') : '';
+  };
+  const [base, ours, theirs] = await Promise.all([readStage(1), readStage(2), readStage(3)]);
+  // 3) 工作区当前内容（带 <<<<<<< / ======= / >>>>>>> 标记）
+  const abs = path.join(dir, rel);
+  let merged = '';
+  try { merged = fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : ''; } catch (e) { merged = ''; }
+  // 4) 二进制（含 NUL）不摊编辑器，免得把文件写坏
+  const binary = /\u0000/.test(merged) || /\u0000/.test(ours) || /\u0000/.test(theirs);
+  return { ok: true, path: rel, base, ours, theirs, merged, binary };
+});
+// 写回解决结果并 git add：编辑器点「保存并标记已解决」走这条。
+//   ⛔ 只写这一个路径：路径必须落在仓库里（防 ../../ 跳出去），写盘前再确认一次它还是冲突文件。
+ipcMain.handle('kun:git:conflict:resolve', async (_e, repo, file, text) => {
+  const dir = String(repo || '').trim();
+  const rel = String(file || '').trim();
+  const body = String(text == null ? '' : text);
+  if (!dir || !rel) return { ok: false, err: '缺少仓库或文件路径' };
+  if (!fs.existsSync(dir)) return { ok: false, err: '仓库目录不存在：' + dir };
+  const root = path.resolve(dir) + path.sep;
+  const abs = path.resolve(dir, rel);
+  if (!abs.startsWith(root)) return { ok: false, err: '路径不在仓库里：' + rel };
+  // 1) 仍是冲突文件？已解决过就别覆盖（用户可能刚在别处改好）
+  const recs = splitZ((await gitRun(dir, ['ls-files', '-u', '-z', '--', rel], 60000)).out);
+  if (!recs.length) return { ok: false, err: '这个文件已经标记解决过了（要改就重新打开它）' };
+  // 2) 写盘：换行风格跟原文件走（Windows 仓里是 CRLF，别整份改成 LF）
+  let eol = '\n';
+  try { if (fs.existsSync(abs) && /\r\n/.test(fs.readFileSync(abs, 'utf8'))) eol = '\r\n'; } catch (e) { eol = '\n'; }
+  const outText = eol === '\n' ? body : body.split('\n').join('\r\n');
+  const tmp = abs + '.dsh-resolve.tmp';
+  try {
+    fs.writeFileSync(tmp, outText, 'utf8');
+    fs.renameSync(tmp, abs);
+  } catch (e) {
+    // 清临时文件失败也要留痕：这层失败通常意味着目标文件被别的程序占着，报错要能对上证据
+    try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch (e2) { log('[git] 冲突写回后清临时文件失败：' + tmp + ' · ' + String((e2 && e2.message) || e2)); }
+    return { ok: false, err: '写入失败：' + String((e && e.message) || e) };
+  }
+  // 3) git add 标记已解决（还留冲突标记也允许，但面板会提醒先删掉）
+  const a = await gitRun(dir, ['add', '-A', '--', rel], 60000);
+  if (!a.ok) return { ok: false, err: String(a.err || '').trim() || 'git add 失败' };
+  const leftover = /^(<<<<<<<|=======|>>>>>>>)/m.test(body);
+  return { ok: true, path: rel, bytes: Buffer.byteLength(outText), leftoverMarkers: leftover };
+});
+
 ipcMain.handle('kun:git:conflict:continue', async (_e, repo) => {
   const dir = String(repo || '').trim();
   if (!dir) return { ok: false, err: '缺少仓库路径' };

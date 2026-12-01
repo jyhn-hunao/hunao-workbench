@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-30T08:49:54.505Z",
+  "generatedAt": "2026-12-01T01:24:22.981Z",
   "scenes": [
     {
       "name": "本地电脑",
@@ -35,7 +35,7 @@
       "profile": "project",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-11-30T07:39:34.577Z"
+      "updatedAt": "2026-12-01T01:23:11.478Z"
     },
     {
       "name": "胡闹的大肥鱼",
@@ -45,11 +45,11 @@
         "pet-convs",
         "pet-ai"
       ],
-      "entries": 48,
+      "entries": 49,
       "profile": "persona",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-11-30T08:49:54.504Z"
+      "updatedAt": "2026-12-01T01:24:22.980Z"
     },
     {
       "name": "记忆",

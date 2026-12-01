@@ -1174,13 +1174,17 @@ renderers.git = function (body, meta) {
     return live.length ? m[live[0]] : null;
   }
   // 返回 { ok, err, vp }：失败原因要能原样说给用户听（只给 bool 的话外层只能发一句笼统提示）
-  function previewTo(path, title, kind, noRemember) {
+  function previewTo(path, title, kind, noRemember, payload) {
     var VP = null;
     try { VP = pickViewApi(); } catch (e) { VP = null; }
     if (!VP) return { ok: false, err: '这块场景没有活着的预览面板（场景 json 的 viewPanel 没配上，或面板已被销毁）' };
     try {
       // show() 是 async：它 reject 时没人接就只剩控制台一行红字，用户看到的就是"点了没反应"
-      var r = VP.show({ path: path, title: String(title || ''), kind: kind || undefined, noRemember: noRemember === undefined ? true : !!noRemember });
+      var r = VP.show({
+        path: path, title: String(title || ''), kind: kind || undefined,
+        noRemember: noRemember === undefined ? true : !!noRemember,
+        payload: payload || null
+      });
       if (r && typeof r.then === 'function') r.then(null, function (e) { tip('预览面板打开失败：' + ((e && e.message) || e), true); });
       return { ok: true, vp: VP };
     } catch (e) {
@@ -1188,11 +1192,12 @@ renderers.git = function (body, meta) {
     }
   }
   // 送完回读一次：预览面板当前显示的就是这份 diff 吗？不是 ⇒ 明说（这块面板的全部反馈都在右边预览里）
-  function verifyDiffShown(vp, path) {
+  function verifyDiffShown(vp, path, kinds) {
     try {
       if (!vp || typeof vp.current !== 'function') return;
       var cur = vp.current() || {};
-      var same = cur.kind === 'diff' && String(cur.path || '') === String(path || '');
+      var want = kinds || ['diff'];
+      var same = want.indexOf(cur.kind) >= 0 && String(cur.path || '') === String(path || '');
       if (same) {
         // 接住了但面板被收起/不在当前页签：也提示一句，否则用户还是"看不见"
         if (viewPanelInGrid(vp.pid) === false) tip('diff 已经送到预览面板，但它现在是收起/不在当前页签 —— 切到「预览」就能看到', false, 6000);
@@ -1218,6 +1223,30 @@ renderers.git = function (body, meta) {
     var root = String(repo || '').replace(/[\\/]+/g, '\\').replace(/\\+$/, '');
     var p = String(rel || '').replace(/\\/g, '/').replace(/^\/+/, '').replace(/\//g, '\\');
     return root + '\\' + p;
+  }
+  // 删除工作区里的一个文件（2026-12-01）：进系统回收站，可从回收站恢复。
+  //   为什么不 git rm：git rm 直接把暂存区也删了、且不可撤销；这里只动磁盘，
+  //   删完文件以「删除 D」出现在变更列表，要不要暂存 / 提交由用户在提交区自己决定。
+  function deleteRepoFile(rel) {
+    var full = repoFull(rel);
+    var ask = (typeof window.__wbConfirm === 'function')
+      ? window.__wbConfirm({
+        kind: 'warn', icon: 'trash', title: '删除文件',
+        message: rel + '\n' + full + '\n\n会移到系统回收站，可以从回收站恢复；不会直接永久删除。',
+        points: ['删完会以「删除」出现在变更列表，下次提交才真正从仓库里消失'],
+        okText: '移到回收站', cancelText: '取消'
+      })
+      : Promise.resolve(window.confirm('删除文件？\n' + rel + '\n\n会移到系统回收站（可恢复）。'));
+    Promise.resolve(ask).then(function (yes) {
+      if (!yes) return;
+      var A = window.app && window.app.app;
+      if (!A || !A.trashPath) { tip('这次启动的界面还没有删除能力 ⇒ 重启一次工作台', true); return; }
+      Promise.resolve(A.trashPath(full)).then(function (r) {
+        if (!r || r.ok === false) { tip('删除失败：' + ((r && r.err) || '未知原因'), true, 8000); return; }
+        tip('已移到回收站：' + rel + '（会作为删除出现在变更列表）', false, 5000);
+        load();
+      }).catch(function (e) { tip('删除失败：' + String((e && e.message) || e), true, 8000); });
+    });
   }
   // 「定位到文件目录」：资源管理器里打开文件所在目录并选中该文件（单文件右键菜单用）。
   //   文件已不存在（历史提交里已删除 / 工作区已删）时，退回打开它所在的目录，而不是报「路径不存在」。
@@ -1295,7 +1324,21 @@ renderers.git = function (body, meta) {
     // 2. 送过去 ≠ 看见：500ms 回读一次，预览面板没接住就明确提示
     setTimeout(function () { verifyDiffShown(to.vp, d.path); }, 500);
   }
-  async function openCommitFile(hash, rel, row) {
+  // 历史详情双击 = 两栏 diff（2026-12-01 宿主：「像 IDEA 那样，双击看这次提交里这个文件改了什么」）
+  //   左 = 第一父提交里那份，右 = 本提交里那份；数据走 kun:git:diff2，排版在预览面板。
+  function openCommitFile(hash, rel) {
+    var to = previewTo(repoFull(rel), rel + ' @ ' + String(hash || '').slice(0, 7), 'diff2', false,
+      { repo: repo, file: rel, hash: hash, where: 'commit' });
+    if (!to.ok) { tip('打不开两栏 diff：' + to.err, true); }
+  }
+  // 与工作区比较：左边那次提交、右边磁盘上现在这份（IDEA 的 "Show Diff with Working Tree"）
+  function openCommitWorktree(hash, rel) {
+    var to = previewTo(repoFull(rel), rel + ' @ ' + String(hash || '').slice(0, 7) + '  ↔  工作区', 'diff2', false,
+      { repo: repo, file: rel, hash: hash, where: 'worktree' });
+    if (!to.ok) tip('打不开两栏 diff：' + to.err, true);
+  }
+  // 老的单栏 diff（补丁原文）：留一个右键入口，习惯看 unified 的人不用换工具
+  async function openCommitFileText(hash, rel, row) {
     var a = api();
     if (!a || !a.diff) { tip('这次启动的界面还没有 diff 能力 ⇒ 重启一次工作台', true); return; }
     if (row) row.classList.add('g-busy');
@@ -1303,7 +1346,7 @@ renderers.git = function (body, meta) {
     try { d = await a.diff(repo, rel, hash); } catch (e) { d = { ok: false, err: String((e && e.message) || e) }; }
     if (row) row.classList.remove('g-busy');
     if (!d || !d.ok) { tip('✗ ' + ((d && d.err) || '取 diff 失败'), true); return; }
-    var to = previewTo(d.path, rel + ' @ ' + String(hash || '').slice(0, 7), 'diff');
+    var to = previewTo(d.path, rel + ' @ ' + String(hash || '').slice(0, 7) + '（单栏）', 'diff');
     if (!to.ok) { tip('diff 已生成，但送不到预览：' + to.err + '（文件：' + d.path + '）', true); return; }
     setTimeout(function () { verifyDiffShown(to.vp, d.path); }, 500);
   }
@@ -1409,7 +1452,7 @@ renderers.git = function (body, meta) {
     var a = api();
     if (!a || !a.pull) { tip('这次启动的界面还没有拉取能力 ⇒ 重启一次工作台', true); return; }
     if (busy) { busyHint(); return; }
-    // 上一次拉取还留着冲突/autostash 没收尾：先处理完，别再叠一次 merge --autostash
+    // 上一次拉取还留着合并现场：先处理完，别再叠一次合并
     if (data && data.merge && data.merge.active) { tip('先在上面的冲突卡里收尾（完成 / 放弃），再更新', true); return; }
     busy = true;
     pullConflict = null;
@@ -1420,17 +1463,20 @@ renderers.git = function (body, meta) {
     try { r = await a.pull(repo, { mode: mode, allowConflict: !!allowConflict }); } catch (e) { r = { ok: false, err: String((e && e.message) || e) }; }
     busy = false;
     endRun();                       // 动作结束就还原文案；下面各分支再发结果通知（失败 ≥8 秒）
-    // 预检发现冲突（还没动工作区）：不合并、不弹「是否继续」，直接把冲突文件摊在面板上
+    // 被本地改动挡住（不再 stash）：把文件摊出来，用户先提交或撤销
+    if (r && (r.code === 'blocked-local' || r.code === 'blocked-staged')) {
+      pullConflict = r;
+      await load();
+      setTab('changes');            // 卡片在变更页：不自动切过去，用户停在历史/分支页会以为「更新没反应」
+      tip('先提交这些文件再更新（这里不自动 stash：恢复撞车会丢代码）：' + conflictCount(r) + ' 个文件', true, 12000);
+      return;
+    }
+    // 纯提交级冲突（还没动工作区）：列出来，点「合并并解决冲突」才真合
     if (r && r.code === 'conflict' && !r.mergeInProgress) {
       pullConflict = r;
       await load();
-      tip('拉取前发现 ' + conflictCount(r) + ' 个文件会冲突：点「合并并解决冲突」自动暂存本地改动后在卡片里解决，或先提交再更新', true);
-      return;
-    }
-    // 合并已经落地，但 --autostash 恢复本地改动时撞了：走「本地改动与拉取结果冲突」卡
-    if (r && r.code === 'local-conflict') {
-      await load();
-      tip('本地改动和拉取结果冲突：' + ((r.unmerged || []).length) + ' 个文件，已在冲突卡里等你逐个处理', true);
+      setTab('changes');
+      tip('合并会冲突：' + conflictCount(r) + ' 个文件。点「合并并解决冲突」，冲突会留在工作区用合并编辑器解决', true);
       return;
     }
     await load();
@@ -1438,7 +1484,8 @@ renderers.git = function (body, meta) {
       if (r.upToDate) tip('已是最新：远程没有新提交（什么都不用做）', false, 5000);
       else tip('已更新 ' + r.behind + ' 条（' + (r.mode === 'merge' ? '合并' : (r.mode === 'rebase' ? '变基' : '快进')) + (r.ahead ? '，本地未推送 ' + r.ahead + ' 条' : '') + '）', false, 5000);
     } else if (r && r.code === 'conflict' && r.mergeInProgress) {
-      tip('合并已留在工作区：' + ((r.unmerged || []).length) + ' 个文件有冲突，在「变更」页签逐个解决', true);
+      setTab('changes');            // 冲突现场已经落在工作区，直接把冲突卡摆到眼前
+      tip('合并已留在工作区：' + ((r.unmerged || []).length) + ' 个文件有冲突，双击文件用合并编辑器逐个解决，全部标记后点「完成合并」', true, 12000);
     } else {
       tip('✗ ' + ((r && r.err) || '更新失败'), true);
     }
@@ -1454,7 +1501,7 @@ renderers.git = function (body, meta) {
   // 三份清单合成一张路径表：同一个文件可能既本地改过、又是提交级冲突，标签合并别去重两次
   function conflictPaths(r) {
     var out = [], at = {};
-    [['dirtyHit', '本地未提交'], ['untrackedHit', '未跟踪会被覆盖'], ['commitConflicts', '双方都改了']].forEach(function (x) {
+    [['dirtyHit', '本地未提交'], ['untrackedHit', '未跟踪会被覆盖'], ['staged', '已暂存'], ['commitConflicts', '双方都改了']].forEach(function (x) {
       ((r && r[x[0]]) || []).forEach(function (p) {
         if (at[p] !== undefined) { out[at[p]].tags.push(x[1]); return; }
         at[p] = out.length;
@@ -1533,22 +1580,40 @@ renderers.git = function (body, meta) {
     tip(r.undone === 'local' ? '已放弃更新：回到拉取前，本地改动已恢复' : '已放弃合并，工作区回到拉取前的样子');
   }
 
-  // 冲突卡：合并现场（常驻在变更页顶部）或拉取预检结果。一次只做一件事：
-  //   现场 → 逐文件选一侧 / 标记解决 → 完成合并或放弃；预检 → 先提交或把冲突带进来。
+  // 打开合并编辑器（预览面板 kind=merge）：上面对照本地 / 远程，下面直接改结果。
+  //   2026-12-01 宿主定的流程：「选冲突文件 → 手动处理 → 再继续合并」，stash 不再参与。
+  function openConflictMerge(path) {
+    var to = previewTo(repoFull(path), path, 'merge', false, { repo: repo, file: path });
+    if (!to.ok) tip('打不开合并编辑器：' + to.err, true);
+  }
+
+  // 冲突卡：合并现场（常驻在变更页顶部）或更新预检结果。一次只做一件事：
+  //   现场 → 打开合并编辑器逐个文件解决 → 完成合并或放弃；预检 → 先提交，或把冲突带进工作区。
   function conflictBox() {
     var m = (data && data.merge) || null;
     var mergeOn = !!(m && m.active);
     var kind = (m && m.kind) || (mergeOn ? 'merge' : '');
     var pc = pullConflict;
     if (!mergeOn && !pc) return null;
+    // 预检卡三种：被本地改动挡住 / 暂存区挡住 / 纯提交级冲突（可以带进工作区解决）
+    var preKind = mergeOn ? '' : (pc.code === 'blocked-local' ? 'local' : (pc.code === 'blocked-staged' ? 'staged' : 'commit'));
+    var rows = [];
+    if (mergeOn) (m.files || []).forEach(function (f) { rows.push({ path: f.path, tags: ['冲突'], err: true }); });
+    else if (preKind === 'local') {
+      (pc.dirtyHit || []).forEach(function (p) { rows.push({ path: p, tags: ['本地改过'], err: false }); });
+      (pc.untrackedHit || []).forEach(function (p) { rows.push({ path: p, tags: ['未跟踪，会被覆盖'], err: true }); });
+    } else if (preKind === 'staged') {
+      (pc.staged || []).forEach(function (p) { rows.push({ path: p, tags: ['已暂存'], err: false }); });
+    } else {
+      (pc.commitConflicts || []).forEach(function (p) { rows.push({ path: p, tags: ['双方都改了'], err: true }); });
+    }
     var box = el('div', 'g-conflict' + (mergeOn ? ' is-live' : ' is-pre'));
     var head = el('div', 'g-conflict-h');
-    var title = !mergeOn ? '拉取会冲突'
-      : kind === 'local' ? '本地改动与拉取结果冲突'
-        : kind === 'unmerged' ? '冲突未解决'
-          : '合并未完成';
+    var title = !mergeOn
+      ? (preKind === 'local' ? '更新被本地改动挡住' : (preKind === 'staged' ? '暂存区还有没提交的改动' : '合并会冲突'))
+      : (kind === 'unmerged' ? '冲突未解决' : '合并未完成');
     head.appendChild(el('span', 'g-conflict-t', title));
-    head.appendChild(el('span', 'g-conflict-n', (mergeOn ? ((m.files || []).length) : conflictCount(pc)) + ' 个文件'));
+    head.appendChild(el('span', 'g-conflict-n', rows.length + ' 个文件'));
     if (!mergeOn) {
       var x = el('button', 'g-mini', '取消');
       x.title = '先不拉取了（什么都不改）';
@@ -1556,63 +1621,45 @@ renderers.git = function (body, meta) {
       head.appendChild(x);
     }
     box.appendChild(head);
-    if (mergeOn) {
-      box.appendChild(el('div', 'g-conflict-sub', kind === 'local'
-        ? '拉取已经完成，但这些文件的本地改动和拉取结果合不到一起：逐个选「本地版 / 远程版」，或自己改完（删掉冲突标记）再「标记已解决」；全部处理完点「完成」，本地改动留在工作区。'
-        : '逐个文件选「本地版 / 远程版」，或自己改完文件（把冲突标记删掉）再点「标记已解决」；全部处理完点「完成」。双击路径直接看文件。'));
-    } else {
-      var hasDirty = (pc.dirtyHit || []).length > 0;
-      var hasUntracked = (pc.untrackedHit || []).length > 0;
-      box.appendChild(el('div', 'g-conflict-sub', hasUntracked
-        ? '未跟踪文件会被远程新增覆盖，autostash 管不到：先勾选提交（或改名），再点「更新」。'
-        : (pc.mode === 'rebase'
-          ? '当前走的是变基模式，不会自动暂存本地改动：先勾选提交，或改用右键里的「更新（fetch + 合并）」。'
-          : (hasDirty
-            ? '本地改动会先自动暂存，合并后再恢复；恢复时撞车会留在下面逐个解决，不会丢你的改动。'
-            : '这些文件双方都改了：点「合并并解决冲突」，把冲突带进工作区后逐个处理。'))));
-    }
+    box.appendChild(el('div', 'g-conflict-sub', mergeOn
+      ? '双击文件（或点「合并…」）打开合并编辑器：上面看本地 / 远程，下面直接改结果；改完点「保存并标记已解决」。全部标记完点「完成合并」。'
+      : (preKind === 'local'
+        ? '这些文件本地改过、远程也改了。这里不再自动 stash（stash 恢复时撞车会丢代码）：先提交这些改动（或撤销掉），再点「更新」。'
+        : (preKind === 'staged'
+          ? '暂存区里有没提交的改动，git 合并会拿索引当旧树直接拒单。先提交或取消暂存，再点「更新」。'
+          : '这些文件双方都改过：点「合并并解决冲突」，冲突会原样留在工作区，用合并编辑器逐个解决。'))));
     var list = el('div', 'g-conflict-list');
-    if (mergeOn) {
-      (m.files || []).forEach(function (f) {
-        var row = el('div', 'g-cfrow');
-        var p = el('span', 'g-cfpath', f.path);
-        p.title = '双击直接看文件（冲突标记在里面）';
-        p.addEventListener('dblclick', function () { openWorkFile(f.path); });
-        row.appendChild(p);
-        row.appendChild(el('span', 'g-cftag is-err', '冲突'));
-        // 注意方向：普通合并冲突 ours=本地分支、theirs=远程；但 autostash 恢复撞车（kind=local）时
-        //   Git 的 ours 是「已合进来的上游」、theirs 才是「本地改动」，标签必须跟着换，否则取错版本。
+    rows.forEach(function (f) {
+      var row = el('div', 'g-cfrow');
+      var p = el('span', 'g-cfpath', f.path);
+      p.title = mergeOn ? '双击打开合并编辑器' : '双击看本地改动（diff）';
+      p.addEventListener('dblclick', function () { if (mergeOn) openConflictMerge(f.path); else openDiff(f.path); });
+      row.appendChild(p);
+      f.tags.forEach(function (t) { row.appendChild(el('span', 'g-cftag' + (f.err ? ' is-err' : ' is-warn'), t)); });
+      if (mergeOn) {
+        // 方向：普通合并冲突 ours = 本地分支、theirs = 远程合进来那份。
+        //   老版本 autostash 留下的「本地改动冲突」现场仍是反的，所以 kind=local 时对调。
         var localSide = kind === 'local' ? 'theirs' : 'ours';
         var remoteSide = kind === 'local' ? 'ours' : 'theirs';
-        [['本地版', localSide, kind === 'local' ? '用你本地未提交的那一份（git checkout --theirs；这一侧没有文件就是删除）' : '用当前分支这一份整份覆盖（git checkout --ours；这一侧没有文件就是删除）'],
-          ['远程版', remoteSide, kind === 'local' ? '用拉取合并后的版本（git checkout --ours；这一侧没有文件就是删除）' : '用远程合进来的那一份整份覆盖（git checkout --theirs；这一侧没有文件就是删除）']].forEach(function (s) {
+        var mg = el('button', 'g-mini is-primary', '合并…');
+        mg.title = '打开合并编辑器：逐块选本地 / 远程，或直接改结果（推荐）';
+        mg.addEventListener('click', function () { openConflictMerge(f.path); });
+        row.appendChild(mg);
+        [['本地版', localSide], ['远程版', remoteSide]].forEach(function (s) {
           var b = el('button', 'g-mini', s[0]);
-          b.title = s[2];
+          b.title = '整份用这一侧覆盖（' + (s[1] === 'ours' ? 'git checkout --ours' : 'git checkout --theirs') + '；这一侧没有文件就是删除）';
           b.addEventListener('click', function () { conflictTake(f.path, s[1], s[0]); });
           row.appendChild(b);
         });
-        var mk = el('button', 'g-mini', '标记已解决');
+        var mk = el('button', 'g-mini', '标记');
         mk.title = '文件已经改好 ⇒ git add；还有冲突的文件不能完成合并';
         mk.addEventListener('click', function () { conflictMark(f.path); });
         row.appendChild(mk);
-        row.addEventListener('contextmenu', function (e) { e.preventDefault(); e.stopPropagation(); openConflictFileMenu(f.path, e.clientX, e.clientY); });
-        list.appendChild(row);
-      });
-      if (!(m.files || []).length) list.appendChild(el('div', 'g-empty', kind === 'local'
-        ? '所有冲突都已标记解决，点「完成」收尾（本地改动留在工作区）'
-        : '所有冲突都已标记解决，点「完成合并」收尾'));
-    } else {
-      conflictPaths(pc).forEach(function (f) {
-        var row = el('div', 'g-cfrow');
-        var p = el('span', 'g-cfpath', f.path);
-        p.title = '双击看本地改动（diff）';
-        p.addEventListener('dblclick', function () { openDiff(f.path); });
-        row.appendChild(p);
-        f.tags.forEach(function (t) { row.appendChild(el('span', 'g-cftag' + (t === '双方都改了' ? ' is-err' : ' is-warn'), t)); });
-        row.addEventListener('contextmenu', function (e) { e.preventDefault(); e.stopPropagation(); openConflictFileMenu(f.path, e.clientX, e.clientY); });
-        list.appendChild(row);
-      });
-    }
+      }
+      row.addEventListener('contextmenu', function (e) { e.preventDefault(); e.stopPropagation(); openConflictFileMenu(f.path, e.clientX, e.clientY); });
+      list.appendChild(row);
+    });
+    if (mergeOn && !rows.length) list.appendChild(el('div', 'g-empty', '所有冲突都已标记解决，点「完成合并」收尾'));
     box.appendChild(list);
     var foot = el('div', 'g-conflict-f');
     if (mergeOn) {
@@ -1635,20 +1682,20 @@ renderers.git = function (body, meta) {
         foot.appendChild(abort);
       }
       var done = el('button', 'g-btn g-primary', kind === 'merge' ? '完成合并' : '完成');
-      done.title = kind === 'merge' ? '生成合并提交（autostash 会一起恢复；恢复撞车会再列出来）' : '冲突都解决后丢掉 autostash，本地改动留在工作区';
+      done.title = kind === 'merge' ? '所有冲突文件都标记解决后，生成合并提交' : '老版本留下的本地改动冲突收尾';
       done.addEventListener('click', conflictContinue);
       foot.appendChild(done);
     } else {
-      // 只有「本地有未提交/未跟踪文件」才需要先提交；纯提交级冲突（本地提交 vs 远程提交）直接走强合
-      if ((pc.dirtyHit || []).length || (pc.untrackedHit || []).length) {
+      // 挡住的两类：先提交；纯提交级冲突：把冲突带进工作区
+      if (preKind === 'local' || preKind === 'staged') {
         var bCommit = el('button', 'g-btn', '勾选这些文件去提交');
-        bCommit.title = '切到「全部」并勾上冲突文件；写提交信息 → Commit，再点「更新」';
+        bCommit.title = '切到「全部」并勾上这些文件；写提交信息 → Commit，再点「更新」';
         bCommit.addEventListener('click', function () { pickConflictFiles(pc); });
         foot.appendChild(bCommit);
       }
       if (pc.canForceMerge) {
         var force = el('button', 'g-btn g-primary', '合并并解决冲突');
-        force.title = '本地改动先自动暂存（merge --autostash），合并后再恢复；恢复撞车就留在工作区逐个解决，不丢改动';
+        force.title = '直接合并（不动 stash）：冲突会留在工作区，用合并编辑器逐个解决';
         force.addEventListener('click', function () { pullConflict = null; doPull('merge', true); });
         foot.appendChild(force);
       }
@@ -2191,7 +2238,11 @@ renderers.git = function (body, meta) {
     });
     menu.appendChild(el('div', 'g-menu-sep'));
     item('设为不参与提交…', function () { openFileSkip(c); }, false, '选「仅这个文件」或「整个目录」');
-    openMenuAtPoint(x, y, 230, 210);
+    // 删除放最后（危险项沉底）：只对磁盘上的文件有效；已经「D」的文件没得删
+    menu.appendChild(el('div', 'g-menu-sep'));
+    item('删除文件…', function () { deleteRepoFile(c.path); }, stLetter(c.code) === 'D',
+      stLetter(c.code) === 'D' ? '工作区里已经没有这个文件了' : '移到系统回收站，可从回收站恢复');
+    openMenuAtPoint(x, y, 230, 250);
   }
   // 历史详情里单个文件的右键菜单：定位到目录 / 复制路径 / 看这次提交的改动。
   function openDetailFileMenu(f, hash, x, y) {
@@ -2206,8 +2257,10 @@ renderers.git = function (body, meta) {
     item('定位到文件目录', function () { revealRepoFile(f.path); }, false, '资源管理器打开这个文件所在目录并选中它');
     item('复制路径', function () { copyText(f.path); });
     menu.appendChild(el('div', 'g-menu-sep'));
-    item('看这次提交里的改动', function () { openCommitFile(hash, f.path); });
-    openMenuAtPoint(x, y, 220, 150);
+    item('看这次提交里的改动', function () { openCommitFile(hash, f.path); }, false, '左右两栏：左边第一父提交、右边这次提交');
+    item('看改动（单栏补丁）', function () { openCommitFileText(hash, f.path); }, false, '习惯 unified 补丁的人用这条');
+    item('与工作区比较', function () { openCommitWorktree(hash, f.path); }, false, '左边这次提交、右边磁盘上现在的内容');
+    openMenuAtPoint(x, y, 240, 180);
   }
   // 冲突卡里单个文件的右键菜单：定位到目录 / 复制路径 / 看内容或 diff。
   function openConflictFileMenu(path, x, y) {
@@ -2682,9 +2735,14 @@ renderers.git = function (body, meta) {
   liveTimer = setInterval(function () { if (!dead) liveTick(false); }, 2000);
   slowTimer = setInterval(function () { if (!dead) liveTick(true); }, 20000);
 
+  // 预览面板里的合并编辑器「保存并标记已解决」之后调这个：立刻重读，不用等 2 秒的自动刷新
+  function extReload() { if (!dead) load(); }
+  window.__kunGitReload = extReload;
+
   load();
   return function () {
     dead = true;
+    if (window.__kunGitReload === extReload) { try { delete window.__kunGitReload; } catch (e) { window.__kunGitReload = null; } }
     if (liveTimer) { clearInterval(liveTimer); liveTimer = 0; }
     if (slowTimer) { clearInterval(slowTimer); slowTimer = 0; }
     // 进行中的「更新 / 获取」计时器也要停：场景切走后面板已经销毁，秒数没人看（别让 timer 泄漏）

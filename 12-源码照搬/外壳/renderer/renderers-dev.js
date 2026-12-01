@@ -12,6 +12,10 @@
 renderers.radar = (body) => { body.classList.add('radar-panel'); return makeRadar(body); };
 
 // ============ 程序开发 · 项目下拉（2026-11-11）============
+// 2026-12-01 状态：**默认不再挂**。用户口径「对话窗口自己就能切目录（引擎原生工作区选择），
+//   壳再做一个项目按钮是重复入口」。面板 json 里写 `projectSwitch: true` 才会挂回来；
+//   「接入新项目」已收到 工作台控制台 → 功能台 → 项目 组。
+// 原设计意图（留档）：
 // 为什么需要它：AI 面板钉死一条会话（= 一个项目），面板里又把引擎侧栏藏了 ⇒ 换项目在界面上没有任何入口。
 // 实现要点（第二版）：**不用原生 <select>**。原生下拉是系统弹窗，紧挨着一个 <webview>，切换项目后
 //   guest 抢焦点会把弹窗顶掉，表现为"点了下拉一闪就没了"（用户实测）。现在改成自绘菜单：挂在 body 上、
@@ -1235,7 +1239,18 @@ renderers.harness = (body, meta, head) => {
   //   0.2.2 的 AppFrame 根只有一个 CSS Module 类（`css.frame`），所以用 `[class*="frame"]` 收窄，
   //   不再用裸 `[style*=...]` —— 那会误伤页面里别的内联 grid（composer 等处），把它们也压成单列造成重叠。
   //   CSS 这半边只作 JS 没跑起来时的兜底；精确纠正在下面 HARNESS_FIX_JS 的 fix() 里（按 chat-flow 定位 center）。
-  const HARNESS_CHAT_CSS = [
+  // 2026-12-01（用户反馈：点左上「会话列表」开关只灰一层、列表不出来）：
+  //   引擎侧栏是 grid 第 1 列；面板窄时点开关走的是「抽屉」（遮罩 + 覆盖层）。
+  //   此前无条件 `display:none` 侧栏 + 把 grid 压成单列 ⇒ 遮罩出来了、列表被我们压掉，看着就是 bug。
+  //   现在**默认全放开**（`nativeSidebar:false` 才回到「只显示聊天框」的老样子）：
+  //   左侧会话列表 / 目录切换都交给引擎自己，壳不再假装这块不存在。
+  const NATIVE_SIDE = !(meta && meta.nativeSidebar === false);
+  const HARNESS_CHAT_CSS = NATIVE_SIDE ? [
+    // 只收右侧详情列与宽度拖条；左侧留给引擎自己（会话列表 / 项目切换都在里面）
+    '[class*="frame"][style*="grid-template-columns"] [class*="rightbarCol"], [class*="frame"][style*="grid-template-columns"] [data-side="details"] { display: none !important; }',
+    '[class*="frame"][style*="grid-template-columns"] [data-width-handle] { display: none !important; }',
+    HARNESS_WIDE_CSS
+  ].join('\n') : [
     '[class*="frame"][style*="grid-template-columns"] { grid-template-columns: minmax(0, 1fr) !important; }',
     '[class*="frame"][style*="grid-template-columns"] > * { grid-column: 1 / -1 !important; }',
     // 侧栏 / 详情列：0.2.2 用 CSS Module 的 sidebarCol / rightbarCol（`data-side` 只在宽度拖条上），
@@ -1774,7 +1789,11 @@ renderers.harness = (body, meta, head) => {
       return out;
     };
     let tries = 0;
+    // 2026-12-01（原生侧栏放开）：钉上过一次就放手 —— 之后用户用左侧会话列表自己切，
+    //   不能再被脚本拉回 json 绑的那条（只有页面重载 / 换绑会话才会重新钉）。
+    let pinDone = false;
     const clickItem = () => {
+      if (pinDone) return;
       // 隐藏场景（缓存里没在看的 stage）不折腾：钉会话只对看得见的面板有意义
       if (window.__kunActive === false) return;
       // 1. 用户正在本面板输入时不碰侧栏：下面的 doClick 是合成 pointerdown/mousedown/click
@@ -1796,6 +1815,7 @@ renderers.harness = (body, meta, head) => {
       //   下面这个存储值只用于状态小字；写键之前要跟它比一次（见 ⓪）。
       const storedNow = (() => { try { const s = readSel(); return (s && s.sessionId) ? String(s.sessionId) : ''; } catch (e) { return ''; } })();
       if (titlePinned()) {            // 已在这个会话上 → 不再点击、不再折腾侧栏
+        pinDone = true;               // 后续用户手动切换不再干预
         // 到位后把"这次钉住的精确标题"记下来（DOM 里没有会话 id，标题就是钥匙）：
         // 以后先按这条标题找，会话列表顺序/分组折叠变化都不会再找错。
         try {
@@ -1970,62 +1990,71 @@ renderers.harness = (body, meta, head) => {
       // 会话列铺满（三重法的 ①+②，见文件上方「会话列铺满」那段实测说明）：每次 fix 都重算一次，
       // React 重渲染把 max-width 顶回去也能在一秒内纠回来；顺带把实测宽度留给下面的诊断。
       try { WIDE = ${HARNESS_WIDE_PIN_JS}; } catch (e) { wbWarn(e) }
-      // 单轨道：配合下方结构隐藏，仅剩的中心列占满整个框架
-      setIf(f, 'grid-template-columns', 'minmax(0, 1fr)', true);
-      // ★列定义与子元素定位成对改★（2026-11-26 修）：0.2.2 的 AppFrame 三列是显式定位
-      //   （.centerCol 写死 grid-column:2）。只压列定义时，它的 grid-column:2 会创建一条
-      //   隐式 auto 列 —— 宽度由内容决定，会话列就塌成 ~380px 并贴到右边（用户截图那个形态）。
-      //   这里把所有直接子元素归到第 1 列，中间列才真正吃满 1fr。幂等，每轮 fix 都重写一遍。
-      {
-        const fk = f.children;
-        for (let i = 0; i < fk.length; i++) setIf(fk[i], 'grid-column', '1 / -1', true);
-      }
-      // 结构法：定位中心列（含聊天流/会话），隐藏框架其余非定位子元素（侧栏列/详情列）
-      let center = null;
+      // 2026-12-01 nativeSidebar：不压列定义、不做结构隐藏 —— 引擎三列原样，
+      //   左侧会话列表（窄面板下是抽屉）才能真的展开；只保留下面的顶栏清理与铺满。
+      const NATIVE_SIDE = ${JSON.stringify(NATIVE_SIDE)};
       const flow = f.querySelector('[data-chat-flow]') || f.querySelector('[data-phase]');
-      if (flow) {
-        let n = flow;
-        while (n && n.parentElement && n.parentElement !== f) n = n.parentElement;
-        if (n && n.parentElement === f) center = n;
+      if (!NATIVE_SIDE) {
+        // 单轨道：配合下方结构隐藏，仅剩的中心列占满整个框架
+        setIf(f, 'grid-template-columns', 'minmax(0, 1fr)', true);
+        // ★列定义与子元素定位成对改★（2026-11-26 修）：0.2.2 的 AppFrame 三列是显式定位
+        //   （.centerCol 写死 grid-column:2）。只压列定义时，它的 grid-column:2 会创建一条
+        //   隐式 auto 列 —— 宽度由内容决定，会话列就塌成 ~380px 并贴到右边（用户截图那个形态）。
+        //   这里把所有直接子元素归到第 1 列，中间列才真正吃满 1fr。幂等，每轮 fix 都重写一遍。
+        {
+          const fk = f.children;
+          for (let i = 0; i < fk.length; i++) setIf(fk[i], 'grid-column', '1 / -1', true);
+        }
+        // 结构法：定位中心列（含聊天流/会话），隐藏框架其余非定位子元素（侧栏列/详情列）
+        let center = null;
+        if (flow) {
+          let n = flow;
+          while (n && n.parentElement && n.parentElement !== f) n = n.parentElement;
+          if (n && n.parentElement === f) center = n;
+        }
+        // 保护：中心列未定位到就不做结构隐藏，避免整面板空白
+        if (center) {
+          const kids = f.children;
+          for (let i = 0; i < kids.length; i++) {
+            const c = kids[i];
+            if (c === center) continue;
+            let pos = 'static';
+            try { pos = getComputedStyle(c).position; } catch (e) { wbWarn(e) }
+            if (pos === 'absolute') continue;
+            setIf(c, 'display', 'none', true);
+          }
+        }
+        f.querySelectorAll('[data-side="sidebar"], [data-side="details"], [data-width-handle]').forEach(function (h) {
+          setIf(h, 'display', 'none', true);
+        });
       }
-      // 保护：中心列未定位到就不做结构隐藏，避免整面板空白
-      if (center) {
-        const kids = f.children;
-        for (let i = 0; i < kids.length; i++) {
-          const c = kids[i];
-          if (c === center) continue;
-          let pos = 'static';
-          try { pos = getComputedStyle(c).position; } catch (e) { wbWarn(e) }
-          if (pos === 'absolute') continue;
-          setIf(c, 'display', 'none', true);
-        }
-      }
-      f.querySelectorAll('[data-side="sidebar"], [data-side="details"], [data-width-handle]').forEach(function (h) {
-        setIf(h, 'display', 'none', true);
-      });
-      f.querySelectorAll('[data-phase]').forEach(function (r) {
-        // ⚠ 这里以前还有一行「r.style.setProperty('--dsh-chat-content-width','100%','important')」，
-        //   2026-09-20 第三波删掉：本版 [data-phase] 是连接状态小圆点按钮，不是会话相位容器，
-        //   写在上面的宽度变量压根到不了会话列（实测列仍被 clamp 到 887px）。宽度改由
-        //   文件上方 HARNESS_WIDE_PIN_JS 直接盖 [data-chat-flow] / [data-composer-card] 的 max-width
-        //   并沿祖先链压变量——**不再依赖 [data-phase] 这个会跟着版本漂移的锚点**。
-        // 隐藏不含聊天流的子元素（即会话顶栏；body 含 [data-chat-flow]，保留）
-        const kids = r.children;
-        let hasFlow = false;
-        for (let j = 0; j < kids.length; j++) {
-          if (kids[j].querySelector('[data-chat-flow]')) { hasFlow = true; break; }
-        }
-        if (!hasFlow) return;
-        for (let j = 0; j < kids.length; j++) {
-          const c = kids[j];
-          if (c.querySelector('[data-chat-flow]')) continue;
-          setIf(c, 'display', 'none', true);
-        }
-      });
-      if (flow) {
-        const sc = flow.parentElement;
-        if (sc && sc.firstElementChild && sc.firstElementChild !== flow) {
-          setIf(sc.firstElementChild, 'display', 'none', true);
+      // 会话顶栏 / 顶部工具条的清理只对「只显示聊天框」的老模式有意义；
+      // native 下顶栏里有会话名与侧栏开关，藏了就没入口（2026-12-01）。
+      if (!NATIVE_SIDE) {
+        f.querySelectorAll('[data-phase]').forEach(function (r) {
+          // ⚠ 这里以前还有一行「r.style.setProperty('--dsh-chat-content-width','100%','important')」，
+          //   2026-09-20 第三波删掉：本版 [data-phase] 是连接状态小圆点按钮，不是会话相位容器，
+          //   写在上面的宽度变量压根到不了会话列（实测列仍被 clamp 到 887px）。宽度改由
+          //   文件上方 HARNESS_WIDE_PIN_JS 直接盖 [data-chat-flow] / [data-composer-card] 的 max-width
+          //   并沿祖先链压变量——**不再依赖 [data-phase] 这个会跟着版本漂移的锚点**。
+          // 隐藏不含聊天流的子元素（即会话顶栏；body 含 [data-chat-flow]，保留）
+          const kids = r.children;
+          let hasFlow = false;
+          for (let j = 0; j < kids.length; j++) {
+            if (kids[j].querySelector('[data-chat-flow]')) { hasFlow = true; break; }
+          }
+          if (!hasFlow) return;
+          for (let j = 0; j < kids.length; j++) {
+            const c = kids[j];
+            if (c.querySelector('[data-chat-flow]')) continue;
+            setIf(c, 'display', 'none', true);
+          }
+        });
+        if (flow) {
+          const sc = flow.parentElement;
+          if (sc && sc.firstElementChild && sc.firstElementChild !== flow) {
+            setIf(sc.firstElementChild, 'display', 'none', true);
+          }
         }
       }
       return true;

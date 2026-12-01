@@ -112,6 +112,16 @@ renderers['file'] = (body, meta, head) => {
     if (ms && txt) setTimeout(function () { if (!disposed && tip.textContent === txt) { tip.textContent = ''; tip.style.display = 'none'; } }, ms);
   };
 
+  // 右键菜单全场只留一个：两个栏（本地 / 云端）各画各的，但换栏 / 换场景先收掉上一个。
+  //   具体的菜单内容在 makePane 里（要读那一栏的 state / load，不能放外面）。
+  var ctxLive = null;
+  var closeAnyCtx = function () {
+    if (!ctxLive) return;
+    var c = ctxLive;
+    ctxLive = null;
+    try { c.close(); } catch (e) { wbWarn(e) }
+  };
+
   body.classList.add('oa-file');
   var tip = mk('div', 'oa-file-tip', '');
   tip.style.display = 'none';
@@ -185,6 +195,92 @@ renderers['file'] = (body, meta, head) => {
     // want：外部（Git 面板）要求「定位到某个文件」时记完整路径；父目录加载完后由 applyLocated 选中并滚到可见
     var state = { root: '', atDrives: false, showIgnored: false, want: '' };
     var wantTimer = 0;
+
+    // ★2026-12-01★ 行右键菜单：打开 / 在资源管理器显示 / 复制路径 / 删除（进回收站）
+    // 为什么自己画浮层：行是 div，系统菜单只认原生元素；自己画才能跟主题一致，也能给危险项单独分隔。
+    // ⛔ 只在本地栏挂（云端没有回收站）；删除一律走 app.trashPath，失败就报错，绝不退化成永久删除。
+    var ctxEl = null;
+    var ctxClose = function () {
+      if (ctxEl && ctxEl.parentNode) ctxEl.parentNode.removeChild(ctxEl);
+      ctxEl = null;
+      document.removeEventListener('mousedown', ctxOut, true);
+      document.removeEventListener('keydown', ctxEsc, true);
+      if (ctxLive && ctxLive.close === ctxClose) ctxLive = null;
+    };
+    var ctxOut = function (ev) { if (ctxEl && !ctxEl.contains(ev.target)) ctxClose(); };
+    var ctxEsc = function (ev) { if (ev.key === 'Escape') { ev.stopPropagation(); ctxClose(); } };
+    var ctxRow = function (label, fn) {
+      var it = mk('div', 'oa-file-menu-item', label);
+      it.addEventListener('click', function () { ctxClose(); fn(); });
+      return it;
+    };
+    // 删除：两步确认 → 主进程进回收站（可恢复）→ 刷新这一栏
+    var askDelete = function (full, isDir, name) {
+      var what = isDir ? '文件夹' : '文件';
+      var ask = (typeof window.__wbConfirm === 'function')
+        ? window.__wbConfirm({
+          kind: 'warn', icon: 'trash', title: '删除' + what,
+          message: name + '\n' + full + '\n\n会移到系统回收站，可以从回收站恢复；不会直接永久删除。',
+          points: isDir ? ['连同这个文件夹里的所有内容一起移到回收站'] : [],
+          okText: '移到回收站', cancelText: '取消'
+        })
+        : Promise.resolve(window.confirm('删除' + what + '？\n' + full + '\n\n会移到系统回收站（可恢复）。'));
+      Promise.resolve(ask).then(function (yes) {
+        if (!yes || disposed) return;
+        var A = (window.app && window.app.app) || {};
+        if (!A.trashPath) { showTip('这次启动的界面还没有删除能力 ⇒ 重启一次工作台', 5000); return; }
+        Promise.resolve(A.trashPath(full)).then(function (r) {
+          if (disposed) return;
+          if (!r || r.ok === false) { showTip('删除失败：' + ((r && r.err) || '未知原因'), 6000); return; }
+          showTip('已移到回收站：' + name, 3200);
+          // 删的正是当前所在目录（或它的下级）⇒ 退到还活着的那一层；其余情况原地刷新
+          var gone = normWin(full), cur = normWin(state.root);
+          if (cur.toLowerCase().indexOf(gone.toLowerCase()) === 0) load(gone.replace(/\\[^\\]+$/, '') || nicePath(LOCAL_ROOT));
+          else load(state.root || nicePath(LOCAL_ROOT));
+        }).catch(function (e) { wbWarn(e); showTip('删除失败：' + ((e && e.message) || e), 6000); });
+      });
+    };
+    var openCtxMenu = function (ev, full, isDir, name) {
+      ev.preventDefault(); ev.stopPropagation();
+      closeAnyCtx();
+      var box = mk('div', 'oa-file-menu');
+      box.appendChild(ctxRow(isDir ? '打开这一层' : '预览', function () {
+        if (isDir) { load(full); return; }
+        if (!previewTo(full, name)) showTip('这个场景没有预览面板；双击看大图 / 视频', 3200);
+      }));
+      box.appendChild(ctxRow('在资源管理器里显示', function () {
+        var A = (window.app && window.app.app) || {};
+        if (!A.revealPath) { showTip('这次启动的界面还没有定位能力 ⇒ 重启一次工作台', 5000); return; }
+        Promise.resolve(A.revealPath(full)).then(function (r) {
+          if (r && r.ok === false) showTip('定位失败：' + (r.err || ''), 5000);
+        }).catch(function (e) { wbWarn(e); });
+      }));
+      box.appendChild(ctxRow('复制路径', function () {
+        var done = false;
+        try { navigator.clipboard.writeText(nicePath(full)); done = true; } catch (e) { wbWarn(e) }
+        if (!done) { showTip('复制失败：剪贴板不可用', 4000); return; }
+        showTip('✓ 已复制：' + nicePath(full), 2200);
+      }));
+      box.appendChild(mk('div', 'oa-file-menu-sep'));
+      box.appendChild(ctxRow('删除' + (isDir ? '文件夹' : '文件') + '…', function () { askDelete(full, isDir, name); }));
+      document.body.appendChild(box);
+      // 贴着鼠标弹；右下贴边时翻到鼠标左侧 / 上方（菜单不滚动，宁可翻过去）
+      var w = box.offsetWidth, h = box.offsetHeight;
+      var winW = window.innerWidth || 1200, winH = window.innerHeight || 800;
+      var x = ev.clientX, y = ev.clientY;
+      if (x + w + 8 > winW) x = Math.max(8, x - w);
+      if (y + h + 8 > winH) y = Math.max(8, winH - h - 8);
+      box.style.left = Math.round(x) + 'px';
+      box.style.top = Math.round(y) + 'px';
+      ctxEl = box;
+      ctxLive = { close: ctxClose };
+      // 下一拍再挂监听：否则这一次 contextmenu 自己就把菜单关掉了
+      setTimeout(function () {
+        if (!ctxEl) return;
+        document.addEventListener('mousedown', ctxOut, true);
+        document.addEventListener('keydown', ctxEsc, true);
+      }, 0);
+    };
     // ★2026-11-24★ 树形文件列表（场景 json 写 "tree": true）：目录不再"进一层换一整屏"，
     //   而是作为可展开节点留在原树里；点击文件夹 = 展开/收起，点文件 = 预览。
     var treeMode = isLocal && !!(meta && meta.tree);
@@ -458,6 +554,13 @@ renderers['file'] = (body, meta, head) => {
       row.title = it.isDir
         ? label + '\n单击展开 / 收起，双击确保展开（不会切走当前目录）'
         : label + (isLocal ? '\n单击在预览面板里看；双击看大图 / 视频' : '\n双击打开');
+      // 右键 = 选中这一行 + 出菜单（选中态跟单击一致，用户看得出操作的是哪个）
+      if (isLocal) {
+        row.addEventListener('contextmenu', function (ev) {
+          treeSelectRow(row);
+          openCtxMenu(ev, full, !!it.isDir, label);
+        });
+      }
       item.appendChild(row);
 
       if (it.isDir) {
@@ -638,6 +741,13 @@ renderers['file'] = (body, meta, head) => {
             card.classList.add('sel');
             if (isLocal) previewTo(full, it.name);          // ★ 单击缩略图 ⇒ 预览面板里摊开（图片/视频）
           });
+          if (isLocal) {
+            card.addEventListener('contextmenu', function (ev) {
+              Array.prototype.forEach.call(list.querySelectorAll('.oa-thumb.sel'), function (r) { r.classList.remove('sel'); });
+              card.classList.add('sel');
+              openCtxMenu(ev, full, false, it.name);
+            });
+          }
           card.addEventListener('dblclick', function () {
             if (isVideo) {
               if (isLocal) bigVideo(fileUrl(full), it.name, full);   // 面板里直接播
@@ -696,6 +806,13 @@ renderers['file'] = (body, meta, head) => {
             previewTo((state.root || '').replace(/[\\/]+$/, '') + '\\' + it.name, it.name);
           }
         });
+        if (isLocal) {
+          row.addEventListener('contextmenu', function (ev) {
+            Array.prototype.forEach.call(list.querySelectorAll('.oa-file-row.sel'), function (r) { r.classList.remove('sel'); });
+            row.classList.add('sel');
+            openCtxMenu(ev, rowFull, !!it.isDir, it.name);
+          });
+        }
         row.addEventListener('dblclick', function () {
           if (it.isDir) { onEnter(it); return; }
           if (IMG_RE.test(it.name) && K.image) {
@@ -958,6 +1075,7 @@ renderers['file'] = (body, meta, head) => {
 
   return function () {
     disposed = true;
+    closeAnyCtx();          // 右键菜单挂在 body 上，面板换场景时要跟着收走
     try {
       var id2 = String((meta && meta.id) || '');
       if (window.__kunFiles && window.__kunFiles[id2]) delete window.__kunFiles[id2];

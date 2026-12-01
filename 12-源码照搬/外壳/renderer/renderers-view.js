@@ -219,6 +219,8 @@ renderers.view = (body, meta, head) => {
     if (cur.url && !cur.path) { statusEl.textContent = cur.url; return; }
     if (cur.kind === 'dir') { statusEl.textContent = '文件夹 · ' + cur.path; return; }
     if (cur.kind === 'diff') { statusEl.textContent = cur.path + (cur.size ? '  ·  ' + fmtSize(cur.size) : '') + '  ·  只读 diff'; return; }
+    if (cur.kind === 'diff2') { statusEl.textContent = cur.path + '  ·  左右两栏 · 只读'; return; }
+    if (cur.kind === 'merge') { statusEl.textContent = cur.path + (cur.dirty ? '  ·  ● 有改动没保存' : '  ·  冲突合并编辑器'); return; }
     if (cur.kind === 'opaque') { statusEl.textContent = cur.path; return; }   // 二进制/封装类：只印路径，别写"已保存"（★2026-10-13）
     const bits = [cur.path];
     if (cur.size) bits.push(fmtSize(cur.size));
@@ -235,8 +237,12 @@ renderers.view = (body, meta, head) => {
     // 并进标题行时，空状态的「预览」跟面板标题重复 ⇒ 留空（标题行写的就是「预览」）
     nameEl.textContent = (HEADMODE && label === HOME) ? '' : label;
     nameEl.title = cur.path || cur.url || cur.note || '';
-    if (cur.kind === 'dir') iconEl.textContent = '📁'; else iconEl.textContent = cur.kind === 'image' ? '🖼' : (cur.kind === 'video' ? '🎞' : (cur.kind === 'audio' ? '🔊'
-      : (cur.kind === 'web' ? '🌐' : (cur.kind === 'preset' ? '📋' : (cur.kind === 'text' ? '✎' : (cur.kind === 'diff' ? '±' : (cur.kind === 'office' ? '📘' : (cur.kind === 'opaque' ? '📦' : '👁'))))))));
+    // 图标按 kind 查表（层层三元早在加 diff2 / merge 时就数不清括号了）
+    const KIND_ICON = {
+      dir: '📁', image: '🖼', video: '🎞', audio: '🔊', web: '🌐', preset: '📋', text: '✎',
+      diff: '±', diff2: '⇋', merge: '⇄', office: '📘', opaque: '📦'
+    };
+    iconEl.textContent = KIND_ICON[cur.kind] || '👁';
     const isText = cur.kind === 'text' && !!cur.path;
     const webish = cur.kind === 'web';
     const isDir = cur.kind === 'dir';
@@ -859,6 +865,292 @@ renderers.view = (body, meta, head) => {
     paint();
     say(lines.length + ' 行 · 只读 diff（绿 = 新增，红 = 删除，蓝 = 位置块）', '', 6000);
   }
+
+  /* ══════════════ 两栏 diff（2026-12-01 宿主：「C，像 IDEA 那样左右两栏」）══════════════
+     数据来自 main.js 的 kun:git:diff2 —— 只回 git 算好的补丁（--unified=3），排版在这儿做：
+     把 hunk 里的 - 段 / + 段按行配对成「左旧 | 右新」，两个 hunk 之间的未改动区折叠成一条说明。
+     为什么不自算行级 diff：git 已经算过一遍，前端再算会和 git 的判定打架；而且大文件会卡死。 */
+  // 补丁 → 行模型。row.type：ctx 未改 / mod 两侧都变 / del 只在左 / add 只在右 / gap 折叠
+  function parsePatchRows(patch) {
+    const lines = String(patch || '').split(/\r?\n/);
+    const rows = [];
+    let i = 0;
+    while (i < lines.length && !/^@@/.test(lines[i])) i++;      // 跳过 diff --git / index / --- / +++
+    let lastOld = 0;
+    while (i < lines.length) {
+      const m = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(lines[i]);
+      if (!m) { i++; continue; }
+      const oldStart = Number(m[1]);
+      if (oldStart - 1 > lastOld) rows.push({ type: 'gap', count: oldStart - 1 - lastOld });
+      let o = oldStart, n = Number(m[3]);
+      i++;
+      const del = [], add = [];
+      const flush = () => {
+        const k = Math.max(del.length, add.length);
+        for (let j = 0; j < k; j++) {
+          const d = del[j], a = add[j];
+          rows.push({
+            type: d && a ? 'mod' : (d ? 'del' : 'add'),
+            oldNo: d ? d.no : 0, left: d ? d.t : '',
+            newNo: a ? a.no : 0, right: a ? a.t : ''
+          });
+        }
+        del.length = 0; add.length = 0;
+      };
+      while (i < lines.length && !/^@@/.test(lines[i])) {
+        const L = lines[i];
+        if (L === '' || L.charAt(0) === '\\') { i++; continue; }   // 末尾空行 / "\ No newline"
+        if (L.charAt(0) === '+') { add.push({ no: n++, t: L.slice(1) }); i++; continue; }
+        if (L.charAt(0) === '-') { del.push({ no: o++, t: L.slice(1) }); i++; continue; }
+        flush();
+        rows.push({ type: 'ctx', oldNo: o++, left: L.slice(1), newNo: n++, right: L.slice(1) });
+        i++;
+      }
+      flush();
+      lastOld = o - 1;
+    }
+    return rows;
+  }
+  async function openDiff2(p, o) {
+    const pl = (o && o.payload) || {};
+    const host = shell('view-d2');
+    const headEl = el('div', 'd2-head');
+    headEl.appendChild(el('span', 'd2-file', pl.file || (p ? flowPathParts(p).file : '')));
+    const metaEl = el('span', 'd2-meta', '读取中…');
+    headEl.appendChild(metaEl);
+    const acts = el('div', 'd2-acts');
+    const bPrev = el('button', 'd2-nav', '↑ 上一处');
+    const bNext = el('button', 'd2-nav', '↓ 下一处');
+    acts.appendChild(bPrev); acts.appendChild(bNext);
+    headEl.appendChild(acts);
+    host.appendChild(headEl);
+    const bodyEl = el('div', 'd2-body');
+    host.appendChild(bodyEl);
+    bodyEl.appendChild(el('div', 'd2-note', '正在取两个版本…'));
+    const g = window.app && window.app.git;
+    if (!g || !g.diff2) { bodyEl.innerHTML = ''; bodyEl.appendChild(el('div', 'd2-note', '这次启动的界面还没有两栏 diff 能力 ⇒ 重启一次工作台')); return; }
+    let r = null;
+    try { r = await g.diff2(pl.repo || '', pl.file || p || '', { hash: pl.hash || '', where: pl.where || 'commit' }); }
+    catch (e) { r = { ok: false, err: String((e && e.message) || e) }; }
+    if (disposed || cur.kind !== 'diff2') return;
+    bodyEl.innerHTML = '';
+    if (!r || !r.ok) { bodyEl.appendChild(el('div', 'd2-note', '✗ ' + ((r && r.err) || '取不到两栏 diff'))); return; }
+    metaEl.textContent = r.leftLabel + '  ↔  ' + r.rightLabel + (r.where === 'worktree' ? '（与磁盘比）' : '（相邻两版）');
+    if (r.binary) { bodyEl.appendChild(el('div', 'd2-note', '二进制文件，没有行级差异（要用系统程序看内容）。')); return; }
+    const rows = parsePatchRows(r.patch);
+    if (!rows.length) { bodyEl.appendChild(el('div', 'd2-note', '两个版本内容相同（可能只是重命名 / 权限变化）。')); return; }
+    // 统计与渲染
+    let adds = 0, dels = 0;
+    const frag = document.createDocumentFragment();
+    rows.forEach((row) => {
+      if (row.type === 'gap') {
+        frag.appendChild(el('div', 'd2-gap', '⋯ ' + row.count + ' 行未改动 ⋯'));
+        return;
+      }
+      const line = el('div', 'd2-row' + (row.type === 'ctx' ? '' : ' is-chg') + ' is-' + row.type);
+      line.appendChild(el('span', 'd2-no', row.oldNo ? String(row.oldNo) : ''));
+      line.appendChild(el('span', 'd2-c d2-l' + (row.oldNo ? '' : ' is-empty'), row.left === '' ? ' ' : row.left));
+      line.appendChild(el('span', 'd2-no', row.newNo ? String(row.newNo) : ''));
+      line.appendChild(el('span', 'd2-c d2-r' + (row.newNo ? '' : ' is-empty'), row.right === '' ? ' ' : row.right));
+      if (row.type === 'add') adds++;
+      else if (row.type === 'del') dels++;
+      else if (row.type === 'mod') { adds++; dels++; }
+      frag.appendChild(line);
+    });
+    bodyEl.appendChild(frag);
+    metaEl.textContent += '  ·  +' + adds + ' −' + dels;
+    // 上/下一处：只在改动行之间跳，滚到视口中间
+    let at = -1;
+    const jump = (delta) => {
+      const list = bodyEl.querySelectorAll('.d2-row.is-chg');
+      if (!list.length) return;
+      at = Math.max(0, Math.min(list.length - 1, at + delta));
+      const node = list[at];
+      const top = node.offsetTop - bodyEl.clientHeight / 3;
+      bodyEl.scrollTop = Math.max(0, top);
+      Array.prototype.forEach.call(bodyEl.querySelectorAll('.d2-row.is-hit'), (x) => x.classList.remove('is-hit'));
+      node.classList.add('is-hit');
+    };
+    bPrev.addEventListener('click', () => jump(-1));
+    bNext.addEventListener('click', () => jump(1));
+    cur.dirty = false;
+    cur.size = r.bytes || 0;
+    paint();
+    say(rows.length + ' 行 · 左 = ' + r.leftLabel + '，右 = ' + r.rightLabel, '', 6000);
+  }
+
+  /* ══════════════ 冲突合并编辑器（2026-12-01 宿主：选文件 → 手动解决 → 继续合并）══════════════
+     参考 IDEA 的 Merge 对话框，但按面板宽度做了取舍：
+     · 上方 = 当前冲突块的「本地版 / 远程版」对照（跟着光标走，不用横向拖三条竖栏）；
+     · 下方 = 结果编辑器（全文可改），冲突标记就在里面，用本地 / 用远程 / 都保留 三个键按块替换；
+     · 保存并标记 = 写盘 + git add；全部文件标记完，回 Git 面板点「完成合并」。
+     ⛔ 不再用 stash 中转：冲突现场就是工作区里的文件 + 索引三份，编辑器直接改这一份。 */
+  function parseConflicts(text) {
+    const s = String(text || '');
+    const lines = s.split('\n');
+    const offs = [];
+    let acc = 0;
+    lines.forEach((L) => { offs.push(acc); acc += L.length + 1; });
+    const blocks = [];
+    let i = 0;
+    while (i < lines.length) {
+      if (!/^<{7}( |$)/.test(lines[i])) { i++; continue; }
+      const start = offs[i];
+      const ours = [];
+      let j = i + 1;
+      while (j < lines.length && !/^={7}$/.test(lines[j]) && !/^\|{7}( |$)/.test(lines[j])) { ours.push(lines[j]); j++; }
+      let base = null;
+      if (j < lines.length && /^\|{7}( |$)/.test(lines[j])) {
+        base = []; j++;
+        while (j < lines.length && !/^={7}$/.test(lines[j])) { base.push(lines[j]); j++; }
+      }
+      if (j >= lines.length) break;
+      j++;                                        // =======
+      const theirs = [];
+      while (j < lines.length && !/^>{7}( |$)/.test(lines[j])) { theirs.push(lines[j]); j++; }
+      if (j >= lines.length) break;
+      blocks.push({ start: start, end: offs[j] + lines[j].length + (j < lines.length - 1 ? 1 : 0), ours: ours, base: base, theirs: theirs });
+      i = j + 1;
+    }
+    return blocks;
+  }
+  function mergeBlockAt(blocks, pos) {
+    for (let i = 0; i < blocks.length; i++) if (pos >= blocks[i].start && pos <= blocks[i].end) return i;
+    for (let i = 0; i < blocks.length; i++) if (blocks[i].start > pos) return i;
+    return blocks.length - 1;
+  }
+  async function openMerge(p, o) {
+    const pl = (o && o.payload) || {};
+    const repo = String(pl.repo || '');
+    const file = String(pl.file || '');
+    const host = shell('view-merge');
+    host.appendChild(el('div', 'mg-note', '正在读冲突文件…'));
+    const g = window.app && window.app.git;
+    if (!g || !g.conflictDetail) { host.innerHTML = ''; host.appendChild(el('div', 'mg-note', '这次启动的界面还没有合并编辑器能力 ⇒ 重启一次工作台')); return; }
+    let r = null;
+    try { r = await g.conflictDetail(repo, file); } catch (e) { r = { ok: false, err: String((e && e.message) || e) }; }
+    if (disposed || cur.kind !== 'merge') return;
+    if (!r || !r.ok) { host.innerHTML = ''; host.appendChild(el('div', 'mg-note', '✗ ' + ((r && r.err) || '读不到冲突文件'))); return; }
+    if (r.binary) { host.innerHTML = ''; host.appendChild(el('div', 'mg-note', '二进制文件冲突：只能用「本地版 / 远程版」整份选一侧（在 Git 面板的冲突卡上点）。')); return; }
+    host.innerHTML = '';
+    const eol = /\r\n/.test(r.merged) ? '\r\n' : '\n';
+    const text = r.merged.split(eol).join('\n');
+    // 1) 顶部：文件 + 冲突位置 + 动作
+    const headEl = el('div', 'mg-head');
+    headEl.appendChild(el('span', 'mg-file', file));
+    const posEl = el('span', 'mg-pos', '');
+    headEl.appendChild(posEl);
+    const acts = el('div', 'mg-acts');
+    const bPrev = el('button', 'd2-nav', '↑ 上一处');
+    const bNext = el('button', 'd2-nav', '↓ 下一处');
+    const bOurs = el('button', 'mg-pick', '用本地');
+    const bTheirs = el('button', 'mg-pick', '用远程');
+    const bBoth = el('button', 'mg-pick', '都保留');
+    const bSave = el('button', 'mg-save', '保存并标记已解决');
+    bOurs.title = '把光标所在的冲突块换成「本地版」（当前分支这一份）';
+    bTheirs.title = '把光标所在的冲突块换成「远程版」（合进来的那一份）';
+    bBoth.title = '两边都留下：本地在前、远程在后（块里内容互不覆盖时用）';
+    bSave.title = '写入文件并 git add 标记已解决；全部文件都标记后回 Git 面板点「完成合并」';
+    [bPrev, bNext, bOurs, bTheirs, bBoth, bSave].forEach((b) => acts.appendChild(b));
+    headEl.appendChild(acts);
+    host.appendChild(headEl);
+    // 2) 当前块的左右对照
+    const ref = el('div', 'mg-ref');
+    const mkSide = (label) => {
+      const box = el('div', 'mg-side');
+      box.appendChild(el('div', 'mg-side-h', label));
+      const code = el('pre', 'mg-code', '');
+      box.appendChild(code);
+      ref.appendChild(box);
+      return code;
+    };
+    const leftCode = mkSide('本地版（当前分支）');
+    const rightCode = mkSide('远程版（合进来）');
+    host.appendChild(ref);
+    // 3) 结果编辑器
+    const editBox = el('div', 'mg-edit');
+    const ta = el('textarea', 'mg-ta');
+    ta.value = text;
+    ta.spellcheck = false;
+    ta.setAttribute('wrap', 'off');
+    editBox.appendChild(ta);
+    host.appendChild(editBox);
+    const state = { blocks: [], idx: -1 };
+    function refresh() {
+      state.blocks = parseConflicts(ta.value);
+      if (!state.blocks.length) {
+        posEl.textContent = '没有冲突标记（可以保存了）';
+        leftCode.textContent = '—';
+        rightCode.textContent = '—';
+        bPrev.disabled = bNext.disabled = bOurs.disabled = bTheirs.disabled = bBoth.disabled = true;
+        return;
+      }
+      state.idx = mergeBlockAt(state.blocks, ta.selectionStart);
+      const b = state.blocks[state.idx];
+      posEl.textContent = '第 ' + (state.idx + 1) + ' / ' + state.blocks.length + ' 处冲突';
+      leftCode.textContent = b.ours.length ? b.ours.join('\n') : '（这一侧没有内容 / 已删除）';
+      rightCode.textContent = b.theirs.length ? b.theirs.join('\n') : '（这一侧没有内容 / 已删除）';
+      bPrev.disabled = bNext.disabled = bOurs.disabled = bTheirs.disabled = bBoth.disabled = false;
+    }
+    function applyPick(which) {
+      refresh();
+      if (!state.blocks.length) { say('没有冲突标记了', 'warn'); return; }
+      const b = state.blocks[state.idx];
+      const lines = which === 'ours' ? b.ours : (which === 'theirs' ? b.theirs : b.ours.concat(b.theirs));
+      const trailing = b.end < ta.value.length ? '\n' : '';
+      const repl = lines.length ? lines.join('\n') + trailing : '';
+      const before = ta.value.slice(0, b.start);
+      ta.value = before + repl + ta.value.slice(b.end);
+      const caret = before.length + repl.length;
+      ta.setSelectionRange(caret, caret);
+      cur.dirty = true;
+      refresh();
+    }
+    function jump(delta) {
+      refresh();
+      if (!state.blocks.length) return;
+      const j = Math.max(0, Math.min(state.blocks.length - 1, state.idx + delta));
+      const b = state.blocks[j];
+      ta.focus();
+      ta.setSelectionRange(b.start, b.end);
+      const ratio = b.start / Math.max(1, ta.value.length);
+      ta.scrollTop = Math.max(0, ratio * ta.scrollHeight - ta.clientHeight / 2);
+      refresh();
+    }
+    bPrev.addEventListener('click', () => jump(-1));
+    bNext.addEventListener('click', () => jump(1));
+    bOurs.addEventListener('click', () => applyPick('ours'));
+    bTheirs.addEventListener('click', () => applyPick('theirs'));
+    bBoth.addEventListener('click', () => applyPick('both'));
+    ta.addEventListener('input', () => { cur.dirty = true; refresh(); });
+    ta.addEventListener('click', refresh);
+    ta.addEventListener('keyup', refresh);
+    bSave.addEventListener('click', async () => {
+      const left = parseConflicts(ta.value);
+      if (left.length && window.__wbConfirm) {
+        const ok = await window.__wbConfirm({
+          kind: 'warn', icon: 'warn', title: '还有 ' + left.length + ' 处冲突没处理',
+          message: '直接保存会把 <<<<<<< / ======= / >>>>>>> 一起写进文件，提交上去就是坏代码。',
+          okText: '仍然保存', cancelText: '回去处理'
+        });
+        if (!ok) return;
+      }
+      bSave.disabled = true;
+      let w = null;
+      try { w = await g.conflictResolve(repo, file, ta.value); } catch (e) { w = { ok: false, err: String((e && e.message) || e) }; }
+      bSave.disabled = false;
+      if (!w || !w.ok) { say('✗ ' + ((w && w.err) || '保存失败'), 'bad', 9000); return; }
+      cur.dirty = false;
+      say('已保存并标记已解决：' + file + (w.leftoverMarkers ? '（注意：文件里还留着冲突标记）' : ''), w.leftoverMarkers ? 'warn' : 'ok', 8000);
+      if (window.__kunGitReload) { try { window.__kunGitReload(); } catch (e) { wbWarn(e); } }
+    });
+    refresh();
+    cur.dirty = false;
+    cur.payload = pl;
+    paint();
+    say('冲突 ' + state.blocks.length + ' 处：光标放到哪一处，上面就显示哪一处的本地 / 远程；改完点「保存并标记已解决」', '', 9000);
+  }
+
   function openImage(p) {
     clearBody();
     const img = el('img', 'view-img');
@@ -1268,6 +1560,16 @@ renderers.view = (body, meta, head) => {
     const o = opt || {};
     const p = String(o.path || '').trim();
     const url = String(o.url || '').trim();
+    // 合并编辑器里有没保存的冲突处理结果：走之前必须问一句（冲突现场丢了就得重做）
+    if (cur.kind === 'merge' && cur.dirty && !o.__force) {
+      const ok = window.__wbConfirm
+        ? await window.__wbConfirm({
+          kind: 'warn', icon: 'warn', title: '冲突还没保存',
+          message: '编辑器里的改动还没写回文件，离开就丢了。', okText: '照样离开', cancelText: '留下继续改'
+        })
+        : true;
+      if (!ok) return;
+    }
     await flushDirty();                                   // 切走之前先把没存的手改存了（防丢）
     // 面板已经重建掉了还收到 show()：别静默返回，日志里留一条，别人查「点了没反应」才有线索
     if (disposed) { wbWarn('预览面板已销毁却仍在收 show()：pid=' + pid + ' path=' + p, 'view.disposed'); return; }
@@ -1277,10 +1579,17 @@ renderers.view = (body, meta, head) => {
     if (kind === 'preset') return openPresetMini(o);
     if (kind === 'text' && !p && !url) return openDoc(o);
     if (!p && !url) { showEmpty(); return; }
-    cur = { kind: kind, path: p, url: url, title: String(o.title || ''), dirty: false, size: 0, mtime: 0, noRemember: !!o.noRemember };
+    cur = {
+      kind: kind, path: p, url: url, title: String(o.title || ''), dirty: false, size: 0, mtime: 0,
+      // 两栏 diff / 合并编辑器都是"按 payload 重新取数据"的临时视图，别记进「上次看的是谁」
+      noRemember: !!o.noRemember || kind === 'diff2' || kind === 'merge',
+      payload: o.payload || null
+    };
     paint();
     if (kind === 'text') return openText(p, o);
     if (kind === 'diff') return openDiffText(p);          // git diff：只读着色（见 openDiffText 上方说明）
+    if (kind === 'diff2') return openDiff2(p, o);         // 两栏 diff：历史详情 / 与工作区比较
+    if (kind === 'merge') return openMerge(p, o);         // 冲突合并编辑器：本地 / 远程对照 + 结果可改
     if (kind === 'image') return openImage(p);
     if (kind === 'video' || kind === 'audio') return openMedia(p, kind);
     if (kind === 'dir') return openDir(p);                       // ★项目文件夹：摊开列出里面的东西（图片/视频带缩略图）
@@ -1299,7 +1608,12 @@ renderers.view = (body, meta, head) => {
   });
   B.reread.addEventListener('click', () => {
     if (cur.kind === 'dir') { open({ kind: 'dir', path: cur.path, title: cur.title }); return; }   // 目录要按 dir 重开，否则会被当成文本
-    if (cur.path) open({ path: cur.path, title: cur.title, kind: cur.kind === 'diff' ? 'diff' : undefined, noRemember: cur.noRemember });
+    // diff / diff2 / merge 都是"按 payload 现取"的视图：重读要带着同一个 kind 和 payload 回去，
+    //   否则会被 pickKind 当成普通文本打开（冲突标记、补丁原文全糊一片）
+    if (cur.path) {
+      const keep = (cur.kind === 'diff' || cur.kind === 'diff2' || cur.kind === 'merge') ? cur.kind : undefined;
+      open({ path: cur.path, title: cur.title, kind: keep, payload: cur.payload, noRemember: cur.noRemember, __force: true });
+    }
   });
   B.sysopen.addEventListener('click', () => {
     const t = cur.path || cur.url;

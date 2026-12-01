@@ -286,7 +286,10 @@ contextBridge.exposeInMainWorld('app', {
   // ---- 宿主通用能力（不属于任何场景，任何场景都可调用）----
   app: {
     openPath: (target) => ipcRenderer.invoke('app:open-path', target),
-    revealPath: (target) => ipcRenderer.invoke('app:reveal-path', target)
+    revealPath: (target) => ipcRenderer.invoke('app:reveal-path', target),
+    // 删除一个文件/文件夹：主进程走 shell.trashItem（进回收站，可从回收站恢复），失败就报错，绝不永久删。
+    // 缺这个 = 主进程还是旧的（2026-12-01 之前启动的），面板会提示「重启一次工作台」。
+    trashPath: (target) => ipcRenderer.invoke('app:trash-path', target)
   },
   // ---- 宿主通用能力：读写文本文件（预览面板 / 流程画布节点用）----
   // 缺这个命名空间 = 主进程还是旧的（2026-09-20 之前启动的），要重启一次 GUI 才有。
@@ -351,8 +354,12 @@ contextBridge.exposeInMainWorld('app', {
     // 缺这个命名空间 = 主进程/预加载还是旧的 ⇒ 面板显示「重启一次工作台」，不会白屏。
     git: {
       panel: (repo) => ipcRenderer.invoke('kun:git:panel', repo),
-      // 单文件 diff（审查用）：主进程把 未暂存 + 已暂存 两段差异落到临时 .txt，返回路径给预览面板打开
-      diff: (repo, file) => ipcRenderer.invoke('kun:git:diff', repo, file),
+      // 单文件 diff：不带 hash = 工作区（已暂存 + 未暂存）；带 hash = 那次提交里这个文件的改动（历史详情双击用）。
+      //   ⛔ 第三个参数必须原样透传：主进程靠它分辨「提交 vs 父提交」和「工作区 vs HEAD」，
+      //   漏传会让历史页所有文件都掉进工作区分支（干净文件报「没有可显示的差异」，脏文件更糟——显示成工作区改动）。
+      diff: (repo, file, hash) => ipcRenderer.invoke('kun:git:diff', repo, file, hash),
+      // 两栏 diff（历史详情 / 与工作区比较）：主进程只回补丁与两侧版本号，预览面板排版
+      diff2: (repo, file, opts) => ipcRenderer.invoke('kun:git:diff2', repo, file, opts),
       show: (repo, hash) => ipcRenderer.invoke('kun:git:show', repo, hash),
       checkout: (repo, rev, opts) => ipcRenderer.invoke('kun:git:checkout', repo, rev, opts),
       commit: (repo, files, message, opts) => ipcRenderer.invoke('kun:git:commit', repo, files, message, opts),
@@ -368,7 +375,10 @@ contextBridge.exposeInMainWorld('app', {
       // 右键菜单 / 工具栏的 Push / Update：push 有 upstream 就直推、没有就建跟踪
       push: (repo) => ipcRenderer.invoke('kun:git:push', repo),
       pull: (repo, opts) => ipcRenderer.invoke('kun:git:pull', repo, opts),
-      // 合并 / autostash 恢复撞车留下的冲突：逐个文件处理（2026-11-18）—— 某侧整份覆盖 / 标记已解决 / 收尾 / 放弃
+      // 冲突处理（2026-11-18，2026-12-01 改成 IDEA 那套：选文件 → 合并编辑器手动解决 → 完成合并）：
+      //   detail/resolve 是合并编辑器的读写；take/mark 是列表里的整份取一侧 / 标记；continue/abort 收尾。
+      conflictDetail: (repo, file) => ipcRenderer.invoke('kun:git:conflict:detail', repo, file),
+      conflictResolve: (repo, file, text) => ipcRenderer.invoke('kun:git:conflict:resolve', repo, file, text),
       conflictTake: (repo, file, side) => ipcRenderer.invoke('kun:git:conflict:take', repo, file, side),
       conflictMark: (repo, file) => ipcRenderer.invoke('kun:git:conflict:mark', repo, file),
       conflictContinue: (repo) => ipcRenderer.invoke('kun:git:conflict:continue', repo),
