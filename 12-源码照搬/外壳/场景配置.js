@@ -57,13 +57,16 @@ function fmt(v) {
 
 // 「定时任务」的字段是现算的：tasks 条数不定，一条任务 = 时间 + 开关 + 让它干什么。
 // 放在模块级是因为 buildSpecs（出目录）与 read/save（出字段）都要用同一份算法。
-// group 用任务名：弹窗里一条任务一块，免得几条任务的时间/文本混在同一张网格里分不清谁是谁（2026-11-25 重做排版）。
+// group 用「序号 · 任务名」：弹窗里一条任务一块，免得几条任务的时间/文本混在同一张网格里分不清谁是谁
+// （2026-11-25 重做排版）。2026-12-01：必须带序号 —— 两条任务同名时纯标题会合并成一块，
+// 那一块的「删掉这条任务」按组内第一个字段反推下标，会把第一条删掉，用户以为删的是看到的这条。
 function petTimerFields(file) {
   const r = readJsonFile(file);
   const tasks = (r.ok && r.data && Array.isArray(r.data.tasks)) ? r.data.tasks : [];
   const out = [];
   tasks.forEach((t, i) => {
-    const name = String((t && (t.title || t.id)) || ('任务 ' + (i + 1)));
+    const title = String((t && (t.title || t.id)) || '').trim();
+    const name = '任务 ' + (i + 1) + (title ? ' · ' + title : '');
     out.push({ p: 'tasks.' + i + '.time', label: '时间', t: 'text', group: name, hint: 'HH:MM（24 小时制）' });
     out.push({ p: 'tasks.' + i + '.enabled', label: '这条开着', t: 'bool', group: name, hint: '关掉就不跑' });
     out.push({ p: 'tasks.' + i + '.text', label: '让它干什么', t: 'text', group: name, wide: true, hint: '到点后发给她的原话' });

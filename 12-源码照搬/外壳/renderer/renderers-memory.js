@@ -966,6 +966,9 @@ window.openSceneCfg = function (sceneId, key) {
   var curKey = '';
   var pendingKey = key ? String(key) : '';   // 工具栏按钮可以直达某一项，不用先进目录
   var directOpen = false;                    // 直达进来的：底部按钮是「关闭」而不是「返回目录」
+  var dirty = false;                         // 这一屏有没有改过还没保存（2026-12-01）
+  var closeArmed = false;                    // 有改动时点关闭，第一次只提示，第二次才丢
+  var closeTimer = null;
 
   function mk(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
   function toast(msg, bad, ms) { try { if (window.__tbsToast) window.__tbsToast(msg, !!bad, ms || (bad ? 8000 : 4000)); } catch (e) { wbWarn(e) } }
@@ -1041,7 +1044,7 @@ window.openSceneCfg = function (sceneId, key) {
     if (it.kind === 'open') {
       var fn = it.open ? window[it.open] : null;
       if (typeof fn !== 'function') { toast('「' + (it.title || '') + '」的入口还没接上：重启一次工作台', true); return; }
-      close();
+      close(true);   // 切到它自己的面板，不是丢改动
       try { Promise.resolve(fn()); } catch (e) { wbWarn(e); toast('打开失败：' + String((e && e.message) || e), true); }
       return;
     }
@@ -1060,6 +1063,8 @@ window.openSceneCfg = function (sceneId, key) {
   function renderItem(d, it) {
     curKey = it.key;
     armed = false;
+    dirty = false;
+    closeArmed = false;
     body.innerHTML = '';
     bBack.style.display = '';
     bBack.textContent = directOpen ? '关闭' : '← 返回目录';
@@ -1231,7 +1236,15 @@ window.openSceneCfg = function (sceneId, key) {
           });
         });
       }
-      body._card = { _ctrls: ctrls, _danger: !!d.danger };
+      // 记下打开时的值：点保存时先比一遍，没改动就不再写盘（以前打开就点保存也会白写一次 + 多一份 .bak）
+      var orig = {};
+      Object.keys(ctrls).forEach(function (k) {
+        var c = ctrls[k];
+        orig[k] = c.f.t === 'bool' ? !!c.ctl.checked : String(c.ctl.value);
+        c.ctl.addEventListener('input', function () { dirty = true; });
+        c.ctl.addEventListener('change', function () { dirty = true; });
+      });
+      body._card = { _ctrls: ctrls, _danger: !!d.danger, _orig: orig };
       bSave.style.display = '';
       bSave.textContent = '保存';
       bSave.disabled = false;
@@ -1242,20 +1255,27 @@ window.openSceneCfg = function (sceneId, key) {
   function doSave() {
     var card = body._card;
     if (!card || body._kind !== 'edit' || !card._ctrls) return;
-    if (card._danger && !armed) {
-      armed = true;
-      bSave.textContent = '确认保存';
-      fh.textContent = '会立即生效，确认再点一次。';
-      return;
-    }
     var patch = {};
+    var changed = false;
     Object.keys(card._ctrls).forEach(function (k) {
       var c = card._ctrls[k];
       // 非布尔一律原样交出去：空串要如实报「不能为空」，
       // 先 Number('') 会变成 0，主进程只能报「不能小于最小值」，用户看不出是空值（2026-12-01）
       if (c.f.t === 'bool') patch[k] = !!c.ctl.checked;
       else patch[k] = c.ctl.value;
+      if (String(patch[k]) !== String(card._orig[k])) changed = true;
     });
+    if (!changed) {
+      // 改回原值也算没改动：把上一次的「确认保存」一起退回去，别让下一次点保存跳过确认
+      if (armed) { armed = false; bSave.textContent = '保存'; fh.textContent = ''; fh.className = 'cfg-fh'; }
+      toast('没有改动，不用保存', false, 2500); return;
+    }
+    if (card._danger && !armed) {
+      armed = true;
+      bSave.textContent = '确认保存';
+      fh.textContent = '会立即生效，确认再点一次。';
+      return;
+    }
     bSave.disabled = true;
     fh.className = 'cfg-fh';
     fh.textContent = '正在写…';
@@ -1267,7 +1287,8 @@ window.openSceneCfg = function (sceneId, key) {
         toast('保存失败', true); armed = false; bSave.textContent = '保存'; return;
       }
       toast('已保存', false, 3000);
-      if (directOpen) { close(); return; }
+      dirty = false;
+      if (directOpen) { close(true); return; }
       showList();
     }).catch(function (e) {
       bSave.disabled = false;
@@ -1280,6 +1301,7 @@ window.openSceneCfg = function (sceneId, key) {
   function showList() {
     curKey = '';
     armed = false;
+    dirty = false;
     bBack.style.display = 'none';
     bSave.style.display = 'none';
     fh.textContent = ''; fh.className = 'cfg-fh';
@@ -1287,13 +1309,24 @@ window.openSceneCfg = function (sceneId, key) {
     renderList();
   }
 
-  // 4. 关闭
-  function close() {
+  // 4. 关闭：有没保存的改动时，第一次只提示，再点一次才丢（2026-12-01）
+  function close(force) {
+    if (!force && dirty && body._kind === 'edit') {
+      if (!closeArmed) {
+        closeArmed = true;
+        toast('有改动还没保存：再点一次关闭就丢弃，点「保存」才留下', true, 6000);
+        if (closeTimer) clearTimeout(closeTimer);
+        closeTimer = setTimeout(function () { closeArmed = false; }, 6000);
+        return;
+      }
+    }
+    if (closeTimer) clearTimeout(closeTimer);
     try { mask.remove(); } catch (e) { wbWarn(e) }
     document.removeEventListener('keydown', onKey);
   }
   function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } }
-  x.addEventListener('click', close);
+  // ⛔ 不能直接传 close：click 事件会被当成 force 参数，等于永远强关
+  x.addEventListener('click', function () { close(); });
   mask.addEventListener('mousedown', function (e) { if (e.target === mask) close(); });
   document.addEventListener('keydown', onKey);
   bBack.addEventListener('click', function () { if (directOpen) { close(); return; } showList(); });
