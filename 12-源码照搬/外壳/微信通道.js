@@ -1171,6 +1171,8 @@ class WechatService {
     this.lastSend = null;
     this.lastGate = null;             // 最近一次外发审查结果（面板只显示 verdict / 规则码，不回显原文）
     this.libCache = null;
+    this._mcCache = null;            // 机器配置缓存（端口归一，2026-12-01）
+    this._mcAt = 0;
     this.startedAt = 0;
 
     this.counts = { rx: 0, replied: 0, blocked: 0, skipped: 0, errors: 0, lastAt: 0, lastError: '', lastChat: '' };
@@ -1271,8 +1273,24 @@ class WechatService {
     return fromWhale || 8787;
   }
 
+  // 端口账本只该有一份（2026-12-01）：以前这里是第二套 —— 面板改「机器配置」不生效，
+  // 改这里「机器配置」又不知道，两边各说各话。现在统一读 机器配置.json 的 ports.wechatAdapter；
+  // 老文件里的 adapterPort 只作过渡兼容（有值才用），两者都没有才落到默认 31241。
   _adapterPort(cfg) {
-    return Number(cfg.adapterPort) || DEFAULT_ADAPTER_PORT;
+    const fromMachine = Number(this._machinePort('wechatAdapter'));
+    if (fromMachine > 0) return fromMachine;
+    return Number(cfg && cfg.adapterPort) || DEFAULT_ADAPTER_PORT;
+  }
+
+  // 机器配置读得勤（状态轮询、启动、发送都要端口），3 秒内只读一次盘
+  _machinePort(name) {
+    const now = Date.now();
+    if (!this._mcCache || now - this._mcAt > 3000) {
+      this._mcCache = readJson(path.join(this.dshHome, '机器配置.json')) || {};
+      this._mcAt = now;
+    }
+    const ports = (this._mcCache && this._mcCache.ports) || {};
+    return Number(ports[name]) || 0;
   }
 
   _node(home, cfg) {
@@ -2500,7 +2518,7 @@ class WechatService {
 
     const adapterOk = !!(snap.adapter && snap.adapter.online) || this.serverListening;
     add('adapter', '本机适配器', adapterOk ? 'ok' : 'bad',
-      adapterOk ? ('127.0.0.1:' + snap.adapterPort + ' 在听') : '31241 适配器没起（点「启动」）');
+      adapterOk ? ('127.0.0.1:' + snap.adapterPort + ' 在听') : ('127.0.0.1:' + snap.adapterPort + ' 适配器没起（点「启动」）'));
 
     add('session', '工作台人格会话', session.ok ? 'ok' : 'bad',
       session.ok ? (session.title + ' · ' + session.id.slice(0, 12)) : (session.error || '读不到会话'));
