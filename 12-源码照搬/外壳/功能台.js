@@ -366,6 +366,41 @@ const BASE_FEATURES = [
     actions: [{ id: 'run', label: '开始检查', args: () => [] }],
   },
   {
+  {
+    id: 'hunk-pick', group: 'guard', name: '摘 hunk 提交',
+    plain: '一个文件被两个人改了：列出每块改动，只把属于你这几块放进暂存区；默认只看，不写索引。',
+    why: '并行会话混改同一文件时，以前每次提交都要临时写脚本按块摘补丁，摘错就夹带别人的改动。',
+    script: '工具\\摘hunk.mjs',
+    statusArgs: ['帮'],
+    actions: [
+      {
+        id: 'list', label: '看这个文件有几块',
+        inputs: [{ key: 'file', label: '文件（相对仓库根）', kind: 'text', required: true, hint: '例：12-源码照搬/外壳/main.js' }],
+        args: (v) => ['看', '--文件', String(v.file || '')],
+      },
+      {
+        id: 'pick-dry', label: '只挑这几块（预览）',
+        inputs: [
+          { key: 'file', label: '文件（相对仓库根）', kind: 'text', required: true },
+          { key: 'keep', label: '留哪几块', kind: 'text', required: true, hint: '逗号分隔，如 2,5；反选用 --丢 见命令行' },
+        ],
+        args: (v) => ['挑', '--文件', String(v.file || ''), '--留', String(v.keep || '')],
+      },
+      {
+        id: 'pick-apply', label: '挑完写进暂存区', danger: 'write',
+        inputs: [
+          { key: 'file', label: '文件（相对仓库根）', kind: 'text', required: true },
+          { key: 'keep', label: '留哪几块', kind: 'text', required: true, hint: '先点「只挑这几块（预览）」核对一遍' },
+        ],
+        args: (v) => ['挑', '--文件', String(v.file || ''), '--留', String(v.keep || ''), '--暂存'],
+      },
+      {
+        id: 'reset', label: '撤掉这个文件的暂存', danger: 'write',
+        inputs: [{ key: 'file', label: '文件（相对仓库根）', kind: 'text', required: true, hint: '只撤索引，工作区改动原样保留' }],
+        args: (v) => ['清', '--文件', String(v.file || '')],
+      },
+    ],
+  },
     id: 'pet-selftest', group: 'guard', name: '桌宠策略自检',
     plain: '审批策略 / 路由 / 主动闸门 13 项行为用例；改设置面板或路由后跑一次就知道有没有回归。',
     script: '工具\\桌宠自检.mjs', timeout: 180000,
