@@ -72,7 +72,7 @@ function readPanels() {
     const scene = String(j.name || j.id || f.replace(/\.json$/i, ''))
     for (const p of (Array.isArray(j.panels) ? j.panels : [])) {
       if (!p) continue
-      // swap 抽屉是「同一格里的另一个常驻会话」（code-dev 的 cd-ai-home），照样注入，不能跳；
+      // swap 抽屉是「同一格里的另一个常驻会话」，照样注入，不能跳；
       // 纯浮层（right / left / modal：搜索、注入台账自己）才不是常驻会话面板。
       if (p.drawer && p.drawer !== 'swap') continue
       const ai = String(p.type || '') === 'harness'
