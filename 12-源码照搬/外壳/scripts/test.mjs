@@ -375,7 +375,7 @@ function checkRenderers(used) {
 //   会话归属 +74 / 记忆条目 +94 …），没有一次往回拆 —— 光靠「记得搬 ipc 域」拦不住。
 //   这里把水位钉住：涨一行就 fail，逼新代码进 ipc\<域>.js。
 // 目标 <1500（V1 M2-④）。每拆完一个域，把 MAIN_BUDGET 改小（改小会立刻报 warn 催你落盘）。
-const MAIN_BUDGET = 4188;
+const MAIN_BUDGET = 3130;
 function checkMainSize() {
   const lineCount = (p) => read(p).replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n').length;
   const n = lineCount(path.join(SHELL, 'main.js'));
@@ -747,24 +747,25 @@ function checkPet() {
   } catch (e) { bad.push('设置.默认.json 解析失败：' + e.message); }
   const mainSrc = read(path.join(SHELL, 'main.js'));
   // 2026-12-01：桌宠的 15 个通道搬到 ipc/pet.js，通道检查要同时认两处（否则搬完必然误报）
-  const petChSrc = mainSrc + '\n' + read(path.join(SHELL, 'ipc', 'pet.js'));
-  if (!/petProc\(\).ensure\(/.test(mainSrc)) bad.push('main.js 没走 桌宠进程 的 ensure（身体不会被壳拉起）');
-  if (!/petProcSvc\.stopSync\(\)/.test(mainSrc)) bad.push('main.js 退出时没 stopSync（会留下孤儿桌宠进程）');
+  // 2026-12-01 批 22：身体桥 / ticker / 说话 / 右键菜单 / 通知整段搬进 pet-body-service.js，再扩一处
+  const petChSrc = mainSrc + '\n' + read(path.join(SHELL, 'ipc', 'pet.js')) + '\n' + read(path.join(SHELL, 'pet-body-service.js')) + '\n' + read(path.join(SHELL, 'webai-bridge.js'));
+  if (!/petProc\(\).ensure\(/.test(petChSrc)) bad.push('main.js 没走 桌宠进程 的 ensure（身体不会被壳拉起）');
+  if (!/petProcSvc\.stopSync\(\)/.test(petChSrc)) bad.push('main.js 退出时没 stopSync（会留下孤儿桌宠进程）');
   // P0–P2 收敛：菜单补丁 / 工作台菜单去重 / 人格待办 / 社交回声
   const patchFile = path.join(path.dirname(SHELL), '桌宠', 'patch', 'workbench-menu.mjs');
   if (!exists(patchFile)) bad.push('工作台菜单补丁不见了：桌宠\\patch\\workbench-menu.mjs');
   else if (!/workbench|DSH_PET_WORKBENCH/.test(read(patchFile))) bad.push('工作台菜单补丁没写工作台标志');
   if (!/DSH_PET_WORKBENCH/.test(read(procFile) || '')) bad.push('pet-process.js 没注入 DSH_PET_WORKBENCH');
-  if (!/SKIP_SCENE_IDS/.test(mainSrc)) bad.push('buildPetMenu 没跳过 console/pet 重复项（菜单会回到 11 项）');
-  if (/map\['对话'\] = map\['人格会话'\]/.test(mainSrc)) bad.push('buildPetMenu 又把「对话」接成打开人格场景窗口了（对话应是输入框）');
-  if (!/petChatBridgeUrl\(\)/.test(mainSrc)) bad.push('main.js 没把 /pet/chat 地址传给桌面身体（输入框会退回未配置的原生 AI）');
-  if (!/u === '\/pet\/chat'/.test(mainSrc)) bad.push('main.js 的 webAiServer 没开 /pet/chat 路由（对话输入框发不出去）');
-  if (!/Access-Control-Allow-Origin/.test(mainSrc)) bad.push('main.js 的 /pet/chat 没给 CORS（dsh-pet 从 file:// 渲染端起 fetch 会被浏览器拦掉）');
+  if (!/SKIP_SCENE_IDS/.test(petChSrc)) bad.push('buildPetMenu 没跳过 console/pet 重复项（菜单会回到 11 项）');
+  if (/map\['对话'\] = map\['人格会话'\]/.test(petChSrc)) bad.push('buildPetMenu 又把「对话」接成打开人格场景窗口了（对话应是输入框）');
+  if (!/petChatBridgeUrl\(\)/.test(petChSrc)) bad.push('main.js 没把 /pet/chat 地址传给桌面身体（输入框会退回未配置的原生 AI）');
+  if (!/u === '\/pet\/chat'/.test(petChSrc)) bad.push('main.js 的 webAiServer 没开 /pet/chat 路由（对话输入框发不出去）');
+  if (!/Access-Control-Allow-Origin/.test(petChSrc)) bad.push('main.js 的 /pet/chat 没给 CORS（dsh-pet 从 file:// 渲染端起 fetch 会被浏览器拦掉）');
   const menuPatchSrc = exists(patchFile) ? read(patchFile) : '';
   if (!/tools\.push\(\{ label: .*对话.*action: .*chat.*\}/.test(menuPatchSrc)) bad.push('工作台菜单补丁没把「对话」留成本地输入框（会弹未配置的原生 AI 或另开窗口）');
   if (!/baseUrl:.*chatUrl.*pet\/chat/.test(menuPatchSrc)) bad.push('工作台菜单补丁没把对话提交地址指到 /pet/chat');
   if (/clickLabel: '人格会话'|leaf\.clickLabel \|\| leaf\.label/.test(menuPatchSrc)) bad.push('工作台菜单补丁还留着 clickLabel（对话已改本地输入框，不该再借人格会话 label 上报）');
-  if (!/readPersonaTodo/.test(mainSrc)) bad.push('main.js 没接 _待办.md（人格待办真源没接顶栏）');
+  if (!/readPersonaTodo/.test(petChSrc)) bad.push('main.js 没接 _待办.md（人格待办真源没接顶栏）');
   const socialFile = path.join(SHELL, 'pet-social-echo.js');
   if (!exists(socialFile)) bad.push('pet-social-echo.js 不见了（社交通道消息不会冒泡）');
   else {
@@ -784,7 +785,7 @@ function checkPet() {
     if (/target\.workStatusTexts\s*=/.test(ps)) bad.push('pet-persona.js 在覆盖 dsh-pet 独有的 workStatusTexts（应只改 name + whisperPrompt）');
     if (!/\.bak/.test(ps)) bad.push('pet-persona.js 写 main-config.jsonc 前没留 .bak');
   }
-  if (!/petPersona\.sync\(/.test(mainSrc)) bad.push('main.js 启动/保存性格时没调用 petPersona.sync（桌面身体会读旧人格）');
+  if (!/petPersona\.sync\(/.test(petChSrc)) bad.push('main.js 启动/保存性格时没调用 petPersona.sync（桌面身体会读旧人格）');
   if (!/pet:persona-sync/.test(petChSrc)) bad.push('main.js / ipc/pet.js 没挂 pet:persona-sync（设置面板无法手动同步）');
   if (!/pet:body-open-settings/.test(petChSrc)) bad.push('main.js / ipc/pet.js 没挂 pet:body-open-settings（设置页只能裸开，会 chat HTTP 403）');
   const preloadSrc = read(path.join(SHELL, 'preload.js'));
@@ -806,7 +807,7 @@ function checkPet() {
   else {
     const bh = req(behaviorFile);
     if (typeof bh.createDirector !== 'function') bad.push('pet-behavior.js 没导出 createDirector');
-    if (!/petBehavior\.createDirector\(/.test(mainSrc)) bad.push('main.js 没启动动作导演（动作仍只会走 dsh-pet 随机链）');
+    if (!/petBehavior\.createDirector\(/.test(petChSrc)) bad.push('main.js 没启动动作导演（动作仍只会走 dsh-pet 随机链）');
     if (!/body\.anim\(/.test(read(path.join(SHELL, 'pet-behavior.js')))) bad.push('动作导演没走 body.anim（不会真正点播动作）');
     if (!/anim:\s*anim/.test(read(bodyFile) || '') || !/\/anim\?pet=.*surface=desktop/.test(read(bodyFile) || '')) bad.push('pet-body.js 没暴露 anim 或没带 surface（动作导演发不出 /anim）');
     // 动作名必须落在 assets/webm 的真实文件里；错名会被 dsh-pet /anim 拒绝。
@@ -872,7 +873,7 @@ function checkPet() {
       // 不能把这个保护窗口清掉，否则“跳个舞”刚起势就被待机动作盖掉。
       if (typeof bh.MANUAL_HOLD_MS !== 'number' || bh.MANUAL_HOLD_MS < 20000) bad.push('pet-behavior.js 没导出足够长的 MANUAL_HOLD_MS');
       if (!/if \(now < manualUntil\) return;/.test(read(behaviorFile))) bad.push('动作导演没有 manualUntil 保护窗口（手动动作会被自动点播盖掉）');
-      if (!/petBehaviorDirector\.noteManualAction\(bodyIntent\.anim/.test(mainSrc)) bad.push('main.js 的手动动作没通知导演加保护窗口');
+      if (!/(?:petBehaviorDirector|getBehaviorDirector\(\))\.noteManualAction\(bodyIntent\.anim/.test(petChSrc)) bad.push('main.js 的手动动作没通知导演加保护窗口');
       if (typeof bh.createDirector === 'function') {
         const dir = bh.createDirector({
           body: { anim: async function () { return { ok: true }; } },
@@ -893,8 +894,8 @@ function checkPet() {
     if (!/body\.anim\(command\.anim\)/.test(read(behaviorFile))) bad.push('动作导演没接动作命令');
     if (!/sleep\?pet=.*surface=desktop/.test(read(bodyFile) || '') || !/wake\?pet=.*surface=desktop/.test(read(bodyFile) || '')) bad.push('pet-body.js 没暴露 sleep / wake 或没带 surface');
     if (!/if \(resting\) return \{ ok: false, reason: 'resting' \}/.test(read(bodyFile) || '')) bad.push('pet-body.js 的 say 没拦休息态（任务气泡会把睡姿叫醒）');
-    if (!/正在休息，跳过气泡/.test(mainSrc)) bad.push('main.js 的 speakPetText 没拦休息态');
-    if (!/petBehavior\.commandOf\(/.test(mainSrc) || !/petBehavior\.intentOf\(/.test(mainSrc) || !/petBodyClient\.sleep\(/.test(mainSrc)) bad.push('main.js 的对话入口没接身体命令（桌面输入“歇着吧”仍会投给大脑）');
+    if (!/正在休息，跳过气泡/.test(petChSrc)) bad.push('main.js 的 speakPetText 没拦休息态');
+    if (!/petBehavior\.commandOf\(/.test(petChSrc) || !/petBehavior\.intentOf\(/.test(petChSrc) || !/(?:petBodyClient|getBodyClient\(\))\.sleep\(/.test(petChSrc)) bad.push('main.js 的对话入口没接身体命令（桌面输入“歇着吧”仍会投给大脑）');
   }
   if (!/appearanceGet/.test(preloadSrc) || !/appearanceSet/.test(preloadSrc)) bad.push('preload.js 没暴露 appearanceGet/appearanceSet');
   if (!/openPetAppearance/.test(gitRenderer)) bad.push('renderers-git.js 没实现 openPetAppearance');
@@ -907,8 +908,8 @@ function checkPet() {
     if (!/assets\/webm/.test(us) || !/assets\/pic/.test(us)) bad.push('上游监控没筛 assets/webm 与 assets/pic');
     if (!/--stage/.test(us) || !/manifest\.json/.test(us)) bad.push('上游监控没有 --stage / manifest（素材只能看不能暂存）');
     if (!/上游监控\.json/.test(us)) bad.push('上游监控没落状态文件（无法判断上次检查）');
-    if (!/PET_UPSTREAM_TOOL/.test(mainSrc) || !/startPetUpstreamWatch\(/.test(mainSrc)) bad.push('main.js 没启动上游监控（只能手动查）');
-    if (!/newRelevant/.test(mainSrc)) bad.push('main.js 没只按 newRelevant 提示（会把历史变更反复弹）');
+    if (!/PET_UPSTREAM_TOOL/.test(petChSrc) || !/startPetUpstreamWatch\(/.test(petChSrc)) bad.push('main.js 没启动上游监控（只能手动查）');
+    if (!/newRelevant/.test(petChSrc)) bad.push('main.js 没只按 newRelevant 提示（会把历史变更反复弹）');
   }
   const petScene = read(path.join(SHELL, 'scenarios', 'pet.json'));
   if (!/openPetAppearance/.test(petScene)) bad.push('pet.json 右侧工具栏没接「形象」按钮');

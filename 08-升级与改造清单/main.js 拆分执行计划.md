@@ -12,13 +12,13 @@
 - **闸门**：`shell\scripts\test.mjs` 的 `MAIN_BUDGET`，涨一行就 fail。每拆完一批，把数字改小。
 - **批次**：按「自洽 + 低依赖 + 不改行为」排序，一次只搬一个簇，每批跑冒烟。
 
-## 2. 已拆（25 个 ipc 域 + 6 个服务模块）
+## 2. 已拆（28 个 ipc 域 + 8 个服务模块）
 
-`appwin` / `balance` / `channel-priority` / `dispatch` / `feature` / `fs-panel` / `git` / `life` / `market` / `memory-entries` / `memory-panels` / `OA` / `office-pdf` / `pet` / `prefs` / `remote-access` / `requirement` / `review` / `scene` / `session` / `skills` / `social` / `topbar` / `wechat` / `window`
+`appwin` / `balance` / `channel-priority` / `dispatch` / `feature` / `fs-panel` / `git` / `life` / `market` / `memory-entries` / `memory-panels` / `OA` / `office-pdf` / `pet` / `prefs` / `remote-access` / `requirement` / `review` / `scene` / `session` / `skills` / `social` / `topbar` / `wechat` / `window` / `host-tools` / `plugins` / `sysinfo`
 
-服务/域模块（无通道或只带少量通道，都放 外壳 根不在 ipc/ 下）：`auto-maintenance.js`（后台自动维护 13 个入口）/ `engine-update.js`（环境适配 + 记忆包 + 更新检查 12 个入口）/ `preview-window.js`（手机预览包装页与钉住）/ `topbar-service.js`（人格待办 + 顶栏跑脚本 + 最近文件夹）/ `orphan-partitions.js`（孤儿 harness 分区回收）/ `external-links.js`（webview 外链分三分区策略接管）/ `session-rotate.js`（换会话全套 + `harness:rotate` 通道 + 到期自动换 tick）
+服务/域模块（无通道或只带少量通道，都放 外壳 根不在 ipc/ 下）：`auto-maintenance.js`（后台自动维护 13 个入口）/ `engine-update.js`（环境适配 + 记忆包 + 更新检查 12 个入口）/ `preview-window.js`（手机预览包装页与钉住）/ `topbar-service.js`（人格待办 + 顶栏跑脚本 + 最近文件夹）/ `orphan-partitions.js`（孤儿 harness 分区回收）/ `external-links.js`（webview 外链分三分区策略接管）/ `session-rotate.js`（换会话全套 + `harness:rotate` 通道 + 到期自动换 tick）/ `pet-body-service.js`（桌面身体连接 / ticker / 说话 / 右键菜单 / 通知 / 上游检查）/ `webai-bridge.js`（本地网页版 AI 桥 + `/pet/chat` 对话入口）
 
-本计划期间新搬的二十一批（2026-12-01）：
+本计划期间新搬的二十五批（2026-12-01）：
 
 | 批 | 域 | 通道 | 结果 |
 | --- | --- | --- | --- |
@@ -43,6 +43,10 @@
 | 19 | **webview 外链接管** → `external-links.js`（6 个符号段外 0 引用） | 0 | 4650 → 4559 |
 | 20 | **Office / WPS → PDF** → `ipc/office-pdf.js` | 1 | 4559 → 4472 |
 | 21 | **换会话全套**（交接/建会话/换绑/归档 + 到期自动换）→ `session-rotate.js`（`toolNode` / `killTree` 留在 main.js：`mainSessionSvc` 更早按值传参） | 1 | 4472 → 4188 |
+| 22 | **桌面身体全套**（连接/重连 · 状态 ticker · 说话队列 · 右键菜单 · 通知长轮询 · 上游形象检查）→ `pet-body-service.js`（568 行，`petBodyClient` / `petBodyRunId` / `petBehaviorDirector` / 队列 / 计数器全归模块，外面走 6 个 getter） | 0 | 4188 → 3634 |
+| 23 | **网页版 AI 桥 + `/pet/chat` 对话入口** → `webai-bridge.js`（292 行，IPC + HTTP + 对话入口整体搬，共用状态不切断；`lastFocusedWin` 留给 main.js 的窗口员维护，模块经 getter 读） | 0 | 3634 → 3348 |
+| 24 | **宿主通用工具**（打开 / 定位 / 删到回收站 / 外链 / 网站探活 / 手机尺寸窗口）→ `ipc/host-tools.js`（102 行，两段切：中间夹着一条 `fs-panel` 的 require 不能连带） | 5 | 3348 → 3249 |
+| 25 | **插件清单 + 工具清单** → `ipc/plugins.js`（65 行）/ **负载胶囊 CPU·GPU·内存** → `ipc/sysinfo.js`（51 行）/ 剪贴板 + `shell:open-path` → `ipc/host-tools.js`（10 行） | 4 | 3249 → 3130 |
 
 > **整段切的威力（批 10）**：git 族 772 行原样切走，只做「整体加两格缩进 + 头部 ctx 解构」，
 > 一行实现都没改。前提是先用脚本扫段内用到的外部标识符（`fs/path/execFile/log/warnOnce/SHELL_DATA_DIR`），
@@ -59,7 +63,13 @@
 >
 > ⛔ **`webai` 不拆（2026-12-01 判定）**：6 个 IPC 与 `webAiServer`（HTTP）共用 `webAiPending` / `webAiWinVer` / `WEB_AI_WANT`；而这个 HTTP 服务同时承载 `/pet/chat`（桌面身体对话桥）。只搬 IPC = 把共享状态切断；整体搬 = 把桌宠链路一起搬进 webai 域，边界更差。要动它必须连带桌宠 chat 服务一起设计，不属于「搬通道」范畴。
 >
-> **天花板判断**（2026-12-01 更新，已到 4188）：只剩两块硬骨头——启动进度 364（绑 `lastBoot` / `sendBoot` / `bootRunning`，还被 `startServer` 全链调用）/ 桌面身体桥 421 + 右键菜单 97（共用 `petBodyClient` / `petBodyRunId` 等 5 个 `let`，必须一起搬，且 `test.mjs` 有 3 条按字面搜 main.js 的结构检查）。全做完约能到 **3400-3600**。⛔ **多窗口段不能整体搬**：里面的 `broadcast` / `windowOfEvent` 是全仓核心函数（几百处调用），只能把「布局持久化」那一小簇拆出去，收益不到 100 行，暂不做。再往 1500 压，得动的是窗口管理（`createWindow` / 布局）、引擎启停（`startServer` 全链）、以及 `pet` / 社会通道那些内联服务实现——那是三块独立的工程，不是「再搬几个通道」能解决的。真要做，另开一份计划，别混在这个批次表里。
+> **天花板判断**（2026-12-01 更新，已到 **3348**）：两块硬骨头已干掉一块（桌面身体桥 + 右键菜单，批 22 整段搬走，测试的 3 条字面检查改成合并 `main + ipc/pet.js + pet-body-service.js` 源）。剩最后一块——**启动进度 364**（绑 `lastBoot` / `sendBoot` / `bootRunning`，被 `startServer` 全链调用）与**首启下载引擎 ~300 行**（`engine:download` / `installEngineThenStart` 直接调 `startServer`）。这两块是同一个病灶：**启动链路本身的时序**，搬走必然要把 `startServer` / `sendBoot` 当参数传进去，属于改启动链路（M 级），按项目规则要先出方案再动手，不在「搬通道」范畴。
+>
+> ⛔ **多窗口段不能整体搬**：`broadcast` / `windowOfEvent` 是全仓核心函数（几百处调用），只能把「布局持久化」那一小簇拆出去，收益不到 100 行。
+>
+> **2026-12-01 批 23 推翻了原先「webai 不拆」的判断**：当时担心「只搬 IPC = 切断共享状态，整体搬 = 把桌宠链路拖进 webai 域」。实际做法是**整体搬**（IPC 6 个 + HTTP 服务 + `/pet/chat` 对话入口 + 队列/窗口版本表全进同一个模块），结果边界反而更清楚了——它们本来就是「一个本地 HTTP 入口的两副面孔」。留下的唯一外部绑定是 `lastFocusedWin`（窗口员在 `createWindow` 的 focus 事件里写），改成 main.js 持有 + 模块 getter 读，没有时序问题。
+>
+> 再往下压就不是搬通道了：**窗口管理**（`createWindow` / 布局）、**引擎启停**（`startServer` 全链）、**内联服务装配**（各 `createService` 按铁律 14 必须留装配层）——三块独立工程，要做得另开计划。
 
 ## 2.1 搬迁时顺手发现并修掉的真 bug
 

@@ -176,574 +176,21 @@ const petChatMod = require('./pet-dialog'); // 桌面「对话」输入框的本
 // 进程没装 / 还没起来时只记一次日志，自动重试，不影响工作台启动。
 let oaMod = null;                     // ipc/OA.js 的 exports（切场景要作废采集缓存）
 let oaState = { logs: null, sync: null };  // OA 跨段共享状态：真实日志摘要 / 同步结果（collectOaContext 读）
-let petBodyClient = null;
-let petBodyTimer = null;
-let petBehaviorDirector = null;  // 动作导演：随身体启动，停身体时一起收掉
-let petUpstreamTimer = null;     // dsh-pet 上游形象/动作更新：6 小时查一次
-let petUpstreamKick = null;      // 启动后的第一次延迟检查
-let petUpstreamProc = null;      // 正在跑的检查进程，停身体 / 退出时一并收掉
-let petBodyRunId = 0;            // 每次重连 +1：旧的菜单轮询/通知长轮询看到它变了就自己退场
-// 桌面气泡分段的串行队列：说长回复时暂停状态推送，避免 dsh-pet 的 work-status 气泡把正文顶掉。
-let petSpeechQueue = Promise.resolve();
-let petSpeechPending = 0;
-const petSpokenTurns = new Map(); // sessionId → 已由「对话」输入框说过的一轮，防止任务完成时再重复说一遍
-const PET_BUBBLE_MAX = 40;        // 一屏气泡约 4 行；超长回复按句读切成多个气泡
-const PET_BUBBLE_SEGMENTS = 6;    // 一次最多 6 个气泡，剩下的用省略号收束，避免把桌面刷屏
-// 桌面输入框的桥：投递到人格主会话，回复只回桌面气泡（不进第二套 AI）。
-const petChatSvc = petChatMod.create({
-  base: BASE,
-  dshHome: DSH_HOME,
-  log: log,
-  onReply: function (r) {
-    if (!r) return;
-    // 主会话可能正在跑别的活：队列里还没轮到，输入框已经收了，先给她一句「在忙」，别让桌面看起来没反应
-    const text = r.ok && r.text ? r.text : (r.reason === 'timeout' ? '这会儿还在忙，等这轮完了再回你。' : '');
-    if (!text) return;
-    // 对话回复已经由这里负责说：记下这一轮，任务完成 watcher 不要再重复说一遍
-    if (r.ok && r.turn) markPetSpoken(r.sessionId, r.turn);
-    speakPetText(text, 'pet-chat');
-  }
+// ---- 桌面身体（连接 / ticker / 说话 / 右键菜单 / 通知 / 上游检查）→ pet-body-service.js（2026-12-01 搬出 568 行）----
+// 上游检查的脚本路径必须先算再传：搬模块时它留在 1632 行的「待批准 / 定时」段里没跟着走，
+//   而 182 行的 require 在模块加载期就要用 ⇒ ReferenceError: Cannot access before initialization。
+//   startup-smoke 抓到；常量不依赖任何状态，放这里不会再有顺序问题。
+const PET_UPSTREAM_TOOL = path.join(__dirname, '..', '工具', 'pet-upstream-monitor.mjs');
+const petBodySvc = require('./pet-body-service')({
+  fs, path, spawn, log, warnOnce, broadcast, petSvc, openSceneWindow,
+  BASE, DSH_HOME, SHELL_DATA_DIR, PACKAGED, PET_UPSTREAM_TOOL, app,
+  resolveNodeExe, petChatBridgeUrl, pendingApprovalCount, socialStateSvc,
+  findSceneWindow, listScenarios,
+  // 两者是 let / 后置 const，必须在模块运行期现取（按值传会 TDZ 或拿到过期快照）
+  getMainWindow: function () { return mainWindow; },
+  getHarnessToken: function () { return harnessToken; },
+  getAutoMaint: function () { return autoMaint; }
 });
-let petBodyStarting = null;      // 正在启动的 Promise（并发调用共享同一次，避免拉两个进程）
-let petProcSvc = null;           // dsh-pet 独立模式的进程面（只建一次）
-let petSocialEcho = null;        // 社交通道 → 桌宠气泡（随身体启停；standalone/engine 都可）
-let petMenuMap = {};             // 菜单 label → 动作；dsh-pet 只回 label，动作表留在这边
-let petNotifyCounter = 0;        // 已转发过的 notify 帧序号，防同一帧重复弹顶栏
-
-function markPetSpoken(sessionId, turn) {
-  const s = String(sessionId || '');
-  const t = Number(turn) || 0;
-  if (!s || !t) return;
-  petSpokenTurns.set(s, Math.max(Number(petSpokenTurns.get(s)) || 0, t));
-  if (petSpokenTurns.size > 50) {
-    const first = petSpokenTurns.keys().next().value;
-    if (first) petSpokenTurns.delete(first);
-  }
-}
-
-function petBubbleSegments(text) {
-  let t = String(text == null ? '' : text).replace(/\r/g, '')
-    .replace(/```[a-zA-Z0-9_-]*\s*/g, '')
-    .replace(/```/g, '')
-    .replace(/^#{1,6}\s*/gm, '')
-    .replace(/^>\s*/gm, '')
-    .replace(/^\s*[-+]\s+/gm, '')
-    .replace(/[*_`]/g, '')
-    .replace(/\|/g, ' ');
-  t = t.replace(/[ \t]+/g, ' ').trim();
-  if (!t) return [];
-  const chars = Array.from(t);
-  const parts = [];
-  let i = 0;
-  while (i < chars.length && parts.length < PET_BUBBLE_SEGMENTS) {
-    let end = Math.min(i + PET_BUBBLE_MAX, chars.length);
-    if (end < chars.length) {
-      for (let j = end; j > i + 8; j -= 1) {
-        if ('。！？；，,.!?;:\n'.indexOf(chars[j - 1]) >= 0) { end = j; break; }
-      }
-    }
-    const part = chars.slice(i, end).join('').trim();
-    if (part) parts.push(part);
-    i = end;
-    while (i < chars.length && /\s/.test(chars[i])) i += 1;
-  }
-  if (i < chars.length && parts.length) parts[parts.length - 1] += '…';
-  return parts;
-}
-
-// 1. 说一段正文：按 40 码点切气泡，串行发，发完一个等它显示再发下一个
-//    为什么串行：dsh-pet 的 broadcast 是单气泡槽，连发会把前一段顶掉。
-function speakPetText(text, source) {
-  const t = String(text == null ? '' : text).trim();
-  if (!t) return;
-  // 用户明确让她歇着：自动任务完成 / 社交回声的气泡不再取锁，取锁会把睡姿叫醒。
-  // 桌宠对话例外——handlePetChat 在 ask 之前已经 wake，到这里 isResting 必为 false。
-  if (petBodyClient && typeof petBodyClient.isResting === 'function' && petBodyClient.isResting()) {
-    log('[pet-say] 正在休息，跳过气泡' + (source ? '（' + source + '）' : ''));
-    return;
-  }
-  petSpeechPending += 1;
-  petSpeechQueue = petSpeechQueue.then(async function () {
-    const c = petBodyClient;
-    if (!c) {
-      log('[pet-say] 回复到了但桌面身体没连上，跳过气泡' + (source ? '（' + source + '）' : ''));
-      return;
-    }
-    const parts = petBubbleSegments(t);
-    for (let i = 0; i < parts.length; i += 1) {
-      const duration = Math.max(2800, Math.min(7000, 2600 + Array.from(parts[i]).length * 70));
-      const r = await c.say(parts[i], { speak: false, duration: duration });
-      if (!r || !r.ok) {
-        log('[pet-say] 气泡失败：' + ((r && (r.reason || r.error)) || 'unknown'));
-        break;
-      }
-      if (i < parts.length - 1) {
-        await new Promise(function (resolve) { setTimeout(resolve, duration + 350); });
-      }
-    }
-  }).catch(function (e) {
-    log('[pet-say] 气泡异常：' + ((e && e.message) || e));
-  }).finally(function () {
-    petSpeechPending = Math.max(0, petSpeechPending - 1);
-  });
-}
-
-function petProc() {
-  if (petProcSvc) return petProcSvc;
-  // 源码版：源码照搬\桌宠\dsh-pet；安装版：resources\桌宠\dsh-pet（由 package.json 的 extraResources 带过去）
-  const vendorDir = PACKAGED
-    ? path.join(process.resourcesPath, '桌宠', 'dsh-pet')
-    : path.join(path.dirname(__dirname), '桌宠', 'dsh-pet');
-  // 开发态复用壳自带的 electron.exe（137MB 不重复下载）；安装版交给 dsh-pet 自己下载到 DSH_HOME\electron
-  const electronExe = PACKAGED ? '' : petProcMod.electronExeOf(__dirname);
-  petProcSvc = petProcMod.createService({
-    vendorDir: vendorDir,
-    dshHome: DSH_HOME,
-    nodeExe: resolveNodeExe(),
-    electronExe: electronExe,
-    log: log,
-    packaged: PACKAGED,
-  });
-  return petProcSvc;
-}
-
-// 关掉桥：清定时器 + 丢客户端；设置里停用身体后下一拍就不再推状态。
-function stopPetBodyBridge() {
-  petBodyRunId++;
-  if (petBodyTimer) {
-    try { clearInterval(petBodyTimer); } catch (e) { log('[pet-body] 清定时器失败: ' + ((e && e.message) || e)); }
-    petBodyTimer = null;
-  }
-  if (petBehaviorDirector) {
-    try { petBehaviorDirector.stop(); } catch (e) { log('[pet-behavior] 停止失败: ' + ((e && e.message) || e)); }
-    petBehaviorDirector = null;
-  }
-  stopPetUpstreamWatch();
-  if (petSocialEcho) {
-    try { petSocialEcho.stop(); } catch (e) { log('[pet-social] 停止失败: ' + ((e && e.message) || e)); }
-    petSocialEcho = null;
-  }
-  petBodyClient = null;
-}
-// 退出时不等 HTTP：直接收掉壳拉起的 dsh-pet（别人的实例由 stopSync 里的 adopted 判定放过）
-app.on('before-quit', function () {
-  stopPetBodyBridge();
-  if (petProcSvc) {
-    try { petProcSvc.stopSync(); } catch (e) { log('[pet-body] 退出清理失败: ' + ((e && e.message) || e)); }
-  }
-});
-
-function startPetBodyBridge() {
-  if (petBodyClient) return petBodyClient;
-  if (petBodyStarting) return petBodyStarting;
-  const s = petSvc.getSettings() || {};
-  const b = s.body || {};
-  if (b.enabled === false || String(b.kind || 'dsh-pet') !== 'dsh-pet') {
-    log('[pet-body] 已关闭（设置 body.enabled=false 或 kind≠dsh-pet）');
-    return null;
-  }
-  // 1.5 无论壳托管还是引擎插件，都先把「人格 + 关系」写进 dsh-pet 用户配置：
-  //     独立模式启动时才读 main-config.jsonc，先写后起才能保证第一帧就是她的口吻。
-  const ps = petPersona.sync({ settings: s, petId: b.pet, dshHome: DSH_HOME, logger: log });
-  if (!ps.ok) log('[pet-body] 人格同步没成：' + (ps.reason || ps.error || 'unknown'));
-  petBodyStarting = (async function () {
-    try {
-      // 1. 定基址与令牌：显式填了 base 或 mode=engine 走引擎插件；否则壳托管独立模式
-      let base = String(b.base || '').trim();
-      let token = harnessToken || '';
-      let mode = String(b.mode || 'auto');
-      if (mode === 'engine' || (mode === 'auto' && base)) {
-        base = base || (BASE + '/dsh-pet-7340');
-        mode = 'engine';
-      } else {
-        const r = await petProc().ensure({ port: b.port, autoRestart: b.autoRestart !== false, petId: b.pet, chatUrl: petChatBridgeUrl() });
-        if (!r.ok) {
-          log('[pet-body] 桌面身体起不来：' + (r.error || 'unknown'));
-          return null;
-        }
-        base = r.base;
-        token = r.token;
-        mode = 'standalone';
-      }
-      // 2. 建薄客户端：只推状态 / 说话 / 待办 / 菜单，不借它的大脑
-      const client = petBody.createClient({
-        base: base,
-        // 工作台默认把 main 当她的皮肤；dsh-pet 支持多宠时，用户可在设置里选另一只接状态，
-        // 其余宠物仍由 dsh-pet 自己管，工作台不删。
-        pet: String(b.pet || 'main').trim() || 'main',
-        token: token,
-        mode: mode,
-      });
-      petBodyClient = client;
-      startPetBodyTicker(client, mode);
-      startPetSocialEcho(client);
-      return client;
-    } finally {
-      petBodyStarting = null;
-    }
-  })();
-  return petBodyStarting;
-}
-// 社交回声：只把通道新消息冒个泡，不生成回复、不发送、不占身体 TTS
-function startPetSocialEcho(client) {
-  if (petSocialEcho) {
-    try { petSocialEcho.stop(); } catch (e) { warnOnce('pet-social-stop', e); }
-    petSocialEcho = null;
-  }
-  const s = petSvc.getSettings() || {};
-  const c = s.socialEcho || {};
-  if (c.enabled === false) {
-    log('[pet-social] 已关闭（设置 socialEcho.enabled=false）');
-    return;
-  }
-  petSocialEcho = petSocialSvc.createService({
-    dshHome: DSH_HOME,
-    log: log,
-    getSettings: function () { return petSvc.getSettings() || {}; },
-    say: function (text, opts) { return client.say(text, opts); },
-    quietCheck: function () { return petSvc.proactiveGate(petSvc.getSettings(), { quietOnly: true }); },
-  });
-  const r = petSocialEcho.start();
-  log('[pet-social] 启动：' + (r && r.ok ? 'ok' : ((r && r.reason) || 'unknown')));
-}
-
-// 状态推送 + 菜单/通知轮询：每 2 秒吃一帧；bodyRunId 一变（重连）旧长轮询自己退场
-function startPetBodyTicker(client, mode) {
-  const bodyRunId = petBodyRunId;
-  let busy = false;
-  let lastLine = '';
-  let warned = false;
-  let announceReady = false;   // 第一次 tick 只记旧轮次，避免启动时把历史回复全播一遍
-  async function tick() {
-    if (busy) return;
-    busy = true;
-    try {
-      // 1. 全会话算态：审批队列非空时强制 waiting（人的动作优先）
-      const st = petState.stateAll(DSH_HOME, { pendingApprovals: pendingApprovalCount() });
-      const rows = Array.isArray(st.sessions) ? st.sessions : [];
-      if (!announceReady) {
-        // 启动 / 重连：把现有轮次当已读；只接之后真正新完成的轮
-        for (const row of rows) if (row && row.sessionId && row.lastTurn) markPetSpoken(row.sessionId, row.lastTurn);
-        announceReady = true;
-      } else {
-        const top = st;
-        // 只播展示优先级最高的那一条，避免多个场景同时完成时轮番刷屏；对话输入框已经说过的轮次跳过
-        if (top && top.state === 'success' && top.sessionId && top.lastTurn && top.lastText
-          && top.lastEndKind === 'completed'
-          && Number(top.lastTurn) > (Number(petSpokenTurns.get(top.sessionId)) || 0)
-          && top.lastTurnEnd && Date.now() - Number(top.lastTurnEnd) < 15000
-          && !(petChatSvc && petChatSvc.busy())
-          && petSpeechPending === 0) {
-          markPetSpoken(top.sessionId, top.lastTurn);
-          log('[pet-say] 任务完成 → 说最终正文 ' + Array.from(String(top.lastText)).length + ' 字');
-          speakPetText(top.lastText, 'task');
-        }
-      }
-      // 2. 说长回复期间不推状态：dsh-pet 的 work-status 气泡会把刚说的正文顶掉
-      if (petSpeechPending > 0) return;
-      // 2.1 这一轮已经由对话 / 任务完成播报说过：不再推 success 预览，否则会把完整回复换成前 40 字截断版
-      if (st.state === 'success' && st.sessionId && st.lastTurn
-        && Number(petSpokenTurns.get(st.sessionId)) >= Number(st.lastTurn)) return;
-      // 3. 推给桌面身体；相同 state+task 客户端内部会跳过
-      const r = await client.push(st.state, st.task);
-      const line = st.state + ' | ' + (st.task || '') + ' | ' + (st.scene || '');
-      if (line !== lastLine) {
-        log('[pet-body] ' + line + (r && r.ok ? '' : '（未生效：' + ((r && (r.reason || r.error)) || 'unknown') + '）'));
-        lastLine = line;
-      }
-      if (!r || !r.ok) {
-        if (!warned) { warned = true; log('[pet-body] 桌面身体未就绪，稍后自动重试：' + ((r && (r.reason || r.error)) || 'unknown')); }
-      } else if (warned) {
-        warned = false;
-        log('[pet-body] 桌面身体已就绪（' + mode + '）');
-      }
-    } catch (e) {
-      warnOnce('pet-body', e);
-    } finally {
-      busy = false;
-    }
-  }
-  tick();
-  petBodyTimer = setInterval(tick, 2000);
-  if (petBodyTimer.unref) petBodyTimer.unref();
-  // 3.5 动作导演：只在空闲时按情绪 / 作息挑一个动作；工作和完成态仍交给 dsh-pet 的 work-status。
-  if (petBehaviorDirector) {
-    try { petBehaviorDirector.stop(); } catch (e) { warnOnce('pet-behavior-restart', e); }
-    petBehaviorDirector = null;
-  }
-  petBehaviorDirector = petBehavior.createDirector({
-    body: client,
-    social: socialStateSvc,
-    petState: petState,
-    dshHome: DSH_HOME,
-    getSettings: function () { return petSvc.getSettings() || {}; },
-    getPendingApprovals: pendingApprovalCount,
-    isBusy: function () { return !!(petSpeechPending > 0 || (petChatSvc && petChatSvc.busy())); },
-    isResting: function () { return !!(petBodyClient && typeof petBodyClient.isResting === 'function' && petBodyClient.isResting()); },
-    log: log,
-  });
-  log('[pet-behavior] 已启动（空闲时按情绪 / 作息选动作，工作状态不抢）');
-  startPetUpstreamWatch();
-  // 4. 注册右键菜单（工作台 / 人格会话 / 待办 + 全部场景）
-  syncPetMenu(client, bodyRunId).catch(function (e) { warnOnce('pet-menu-sync', e); });
-  // 5. 持续收菜单点击（长轮询；dsh-pet 重载后自动重注册）
-  pollPetMenu(client, bodyRunId).catch(function (e) { warnOnce('pet-menu-poll', e); });
-  // 6. 通知桥只在 engine 模式启动：standalone 没有 DSH 事件帧，watch 会一直空转
-  if (mode === 'engine') {
-    watchPetNotify(client, bodyRunId).catch(function (e) { warnOnce('pet-notify-watch', e); });
-    ensurePetTopbarNotify(client, bodyRunId).catch(function (e) { warnOnce('pet-notify-switch', e); });
-  } else {
-    log('[pet-notify] standalone 模式不启通知桥（没有 DSH 事件帧，系统通知已在配置里关闭）');
-  }
-}
-// 换身体设置 / 退出时停上游定时器：清理启动检查、6 小时轮询与在跑的子进程
-function stopPetUpstreamWatch() {
-  if (petUpstreamKick) {
-    try { clearTimeout(petUpstreamKick); } catch (e) { log('[pet-upstream] 清启动检查失败: ' + ((e && e.message) || e)); }
-    petUpstreamKick = null;
-  }
-  if (petUpstreamTimer) {
-    try { clearInterval(petUpstreamTimer); } catch (e) { log('[pet-upstream] 清定时器失败: ' + ((e && e.message) || e)); }
-    petUpstreamTimer = null;
-  }
-  if (petUpstreamProc) {
-    try { petUpstreamProc.kill(); } catch (e) { log('[pet-upstream] 清进程失败: ' + ((e && e.message) || e)); }
-    petUpstreamProc = null;
-  }
-}
-
-// 上游只报「形象 / 动作」：脚本自己过滤，壳只负责定时跑 + 有新增时弹顶栏。
-function startPetUpstreamWatch() {
-  if (petUpstreamTimer || petUpstreamKick) return;
-  if (!fs.existsSync(PET_UPSTREAM_TOOL)) {
-    log('[pet-upstream] 跳过：没有 工具\\pet-upstream-monitor.mjs');
-    return;
-  }
-  function run() {
-    if (!fs.existsSync(PET_UPSTREAM_TOOL)) return;
-    let out = '';
-    let done = false;
-    const proc = autoMaint.spawnTool(null, PET_UPSTREAM_TOOL, ['check', '--auto', '--json'], { stdio: ['ignore', 'pipe', 'pipe'] });
-    petUpstreamProc = proc;
-    const killTimer = setTimeout(function () {
-      if (done) return;
-      done = true;
-      try { proc.kill(); } catch (e) { log('[pet-upstream] 超时清进程失败: ' + ((e && e.message) || e)); }
-      petUpstreamProc = null;
-      log('[pet-upstream] 检查超时（45s），下次再试');
-    }, 45000);
-    if (killTimer.unref) killTimer.unref();
-    proc.stdout.on('data', function (d) { out += String(d); });
-    proc.stderr.on('data', function (d) { const s = String(d).trim(); if (s) log('[pet-upstream] ' + s.slice(0, 300)); });
-    proc.on('error', function (e) {
-      if (done) return;
-      done = true;
-      clearTimeout(killTimer);
-      if (petUpstreamProc === proc) petUpstreamProc = null;
-      log('[pet-upstream] 起进程失败: ' + ((e && e.message) || e));
-    });
-    proc.on('exit', function (code) {
-      if (done) return;
-      done = true;
-      clearTimeout(killTimer);
-      if (petUpstreamProc === proc) petUpstreamProc = null;
-      if (code !== 0) {
-        log('[pet-upstream] 检查退出码=' + code + (out ? '：' + out.trim().slice(0, 300) : ''));
-        return;
-      }
-      let doc = null;
-      try { doc = JSON.parse(out); } catch (e) {
-        log('[pet-upstream] 输出不是 JSON：' + out.trim().slice(0, 300));
-        return;
-      }
-      if (!doc || doc.skipped) {
-        if (doc && doc.skipped) log('[pet-upstream] 跳过：冷却中');
-        return;
-      }
-      const items = Array.isArray(doc.newRelevant) ? doc.newRelevant : [];
-      log('[pet-upstream] 检查完成 · 上游 ' + String((doc.head && doc.head.sha) || '').slice(0, 7) + ' · 新增形象/动作 ' + items.length);
-      if (!items.length) return;
-      const counts = {};
-      for (const x of items) counts[x.category] = (counts[x.category] || 0) + 1;
-      const parts = Object.keys(counts).map(function (k) { return k + ' ' + counts[k]; });
-      const text = '桌宠上游有 ' + items.length + ' 个新更新（' + parts.join(' / ') + '）；在功能台跑「桌宠上游监控」看清单';
-      log('[pet-upstream] ' + text);
-      try { broadcast('topbar:toast', { text: text, bad: false, ms: 12000 }); } catch (e) { warnOnce('pet-upstream-toast', e); }
-    });
-  }
-  petUpstreamKick = setTimeout(run, 60000);
-  if (petUpstreamKick.unref) petUpstreamKick.unref();
-  petUpstreamTimer = setInterval(run, 6 * 3600000);
-  if (petUpstreamTimer.unref) petUpstreamTimer.unref();
-  log('[pet-upstream] 已启动（每 6 小时查一次，只报形象/动作）');
-}
-
-// 换身体设置后重来：先等上一次启动落地，再停进程、重建客户端（不能一边停一边启）
-async function restartPetBodyBridge() {
-  if (petBodyStarting) { try { await petBodyStarting; } catch (e) { warnOnce('pet-body-start', e); } }
-  stopPetBodyBridge();
-  if (petProcSvc) {
-    try { await petProcSvc.stop(); } catch (e) { warnOnce('pet-proc-stop', e); }
-  }
-  return startPetBodyBridge();
-}
-
-// ---- 桌面身体右键菜单（2026-11-20）----
-// dsh-pet 只负责画菜单、回报 label；点下去做什么由工作台决定。
-// 菜单注册是进程内存态，dsh-pet 重载就清空，所以轮询发现 unknown-owner 会立刻重注册。
-function focusIfAlive(win) {
-  if (!win || win.isDestroyed || win.isDestroyed()) return false;
-  try {
-    if (win.isMinimized()) win.restore();
-    win.show();
-    win.focus();
-    return true;
-  } catch (e) { warnOnce('pet-menu-focus', e); return false; }
-}
-function openMainOrConsole() {
-  if (focusIfAlive(mainWindow)) return { ok: true, target: 'main' };
-  return openSceneWindow('console');
-}
-function openTopbarPending() {
-  let win = mainWindow;
-  if (!focusIfAlive(win)) {
-    const r = openSceneWindow('console');
-    win = findSceneWindow('console');
-    if (!win) return r;
-  }
-  const run = function () {
-    try {
-      win.webContents.executeJavaScript('window.__tbsOpenPending && window.__tbsOpenPending();').catch(function (e) {
-        log('[pet-menu] 打开待办失败: ' + ((e && e.message) || e));
-      });
-    } catch (e) { log('[pet-menu] 打开待办失败: ' + ((e && e.message) || e)); }
-  };
-  if (win.webContents.isLoading()) win.webContents.once('did-finish-load', run);
-  else run();
-  return { ok: true, target: 'pending' };
-}
-function buildPetMenu() {
-  const map = {};
-  // 固定入口只留「工作台 / 人格会话 / 待办」；console 与 pet 的 scenario 同名项会重复，
-  // 下面按 id 跳过——否则右键菜单 11 项里只有 9 个唯一目标（2026-11-27 收敛）。
-  const SKIP_SCENE_IDS = new Set(['console', 'pet']);
-  map['工作台'] = openMainOrConsole;
-  map['人格会话'] = function () { return openSceneWindow('pet'); };
-  map['待办'] = openTopbarPending;
-  try {
-    for (const s of listScenarios()) {
-      if (!s || !s.name || !s.id) continue;
-      if (SKIP_SCENE_IDS.has(s.id)) continue;
-      if (map[s.name]) continue;
-      map[s.name] = (function (id) {
-        return function () { return openSceneWindow(id); };
-      })(s.id);
-    }
-  } catch (e) { warnOnce('pet-menu-scenes', e); }
-  // 右键「对话」由 dsh-pet 自己的输入框处理（弹在宠物旁，不另开窗口），不再走这里；
-  // 「人格会话」才是打开整块人格场景窗口的入口。两个名字语义分开，别再加「对话」别名。
-  return map;
-}
-async function syncPetMenu(client, runId) {
-  if (runId !== petBodyRunId || client !== petBodyClient) return { ok: false, reason: 'stale' };
-  const map = buildPetMenu();
-  // 「对话」是 dsh-pet 本地输入框，不经过 /menu/item 注册；这里只注册场景/顶栏入口。
-  const labels = Object.keys(map);
-  petMenuMap = map;
-  const r = await client.setMenuItems(labels);
-  if (r && r.ok) log('[pet-menu] 已注册 ' + labels.length + ' 项：' + labels.join(' / '));
-  else log('[pet-menu] 注册失败：' + ((r && (r.reason || r.error)) || 'unknown'));
-  return r;
-}
-function delayMs(ms) {
-  return new Promise(function (resolve) { setTimeout(resolve, ms); });
-}
-async function pollPetMenu(client, runId) {
-  let warned = false;
-  while (runId === petBodyRunId && client === petBodyClient) {
-    let r;
-    try { r = await client.pollMenu(10000); } catch (e) { r = { ok: false, reason: String((e && e.message) || e) }; }
-    if (runId !== petBodyRunId || client !== petBodyClient) return;
-    if (!r || !r.ok) {
-      if (!warned) { warned = true; log('[pet-menu] 轮询未就绪：' + ((r && (r.reason || r.error)) || 'unknown')); }
-      // dsh-pet 重载会清空内存菜单；unknown-owner 立刻重注册，其它错误等一拍再试
-      if (r && /unknown-owner/.test(String(r.reason || ''))) await syncPetMenu(client, runId);
-      await delayMs(1500);
-      continue;
-    }
-    warned = false;
-    const events = r.events || {};
-    for (const label of Object.keys(events)) {
-      if (!events[label]) continue;
-      const fn = petMenuMap[label];
-      if (typeof fn !== 'function') { log('[pet-menu] 未识别的菜单项：' + label); continue; }
-      try {
-        const out = fn();
-        log('[pet-menu] 点击「' + label + '」 → ' + JSON.stringify(out || {}));
-      } catch (e) { warnOnce('pet-menu-click', e); }
-    }
-  }
-}
-
-// ---- 桌面身体通知 → 工作台顶栏（2026-11-20）----
-// dsh-pet 的 sections.notify 是单槽，长轮询能第一时间抓到；抓到就广播 topbar:toast。
-// 系统通知由 dsh-pet 自己发，这里不重复发；启动时把它的系统通知关掉，统一走顶栏。
-function notifyText(frame) {
-  const f = frame || {};
-  if (f.type === 'session/event' && f.event && f.event.type === 'turn/end') {
-    const d = f.event.data || {};
-    const kind = d.reason && d.reason.kind;
-    if (kind === 'completed') return '对话完成' + (d.text ? '：' + String(d.text).slice(0, 80) : '');
-    if (kind === 'error') return '生成失败' + (d.reason && d.reason.error && d.reason.error.message ? '：' + d.reason.error.message : '');
-    if (kind === 'max-tokens') return '输出被截断：已达到输出 token 上限';
-    return '对话结束';
-  }
-  if (f.type === 'approval/requested') {
-    return '需要你批准' + (f.toolName ? '：工具「' + f.toolName + '」' : '') + (f.reason ? '（' + f.reason + '）' : '');
-  }
-  if (f.type === 'question/requested') {
-    const q = Array.isArray(f.questions) && f.questions[0] && f.questions[0].question;
-    return '等你回答' + (q ? '：' + String(q).slice(0, 80) : '');
-  }
-  if (f.type === 'host/agent-error') return '生成失败：' + String(f.message || '未知错误').slice(0, 100);
-  return '';
-}
-async function watchPetNotify(client, runId) {
-  let since = 0;
-  while (runId === petBodyRunId && client === petBodyClient) {
-    let r;
-    try { r = await client.waitState(since, 10000); } catch (e) { r = { ok: false, reason: String((e && e.message) || e) }; }
-    if (runId !== petBodyRunId || client !== petBodyClient) return;
-    if (!r || !r.ok || !r.json) {
-      await delayMs(1500);
-      continue;
-    }
-    const n = r.json.sections && r.json.sections.notify;
-    if (n && Number(n.counter) && Number(n.counter) !== petNotifyCounter && n.data) {
-      petNotifyCounter = Number(n.counter);
-      const text = notifyText(n.data);
-      if (text) {
-        const bad = /失败|出错|错误|截断/.test(text);
-        try { broadcast('topbar:toast', { text: '桌宠 · ' + text, bad: bad, ms: bad ? 12000 : 6000 }); } catch (e) { warnOnce('pet-notify', e); }
-        log('[pet-notify] ' + text);
-      }
-    }
-    const prev = since;
-    since = Math.max(since, Number(r.json.counter) || since);
-    // counter 没变说明是超时返回，稍等再挂；变了就立刻从新 counter 继续等
-    if (Number(r.json.counter) === prev) await delayMs(200);
-  }
-}
-async function ensurePetTopbarNotify(client, runId) {
-  if (runId !== petBodyRunId || client !== petBodyClient) return;
-  try {
-    const v = await client.getVoice();
-    if (!v || !v.ok || !v.voice) return;
-    if (v.voice.notificationsEnabled === false) return;   // 已经是顶栏口径
-    const r = await client.setVoice({ notificationsEnabled: false });
-    log('[pet-notify] 已把 dsh-pet 系统通知切到顶栏口径：' + ((r && r.ok) ? 'ok' : ((r && r.reason) || 'failed')));
-  } catch (e) { warnOnce('pet-notify-switch', e); }
-}
 
 // ---- 数据盘隔离：所有 Electron 运行时数据（userData/session、webview partition、localStorage 等）
 // 强制写到 D 盘项目目录，绝不落到 C 盘。必须在任何 app API 之前设置。----
@@ -1730,6 +1177,8 @@ function createWindow(opts) {
 }
 
 // 「在新窗口打开场景」：已在独立窗口里的场景 → 把那个窗口拉到前台，不重复开
+// 派发目标：最后被聚焦的窗口（网页版 AI 桥按它定向派活，不广播）
+let lastFocusedWin = null;
 function openSceneWindow(sceneId) {
   const id = String(sceneId || '').trim();
   if (!id) return { ok: false, err: 'empty-scene' };
@@ -1960,112 +1409,13 @@ function sessionCreate(title, cwd) {
 // 场景标签顺序（拖拽换位）：渲染层拖完报上来，下次开机 / 其它窗口都读它
 // → ipc/scene.js（16 个通道已搬走）
 
-// ---- 宿主通用能力（不属于任何场景）：打开/定位任意路径 ----
-// 之前各场景为了"打开文件夹"互相借用通道（例如 OA 文件面板去调 app.site），
-// 造成场景间耦合。这里提供一个平台级通道，任何场景都可以用，互不依赖。
-// 安全：只允许打开「存在且非可执行」的路径，或 http(s)/mailto 链接。
-ipcMain.handle('app:open-path', (e, target) => {
-  const t = String(target || '');
-  if (!t) return { ok: false, err: 'empty' };
-  try {
-    if (/^(https?:|mailto:)/i.test(t)) { shell.openExternal(t); return { ok: true }; }
-    if (!fs.existsSync(t)) return { ok: false, err: '路径不存在：' + t };
-    shell.openPath(t);
-    return { ok: true };
-  } catch (ex) { return { ok: false, err: String((ex && ex.message) || ex) }; }
-});
-ipcMain.handle('app:reveal-path', (e, target) => {
-  const t = String(target || '');
-  if (!t) return { ok: false, err: 'empty' };
-  try {
-    if (!fs.existsSync(t)) return { ok: false, err: '路径不存在：' + t };
-    shell.showItemInFolder(t);
-    return { ok: true };
-  } catch (ex) { return { ok: false, err: String((ex && ex.message) || ex) }; }
-});
-
-// ---- 宿主通用能力：删除一个文件/文件夹（进系统回收站，2026-12-01）----
-// 为什么走回收站而不是 fs.rm：这个入口挂在右键菜单上，误点一次必须能找回来；
-//   回收站是唯一无损退路。trashItem 抛错（网络盘 / 被占用 / 回收站不可用）就原样报错，
-//   ⛔ 绝不退化成「永久删除」——删错了没地方捞。
-// 拒删清单：盘根（"D:\"）、根目录、.git（仓库本体，删了历史全没）。
-// 返回 isDir，让界面能把提示写准（文件夹 = 连同里面所有东西一起进回收站）。
-ipcMain.handle('app:trash-path', async (e, target) => {
-  const t = String(target || '').trim();
-  if (!t) return { ok: false, err: '空路径' };
-  try {
-    const abs = path.resolve(t);
-    if (!fs.existsSync(abs)) return { ok: false, err: '路径不存在：' + abs };
-    if (/^[A-Za-z]:\\?$/.test(abs) || abs === path.parse(abs).root) return { ok: false, err: '不允许删除盘根或根目录：' + abs };
-    if (path.basename(abs).toLowerCase() === '.git') return { ok: false, err: '不允许删除 .git（它是仓库本体，删了提交历史就没了）' };
-    const st = await fs.promises.lstat(abs);
-    await shell.trashItem(abs);
-    log('[trash] 已移到回收站：' + abs);
-    return { ok: true, path: abs, isDir: st.isDirectory() };
-  } catch (ex) {
-    return { ok: false, err: '删除失败（可能被占用，或回收站不可用）：' + String((ex && ex.message) || ex) };
-  }
-});
+// ---- 宿主通用工具（打开 / 定位 / 删到回收站 / 外链 / 探活 / 手机窗口）→ ipc/host-tools.js（2026-12-01 搬出）----
+require('./ipc/host-tools')({ ipcMain, fs, path, log, warnOnce });
 
 // ---- 文件读写 / 选文件 / 磁盘 / 端口探测 → ipc/fs-panel.js（2026-12-01 搬出 9 个通道）----
 require('./ipc/fs-panel')({ ipcMain, fs, path, dialog, warnOnce, windowOfEvent, projectSearchSvc, getMainWindow: function () { return mainWindow; } });
 
-// ---- 通用两个小工具（程序开发场景的「网址」面板 `code-urls` 在用，保留）----
-// 2026-11-12：个人站的 site:preview / site:info / site:open-folder 已随面板删除，
-//   只剩这两条：系统浏览器打开外链、主进程代发 HTTP 探测（绕开渲染器跨域限制）。
-ipcMain.handle('site:open', (e, url) => {
-  const u = String(url || '');
-  if (/^(https?:|mailto:)/i.test(u)) { try { shell.openExternal(u); } catch (ex) { warnOnce("main", ex) } }
-  return true;
-});
-// 网站可用性探测（我的网址状态；主进程发请求，绕开渲染器跨域限制）
-ipcMain.handle('site:probe', (e, url) => {
-  const u = String(url || '');
-  if (!/^https?:\/\//i.test(u)) return { ok: false, err: 'bad-url' };
-  return new Promise((resolve) => {
-    let mod = null, req = null, timer = null;
-    // 2026-11-16：done / timer 必须提到 try 外 —— 原来 done 是 try 块里的 const，
-    //   catch 里引用它就是 ReferenceError（探活一异常就变 reject），
-    //   而且异常早于 timer 声明时还会在 clearTimeout(timer) 上再撞一次 TDZ。
-    const done = (ok, status) => { if (timer) clearTimeout(timer); resolve({ ok: ok, status: status || 0 }); };
-    try {
-      mod = u.toLowerCase().indexOf('https:') === 0 ? require('https') : require('http');
-      timer = setTimeout(() => { try { req && req.destroy(); } catch (x) { warnOnce("main", x) } done(false, 0); }, 6000);
-      req = mod.get(u, { headers: { 'User-Agent': 'kun-probe/1.0' } }, (res) => {
-        // 2xx / 3xx 视为在线
-        const code = res.statusCode || 0;
-        res.resume();
-        done(code >= 200 && code < 400, code);
-      });
-      req.on('error', () => done(false, 0));
-    } catch (ex) { done(false, 0); }
-  });
-});
-// ---- 程序开发场景：把项目里的 H5 用「手机尺寸独立窗口」打开（400×830，独立持久会话 → 登录能记住）----
-// 场景 json 的 code-urls 面板里给条目加 "phone": true 就会出现 📱 按钮；换项目只改 json。
-ipcMain.handle('code:phone-window', (e, url, title) => {
-  const u = String(url || '');
-  if (!/^https?:\/\//i.test(u)) return { ok: false, err: 'bad-url' };
-  try {
-    const win = new BrowserWindow({
-      width: 400,
-      height: 830,
-      title: String(title || '手机预览'),
-      autoHideMenuBar: true,
-      webPreferences: {
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
-        partition: 'persist:code-phone-preview'
-      }
-    });
-    win.setMenuBarVisibility(false);
-    win.loadURL(u);
-    return { ok: true };
-  } catch (ex) {
-    return { ok: false, err: String((ex && ex.message) || ex) };
-  }
-});
+// 外链 / 探活 / 手机尺寸窗口 → ipc/host-tools.js（2026-12-01 搬出）
 
 // （2026-11-12 删除）个人站场景的本地文件浏览：site:files:local / site:open-file 两条 IPC 已移除。
 //   它们只服务 personal-site 的「本地文件」面板（浏览根 SITE_BROWSE_DIR、点击交给系统程序），
@@ -2192,7 +1542,6 @@ function sceneMainSession(sceneId) {
 // confirm 级不再靠「聊天里点头」：派发工具把未确认的派发落进 待批准.json，面板点【批准】当场派出。
 // 触发（Trigger）：定时.json 里到点的任务自动走 pet.mjs 派；confirm 级会自然落进待批准，仍由人一键放行。
 const PET_TOOL = path.join(__dirname, '..', '工具', 'pet.mjs');
-const PET_UPSTREAM_TOOL = path.join(__dirname, '..', '工具', 'pet-upstream-monitor.mjs');
 const APPROVAL_FILE = path.join(SHELL_DATA_DIR, 'pet', '待批准.json');
 const TIMER_FILE = path.join(SHELL_DATA_DIR, 'pet', '定时.json');
 const TIMER_STATE = path.join(SHELL_DATA_DIR, 'pet', '定时-已跑.json');
@@ -3017,56 +2366,8 @@ const PLUGINS_DIR = fs.existsSync(path.join(HARNESS_DIR, '插件'))
 const DSH_DATA_DIR = path.join(HARNESS_DIR, '.dsh');
 const SETTINGS_PATH = path.join(DSH_DATA_DIR, 'settings.yaml');
 
-// 已安装插件清单：扫描 dsh 项目的「插件」目录（每个子目录一个插件，含 package.json 元信息）
-ipcMain.handle('plugins:list', () => {
-  const out = {
-    pluginsDir: PLUGINS_DIR,
-    dataDir: DSH_DATA_DIR,
-    plugins: [],
-    builtinDir: path.join(HARNESS_DIR, 'packages'),
-    builtinCount: 0
-  };
-  try {
-    if (fs.existsSync(PLUGINS_DIR)) {
-      for (const d of fs.readdirSync(PLUGINS_DIR)) {
-        const dir = path.join(PLUGINS_DIR, d);
-        let st = null;
-        try { st = fs.statSync(dir); } catch (e) { continue; }
-        if (!st.isDirectory()) continue;   // 跳过 开发约定.md 等文件
-        let name = d, version = null, description = '';
-        const pkgPath = path.join(dir, 'package.json');
-        if (fs.existsSync(pkgPath)) {
-          try {
-            const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-            name = pkg.name || d;
-            version = pkg.version || null;
-            description = pkg.description || '';
-          } catch (e) { warnOnce("main", e) }
-        }
-        const plugin = { name, displayName: d, version, description, path: dir };
-        // 插件自身的 缓存/ 与 配置/ 目录（展示本地化数据位置）
-        for (const sub of ['缓存', 'data', 'cache']) {
-          const sp = path.join(dir, sub);
-          try { if (fs.statSync(sp).isDirectory()) { plugin.cacheDir = sp; break; } } catch (e) { warnOnce("main", e) }
-        }
-        for (const sub of ['配置', 'config']) {
-          const sp = path.join(dir, sub);
-          try { if (fs.statSync(sp).isDirectory()) { plugin.configDir = sp; break; } } catch (e) { warnOnce("main", e) }
-        }
-        out.plugins.push(plugin);
-      }
-    }
-    // 内置插件包数量（packages/client + packages/host 下的包）
-    let n = 0;
-    for (const base of [path.join(HARNESS_DIR, 'packages', 'client'), path.join(HARNESS_DIR, 'packages', 'host')]) {
-      try {
-        n += fs.readdirSync(base).filter(x => { try { return fs.statSync(path.join(base, x)).isDirectory(); } catch (e) { return false; } }).length;
-      } catch (e) { warnOnce("main", e) }
-    }
-    out.builtinCount = n;
-  } catch (e) { warnOnce("main", e) }
-  return out;
-});
+// ---- 插件清单 + 工具清单 → ipc/plugins.js（2026-12-01 搬出）----
+require('./ipc/plugins')({ ipcMain, fs, path, warnOnce, PLUGINS_DIR, DSH_DATA_DIR, HARNESS_DIR, SHELL_DATA_DIR, DSH_HOME });
 
 // ---- 技能清单 + 技能进化 → ipc/skills.js（2026-12-01 搬出 3 个通道：list / open / call）----
 require('./ipc/skills')({ ipcMain, fs, path, os, shell, DSH_HOME, shellDir: __dirname, runToolSync, warnOnce, log });
@@ -3103,55 +2404,8 @@ const topbarSvc = require('./topbar-service')({ fs, path, log, warnOnce, spawn, 
 
 // ① 上下文压力：跑 ctx.mjs --panels --json（名册里的 10 面板 + 5 帮手；只回传渲染层要的字段）
 //   ⛔ 必须走异步版：spawnSync 会把主进程连整个窗口一起卡住（实测 0.3s/次 × 每 90s 一次）
-// 2026-10-19（宿主）：「负载胶囊」取数 —— CPU% 用 os.cpus() 差值（零子进程），GPU 用 nvidia-smi 一次读数（约 40ms）。
-//   ★ 资源纪律：渲染层只在**窗口有焦点**时每 5 秒调一次 ⇒ 不在前台时这个 IPC 一次都不跑（不额外养进程/定时器）。
-let __loadCpuPrev = null;
-function loadCpuPercent() {
-  const cpus = os.cpus() || [];
-  let idle = 0, total = 0;
-  for (const c of cpus) {
-    const t = c.times || {};
-    idle += t.idle || 0;
-    total += (t.user || 0) + (t.nice || 0) + (t.sys || 0) + (t.idle || 0) + (t.irq || 0);
-  }
-  const prev = __loadCpuPrev;
-  __loadCpuPrev = { idle, total };
-  if (!prev) return null;                       // 第一次没有差值可算 ⇒ 返回 null，下次就有了
-  const di = idle - prev.idle, dt = total - prev.total;
-  return dt > 0 ? Math.max(0, Math.min(100, Math.round((1 - di / dt) * 100))) : null;
-}
-function nvidiaSmiOnce() {
-  return new Promise((resolve) => {
-    const exe = 'C:\\Windows\\System32\\nvidia-smi.exe';
-    let out = '', done = false, cp = null;
-    try { cp = spawn(exe, ['--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total', '--format=csv,noheader,nounits'], { windowsHide: true }); }
-    catch (e) { return resolve(null); }
-    const t = setTimeout(() => { try { cp.kill(); } catch (e) { warnOnce("main", e) } if (!done) { done = true; resolve(null); } }, 3000);
-    cp.stdout.on('data', (d) => { out += d; });
-    cp.stderr.on('data', () => { /* 没 N 卡会往 stderr 写，忽略 */ });
-    cp.on('error', () => { if (!done) { done = true; clearTimeout(t); resolve(null); } });
-    cp.on('close', () => { if (done) return; done = true; clearTimeout(t); resolve(out); });
-  });
-}
-ipcMain.handle('kun:sys:load', async () => {
-  const out = { ok: true, at: Date.now(), cpu: null, gpu: null };
-  try { out.cpu = loadCpuPercent(); } catch (e) { warnOnce("main", e) }
-  // 2026-10-20（宿主：顶栏加内存）—— os.totalmem/freemem ⇒ 已用百分比 + GB（零子进程）
-  try {
-    const tot = os.totalmem(), free = os.freemem();
-    out.mem = { usedPct: Math.round((1 - free / tot) * 100), usedGB: Math.round((tot - free) / 1073741824 * 10) / 10, totalGB: Math.round(tot / 1073741824 * 10) / 10 };
-  } catch (e) { warnOnce("main", e) }
-  try {
-    const raw = await nvidiaSmiOnce();
-    if (raw) {
-      const p = String(raw).trim().split(/\r?\n/)[0].split(',').map((s) => s.trim());
-      if (p.length >= 5 && p[1] !== '' && !isNaN(Number(p[1]))) {
-        out.gpu = { name: p[0], util: Number(p[1]), temp: Number(p[2]), memUsed: Number(p[3]), memTotal: Number(p[4]) };
-      }
-    }
-  } catch (e) { warnOnce("main", e) }
-  return out;
-});
+// ---- 负载胶囊（CPU / GPU / 内存）→ ipc/sysinfo.js（2026-12-01 搬出）----
+require('./ipc/sysinfo')({ ipcMain, os, warnOnce, spawn });
 // ==========================================================================================
 // 2026-10-20（宿主：把常用网站的"智能抠图"做成**本地**工具）—— 本地 rembg，图片不出本机。
 //   引擎在 <工作台>\工具\抠图\venv（Python + rembg + onnxruntime CPU），模型放同目录 models（U2NET_HOME）。
@@ -3273,26 +2527,17 @@ require('./ipc/requirement')({
   ipcMain, reqSvc, log, dialog, nativeImage, clipboard,
   getWindow: function () { return mainWindow }
 });
-ipcMain.handle('clipboard:write', (e, text) => { clipboard.writeText(String(text || '')); return { ok: true }; });
-ipcMain.handle('shell:open-path', async (e, p) => {
-  const target = String(p || '');
-  if (!target) return { ok: false, error: '空路径' };
-  try {
-    if (/^https?:/i.test(target)) { shell.openExternal(target); return { ok: true }; }
-    const err = await shell.openPath(target);
-    return err ? { ok: false, error: err } : { ok: true };
-  } catch (ex) { return { ok: false, error: String((ex && ex.message) || ex) }; }
-});
+// 剪贴板 / shell:open-path → ipc/host-tools.js（2026-12-01 搬出）
 
 // ---- 桌宠设置与桌面身体控制 → ipc/pet.js（2026-12-01 搬出 15 个通道）----
 require('./ipc/pet')({
   ipcMain, shell, log, warnOnce, DSH_HOME,
-  petSvc, petLook, petPersona, petProc, restartPetBodyBridge,
-  getBodyClient: function () { return petBodyClient; },
-  getBodyTimer: function () { return petBodyTimer; },
-  getBodyStarting: function () { return petBodyStarting; },
-  getProcSvc: function () { return petProcSvc; },
-  getSocialEcho: function () { return petSocialEcho; }
+  petSvc, petLook, petPersona, petProc: petBodySvc.petProc, restartPetBodyBridge: petBodySvc.restartPetBodyBridge,
+  getBodyClient: petBodySvc.getBodyClient,
+  getBodyTimer: petBodySvc.getBodyTimer,
+  getBodyStarting: petBodySvc.getBodyStarting,
+  getProcSvc: petBodySvc.getProcSvc,
+  getSocialEcho: petBodySvc.getSocialEcho
 });
 
 // ② 谁在等我：共用定位卡 §六 未办结行 + 各场景记忆 §〇 的「卡点」+ 人格待办 _待办.md
@@ -3379,22 +2624,7 @@ async function guardCheckAfterBoot() {
   } catch (e2) { warnOnce("main", e2) }
 }
 
-// ---- 工具清单（2026-11-12 改为实时扫描：新增工具 = 引擎里多一个 dsh-tool-* 包，不再靠人维护 json）----
-// 扫描逻辑在 外壳\tool-manifest.js（可脱离 Electron 单测：node 外壳\tool-manifest.js）：
-//   ① 启用名单 = <引擎>\node_modules\@deepseek-ai\dsh-base\cordis.patch.yml 里未 disabled 的 dsh-tool-* 行；
-//   ② 中文名/说明 = 每个工具包自带 locale\zh.json 的 meta.title / meta.description；
-//   ③ 兜底 = 包 package.json 的 description；装了但没在默认 profile 启用的包也列出并标「未启用」。
-ipcMain.handle('tools:catalog', () => {
-  // 1. 有手写清单就用它（需要人工「大白话补充」的场合；路径不变）
-  // 2. 没有就实时扫描 —— 不再报 ENOENT，也不用人补 json（2026-11-12 用户质疑「为什么要维护」）
-  const p = path.join(SHELL_DATA_DIR, '工具清单.json');
-  if (fs.existsSync(p)) {
-    try { return JSON.parse(fs.readFileSync(p, 'utf8')); }
-    catch (e) { return { updated: null, groups: [], error: String((e && e.message) || e) }; }
-  }
-  try { return require('./tool-manifest').buildCatalog({ harnessDir: HARNESS_DIR, extraPatches: [path.join(DSH_HOME, 'profiles', 'web', 'cordis.patch.yml')] }); }
-  catch (e) { return { updated: null, groups: [], error: '扫描引擎工具包失败：' + String((e && e.message) || e) }; }
-});
+// ---- 工具清单 → ipc/plugins.js（2026-12-01 搬出）----
 
 // ---- 功能台（2026-11-14）：把「只能命令行」的功能接出界面入口（场景「工作台控制台」）----
 // 登记表与执行都在 外壳\feature-console.js（可脱离 Electron 自测：node 外壳\feature-console.js）
@@ -3702,7 +2932,7 @@ if (!gotLock) {
     log('[boot] 引擎就绪总耗时 ' + ((Date.now() - APP_T0) / 1000).toFixed(1) + 's');
     // 引擎起来后再挂桌面身体桥：独立模式由壳自己拉进程；引擎插件模式依赖 DSH web 端口
     try {
-      const p = startPetBodyBridge();
+      const p = petBodySvc.startPetBodyBridge();
       if (p && typeof p.catch === 'function') p.catch(function (e) { warnOnce('pet-body-start', e); });
     } catch (e) { warnOnce('pet-body-start', e); }
     // 2026-11-14：后台巡检（60s 后起，每 30 分钟查一次是否到期；只在有失败时弹通知）
@@ -3789,298 +3019,12 @@ if (!gotLock) {
   });
 }
 
-// ===== 内置网页版 AI 桥：让任何会话/脚本能“免费问顶栏那 5 个网页版”（2026-09-21 第 10 轮）=====
-// 需求：会话想省钱 / API 额度用完时，把活儿外包给免费网页版（DeepSeek·豆包·通义·智谱·Kimi）。
-// 链路：脚本 → POST http://127.0.0.1:31239/webai/ask → broadcast('webai:task')
-//      → 渲染层 renderer\webai-bridge.js 在对应 <webview> 里输入问题、等回答 → IPC webai:done → 回包。
-// 为什么这么绕：会话（引擎侧）只会跑命令，进程外只有 HTTP 进得来；而网页版是**渲染层**的 <webview>
-//   （partition=persist:webai-<key>，登录态在那儿），主进程碰不到它的 DOM —— 所以必须借渲染层的手。
-// 安全：只监听 127.0.0.1，不对外；claim 机制保证多窗口时只有一个窗口干活（不会问两遍）。
-const WEB_AI_PORT = WEB_AI_PORT_BOOT;   // 与 petChatBridgeUrl 同一个快照（2026-12-01）
-// 桌面身体「对话」输入框 → 人格主会话：dsh-pet 的输入框 POST 到这里。
-// 只监听 127.0.0.1；先回 ok 让输入框收起，回复由 petChatSvc 后台等到后推桌面气泡。
-function handlePetChat(req, res) {
-  const reply = function (code, obj) {
-    // dsh-pet 的输入框从 file:// 渲染端起 fetch：必须给 CORS，否则浏览器先拦掉，表现为「对话失败」
-    res.writeHead(code, {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'Access-Control-Allow-Origin': '*',
-    });
-    res.end(JSON.stringify(obj));
-  };
-  let body = '';
-  let dead = false;
-  req.on('data', function (chunk) {
-    if (dead) return;
-    body += chunk;
-    if (body.length > 256 * 1024) { dead = true; reply(413, { ok: false, reason: 'bad-request', message: '话太长了' }); req.destroy(); }
-  });
-  req.on('end', async function () {
-    if (dead) return;
-    let p = null;
-    try { p = JSON.parse(body || '{}'); } catch (e) {
-      return reply(400, { ok: false, reason: 'bad-request', message: '请求格式不对' });
-    }
-    if (p && p.attachment) {
-      return reply(200, { ok: false, reason: 'bad-request', message: '图片先不支持，先用文字' });
-    }
-    const text = String((p && p.text) || '').trim();
-    if (!text) return reply(200, { ok: false, reason: 'bad-request', message: '先写一句再发' });
-    // 「歇着吧」「起来吧」「跳个舞」是身体意图，不投给大脑：否则会先把回复说完再动，看起来像没停。
-    // 只认很短的祈使句（intentOf 的具体规则在 pet-behavior.js / pet-actions.js），正常聊天不会误触。
-    const bodyCmd = petBehavior.commandOf(text);
-    const bodyIntent = petBehavior.intentOf(text);
-    if (bodyCmd || bodyIntent) {
-      if (!petBodyClient) {
-        return reply(200, { ok: false, reason: 'pet-not-connected', message: '桌面身体还没连上' });
-      }
-      try {
-        if (bodyIntent && bodyIntent.kind === 'action' && bodyIntent.anim) {
-          // 先登记“这句已被对话入口处理”，再给导演加手动动作保护窗口。
-          // 必须早于 await：导演的 timer 可能在 wake / anim 的 HTTP 往返里插进来，
-          // 把刚点播的动作又用待机 / 随机动作盖掉。
-          if (typeof petBehavior.markCommandHandled === 'function') petBehavior.markCommandHandled(text);
-          if (petBehaviorDirector && typeof petBehaviorDirector.noteManualAction === 'function') {
-            petBehaviorDirector.noteManualAction(bodyIntent.anim, petBehavior.MANUAL_HOLD_MS);
-          }
-          // 睡着时点动作：先叫醒，否则 /anim 会被 resting 门禁拒掉。
-          if (typeof petBodyClient.isResting === 'function' && petBodyClient.isResting()) {
-            await petBodyClient.wake();
-          }
-          const r = await petBodyClient.anim(bodyIntent.anim);
-          log('[pet-chat] 动作「' + text + '」→ ' + bodyIntent.anim + '：' + (r && r.ok ? 'ok' : ((r && (r.reason || r.error)) || 'unknown')));
-          if (!r || r.ok === false) {
-            if (petBehaviorDirector && typeof petBehaviorDirector.clearManualAction === 'function') {
-              petBehaviorDirector.clearManualAction(bodyIntent.anim);
-            }
-            return reply(200, { ok: false, reason: (r && r.reason) || 'body-failed', message: '这个动作没播成：' + ((r && (r.reason || r.error)) || 'unknown') });
-          }
-          return reply(200, { ok: true, action: bodyIntent.anim, label: bodyIntent.label });
-        }
-        const r = bodyCmd === 'rest' ? await petBodyClient.sleep() : await petBodyClient.wake();
-        log('[pet-chat] 身体命令「' + text + '」→ ' + bodyCmd + '：' + (r && r.ok ? 'ok' : ((r && r.reason) || 'unknown')));
-        if (!r || r.ok === false) {
-          const msg = bodyCmd === 'rest' ? '这会儿还在说话，等它说完再歇' : '没叫醒：' + ((r && r.reason) || 'unknown');
-          return reply(200, { ok: false, reason: (r && r.reason) || 'body-failed', message: msg });
-        }
-        if (typeof petBehavior.markCommandHandled === 'function') petBehavior.markCommandHandled(text);
-        return reply(200, { ok: true, command: bodyCmd });
-      } catch (e) {
-        log('[pet-chat] 身体命令失败：' + ((e && e.message) || e));
-        return reply(200, { ok: false, reason: 'body-failed', message: '没执行：' + ((e && e.message) || e) });
-      }
-    }
-    // 睡着时来了新对话：先叫醒再接话，别让她带着睡姿回消息；叫醒失败也继续投，气泡取锁时还会再叫醒。
-    if (petBodyClient && typeof petBodyClient.isResting === 'function' && petBodyClient.isResting()) {
-      try {
-        const wr = await petBodyClient.wake();
-        log('[pet-chat] 新对话 → 先叫醒：' + (wr && wr.ok ? 'ok' : ((wr && wr.reason) || 'unknown')));
-      } catch (e) {
-        log('[pet-chat] 新对话叫醒失败：' + ((e && e.message) || e));
-      }
-    }
-    try {
-      const r = await petChatSvc.ask(text);
-      if (!r || r.ok === false) {
-        return reply(200, { ok: false, reason: r && r.reason || 'bad-request', message: r && r.message || '这句没发出去' });
-      }
-      return reply(200, { ok: true });
-    } catch (e) {
-      log('[pet-chat] 投递失败：' + ((e && e.message) || e));
-      return reply(502, { ok: false, reason: 'generate-error', message: '没投出去：' + ((e && e.message) || e) });
-    }
-  });
-}
-const WEB_AI_KEYS = [
-  { key: 'deepseek', name: 'DeepSeek', url: 'https://chat.deepseek.com/' },
-  { key: 'doubao', name: '豆包', url: 'https://www.doubao.com/chat/' },
-  { key: 'tongyi', name: '通义千问', url: 'https://tongyi.aliyun.com/qianwen/' },
-  { key: 'chatglm', name: '智谱清言', url: 'https://chatglm.cn/main/alltoolsdetail' },
-  { key: 'kimi', name: 'Kimi', url: 'https://www.kimi.com/' }
-];   // ⚠ 这份表必须和 renderer\renderers.js 的 WEB_AI 一致（check-gui.mjs 会比对）
-const webAiPending = new Map();
-let webAiSeq = 0;
-let lastFocusedWin = null;      // 由 createWindow 的 focus 事件维护（见上面那段注释：为什么必须定向派发）
-// ★多窗口安全（v3.17，2026-09-23）★
-// 每个窗口都是**独立一整套壳**（自带 preload + 渲染器 + 一份 webai-bridge.js），而分离窗口那份桥
-// 只在它自己那次加载/⟳ 时才更新 —— 用户分屏常驻时它可能很久都是旧代码。旧桥的判正文逻辑是老的，
-// 抢到活就把正文切错（实测：菜单墙 / 页脚 / 上一轮内容，现象像"你刚改的判据坏了"，能白查一整轮）。
-// 所以派发**必须挑窗口**，三道闸：
-//   闸 1：窗口加载完（did-finish-load）问一次它的桥版本；只挑**版本相等**的 ⇒ 旧桥窗口直接出局。
-//   闸 2：抢单必须来自派发目标。闸 3：交卷也必须来自派发目标（旧桥不一定申报）。
-const WEB_AI_BRIDGE_MIN = '3.17';               // 桥的**最低**可用版本（真正的派活基准见 WEB_AI_WANT）
-const webAiWinVer = new Map();                  // webContents.id → { ver, title }
-// ★2026-09-26★ 派活基准改成**动态 = 见过的最新桥版本**。
-//   原来拿上面那个常量判等 ⇒ 桥一升版（今天 3.17→3.24），所有新窗口都被判成"旧桥、不再派活"，
-//   现象却是"`[[peek]]` 偶尔能通、一打字必失败"，查了半天才发现是这儿 ⇒ 桥升级不该再改主进程。
-let WEB_AI_WANT = WEB_AI_BRIDGE_MIN;
-function webAiVerNum(v) { return String(v || '').split('.').map(function (x) { return parseInt(x, 10) || 0; }); }
-function webAiVerGt(a, b) {
-  const x = webAiVerNum(a), y = webAiVerNum(b);
-  for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
-  return false;
-}
-// 派发目标：**主窗口优先**（用户 2026-09-23 定的口径：分屏时以主窗口为基准）→ 聚焦 → 最后聚焦 → 任意
-// 为什么不再"聚焦优先"：分屏时焦点常在别的场景窗口上，任务就被派给那份可能很旧的桥了。
-function webAiTargetWindow() {
-  const E = require('electron').BrowserWindow;
-  const alive = function (w) { return w && !w.isDestroyed() && w.webContents && !w.webContents.isDestroyed(); };
-  const ready = function (w) {
-    if (!alive(w)) return false;
-    const rec = webAiWinVer.get(w.webContents.id);
-    return !!rec && rec.ver === WEB_AI_WANT;   // 没申报 / 不是最新版 = 不派（基准是动态的最新版）
-  };
-  const cands = [mainWindow, E.getFocusedWindow(), lastFocusedWin];
-  const all = E.getAllWindows().filter(alive);
-  for (let i = 0; i < all.length; i++) cands.push(all[i]);
-  for (let i = 0; i < cands.length; i++) if (ready(cands[i])) return cands[i];
-  // 一个都没申报（比如刚启动还在加载）：退回旧口径，让闸 2/闸 3 去挡 —— 总比"没窗口可用"强
-  for (let i = 0; i < cands.length; i++) if (alive(cands[i])) return cands[i];
-  return null;
-}
-function webAiAsk(key, text, opts) {
-  return new Promise(function (resolve) {
-    const k = String(key || '').trim();
-    const known = WEB_AI_KEYS.map(function (s) { return s.key; });
-    if (known.indexOf(k) < 0) { resolve({ ok: false, key: k, err: '不认识的 key：' + k + '（可用：' + known.join(' / ') + '）' }); return; }
-    const t = String(text || '');
-    if (!t.trim()) { resolve({ ok: false, key: k, err: '问题是空的' }); return; }
-    const target = webAiTargetWindow();
-    if (!target) { resolve({ ok: false, key: k, err: '工作台窗口还没起来（GUI 正在启动？）' }); return; }
-    const targetId = target.webContents.id;
-    const targetTitle = (function () { try { return target.getTitle(); } catch (e) { return ''; } })();
-    const id = 'w' + (++webAiSeq) + '-' + Date.now().toString(36);
-    const timeoutMs = Math.max(5000, Math.min(600000, Number((opts && opts.timeoutMs) || 180000)));
-    const timer = setTimeout(function () {
-      if (!webAiPending.has(id)) return;
-      webAiPending.delete(id);
-      resolve({ ok: false, id: id, key: k, err: '超时（' + Math.round(timeoutMs / 1000) + 's）：网页版没回完话，或那个窗口没在跑' });
-    }, timeoutMs + 8000);
-    webAiPending.set(id, { id: id, key: k, text: t, t0: Date.now(), resolve: resolve, timer: timer, claimed: false, winId: targetId, winTitle: targetTitle });
-    try { target.webContents.send('webai:task', { id: id, key: k, text: t, timeoutMs: timeoutMs }); }
-    catch (e) {
-      clearTimeout(timer); webAiPending.delete(id);
-      resolve({ ok: false, key: k, err: '派发失败：' + String((e && e.message) || e) });
-      return;
-    }
-    // 日志里带上窗口标题：多窗口时这一行就是"谁在抢单"的铁证
-    log('[webai] → ' + k + ' 任务 ' + id + '（' + t.slice(0, 24) + '…）→ 窗口「' + targetTitle + '」');
-  });
-}
-ipcMain.handle('webai:ask', function (e, key, text, opts) { return webAiAsk(key, text, opts); });
-ipcMain.handle('webai:claim', function (e, id) {
-  const t = webAiPending.get(String(id || ''));
-  if (!t || t.claimed) return false;          // 只有一个窗口能抢到
-  // 只认派发目标的抢单：旧版桥（别的窗口）就算收到了也不让它接活
-  if (t.winId && e.sender.id !== t.winId) {
-    log('[webai] ⛔ 忽略抢单：窗口 id ' + e.sender.id + ' ≠ 目标 ' + t.winId +
-      '（那是**旧桥**，正文可能被切错；关掉那个窗口再重开、或点它上面的 ⟳）');
-    return false;
-  }
-  t.claimed = true; t.winId = e.sender.id;
-  return true;
+// ---- 内置网页版 AI 桥（/webai/* + /pet/chat 对话入口）→ webai-bridge.js（2026-12-01 搬出 292 行）----
+const webAiSvc = require('./webai-bridge')({
+  log, warnOnce, ipcMain, petBodySvc, petBehavior, WEB_AI_PORT_BOOT,
+  getFocusedWin: function () { return lastFocusedWin; },
+  getMainWindow: function () { return mainWindow; }
 });
-// 窗口加载完就来申报自己的桥版本 ⇒ 派发时只挑"版本相等"的窗口（旧桥窗口直接出局，不用等它抢单才发现）
-ipcMain.handle('webai:bridge', function (e, ver) {
-  const E = require('electron').BrowserWindow;
-  const w = E.fromWebContents(e.sender);
-  let title = '';
-  try { title = w ? w.getTitle() : ''; } catch (x) { warnOnce("main", x) }
-  const v = String(ver || '?');
-  const prev = webAiWinVer.get(e.sender.id);
-  webAiWinVer.set(e.sender.id, { ver: v, title: title });
-  if (webAiVerGt(v, WEB_AI_WANT)) WEB_AI_WANT = v;   // ★动态基准：谁报得比基准新，以后就派给这个版本
-  const isMain = !!w && w === mainWindow;
-  if (!prev || prev.ver !== v) {
-    log('[webai] 窗口申报桥版本 v' + v + (isMain ? '（主窗口）' : '（场景窗口）') + '：' + title +
-      (v === WEB_AI_WANT ? ' ✓' : ' ⚠ 低于当前基准 v' + WEB_AI_WANT + ' ⇒ 不派活给它（点它的 ⟳ 或关掉重开）'));
-  }
-  return { ver: v, want: WEB_AI_WANT, ok: v === WEB_AI_WANT, isMain: isMain };
-});
-// 体检用：谁申报了什么版本、当前会派给谁 —— 排障时一条命令看清，不用靠猜
-ipcMain.handle('webai:who', function () {
-  const E = require('electron').BrowserWindow;
-  const list = [];
-  webAiWinVer.forEach(function (rec, id) { list.push({ id: id, ver: rec.ver, title: rec.title, ok: rec.ver === WEB_AI_WANT }); });
-  const t = webAiTargetWindow();
-  let tTitle = ''; try { tTitle = t ? t.getTitle() : ''; } catch (e) { warnOnce("main", e) }
-  return { want: WEB_AI_WANT, windows: list, target: tTitle, pending: webAiPending.size };
-});
-ipcMain.handle('webai:done', function (e, id, r) {
-  const t = webAiPending.get(String(id || ''));
-  if (!t) return false;
-  // 闸 3：交卷也必须来自派发目标 —— 旧桥可能压根不申报、直接干完就交（那就把它的结果扔掉）
-  if (t.winId && e.sender.id !== t.winId) {
-    log('[webai] ⛔ 忽略交卷：窗口 id ' + e.sender.id + ' ≠ 目标 ' + t.winId + '（旧桥给的结果不可信，已丢弃）');
-    return false;
-  }
-  clearTimeout(t.timer);
-  webAiPending.delete(t.id);
-  log('[webai] ← ' + t.key + ' 任务 ' + t.id + '：' + (r && r.ok ? '成功 ' + String((r && r.text) || '').length + ' 字' : '失败 ' + ((r && r.err) || '')));
-  t.resolve(Object.assign({ id: t.id, key: t.key, elapsedMs: Date.now() - t.t0 }, r || {}));
-  return true;
-});
-ipcMain.handle('webai:state', function () {
-  return {
-    port: WEB_AI_PORT,
-    keys: WEB_AI_KEYS.map(function (s) { return s.key; }),
-    pending: Array.from(webAiPending.values()).map(function (t) {
-      return { id: t.id, key: t.key, claimed: t.claimed, ageMs: Date.now() - t.t0, winTitle: t.winTitle || '', text: t.text.slice(0, 40) };
-    })
-  };
-});
-const webAiServer = http.createServer(function (req, res) {
-  const json = function (code, obj) {
-    res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify(obj));
-  };
-  const u = (req.url || '/').split('?')[0];
-  // 桌面「对话」输入框：dsh-pet helper 的 /chat 被补丁指到这里（见 桌宠\patch\workbench-menu.mjs）
-  if (u === '/pet/chat' && req.method === 'OPTIONS') {
-    res.writeHead(204, {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'content-type',
-      'Access-Control-Max-Age': '600',
-    });
-    res.end();
-    return;
-  }
-  if (u === '/pet/chat' && req.method === 'POST') { handlePetChat(req, res); return; }
-  if (u === '/webai/keys' && req.method === 'GET') { json(200, { keys: WEB_AI_KEYS }); return; }
-  if (u === '/webai/state' && req.method === 'GET') {
-    json(200, {
-      port: WEB_AI_PORT,
-      pending: Array.from(webAiPending.values()).map(function (t) { return { id: t.id, key: t.key, claimed: t.claimed, ageMs: Date.now() - t.t0 }; })
-    });
-    return;
-  }
-  // 排障：谁申报了哪个版本的桥、现在会派给哪个窗口（= 分屏/多窗口时"到底谁在答"，一条命令看清）
-  if (u === '/webai/who' && req.method === 'GET') {
-    const E = require('electron').BrowserWindow;
-    const list = [];
-    webAiWinVer.forEach(function (rec, id) { list.push({ id: id, ver: rec.ver, title: rec.title, ok: rec.ver === WEB_AI_WANT }); });
-    const t = webAiTargetWindow();
-    let tTitle = ''; try { tTitle = t ? t.getTitle() : ''; } catch (e) { warnOnce("main", e) }
-    json(200, { want: WEB_AI_WANT, windows: list, target: tTitle, stale: list.filter(function (x) { return !x.ok; }).length });
-    return;
-  }
-  if (u === '/webai/ask') {
-    if (req.method !== 'POST') { json(405, { ok: false, err: '这个端点要用 POST' }); return; }
-    let body = '';
-    req.on('data', function (c) { body += c; if (body.length > 1e6) req.destroy(); });
-    req.on('end', async function () {
-      let p = null;
-      try { p = JSON.parse(body || '{}'); } catch (e) { json(400, { ok: false, err: '请求体不是 JSON' }); return; }
-      const r = await webAiAsk(p.key, p.text, p);
-      json(r.ok ? 200 : 502, r);
-    });
-    return;
-  }
-  json(404, { ok: false, err: '没有这个端点', endpoints: ['GET /webai/keys', 'GET /webai/state', 'GET /webai/who', 'POST /webai/ask {key,text,timeoutMs}'] });
-});
-webAiServer.on('error', function (e) { log('[webai] 桥服务起不来（端口 ' + WEB_AI_PORT + '）：' + e.message); });
 // 2026-11-04：自动更新 / 强制更新模块不随公开版发布（文件已删除）。
 
 // ===== 原生浏览器侧栏挂载（官方 apps/desktop 能力搬迁 ③ · 2026-09-26）=====
@@ -4179,9 +3123,7 @@ setInterval(function () {
   } catch (e) { warnOnce("main", e) }
 }, 500);
 
-webAiServer.listen(WEB_AI_PORT, '127.0.0.1', function () {
-  log('[webai] 网页版 AI 桥已就绪: http://127.0.0.1:' + WEB_AI_PORT + '/webai/keys（会话可用 scripts\\webai.mjs 问免费网页版）');
-});
+webAiSvc.start();
 
 
 // ---- git 面板（程序开发场景）：分支 / 变更 / 提交 / 冲突 / 变更单 → ipc/git.js（2026-12-01 搬出 19 个通道）----
