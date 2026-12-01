@@ -16,20 +16,20 @@
 
 | 文件 | 行数 | 是什么 | 为什么值得看 |
 |---|---|---|---|
-| [会话与切换/sessions.mjs](会话与切换/sessions.mjs) | 687 | **会话与面板的绑定 / 轮换 / 归档** | ★★★ 这是"多场景 AI"的**心脏**：逐面板校验 `sessionId`、建会话、换会话、回写场景 json、RPC 认证（token → 签名 cookie）。别人的实现基本停在"能聊天"，到这儿就断了 |
-| [会话与切换/switch-session.mjs](会话与切换/switch-session.mjs) | 185 | 一条命令换会话 | 建新 → 旧归档 → 回写 → 自检，四步自动化；含"每个面板的交接文件在哪"的映射表 |
-| [免费AI桥/webai.mjs](免费AI桥/webai.mjs) | 360 | 把网页版 AI 当工具调用 | 站点列表 / 提问 / **等稳定** / 取文本 / **长回答存盘只回预览**（省上下文的关键设计） |
-| [启动链路/1-engine-dir-resolution.js](启动链路/1-engine-dir-resolution.js) | 49 | 引擎目录不写死 | 优先"与本工作台同级"推导，推不出来才用兜底值 ⇒ **换电脑/换盘符都不用改代码** |
-| [启动链路/2-start-engine-and-wait-ready.js](启动链路/2-start-engine-and-wait-ready.js) | 171 | 拉起本地 AI 服务并等它真的就绪 | `DSH_HOME` 显式指向数据目录（绝不落 C 盘）· 直接跑已构建 CLI 跳过三层转译 · 引擎被外部重启后旧 token 立刻失效 |
-| [面板实现/panel-file-manager.js](面板实现/panel-file-manager.js) | 307 | 最小的一个完整面板 | 写新面板的模板：建 DOM → 读配置 → 事件 → 与外壳通信 |
-| [面板实现/panel-view-preview.js](面板实现/panel-view-preview.js) | 1,832 | 预览器（文本/图片/PDF/网页） | `homeFolders` 首页快捷夹、与 file 面板互指 |
-| [面板实现/panel-harness-ai-session.js](面板实现/panel-harness-ai-session.js) | 2,717 | **AI 会话面板** | 这套东西的"魂"：三字段钉会话、嵌引擎视图、状态小字、IPC 通道 |
+| [会话与切换/sessions.mjs](会话与切换/sessions.mjs) | 714 | **会话与面板的绑定 / 轮换 / 归档** | ★★★ 这是"多场景 AI"的**心脏**：逐面板校验 `sessionId`、建会话、换会话、回写场景 json、RPC 认证（token → 签名 cookie）。别人的实现基本停在"能聊天"，到这儿就断了 |
+| [会话与切换/switch-session.mjs](会话与切换/switch-session.mjs) | 201 | 一条命令换会话 | 建新 → 旧归档 → 回写 → 自检，四步自动化；含"每个面板的交接文件在哪"的映射表 |
+| [免费AI桥/webai.mjs](免费AI桥/webai.mjs) | 379 | 把网页版 AI 当工具调用 | 站点列表 / 提问 / **等稳定** / 取文本 / **长回答存盘只回预览**（省上下文的关键设计） |
+| [启动链路/1-engine-dir-resolution.js](启动链路/1-engine-dir-resolution.js) | 55 | 引擎目录不写死 | 优先"与本工作台同级"推导，推不出来才用兜底值 ⇒ **换电脑/换盘符都不用改代码** |
+| [启动链路/2-start-engine-and-wait-ready.js](启动链路/2-start-engine-and-wait-ready.js) | 168 | 拉起本地 AI 服务并等它真的就绪 | `DSH_HOME` 显式指向数据目录（绝不落 C 盘）· 直接跑已构建 CLI 跳过三层转译 · 引擎被外部重启后旧 token 立刻失效 |
+| [面板实现/panel-file-manager.js](面板实现/panel-file-manager.js) | 313 | 最小的一个完整面板 | 写新面板的模板：建 DOM → 读配置 → 事件 → 与外壳通信 |
+| [面板实现/panel-view-preview.js](面板实现/panel-view-preview.js) | 1,837 | 预览器（文本/图片/PDF/网页） | `homeFolders` 首页快捷夹、与 file 面板互指 |
+| [面板实现/panel-harness-ai-session.js](面板实现/panel-harness-ai-session.js) | 2,874 | **AI 会话面板** | 这套东西的"魂"：三字段钉会话、嵌引擎视图、状态小字、IPC 通道 |
 | [机制小工具/temp-paths.mjs](机制小工具/temp-paths.mjs) | — | 临时文件放哪 | 三档口径（E 盘临时 / 工作区 / 禁 C），公开版去掉了本机路径 |
 | [机制小工具/temp-sentinel.mjs](机制小工具/temp-sentinel.mjs) | — | 扫资产目录里的 .tmp/.bak | **简化公开版**：只列不删，判据骨架可改 |
 | [机制小工具/publish.mjs](机制小工具/publish.mjs) | — | 发布前检查 + 推送 + hash 校验 | 通用骨架，站点/仓库都能用 |
 | [机制小工具/load-gate.mjs](机制小工具/load-gate.mjs) | — | 派活前看 CPU/内存 | ≥90% 不派单、≥95% 连体检都别跑；阈值可按需改 |
 
-合计 **12 个文件 / 约 6,550 行 / 429 KB**。
+合计 **12 个文件 / 约 7,280 行 / 约 430 KB**（2026-12-01 重算）。
 
 ---
 
@@ -74,7 +74,7 @@
 你可以照着改，但别指望 `npm install && npm start` 就能跑。
 
 > 如果你要的是"能跑的最小壳"：把 [`../01-场景模式/`](../01-场景模式/) + [`../02-会话定位与跟随/`](../02-会话定位与跟随/) 按
-> [`../04-工作台搭建/从零到能跑.md`](../04-工作台搭建/从零到能跑.md) 拼起来，比读这 6,550 行更快见效。
+> [`../04-工作台搭建/从零到能跑.md`](../04-工作台搭建/从零到能跑.md) 拼起来，比读这 7,280 行更快见效。
 
 ---
 
@@ -102,12 +102,12 @@
 
 > 这四个不是业务代码，是**把规矩变成机制**的那层。共性是：**不靠人记，靠工具拦**。
 
-| 文件 | 行数级 | 干什么 | 为什么值得看 |
+| 文件 | 行数 | 干什么 | 为什么值得看 |
 |---|---|---|---|
-| [机制小工具/temp-paths.mjs](机制小工具/temp-paths.mjs) | ~150 | 临时文件落点判定：`--big` / `--keep` / 默认 / `--check <路径>` | 把「临时文件放哪」的规矩变成一条命令；`--check` 直接判违规（%TEMP%、系统盘、盘符临时目录） |
-| [机制小工具/temp-sentinel.mjs](机制小工具/temp-sentinel.mjs) | ~200 | 扫全盘临时残留，违规就 `exit 1` | 挂进体检后，"又往 C 盘扔东西"这件事机器会自己抓 |
-| [机制小工具/load-gate.mjs](机制小工具/load-gate.mjs) | ~300 | 派活前查 CPU/内存/GPU 水位，超 90% 拦 `--wake` | 死了两次才加的闸：OCR 6 路把机器打满过一次 |
-| [机制小工具/publish.mjs](机制小工具/publish.mjs) | ~200 | 脱敏闸 → 提交 → 推 → **fetch 后比 hash** → 探活 | ★ 关键设计：**闸门缺失＝拒发**（不是跳过）；成功判据是 hash 一致，不是退出码 |
+| [机制小工具/temp-paths.mjs](机制小工具/temp-paths.mjs) | 102 | 临时文件落点判定：`--big` / `--keep` / 默认 / `--check <路径>` | 把「临时文件放哪」的规矩变成一条命令；`--check` 直接判违规（%TEMP%、系统盘、盘符临时目录） |
+| [机制小工具/temp-sentinel.mjs](机制小工具/temp-sentinel.mjs) | 67 | 扫全盘临时残留，违规就 `exit 1` | 挂进体检后，"又往 C 盘扔东西"这件事机器会自己抓 |
+| [机制小工具/load-gate.mjs](机制小工具/load-gate.mjs) | 379 | 派活前查 CPU/内存/GPU 水位，超 90% 拦 `--wake` | 死了两次才加的闸：OCR 6 路把机器打满过一次 |
+| [机制小工具/publish.mjs](机制小工具/publish.mjs) | 188 | 脱敏闸 → 提交 → 推 → **fetch 后比 hash** → 探活 | ★ 关键设计：**闸门缺失＝拒发**（不是跳过）；成功判据是 hash 一致，不是退出码 |
 
 > ⚠️ 这四个是**通用机制**，路径都换成了占位符；照抄逻辑，别照抄目标（`TARGETS` 里要换成你自己的仓库与站点）。
 
