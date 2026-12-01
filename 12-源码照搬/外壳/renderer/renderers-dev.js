@@ -2356,7 +2356,9 @@ renderers.harness = (body, meta, head) => {
       if (!wv || !wv.getWebContentsId) return;
       const id = wv.getWebContentsId();
       if (id === -1 || typeof window.app.injectHarnessPanel !== 'function') return;
-      window.app.injectHarnessPanel(id, '\u0000no-pin\u0000');
+      // opts.nativeSidebar（2026-12-01）：主进程那份注入也要知道本面板开着引擎原生左列，
+      //   否则它按老规矩把框架压成单列、藏掉侧栏与顶栏 —— 左侧列表就"又展开不了"了。
+      window.app.injectHarnessPanel(id, '\u0000no-pin\u0000', { nativeSidebar: NATIVE_SIDE });
     } catch (e) { wbWarn(e) }
   };
 

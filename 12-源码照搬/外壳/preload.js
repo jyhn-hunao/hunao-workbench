@@ -72,7 +72,8 @@ contextBridge.exposeInMainWorld('app', {
   setSceneOrder: (ids) => ipcRenderer.invoke('scenes:order:set', ids),
   // 主进程有没有存过顺序（渲染层据此决定要不要把老版本的 localStorage 顺序迁移过去）
   getSceneOrder: () => ipcRenderer.invoke('scenes:order:get'),
-  injectHarnessPanel: (webContentsId, pinTarget) => ipcRenderer.invoke('harness:wv:inject', webContentsId, pinTarget),
+  // opts.nativeSidebar：主进程那份布局注入要跟着面板走 —— 原生侧栏面板不能被压成单列（2026-12-01）
+  injectHarnessPanel: (webContentsId, pinTarget, opts) => ipcRenderer.invoke('harness:wv:inject', webContentsId, pinTarget, opts || {}),
   listScenarios: () => ipcRenderer.invoke('scenarios:list'),
   getScenario: (id) => ipcRenderer.invoke('scenario:get', id),
   // ---- 程序开发 · 项目下拉（2026-11-11）----
