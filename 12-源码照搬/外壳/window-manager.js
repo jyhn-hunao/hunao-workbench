@@ -22,8 +22,10 @@ module.exports = function register(ctx) {
   const listScenarios = ctx.listScenarios;
   const scheduleAppwFollow = ctx.scheduleAppwFollow;
   const setMainWindow = ctx.setMainWindow;
-  const setFocusedWin = ctx.setFocusedWin;
-  const getFocusedWin = ctx.getFocusedWin;
+  // 最后被聚焦的窗口：网页版 AI 桥按它定向派活（不广播）。归属在这里 —— 它本来就是窗口状态。
+  let lastFocusedWin = null;
+  function setFocusedWin(w) { lastFocusedWin = w; }
+  function getFocusedWin() { return lastFocusedWin; }
   const shell = ctx.shell;
   const BASE = ctx.BASE;
   const getAppT0 = ctx.getAppT0;
@@ -273,8 +275,34 @@ module.exports = function register(ctx) {
     return win;
   }
 
+  // 「在新窗口打开场景」：已在独立窗口里的场景 → 把那个窗口拉到前台，不重复开
+  function openSceneWindow(sceneId) {
+    const id = String(sceneId || '').trim();
+    if (!id) return { ok: false, err: 'empty-scene' };
+    // 场景 json 可能已被删/改名 → 先校验，避免开出一个空壳窗口（渲染层取不到场景就只剩空白）
+    try {
+      const known = listScenarios().map(function (s) { return s.id; });
+      if (known.indexOf(id) < 0) return { ok: false, err: 'unknown-scene', scene: id };
+    } catch (e) { warnOnce('window-manager', e) }
+    const exist = findSceneWindow(id);
+    if (exist) {
+      try {
+        if (exist.isMinimized()) exist.restore();
+        exist.show();
+        exist.focus();
+      } catch (e) { warnOnce('window-manager', e) }
+      return { ok: true, focused: true, scene: id };
+    }
+    createWindow({ scene: id });
+    log('[win] 新开场景窗口: ' + id + '（' + sceneNameOf(id) + '）');
+    return { ok: true, focused: false, scene: id };
+  }
+
   return {
     createWindow: createWindow,
+    openSceneWindow: openSceneWindow,
+    setFocusedWin: setFocusedWin,
+    getFocusedWin: getFocusedWin,
     detachWindows: detachWindows,
     layoutCache: layoutCache,
     WIN_LAYOUT_FILE: WIN_LAYOUT_FILE,

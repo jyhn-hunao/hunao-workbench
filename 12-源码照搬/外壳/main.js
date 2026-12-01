@@ -185,14 +185,13 @@ const wm = require('./window-manager')({
   fs, path, log, warnOnce, SHELL_DATA_DIR,
   getMainWindow: function () { return mainWindow; },
   setMainWindow: function (w) { mainWindow = w; },
-  setFocusedWin: function (w) { lastFocusedWin = w; },
-  getFocusedWin: function () { return lastFocusedWin; },
   scheduleAppwFollow, shell, BASE, listScenarios,
   getAppT0: function () { return APP_T0; },
 });
 const { detachWindows, layoutCache, WIN_LAYOUT_FILE, SCENE_ORDER_FILE, allWindows, broadcast, windowOfEvent,
   sceneNameOf, detachedSceneIds, findSceneWindow, notifyWindowsChanged, rectOfWindow, noteWindowRect,
-  saveWinLayoutSoon, saveWinLayout, loadWinLayout, fitSavedBounds, isQuitRequested, setQuitRequested, createWindow } = wm;
+  saveWinLayoutSoon, saveWinLayout, loadWinLayout, fitSavedBounds, isQuitRequested, setQuitRequested, createWindow,
+  openSceneWindow, setFocusedWin, getFocusedWin } = wm;
 
 const petBodySvc = require('./pet-body-service')({
   fs, path, spawn, log, warnOnce, broadcast, petSvc, openSceneWindow,
@@ -554,32 +553,8 @@ function startSiteServer() {
 //   buildSiteSystem 已无任何调用点，collectSiteContext 只被 site:info 调用；面板与 IPC 均已删除。
 
 
-// 建窗口 → window-manager.js（2026-12-01 搬出 createWindow 100 行）
+// 建窗口 / 开场景窗口 / 焦点归属 → window-manager.js（2026-12-01 搬出 createWindow 100 行 + openSceneWindow 24 行）
 
-// 「在新窗口打开场景」：已在独立窗口里的场景 → 把那个窗口拉到前台，不重复开
-// 派发目标：最后被聚焦的窗口（网页版 AI 桥按它定向派活，不广播）
-let lastFocusedWin = null;
-function openSceneWindow(sceneId) {
-  const id = String(sceneId || '').trim();
-  if (!id) return { ok: false, err: 'empty-scene' };
-  // 场景 json 可能已被删/改名 → 先校验，避免开出一个空壳窗口（渲染层取不到场景就只剩空白）
-  try {
-    const known = listScenarios().map(function (s) { return s.id; });
-    if (known.indexOf(id) < 0) return { ok: false, err: 'unknown-scene', scene: id };
-  } catch (e) { warnOnce("main", e) }
-  const exist = findSceneWindow(id);
-  if (exist) {
-    try {
-      if (exist.isMinimized()) exist.restore();
-      exist.show();
-      exist.focus();
-    } catch (e) { warnOnce("main", e) }
-    return { ok: true, focused: true, scene: id };
-  }
-  createWindow({ scene: id });
-  log('[win] 新开场景窗口: ' + id + '（' + sceneNameOf(id) + '）');
-  return { ok: true, focused: false, scene: id };
-}
 
 
 // ---- 外链统一交给系统默认浏览器 → external-links.js（2026-12-01 搬出 93 行）----
@@ -978,42 +953,8 @@ const { engineHttp } = require('./engine-http')({ http, warnOnce, BASE, getHarne
 // → ipc/OA.js（37 个通道已搬走）
 // 云端文件：SSH 已连接 → 真实 SFTP 列表（60s TTL）；否则回退演示缓存
 // → ipc/OA.js（37 个通道已搬走）
-// ---- 列目录时问 git：这些条目里哪些是「被 .gitignore 忽略」的（降噪用）----
-//   为什么要放主进程：只有这里能起子进程读 .gitignore 规则；渲染层拿不到规则本身。
-//   口径：base 不在 git 仓库里 / 本机没装 git ⇒ 一律当"没有忽略项"（原样全显示，行为不变）。
-//   为什么一次问一批：一屏几十个条目逐个起 git 会卡；`check-ignore --stdin -z` 一次问完（约 40ms）。
-//   为什么目录要带尾斜杠：规则常写成 `node_modules/`（只匹配目录），不带斜杠问会漏。
-//   退出码说明：0 = 有命中、1 = 一个都没命中（正常）、128 = 不在仓库里 —— 都只按 stdout 取结果。
-function gitIgnoredNames(base, names) {
-  return new Promise((resolve) => {
-    const empty = () => new Set();
-    if (!names || !names.length) return resolve(empty());
-    let cp = null, out = '', settled = false, timer = null;
-    const done = () => {
-      if (settled) return;
-      settled = true;
-      try { clearTimeout(timer); } catch (e) { warnOnce("main", e) }
-      const set = new Set();
-      // -z 输出是 NUL 分隔的裸路径（不带引号转义），目录会带尾斜杠 ⇒ 去掉斜杠还原成条目名
-      String(out).split('\u0000').forEach((s) => {
-        const n = s.replace(/[\\/]+$/, '');
-        if (n) set.add(n);
-      });
-      resolve(set);
-    };
-    try {
-      cp = spawn('git', ['-C', base, 'check-ignore', '--stdin', '-z'], { windowsHide: true });
-    } catch (e) { return resolve(empty()); }
-    timer = setTimeout(() => { try { cp.kill(); } catch (e) { warnOnce("main", e) } done(); }, 6000);
-    cp.on('error', () => { out = ''; done(); });          // 没装 git ⇒ 全放行
-    cp.stdout.on('data', (d) => { out += String(d); });
-    cp.on('close', () => done());
-    try {
-      cp.stdin.on('error', () => { /* stdin 提前关闭不算错 */ });
-      cp.stdin.end(names.join('\u0000') + '\u0000');
-    } catch (e) { done(); }
-  });
-}
+// ---- 列目录时问 git（哪些条目被 .gitignore 忽略）→ git-ignore.js（2026-12-01 搬出 36 行）----
+const { gitIgnoredNames } = require('./git-ignore')({ spawn, warnOnce });
 // 公开版：OA / 行情 / SSH 业务实现不随包发布（保留空桩，等价于「未连接 / 无数据」）
 function __stubModule() { return new Proxy(function () {}, { get: () => () => undefined, apply: () => undefined }); }
 const stockStore = __stubModule();
@@ -1756,7 +1697,7 @@ if (!gotLock) {
 // ---- 内置网页版 AI 桥（/webai/* + /pet/chat 对话入口）→ webai-bridge.js（2026-12-01 搬出 292 行）----
 const webAiSvc = require('./webai-bridge')({
   log, warnOnce, ipcMain, petBodySvc, petBehavior, WEB_AI_PORT_BOOT,
-  getFocusedWin: function () { return lastFocusedWin; },
+  getFocusedWin: getFocusedWin,
   getMainWindow: function () { return mainWindow; }
 });
 // 2026-11-04：自动更新 / 强制更新模块不随公开版发布（文件已删除）。
