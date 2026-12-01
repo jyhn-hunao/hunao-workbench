@@ -4,6 +4,7 @@ date: 2026-11-18
 tags: [坑]
 evidence:
   - 12-源码照搬\引擎\node_modules\@deepseek-ai\dsh-agent-loop\lib\index.js::this.session = session
+consolidated_into: 定论/场景记忆.md
 ---
 
 # 引擎0.2.1起Agent没有sessionId-记忆回响静默不注入
