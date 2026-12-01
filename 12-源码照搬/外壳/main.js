@@ -585,65 +585,9 @@ function openSceneWindow(sceneId) {
 // ---- 外链统一交给系统默认浏览器 → external-links.js（2026-12-01 搬出 93 行）----
 require('./external-links')({ app, shell, warnOnce });
 
-// ---- IPC：渲染层请求 token / 场景配置 ----
-ipcMain.handle('harness:url', () => {
-  // ★ 2026-09-26：引擎是**外部进程**时，手上的 token 可能是旧的（引擎一重启就失效 ⇒ 主界面白屏
-  //   `dsh web authentication required`）。改用保命入口：由真正拉起引擎的那个工作台提供，
-  //   每次请求都拿**当前** token 跳转 ⇒ 安装版/第二个壳也能稳定进主界面。
-  if (engineIsForeign) return 'http://127.0.0.1:' + SITE_PORT + '/chat';
-  const token = harnessToken;
-  return token ? (BASE + '/?token=' + token) : (BASE + '/');
-});
-// ---- 保命入口基础地址（2026-11-18，桌宠 3D 面板用 @site: 前缀拼页面 URL，场景 json 不写死端口）----
-ipcMain.handle('site:base', () => 'http://127.0.0.1:' + SITE_PORT + '/');
-// ---- 2026-11-11：token 晚到（端口先 listen、`dsh web: …?token=` 那行后打印）----
-// 引擎的打印顺序：webServer 先 listen → loader.await()（整棵插件树）→ auditStartupEntries → 才 log 带 token 的 URL。
-// 而壳的 probe() 只要端口有响应（401 也算）就判"就绪"⇒ 广播 harness:ready 时 harnessToken 可能仍是 null，
-// 渲染层那次 isHarnessReady() 拿到 false 就再也不重试，启动页永远停在 92%。所以这里补一段**有界等待**。
-// 等不到也不静默：返回 false 并写一条日志，渲染层会继续重试，最终给失败态 +「重试」。
-const HARNESS_TOKEN_WAIT_MS = 3000;      // 单次询问最多等 3s（渲染层总共等 ~10s，会问 3 轮左右）
-let tokenWaitWarned = false;             // 只在第一次等不到时写日志，避免渲染层重试刷屏
-function waitHarnessToken(ms) {
-  if (engineIsForeign || harnessToken) return Promise.resolve(true);
-  return new Promise(function (resolve) {
-    const t0 = Date.now();
-    const timer = setInterval(function () {
-      if (engineIsForeign || harnessToken) { clearInterval(timer); resolve(true); return; }
-      if (Date.now() - t0 >= ms) { clearInterval(timer); resolve(false); }
-    }, 100);
-  });
-}
-ipcMain.handle('harness:ready', async () => {
-  // 1. 外部引擎（走 /chat 保命入口）或 token 已到手 ⇒ 立刻放行
-  if (engineIsForeign || harnessToken) return true;
-  // 2. 端口通了但 token 行还没到 ⇒ 等一会儿，等不到返回 false 交给渲染层重试
-  const ok = await waitHarnessToken(HARNESS_TOKEN_WAIT_MS);
-  if (ok) { tokenWaitWarned = false; return true; }   // 等到了：下次再晚到还要能重新告警
-  if (!tokenWaitWarned) {
-    tokenWaitWarned = true;
-    log('[boot] 端口已通，但 ' + HARNESS_TOKEN_WAIT_MS + 'ms 内没解析到 token（引擎还没打印 dsh web URL）⇒ 等渲染层重试');
-  }
-  return false;
-});
-
-// ---- IPC：版本信息（左上角品牌区悬停显示）----
-// 放主进程读的原因：版本号来自各处 package.json，渲染层没有文件系统权限；
-// 运行时版本（Electron / Chromium / Node）也只有主进程能一次拿全。
-ipcMain.handle('app:version', () => {
-  const readVer = (p) => {
-    try { return JSON.parse(fs.readFileSync(p, 'utf8')).version || null; } catch (e) { return null; }
-  };
-  return {
-    gui: readVer(path.join(__dirname, 'package.json')),
-    engine: readVer(path.join(HARNESS_DIR, 'package.json')),
-    cli: readVer(path.join(HARNESS_DIR, 'apps', 'cli', 'package.json')),
-    engineDir: HARNESS_DIR,
-    electron: process.versions.electron || '',
-    chrome: process.versions.chrome || '',
-    node: process.versions.node || '',
-    app: (() => { try { return app.getVersion(); } catch (e) { return ''; } })(),
-  };
-});
+// ---- 启动期四条通道（harness:url / site:base / harness:ready / app:version）→ ipc/boot.js（2026-12-01 搬出 59 行）----
+require('./ipc/boot')({ ipcMain, fs, path, log, app, __dirname, BASE, SITE_PORT, HARNESS_DIR, engineIsForeign,
+  getHarnessToken: function () { return harnessToken; } });
 
 // ---- 内嵌 Harness 面板：布局注入只在渲染层（2026-12-01 收敛）----
 // 以前这里还有一份 HARNESS_CHAT_CSS / HARNESS_FIX_JS 副本（注释写着「改动必须两边同步」），
