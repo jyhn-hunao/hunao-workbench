@@ -26,9 +26,10 @@ const db = createDatabase({
 // 1. 读写工具：路径点号取值、只改指定键、值格式化
 function readJsonFile(p) {
   try {
-    let raw = fs.readFileSync(p, 'utf8');
+    const text = fs.readFileSync(p, 'utf8');   // 原文留着当乐观锁基准，剥 BOM 只用于 parse
+    let raw = text;
     if (raw.charCodeAt(0) === 0xFEFF) raw = raw.slice(1);   // 手写/记事本存的文件常带 BOM，不剥掉 JSON.parse 直接炸
-    return { ok: true, data: JSON.parse(raw) };
+    return { ok: true, data: JSON.parse(raw), text: text };
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e), missing: !!(e && e.code === 'ENOENT') };
   }
@@ -340,17 +341,18 @@ module.exports = function createSceneConfig(ctx) {
       touched.push(k);
     }
     if (!touched.length) return { ok: false, error: '这次没有可保存的字段（表里没列这个键）' };
-    return writeJson(it.file, data, touched);
+    // 读-改-写要带乐观锁：改的这份是基于 r.text 算的，盘上要是已经变了就别覆盖
+    return writeJson(it.file, data, touched, r.ok ? r.text : null);
   }
 
   // 统一落盘：CRLF + 原子写 + .bak；allowPaths 声明「只许动这几个路径」。
   // 机器配置.json 全仓有一百多处读点、三个受控写点（设置面板 / 首启种子 / 环境适配），
   // 只有把「允许动的字段」写死在这里，面板才不会顺手洗掉装机参数。
-  function writeJson(file, data, allowPaths) {
-    // 1. 先学原文件的形状（缩进 / 换行）：写回去只该改值，不该整篇重排。
+  function writeJson(file, data, allowPaths, baseText) {
+    // 1. 形状以调用方读到的那一版为准（同一份也是乐观锁的基准）；没有就现读。
     //    工具策略.json 是 1 空格缩进，原来固定 2 空格 —— 改一个数字就整文件 diff（2026-12-01）。
-    let old = '';
-    try { old = fs.readFileSync(file, 'utf8') || ''; } catch (e) { old = ''; }
+    let old = typeof baseText === 'string' ? baseText : '';
+    if (!old) { try { old = fs.readFileSync(file, 'utf8') || ''; } catch (e) { old = ''; } }
     const m = /\n([ \t]+)"/.exec(old.replace(/\r\n/g, '\n'));
     const indent = m ? m[1] : '  ';
     const text = JSON.stringify(data, null, indent).replace(/\r?\n/g, '\r\n') + '\r\n';
@@ -359,7 +361,10 @@ module.exports = function createSceneConfig(ctx) {
     } catch (e) {
       return { ok: false, error: '建不了目录：' + String((e && e.message) || e) };
     }
-    const w = db.write(file, text, { allowPaths: allowPaths });
+    const w = db.write(file, text, {
+      allowPaths: allowPaths,
+      baseText: typeof baseText === 'string' ? baseText : undefined
+    });
     if (!w.ok) return { ok: false, error: '没写成：' + w.err };
     return { ok: true, file: file, changed: allowPaths, backup: w.backup || '' };
   }

@@ -132,6 +132,11 @@ function createDatabase(opts) {
     }
     const old = fsx.readText(file);
     if (old == null) return { ok: true, fresh: true };          // 新建：没有旧内容可自证
+    // 乐观锁（2026-12-01）：调用方读到的必须还是盘上这一版。
+    // 读-改-写之间别人改过（另一个面板 / 环境适配脚本），宁可拒写，也别拿旧值把人家的改动盖回去。
+    if (typeof o.baseText === 'string' && old !== o.baseText) {
+      return { ok: false, err: '文件在保存期间被改过（可能刚有别的面板或脚本写过），没敢覆盖：' + file };
+    }
 
     // JSON 结构自证
     if (o.allowFields || o.allowPaths || o.json) {

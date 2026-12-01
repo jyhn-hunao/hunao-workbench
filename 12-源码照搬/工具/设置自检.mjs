@@ -212,6 +212,24 @@ for (const sid of scenes) {
 }
 check('open 入口都有函数', missingOpen.length === 0, missingOpen.join('、'))
 
+// 11. 乐观锁：拿旧文本去写、盘上已经变过，必须拒（别拿旧值把人家的改动盖回去）
+const { createDatabase } = require(path.join(SHELL, '数据库.js'))
+const lockFile = path.join(DATA, '锁测试.json')
+fs.writeFileSync(lockFile, '{"a":1}', 'utf8')
+const lockDb = createDatabase({
+  fsx: {
+    readText: (q) => { try { return fs.readFileSync(q, 'utf8') } catch { return null } },
+    writeText: (q, t) => fs.writeFileSync(q, t, 'utf8')
+  },
+  keepBackup: false
+})
+fs.writeFileSync(lockFile, '{"a":2}', 'utf8')          // 别人刚改过
+const lw = lockDb.write(lockFile, '{"a":1,"b":3}', { allowFields: ['b'], baseText: '{"a":1}' })
+check('乐观锁拦住旧文本覆盖', !!(lw && !lw.ok), lw && lw.err)
+check('被拦后文件没动', fs.readFileSync(lockFile, 'utf8') === '{"a":2}')
+const lw2 = lockDb.write(lockFile, '{"a":2,"b":3}', { allowFields: ['b'], baseText: '{"a":2}' })
+check('基准一致时正常写入', !!(lw2 && lw2.ok), lw2 && lw2.err)
+
 // 收尾
 try { fs.rmSync(TMP, { recursive: true, force: true }) } catch { /* 临时目录删不掉不影响结论 */ }
 
