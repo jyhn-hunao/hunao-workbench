@@ -375,7 +375,7 @@ function checkRenderers(used) {
 //   会话归属 +74 / 记忆条目 +94 …），没有一次往回拆 —— 光靠「记得搬 ipc 域」拦不住。
 //   这里把水位钉住：涨一行就 fail，逼新代码进 ipc\<域>.js。
 // 目标 <1500（V1 M2-④）。每拆完一个域，把 MAIN_BUDGET 改小（改小会立刻报 warn 催你落盘）。
-const MAIN_BUDGET = 8352;
+const MAIN_BUDGET = 7742;
 function checkMainSize() {
   const lineCount = (p) => read(p).replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n').length;
   const n = lineCount(path.join(SHELL, 'main.js'));
