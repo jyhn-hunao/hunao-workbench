@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// render-selfcheck.mjs — 用假 DOM 在 Node 里整份加载 renderers.js，跑到末尾断言 APP_RENDERERS，
-// 再真调 renderers.neuron：模拟双击项目节点进入下钻、ESC 返回，防止「语法能过、运行时炸」。
+// render-selfcheck.mjs — 用假 DOM 在 Node 里按 index.html 的顺序加载全部分区（renderers.js + renderers-*.js），
+// 断言 APP_RENDERERS 里该有的 type 都在，再真调 renderers.neuron：模拟双击项目节点进入下钻、ESC 返回，
+// 防止「语法能过、运行时炸」。
 // 运行：node 外壳\scripts\render-selfcheck.mjs
 
 import fs from 'node:fs'
@@ -9,8 +10,12 @@ import vm from 'node:vm'
 import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const FILE = path.join(HERE, '..', 'renderer', 'renderers.js')
-const code = fs.readFileSync(FILE, 'utf8')
+const RENDER_DIR = path.join(HERE, '..', 'renderer')
+// 加载顺序跟 index.html 走：拆分区后各文件只往 renderers 上挂 type，顺序错了跨文件 helper 会取不到。
+const HTML = fs.readFileSync(path.join(RENDER_DIR, 'index.html'), 'utf8')
+const PARTS = [...HTML.matchAll(/<script[^>]+src="(renderers[^"]*\.js)"/g)].map((m) => m[1])
+if (!PARTS.length) { console.error('✗ index.html 里没找到 renderers*.js'); process.exit(1) }
+const SCRIPTS = PARTS.map((f) => ({ file: f, code: fs.readFileSync(path.join(RENDER_DIR, f), 'utf8') }))
 
 const noop = () => {}
 const ctx2d = new Proxy({}, {
@@ -128,8 +133,13 @@ function ok(name, cond, detail) {
 }
 const tick = (ms) => new Promise(r => setTimeout(r, ms || 30))
 
-// 1. 整份加载到末尾
-vm.runInNewContext(code, sandbox, { filename: 'renderers.js' })
+// 1. 按 index.html 顺序把全部分区加载到同一个 context
+vm.createContext(sandbox)
+for (const s of SCRIPTS) {
+  try { vm.runInContext(s.code, sandbox, { filename: s.file }) } catch (e) {
+    ok('加载 ' + s.file, false, (e && e.stack) || String(e))
+  }
+}
 const R = win.APP_RENDERERS
 ok('加载后 window.APP_RENDERERS 存在', !!R)
 ok('renderers.neuron 是函数', !!(R && typeof R.neuron === 'function'))
