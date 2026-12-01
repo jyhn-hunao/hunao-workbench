@@ -2,25 +2,8 @@
   "version": 2,
   "scene": "本地电脑",
   "profile": "ops",
-  "generatedAt": "2026-12-01T07:58:19.695Z",
+  "generatedAt": "2026-12-01T07:59:57.193Z",
   "entries": [
-    {
-      "path": "记忆\\会话\\2026\\12-01.md",
-      "kind": "记忆",
-      "title": "12-01 会话 · 收工",
-      "displayTitle": "12-01 会话 · 收工",
-      "summary": "15:58 · 收工：定论 +0 · 待确认 0",
-      "date": "2026-12-01",
-      "tags": [],
-      "distinct": [],
-      "evidence": [],
-      "expires": "",
-      "consolidatedInto": "",
-      "size": 104,
-      "archived": false,
-      "source": "",
-      "person": ""
-    },
     {
       "path": "D:\\codeData\\myself\\luanyujia-workbench\\12-源码照搬\\外壳\\data\\pc-cleanup-scan.json",
       "kind": "记录",
