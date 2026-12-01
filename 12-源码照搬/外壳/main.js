@@ -385,68 +385,10 @@ ipcMain.on('diag:log', (_e, m) => {
 });
 // ---- 多窗口（场景分离）状态与工具 → window-manager.js（2026-12-01 搬出 138 行）----
 
-// ---- 全局兜底：任何未捕获异常都写日志 + 弹一次可见提示，绝不"静默打不开" ----
-// 目的：以前一旦启动流程里抛错，表现就是"点了没反应/窗口不出来"，很难查。
-// 现在任何致命错误都会：① 写进 server.log ② 弹一次错误框（含日志路径与回滚提示）。
-let fatalShown = false;
-function reportFatal(where, err) {
-  const detail = (err && (err.stack || err.message)) || String(err);
-  try { log('[FATAL] ' + where + ': ' + detail); } catch (e) { warnOnce("main", e) }
-  if (fatalShown) return;
-  fatalShown = true;
-  try {
-    dialog.showErrorBox(
-      'DSH 引擎 出错（已记录日志）',
-      where + '\n\n' + String(detail).slice(0, 1200) +
-      '\n\n日志：' + LOG_FILE +
-      '\n回滚：把 data\\backups\\gui-<最新> 里的文件覆盖回来即可。'
-    );
-  } catch (e) { warnOnce("main", e) }
-}
-process.on('uncaughtException', function (err) { reportFatal('主进程未捕获异常', err); });
-process.on('unhandledRejection', function (reason) { reportFatal('主进程未处理的 Promise 拒绝', reason); });
-
-function sleep(ms) {
-  return new Promise(function (r) { setTimeout(r, ms); });
-}
-
-function probe() {
-  return new Promise(function (resolve) {
-    const req = http.get(BASE + '/', { timeout: 1500 }, function (res) {
-      res.resume();
-      resolve(true);
-    });
-    req.on('error', function () { resolve(false); });
-    req.on('timeout', function () { req.destroy(); resolve(false); });
-  });
-}
-
-// 从 dsh web 输出中解析 token 与完整 URL
-function captureToken(text) {
-  const m = String(text).match(new RegExp('http:\\/\\/127\\.0\\.0\\.1:' + DSH_PORT + '\\/\\?token=([A-Za-z0-9_\\-]+)'));
-  if (m && m[1]) {
-    harnessToken = m[1];
-    // 2026-11-18：微信通道复用 工具\dispatch-common.mjs 的 getCookie；它读 DSH_TOKEN。
-    // token 本身仍只在内存，只是让同一进程内的适配器能取到（子进程会由 scriptEnv 显式注入）。
-    process.env.DSH_TOKEN = m[1];
-    // 2026-11-14 · 别把 token 本体写进日志（原来这行是明文的第二处泄漏，log() 的脱敏只管 token=xxx 形态）
-    log('[token] captured（长度 ' + m[1].length + '）');
-    // 2026-11-25 · 引擎 home 里的 .web-token：CLI 侧（人格会话里跑 dispatch.mjs / create-session.mjs）没有 DSH_TOKEN，
-    //   日志又已脱敏，只能靠这一份本机文件换 cookie。⛔ 已在 .gitignore / 发布前检查里挡掉，绝不入库。
-    writeWebToken(m[1]);
-  }
-}
-
-// token 落盘（仅本机、仅本目录）：CLI 与「对话里自己派发」都靠它换 cookie
-function writeWebToken(token) {
-  try {
-    const f = path.join(DSH_HOME, '.web-token');
-    fs.mkdirSync(DSH_HOME, { recursive: true });
-    fs.writeFileSync(f, JSON.stringify({ token: token, port: DSH_PORT, pid: process.pid, at: new Date().toISOString() }, null, 0), 'utf8');
-  } catch (ex) {
-    log('[token] 写 .web-token 失败：' + ((ex && ex.message) || ex));
-  }
-}
+// ---- 全局兜底与基础工具（致命错误 / sleep / 探活 / 抓 token / token 落盘）→ base-utils.js（2026-12-01 搬出 62 行）----
+const { reportFatal, sleep, probe, captureToken, writeWebToken } = require('./base-utils')({
+  fs, path, http, log, warnOnce, dialog, BASE, LOG_FILE, DSH_HOME, DSH_PORT,
+  setHarnessToken: function (v) { harnessToken = v; } });
 
 // ---- 引擎启停全链（启动进度 / 选入口 / spawn / 探活 / 关停）→ engine-lifecycle.js（2026-12-01 搬出 363 行）----
 // 为什么还留在装配层：sendBoot / startServer / killServer 是整壳的启动骨架，几十处直接调；
@@ -1040,56 +982,8 @@ try {
   //   （token 在内存里，照 create-session.mjs 的 token→cookie 范式换签名 cookie；导出路由是引擎
   //   dsh-session-log-export 自带的 GET /api/session.markdown 与 /api/session.export）；
   //   ② 告诉它 pet-ai 面板现在绑着哪条（当前主会话不许删）。
-  let engineCookie = '';
-  let engineCookieAt = 0;
-  function engineHttp(pathAndQuery, opt) {
-    const o = opt || {};
-    return new Promise(function (resolve) {
-      const useCookie = (function () {
-        if (engineCookie && Date.now() - engineCookieAt < 10 * 60 * 1000) return engineCookie;
-        return '';
-      })();
-      const run = function (cookie) {
-        const u = new URL(BASE + '/' + pathAndQuery);
-        const isRpc = !!o.rpc;
-        const body = isRpc ? JSON.stringify({ type: 'client-request', rpcId: 'r1', method: pathAndQuery.replace(/^api\//, ''), payload: { args: o.rpc } }) : '';
-        const req = http.request({
-          protocol: u.protocol, hostname: u.hostname, port: u.port, path: u.pathname + u.search,
-          method: o.method || (isRpc ? 'POST' : 'GET'),
-          headers: Object.assign({ cookie: cookie }, isRpc ? { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(body) } : {}),
-          timeout: 120000,
-        }, function (res) {
-          const chunks = [];
-          res.on('data', function (c) { chunks.push(c); });
-          res.on('end', function () {
-            const buf = Buffer.concat(chunks);
-            resolve({ status: res.statusCode, buffer: buf, text: buf.toString('utf8') });
-          });
-        });
-        req.on('timeout', function () { try { req.destroy(new Error('timeout')); } catch (e) { if (e) warnOnce('engine-http-timeout', e); } });
-        req.on('error', function (e) { resolve({ status: 0, error: String((e && e.message) || e) }); });
-        if (isRpc) req.write(body);
-        req.end();
-      };
-      if (useCookie) { run(useCookie); return; }
-      // 换 cookie：GET /?token=<t> 必须不跟随重定向，取 set-cookie（与 create-session.mjs 同一配方）
-      if (!harnessToken) { resolve({ status: 0, error: '引擎 token 还没拿到（引擎没就绪）' }); return; }
-      const u = new URL(BASE + '/');
-      const q = http.request({ protocol: u.protocol, hostname: u.hostname, port: u.port, path: '/?token=' + encodeURIComponent(harnessToken), method: 'GET', timeout: 15000 }, function (res) {
-        const sc = res.headers['set-cookie'] || [];
-        res.on('data', function () { /* 丢弃正文 */ });
-        res.on('end', function () {
-          const cookie = sc.map(function (c) { return c.split(';')[0]; }).join('; ');
-          if (!cookie) { resolve({ status: 0, error: '换不到 cookie（token 失效？）' }); return; }
-          engineCookie = cookie; engineCookieAt = Date.now();
-          run(cookie);
-        });
-      });
-      q.on('timeout', function () { try { q.destroy(new Error('timeout')); } catch (e) { if (e) warnOnce('engine-http-cookie-timeout', e); } });
-      q.on('error', function (e) { resolve({ status: 0, error: '换 cookie 失败：' + String((e && e.message) || e) }); });
-      q.end();
-    });
-  }
+// ---- 壳内直打引擎 HTTP（token→cookie / 10 分钟复用 / 不抛错）→ engine-http.js（2026-12-01 搬出 50 行）----
+const { engineHttp } = require('./engine-http')({ http, warnOnce, BASE, getHarnessToken: function () { return harnessToken; } });
   const sessionMgr = require('./session-manager').createService({
     fsx: FSX,
     dshHome: DSH_HOME,
