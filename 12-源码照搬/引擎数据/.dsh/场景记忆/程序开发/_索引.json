@@ -2,7 +2,7 @@
   "version": 2,
   "scene": "程序开发",
   "profile": "project",
-  "generatedAt": "2026-12-01T07:03:15.810Z",
+  "generatedAt": "2026-12-01T08:51:50.905Z",
   "entries": [
     {
       "path": "定论\\cookie.md",
@@ -765,12 +765,12 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\外壳\\main.js::const done = (ok, status) => { if (timer) clearTimeout(timer)",
+        "12-源码照搬\\\\外壳\\\\ipc\\\\host-tools.js::const done = (ok, status) => { if (timer) clearTimeout(timer)",
         "12-源码照搬\\工具\\undefined-check.mjs::no-undef"
       ],
       "expires": "",
       "consolidatedInto": "",
-      "size": 896,
+      "size": 909,
       "archived": false,
       "source": "",
       "person": "",
@@ -966,18 +966,18 @@
       "kind": "坑",
       "title": "壳外重启引擎会导致白屏",
       "displayTitle": "壳外重启引擎会导致白屏",
-      "summary": "引擎必须由壳 spawn，token 由壳从引擎 stdout 捕获（main.js:401-403）",
+      "summary": "引擎必须由壳 spawn，token 由壳从引擎 stdout 捕获（engine-lifecycle.js 的 wireServerProc → main.j",
       "date": "2026-11-13",
       "tags": [
         "坑"
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/外壳/main.js::引擎在外部重启后旧 token 立刻失效"
+        "12-源码照搬/外壳/engine-lifecycle.js::引擎在外部重启后旧 token 立刻失效"
       ],
       "expires": "",
       "consolidatedInto": "定论/场景记忆.md",
-      "size": 533,
+      "size": 597,
       "archived": false,
       "source": "",
       "person": "",
@@ -1090,12 +1090,12 @@
       ],
       "distinct": [],
       "evidence": [
-        "D:/codeData/myself/luanyujia-workbench/12-源码照搬/引擎数据/.dsh/场景记忆/程序开发/决策/2026-11-12-程序开发-程序开发场景私有记忆-md.md::2026-11-12（清理·目录）：`程序开发\\程序开发场景私有记忆.md` 按设计应是正本的**兼容硬链接**（`场景",
+        "D:/codeData/myself/luanyujia-workbench/12-源码照搬/引擎数据/.dsh/场景记忆/程序开发/决策/2026-11-12-程序开发-程序开发场景私有记忆-md.md::2026-11-12（清理·目录）：`程序开发\\程序开发场景私有记忆.md` 按设计应是正本的**兼容硬链接**（`",
         "D:/codeData/myself/luanyujia-workbench/12-源码照搬/引擎数据/.dsh/场景记忆/程序开发/决策/2026-11-11-程序开发-一个场景-两块-AI-面板.md::2026-11-11（决策·场景结构）：**程序开发 = 一个场景 + 两块 AI 面板** —— `cd-ai-hom"
       ],
       "expires": "",
       "consolidatedInto": "",
-      "size": 4103,
+      "size": 4097,
       "archived": false,
       "source": "",
       "person": "",
