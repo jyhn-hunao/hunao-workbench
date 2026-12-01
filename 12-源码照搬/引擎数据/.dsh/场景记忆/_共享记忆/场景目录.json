@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-01T07:03:15.824Z",
+  "generatedAt": "2026-12-01T07:57:40.705Z",
   "scenes": [
     {
       "name": "本地电脑",
@@ -13,11 +13,11 @@
         "pc-r3",
         "pc-ai"
       ],
-      "entries": 6,
+      "entries": 7,
       "profile": "ops",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-11-30T06:50:41.902Z"
+      "updatedAt": "2026-12-01T07:57:40.704Z"
     },
     {
       "name": "程序开发",
@@ -49,7 +49,7 @@
       "profile": "persona",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-12-01T01:24:22.980Z"
+      "updatedAt": "2026-12-01T07:45:43.472Z"
     },
     {
       "name": "记忆",
@@ -96,7 +96,7 @@
       "profile": "life",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-11-30T06:50:41.978Z"
+      "updatedAt": "2026-12-01T07:45:43.104Z"
     },
     {
       "name": "自我复盘",

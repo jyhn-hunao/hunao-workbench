@@ -1383,6 +1383,52 @@ function appendBackflow(name, dir, info) {
   } catch (e) { /* 回流写不进去不影响收工 */ }
 }
 
+/** 会话摘要进索引（2026-12-01）：收工时把「这一轮落下了什么」写成
+    `记忆\会话\<年>\<月-日>.md`，同一天多次收工追加到同一篇。
+    为什么要落文件：原来只往 `_共享记忆\回流.md` 记一行纯文本 —— 人看得到、检索摸不到，
+    换个工位想问「上次那事做到哪」只能靠人复述。落成 md 后 `索引` 会自动收进 `_索引.json`
+    （`记忆\` 子树整棵收，见 cmdIndexInner），记忆回响的跨工位召回能直接捞到。
+    一天一篇：文件名就是日期，索引的 date 从名字解析；标题走正文第一个 `#`（titleOf 优先读它）。 */
+function writeSessionDigest(name, dir, info) {
+  try {
+    const d = new Date()
+    const day = dayStr(d)
+    const mmdd = day.slice(5)
+    const p2 = (n) => String(n).padStart(2, '0')
+    const hhmm = p2(d.getHours()) + ':' + p2(d.getMinutes())
+    // 1. 摘要取本期 _近期.md 最近一条（7 天内）；没有就写收工计数
+    let digest = ''
+    try {
+      const recent = fs.readFileSync(path.join(dir, '_近期.md'), 'utf8')
+      for (const l of recent.split(/\r?\n/)) {
+        if (!/^-\s*\d{4}-\d{2}-\d{2}/.test(l.trim())) continue
+        const dd = new Date(l.trim().slice(2, 12))
+        if (isNaN(dd) || (d - dd) / 86400000 > 7) continue
+        digest = l.replace(/^-\s*/, '').trim().slice(0, 120)
+        break
+      }
+    } catch { /* 没有 _近期.md 就只记计数 */ }
+    const made = Number(info && info.made) || 0
+    const pend = Number(info && info.pend) || 0
+    const line = '- ' + hhmm + ' · ' + (digest || ('收工：定论 +' + made + ' · 待确认 ' + pend))
+    // 2. 落到 记忆\会话\<年>\<月-日>.md
+    const outDir = path.join(dir, '记忆', '会话', day.slice(0, 4))
+    const file = path.join(outDir, mmdd + '.md')
+    fs.mkdirSync(outDir, { recursive: true })
+    if (fs.existsSync(file)) {
+      const old = fs.readFileSync(file, 'utf8')
+      if (old.includes(line)) return false      // 连着收工不写重复行
+      fs.appendFileSync(file, line + '\n', 'utf8')
+    } else {
+      const head = (digest.replace(/^\d{4}-\d{2}-\d{2}\s*[·\-]?\s*/, '') || '收工').slice(0, 24)
+      // frontmatter 补 date：文件名只有「12-01」，放在年目录下解析不出年份，
+      //   而索引的 date / 活跃度排序全靠它（dateOf 优先读 frontmatter）。
+      fs.writeFileSync(file, '---\r\ndate: ' + day + '\r\n---\r\n\r\n# ' + mmdd + ' 会话 · ' + head + '\r\n\r\n' + line + '\r\n', 'utf8')
+    }
+    return true
+  } catch (e) { return false }
+}
+
 /** 收工一条命令：索引 + 近期记忆 + check + 待确认计数（exit 0 才算收工） */
 function cmdFinish(arg) {
   const name = findSceneDir(arg) || arg
@@ -1395,6 +1441,9 @@ function cmdFinish(arg) {
   const r = spawnSync(process.execPath, [path.join(__HERE, 'recent-memory.mjs'), '生成', '--场景', name], { encoding: 'utf8' })
   const tail = String(r.stdout || r.stderr || '').trim().split(/\r?\n/).filter(Boolean).pop() || ''
   const pend = readPending(dir).length
+  // 2026-12-01：先把这一轮落成 记忆\会话\ 下的一篇，再重跑索引把它收进去；
+  //   落不进去（返回 false）就不重跑，省得白扫一遍。
+  if (writeSessionDigest(name, dir, { made, pend })) cmdIndex(name, true)
   appendBackflow(name, dir, { made, pend })
   const code = cmdCheck(name)
   console.log('· 收工：索引 ✓ · 近期记忆 ' + (r.status === 0 ? '✓' : '跳过（' + tail.slice(0, 80) + '）')

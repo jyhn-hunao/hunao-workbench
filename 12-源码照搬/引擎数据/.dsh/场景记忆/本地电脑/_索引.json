@@ -2,7 +2,7 @@
   "version": 2,
   "scene": "本地电脑",
   "profile": "ops",
-  "generatedAt": "2026-11-30T06:50:41.886Z",
+  "generatedAt": "2026-12-01T07:57:40.694Z",
   "entries": [
     {
       "path": "D:\\codeData\\myself\\luanyujia-workbench\\12-源码照搬\\外壳\\data\\pc-cleanup-scan.json",
@@ -126,6 +126,23 @@
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
       "theme": "验证 writeOwner false→true"
+    },
+    {
+      "path": "记忆\\会话\\2026\\12-01.md",
+      "kind": "记忆",
+      "title": "12-01 会话 · 收工",
+      "displayTitle": "12-01 会话 · 收工",
+      "summary": "15:57 · 收工：定论 +0 · 待确认 0",
+      "date": "",
+      "tags": [],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 71,
+      "archived": false,
+      "source": "",
+      "person": ""
     }
   ]
 }

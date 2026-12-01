@@ -678,13 +678,65 @@ function globalDf(docs) {
  *
  * R 不需要统一口径：记忆代谢的 unitId = scene + path，R 是条目自身的属性，跨工位天然可比。
  */
-function relatedMulti(sceneDir, query, limit, out) {
+function relatedMulti(sceneDir, query, limit, out, opts) {
   limit = Number(limit) || 3
   const today = new Date().toISOString().slice(0, 10)
   const usable = (e) => String(e.kind) !== '归档' && (!e.expires || String(e.expires) >= today)
+
+  /** 0b. 首轮短句的活跃度兜底（2026-12-01）：
+   *  没关键词可用，就按「最近活跃」从**别的工位**捞 —— 本工位的 §〇 已经写了下一步/卡点，再来一遍是重复。
+   *  活跃度 = 代谢的 R（衰减 + 复习反馈）；日期做次级，老条目 R 再高也不该盖过刚做的。
+   *  不写 out.rel：这不是「命中」，不该喂 review 强化，否则越兜底越顽固。 */
+  function activeFrom(selfDir, n) {
+    const self = path.basename(selfDir)
+    const d0 = decayOf()
+    const ds = d0 ? d0.loadState() : null
+    const md = ds ? String(ds.settings.mode || 'off') : 'off'
+    const wt = ds ? Number(ds.settings.weight) || 0 : 0
+    const t0 = Date.now()
+    const cand = []
+    for (const dd of allSceneDirs()) {
+      const nm = path.basename(dd)
+      if (nm === self) continue
+      const rec = readIndexCached(path.join(dd, '_索引.json'))
+      if (!rec) continue
+      const prof = String(rec.doc.profile || '')
+      for (const e2 of (Array.isArray(rec.doc.entries) ? rec.doc.entries : [])) {
+        if (!usable(e2)) continue
+        // 只认「真的做过的事」：`定论\` 是 沉淀 自动产的派生草案，日期再新也不代表上次干了什么 ——
+        //   不排除的话，一句「继续」会捞回今天刚生成的主题草案（cookie / 场景能力），等于没接上。
+        if (String(e2.kind) === '定论') continue
+        // 会话摘要（收工落的那篇）最贴题：它就是「上次这一轮干了什么」，优先于零散结论
+        const isDigest = /^记忆[\\/]会话[\\/]/.test(String(e2.path || ''))
+        let R = 1
+        if (d0 && ds) {
+          const mt = d0.metaOf(nm, e2, prof)
+          if (mt) {
+            const du = d0.decorate(mt, ds, t0, 0)
+            if (du.frozen && md === 'on') continue
+            R = du.R
+          }
+        }
+        const ts = new Date(String(e2.date || '').slice(0, 10)).getTime()
+        const age = isNaN(ts) ? 999 : Math.max(0, (t0 - ts) / 86400000)
+        const score = (isDigest ? 6 : 0) + (md === 'on' ? wt * R : 0) + Math.max(0, 30 - age) / 10
+        cand.push({ e: e2, nm: nm, score: score })
+      }
+    }
+    cand.sort((a, b) => (b.score - a.score) || String(b.e.date || '').localeCompare(String(a.e.date || '')))
+    return cand.slice(0, n).map((x) => {
+      try { x.e._scene = x.nm; x.e._dir = path.join(memRoot(), x.nm) } catch { /* 冻住就算了 */ }
+      return x.e
+    })
+  }
+
   // 0. 寒暄与太短的句子不查（与单工位口径一致）
   const plain = String(query || '').replace(/[^\u4e00-\u9fffa-zA-Z0-9]/g, '')
-  if (plain.length < 4 || TRIVIAL_QUERY.has(plain.toLowerCase())) return []
+  if (plain.length < 4 || TRIVIAL_QUERY.has(plain.toLowerCase())) {
+    // 新会话第一句往往就是「继续」「嗯」—— 恰恰这时候最需要接上上次的活。
+    //   非首轮仍然不查：老会话里说「嗯」不该翻旧账。
+    return (opts && opts.first) ? activeFrom(sceneDir, 2) : []
+  }
   const q = grams(query)
   if (!q.size) return []
   // 1. 当前工位索引过期先自愈重建（只修自己这张桌子；别的工位不 spawn，用现成索引）
@@ -790,9 +842,9 @@ function relatedMulti(sceneDir, query, limit, out) {
   return take(fb.sort((a, b) => b.score - a.score).slice(0, limit))
 }
 
-function related(sceneDir, query, limit = 3, out) {
+function related(sceneDir, query, limit = 3, out, opts) {
   // 2026-12-01：跨工位召回默认开；CROSS_SCENE=0 时整段退回下面只搜本工位的老逻辑
-  if (CROSS_SCENE) return relatedMulti(sceneDir, query, limit, out)
+  if (CROSS_SCENE) return relatedMulti(sceneDir, query, limit, out, opts)
   const today = new Date().toISOString().slice(0, 10)
   const usable = (e) => String(e.kind) !== '归档' && (!e.expires || String(e.expires) >= today)
   // 0. 寒暄与太短的句子不查：'嗯'/'继续' 去查记忆只会撞出一堆噪声
@@ -1230,7 +1282,7 @@ export function capOf(hit) {
   return isPersona(String((hit && hit.scene) || '')) ? 6000 : 5800
 }
 
-function buildRaw(hit, query, skip, out, lazy) {
+function buildRaw(hit, query, skip, out, lazy, opts) {
   // lazy：默认开（不传也开）；传 false 回到「每轮全量注入」的老路（回滚用）
   const lazyWant = lazy !== false
   // skip：这一段已由更准的那一层负责时，这里就别再拼一遍（例：人格由 workbench-persona 注、
@@ -1256,7 +1308,7 @@ function buildRaw(hit, query, skip, out, lazy) {
   const z = zero ? (persona ? headOf(zero, 4096) : tailOf(zero, lazyWant ? 400 : 1200)) : ''
   let recent = ''
   try { recent = compactRecent(fs.readFileSync(path.join(dir, '_近期.md'), 'utf8')).slice(0, 700) } catch {}
-  const rel = related(dir, query, 3, out)
+  const rel = related(dir, query, 3, out, opts)
   // 2026-12-01：跨工位命中的条目按它自己的工位拼路径，并标出来自哪张桌子
   const relLines = rel.map((e) => {
     const relDir = e._dir || dir
@@ -1307,8 +1359,8 @@ function buildRaw(hit, query, skip, out, lazy) {
 }
 
 /** 真注入走这里（预算见 capOf） */
-function build(hit, query, skip, out, lazy) {
-  return fitText(buildRaw(hit, query, skip, out, lazy), capOf(hit))
+function build(hit, query, skip, out, lazy, opts) {
+  return fitText(buildRaw(hit, query, skip, out, lazy, opts), capOf(hit))
 }
 
 /** 整段 → 分段（2026-11-25）：按 `## ` 级标题切块（人格卡 / 能力边界 / 面板交接 / §〇 / 近期 /
@@ -1385,6 +1437,10 @@ export function apply(ctx, config) {
   const turns = new Map()
   // 未登记归属的会话走另一份台账（同一轮只注一次最小身份段）
   const bareTurns = new Map()
+  // 见过的会话（2026-12-01）：第一次见到 = 新会话首轮。首轮第一句常常是「继续」「嗯」，
+  //   那会儿没有关键词可用，但恰恰最需要接上上次的活 —— 见 relatedMulti 的 activeFrom。
+  //   插件重启后这份台账会清空（重启后第一条消息算首轮），这不影响正确性：重启后确实需要重新定位。
+  const seenSessions = new Set()
   // 2a. 上下文总线（可选）：每步现取，防服务重建；拿不到就走原来的 append
   const busOf = () => { try { return typeof ctx.get === 'function' ? ctx.get('context-bus') : null } catch { return null } }
   // 0. 启动自证：壳只把 token 行转发进 server.log，所以另写一份 <DSH_HOME>/logs/memory-recall.log
@@ -1425,10 +1481,17 @@ export function apply(ctx, config) {
       }
       // 2. 同一轮只注入一次：pre-step 在工具步也会跑，不能每步都灌 3 KB
       const turn = payload && payload.turn
-      const turnKey = turn === undefined || turn === null ? '' : sessionIdOf(payload.agent) + '#' + String(turn)
+      const sidNow = sessionIdOf(payload.agent)
+      const turnKey = turn === undefined || turn === null ? '' : sidNow + '#' + String(turn)
       if (turnKey && turns.has(turnKey)) return downstream
       const relOut = { rel: [] }
-      const text = build(hit, userText(messages), skip, relOut, lazy)
+      // 首轮判定（2026-12-01）：这个会话第一次进 pre-step ⇒ 第一句是「继续」「嗯」也去捞上次的活
+      const isFirst = !seenSessions.has(sidNow)
+      if (isFirst) {
+        seenSessions.add(sidNow)
+        if (seenSessions.size > 200) seenSessions.delete(seenSessions.values().next().value)
+      }
+      const text = build(hit, userText(messages), skip, relOut, lazy, { first: isFirst })
       if (!text) return downstream
       if (mode === 'shadow') {
         try { ctx.logger.info('[memory-recall] shadow：场景 ' + hit.scene + ' 本应注入 ' + text.length + ' B') } catch {}
