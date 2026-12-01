@@ -91,6 +91,16 @@ renderers.requirements = (body, meta, head) => {
     return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes())
   }
 
+  // 草稿时间：今天只留时分，跨天才带日期（底部状态条少占宽度，不挤按钮）
+  function fmtDraftAt(ts) {
+    const t = Number(ts) || 0
+    if (!t) return ''
+    const d = new Date(t)
+    const p = (n) => String(n).padStart(2, '0')
+    if (d.toDateString() !== new Date().toDateString()) return fmtTime(t)
+    return p(d.getHours()) + ':' + p(d.getMinutes())
+  }
+
   function fmtDay(ts) {
     const t = Number(ts) || 0
     if (!t) return ''
@@ -1533,10 +1543,15 @@ renderers.requirements = (body, meta, head) => {
   function paintFoot() {
     foot.innerHTML = ''
     if (!state.draft) return
-    const noteText = (state.dirty ? '有未保存的修改' : (state.draft.id ? '已保存' : '新需求（未保存）'))
-      + ((state.dirty && state.draftSavedAt) ? (' · 草稿已自动保存 ' + fmtTime(state.draftSavedAt)) : '')
+    // 1. 状态文字只留最短的说法，别把右侧按钮挤到第二行；完整说法挂 title（窄了会被省略号截断）
+    const noteText = state.dirty
+      ? ('未保存' + (state.draftSavedAt ? (' · 草稿已存 ' + fmtDraftAt(state.draftSavedAt)) : ''))
+      : (state.draft.id ? '已保存' : '新需求')
     const note = el('span', 'req-foot-note', noteText)
     note.classList.toggle('is-dirty', !!state.dirty)
+    note.title = state.dirty
+      ? ('有未保存的修改' + (state.draftSavedAt ? (' · 草稿已自动保存 ' + fmtTime(state.draftSavedAt)) : ''))
+      : (state.draft.id ? '这条需求已保存' : '新需求还没保存')
     foot.appendChild(note)
 
     const copyFull = el('button', 'req-btn req-btn-ghost', '复制完整提示词')
