@@ -1146,6 +1146,22 @@ export function preview(hit, query, skip, lazy) {
   }
 }
 
+/** 未登记归属的会话（DSH 里另开的 / 没进社交表的）——最小身份段（2026-12-01）
+ *  为什么要有：人格是全局插件给的，但记忆那套按工位注入；一条会话查不到归属时
+ *  以前是整段跳过（`if (!hit) return`）⇒ 它只知道自己是只鱼，不知道自己在哪、记忆去哪查。
+ *  ⛔ 只补「身份 + 怎么查」，不注任何场景记忆；也明说别拿"没工位"当借口不干活
+ *  （派发 / 定时任务这类自动化会话同样没有归属，不能被这段话教成先反问再动手）。 */
+function bareBlock() {
+  return [
+    '【工作台 · 会话身份】',
+    '你是「胡闹的大肥鱼」（饭团），工作台里的一只 agent；名字、语气、边界按人格卡来。',
+    '这条会话**没有登记工位**：没有工位卡 / 场景记忆 / 项目记忆挂上来 —— 不是记忆丢了，是它不属于任何场景面板（通常是从引擎里另开的会话）。',
+    '- 照样干当轮的活，别拿「没工位」当理由推脱。',
+    '- 别假装记得这条会话之外的对话。要查既往：`node 12-源码照搬\\工具\\场景记忆.mjs 读 --场景 "<场景>" --节 §〇`；项目记忆：`node 12-源码照搬\\工具\\记忆.mjs recall --project "<项目根>" "<关键词>"`。',
+    '- 用户要的是某个场景的专活（程序开发 / 社交 / 记忆 / 桌宠…）：说清那个工位有自己的面板与记忆，问要不要过去做。',
+  ].join('\n')
+}
+
 export function apply(ctx, config) {
   const mode = (config && config.mode) === 'shadow' ? 'shadow' : 'enforce'
   // 这一段别的层已经负责了就不再拼（workbench profile 用：人格 / §〇 / 近期各有专管）
@@ -1154,6 +1170,8 @@ export function apply(ctx, config) {
   const lazy = !(config && config.lazy === false)
   // 同一轮（会话#turn）只注入一次：引擎 0.2.1 的 turn 是数字，原来的 WeakSet 那套失效
   const turns = new Map()
+  // 未登记归属的会话走另一份台账（同一轮只注一次最小身份段）
+  const bareTurns = new Map()
   // 2a. 上下文总线（可选）：每步现取，防服务重建；拿不到就走原来的 append
   const busOf = () => { try { return typeof ctx.get === 'function' ? ctx.get('context-bus') : null } catch { return null } }
   // 0. 启动自证：壳只把 token 行转发进 server.log，所以另写一份 <DSH_HOME>/logs/memory-recall.log
@@ -1174,7 +1192,24 @@ export function apply(ctx, config) {
       // 已经带着回响块（后续步复用同一批 messages）就不重复灌
       if (userText(messages).includes('【记忆回想')) return downstream
       const hit = sceneOf(payload && payload.agent)
-      if (!hit) return downstream
+      if (!hit) {
+        // 2026-12-01：没归属的会话也要有「我是谁、记忆在哪」—— 只注最小身份段，不注场景记忆。
+        if (userText(messages).includes('【工作台 · 会话身份】')) return downstream
+        const turnB = payload && payload.turn
+        const keyB = 'bare#' + sessionIdOf(payload.agent) + '#' + (turnB === undefined || turnB === null ? String(Date.now()) : String(turnB))
+        if (bareTurns.has(keyB)) return downstream
+        bareTurns.set(keyB, 1)
+        if (bareTurns.size > 200) bareTurns.delete(bareTurns.keys().next().value)
+        const textB = fitText(bareBlock(), 1200)
+        const msgB = {
+          id: randomUUID(),
+          role: 'user',
+          source: { kind: 'memory-recall' },
+          content: [{ type: 'text', text: textB }],
+        }
+        noteInject({ scene: '', panel: '' }, mode, textB.length, null, { bare: 1 })
+        return { ...downstream, messages: [...downstream.messages, msgB] }
+      }
       // 2. 同一轮只注入一次：pre-step 在工具步也会跑，不能每步都灌 3 KB
       const turn = payload && payload.turn
       const turnKey = turn === undefined || turn === null ? '' : sessionIdOf(payload.agent) + '#' + String(turn)
