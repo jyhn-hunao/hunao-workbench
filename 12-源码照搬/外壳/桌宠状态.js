@@ -284,7 +284,7 @@ function stateAll(dshHome, opts) {
   const scenes = o.scenes || listSceneSessions();
   const rows = [];
   for (const s of scenes) {
-    try { rows.push(stateOfSession(dshHome, s, now)); } catch (e) { /* 单条会话坏了不拖垮整轮 */ }
+    try { rows.push(stateOfSession(dshHome, s, now)); } catch (e) { /* 可静默：单条会话坏了不拖垮整轮 */ }
   }
   const pending = Math.max(0, Number(o.pendingApprovals) || 0);
   if (pending > 0) {

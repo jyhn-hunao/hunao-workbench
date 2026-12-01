@@ -21,7 +21,7 @@ const crypto = require('crypto')
 const lib = require('./社交档案库')
 // 关系档案跟着聊天档案走：同步后按消息数/互动天数重算熟悉度；模块缺失时只跳过这一层。
 let socialState = null
-try { socialState = require('./社交状态') } catch (e) { /* 关系层没装，档案照旧 */ }
+try { socialState = require('./社交状态') } catch (e) { /* 可静默：关系层没装，档案照旧 */ }
 
 const DEFAULT_SETTINGS = {
   version: 1,

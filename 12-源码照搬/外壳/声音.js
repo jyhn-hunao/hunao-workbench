@@ -115,9 +115,9 @@ async function synthesizeToWav(text, cfg, outFile) {
 
   let file = outFile || path.join(VOICE_DIR, 'voice-' + crypto.randomBytes(5).toString('hex') + '.wav');
   if (!outFile) {
-    try { fs.mkdirSync(VOICE_DIR, { recursive: true }); } catch (e) { /* 调用方目录 */ }
+    try { fs.mkdirSync(VOICE_DIR, { recursive: true }); } catch (e) { /* 可静默：建目录失败说明不可写，后面写文件会抛出真正原因 */ }
   } else {
-    try { fs.mkdirSync(path.dirname(file), { recursive: true }); } catch (e) { /* 已存在 */ }
+    try { fs.mkdirSync(path.dirname(file), { recursive: true }); } catch (e) { /* 可静默：目录已存在 */ }
   }
 
   const r = await postJsonBinary(url, c.apiKey, payload, 45000);

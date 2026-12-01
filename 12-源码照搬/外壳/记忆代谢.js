@@ -423,7 +423,7 @@ function createCore(opts) {
     ok('想起后解冻', rep1.counts.frozen === 0, rep1.counts.frozen);
     const st = core.loadState();
     ok('状态只有五个数字字段', !!st.units[oldUnit.id] && Object.keys(st.units[oldUnit.id]).length === 5, Object.keys(st.units[oldUnit.id] || {}).join(','));
-    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* 临时目录删不掉不影响结论 */ }
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* 可静默：临时目录删不掉不影响结论 */ }
     return { ok: checks.every(function (c) { return c.ok; }), checks: checks, paths: { memRoot: memRoot, state: statePath } };
   }
 

@@ -8,6 +8,7 @@
 // 用法：node scripts\测试.mjs            # 人读输出，有 ✗ 时退出码 1
 //       node scripts\测试.mjs --json     # 给 CI / 其它脚本消费
 //       node scripts\测试.mjs --only ports,ipc
+//       node scripts\测试.mjs --catch-baseline   # 重算静默 catch 存量水位（只降不升）
 //
 // 判定三档：✓ 通过 / ! 值得看一眼（不阻断）/ ✗ 违规（退出码 1）
 
@@ -108,6 +109,8 @@ function checkOutbound() {
 }
 
 // ── 2. 静默 catch 回归：已接日志的三个文件不许再出现"块里只有注释/空"的 catch ──────────
+// 规矩：catch 里要么写日志，要么注释写 `/* 可静默：原因 */` 明确放行；两者都没有 = 吞错误。
+// 其余文件走存量水位（静默catch基线.json）：只许降不许升，新增直接 ✗。
 const CATCH_RE = /catch\s*\(\s*[A-Za-z_$][\w$]*\s*\)\s*\{\s*(?:\/\*[^}]*?\*\/)?\s*\}/g;
 // 判断某个下标是否落在字符串字面量里（注入脚本里也会写 catch(e){}，不能误报）
 function outsideString(line, idx) {
@@ -128,23 +131,83 @@ function countSilentCatch(file) {
     if (line.includes('fs.appendFileSync(LOG_FILE')) return; // log() 自己的兜底：再往里记会递归
     CATCH_RE.lastIndex = 0;
     let m;
-    while ((m = CATCH_RE.exec(line))) if (outsideString(line, m.index)) n++;
+    while ((m = CATCH_RE.exec(line))) {
+      if (!outsideString(line, m.index)) continue;
+      // 显式声明可静默：注释写成 `/* 可静默：原因 */` 就不算吞错误（原因必须写清，不许空口）
+      if (/\/\*\s*可静默/.test(m[0])) continue;
+      n++;
+    }
   });
   return n;
 }
-function checkCatch() {
-  const guarded = ['main.js', 'renderer\\renderers.js', 'renderer\\renderer.js'].map((n) => path.join(SHELL, n));
-  const bad = [];
-  for (const f of guarded) if (exists(f)) { const n = countSilentCatch(f); if (n) bad.push(rel(f) + ' → ' + n + ' 处静默 catch'); }
-  const others = listDir(SHELL, (n) => n.endsWith('.js'))
+const GUARDED_CATCH = ['main.js', 'renderer\\renderers.js', 'renderer\\renderer.js'];
+
+// 存量基线：{ 文件相对路径: 允许的处数 }。规矩是「只许降不许升」——
+// 新文件吞错误 / 老文件多吞一处 → ✗；少了 → ! 提醒可以下调基线。
+const CATCH_BASE = path.join(HERE, '静默catch基线.json');
+
+function catchRows() {
+  return listDir(SHELL, (n) => n.endsWith('.js'))
     .concat(listDir(path.join(SHELL, 'renderer'), (n) => n.endsWith('.js') && n !== 'wb-warn.js'))
-    .filter((f) => !guarded.includes(f) && path.basename(f) !== 'main.js' && path.basename(f) !== 'renderers.js' && path.basename(f) !== 'renderer.js')
-    .map((f) => ({ file: f, n: countSilentCatch(f) }))
-    .filter((o) => o.n > 0)
-    .map((o) => rel(o.file) + ' → ' + o.n + ' 处');
+    .map((f) => ({ file: f, key: rel(f), n: countSilentCatch(f) }))
+    .filter((o) => o.n > 0);
+}
+
+function loadCatchBase() {
+  if (!exists(CATCH_BASE)) return { 文件: {} };
+  try {
+    const o = JSON.parse(read(CATCH_BASE));
+    return o && typeof o === 'object' && o.文件 ? o : { 文件: {} };
+  } catch (e) {
+    console.error('静默catch基线.json 解析失败：' + e.message);
+    return { 文件: {} };
+  }
+}
+
+// --catch-baseline：重算并落盘（只下调；新出现的文件不写进基线，仍按 0 判）
+if (argv.includes('--catch-baseline')) {
+  const firstTime = !exists(CATCH_BASE);  // 首次建档：现有存量照单全收（之后只许降）
+  const old = loadCatchBase().文件;
+  const next = {};
+  for (const o of catchRows()) {
+    const prev = Object.prototype.hasOwnProperty.call(old, o.key) ? old[o.key] : null;
+    if (prev === null) { if (firstTime) next[o.key] = o.n; continue; }  // 非首次：新文件不许进基线
+    next[o.key] = Math.min(prev, o.n);    // 只降不升
+  }
+  const out = { _说明: '静默 catch 存量基线（只许降不许升）。重算：node 12-源码照搬\\外壳\\scripts\\测试.mjs --catch-baseline', 文件: next };
+  fs.writeFileSync(CATCH_BASE, JSON.stringify(out, null, 2) + '\n', 'utf8');
+  const total = Object.values(next).reduce((a, b) => a + b, 0);
+  console.log('✓ 基线已重算：' + Object.keys(next).length + ' 个文件 / ' + total + ' 处 → ' + rel(CATCH_BASE));
+  process.exit(0);
+}
+
+function checkCatch() {
+  const bad = [];
+  for (const f of GUARDED_CATCH.map((n) => path.join(SHELL, n))) {
+    if (exists(f)) { const n = countSilentCatch(f); if (n) bad.push(rel(f) + ' → ' + n + ' 处静默 catch'); }
+  }
+  const base = loadCatchBase().文件;
+  const rows = catchRows();
+  const up = [], down = [], fresh = [];
+  let heldCount = 0, heldFiles = 0;
+  for (const o of rows) {
+    const b = Object.prototype.hasOwnProperty.call(base, o.key) ? base[o.key] : null;
+    if (b === null) { fresh.push(o.key + ' → ' + o.n + ' 处（基线里没有这个文件）'); continue; }
+    if (o.n > b) up.push(o.key + ' → 现在 ' + o.n + ' 处，基线 ' + b);
+    else if (o.n < b) down.push(o.key + ' → 现在 ' + o.n + ' 处，基线 ' + b);
+    else { heldFiles++; heldCount += o.n; }
+  }
+  const gone = Object.keys(base).filter((k) => !rows.some((o) => o.key === k));
+
   if (bad.length) add('静默兜底', 'fail', '已接日志的文件又出现吞错误', bad);
   else add('静默兜底', 'ok', 'main.js / renderers.js / renderer.js 已 0 处静默 catch（wbWarn / warnOnce 兜底）');
-  if (others.length) add('静默兜底（其余文件）', 'warn', '这些文件还有静默 catch（尚未接入日志，属已知存量）', others);
+
+  const grow = up.concat(fresh);
+  if (grow.length) add('静默兜底（不许新增）', 'fail', '吞错误的地方变多了：新 catch 里要么写日志，要么写清为什么可以静默；确属存量重算跑 --catch-baseline', grow);
+  else add('静默兜底（不许新增）', 'ok', '没有新增静默 catch；存量 ' + heldFiles + ' 个文件 / ' + heldCount + ' 处与基线持平');
+
+  if (down.length) add('静默兜底（可降基线）', 'warn', '这些文件比基线少了，跑一次 --catch-baseline 把水位降下来', down);
+  if (gone.length) add('静默兜底（基线过期）', 'warn', '基线里的文件已清零（或改名），重算基线会把它们删掉', gone);
 }
 
 // ── 3. IPC 配对：preload 用到的通道，main 必须有实现；反之报"只实现没人用" ──────────────
