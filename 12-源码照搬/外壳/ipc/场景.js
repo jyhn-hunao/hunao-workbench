@@ -6,6 +6,7 @@
 
 module.exports = function register(ctx) {
   const ipcMain = ctx.ipcMain
+  const path = require('path');
   const { dialog } = require('electron');
   const listScenarios = ctx.listScenarios;
   const getScenario = ctx.getScenario;
@@ -106,13 +107,21 @@ module.exports = function register(ctx) {
       if (!sceneName) return false;
       return s === sceneName || s.indexOf(sceneName + '-') === 0;
     };
+    // 2026-11-30（用户口径：DSH 原生就是「目录 = 工作区，会话挂目录上」）：程序开发按目录认归属。
+    //   原来要求「同 cwd + 标题以场景名开头」⇒ 按目录新建的会话在面板里看不见，等于把原生能力挡掉了。
+    //   这里只排除 _临时 下的通道会话（QQ / 微信 / 飞书：一个聊天一条上下文，不属于项目）。
+    const loose = String((sc && sc.id) || '') === 'code-dev';
     const rows = [];
     for (const s of all.values()) {
       const t = String(s.title || '');
       const isPrimary = String(s.id) === String(panel.sessionId || '');
       if (!isPrimary) {
-        if (sessNorm(s.cwd) !== sessNorm(cwd)) continue;   // 别的项目目录：不归这个面板
-        if (!owned(t)) continue;                           // 别的场景的会话：绝不列出来
+        if (loose) {
+          if (/_临时[\\/]/.test(String(s.cwd || ''))) continue;
+        } else {
+          if (sessNorm(s.cwd) !== sessNorm(cwd)) continue;   // 别的项目目录：不归这个面板
+          if (!owned(t)) continue;                           // 别的场景的会话：绝不列出来
+        }
       }
       rows.push({
         id: s.id,
@@ -131,15 +140,34 @@ module.exports = function register(ctx) {
     rows.sort((a, b) => (Number(b.primary) - Number(a.primary)) || (b.at - a.at));
     return { ok: true, cwd, scene: sceneName, sessions: rows, bound: { id: String(panel.sessionId || ''), title: String(panel.sessionTitle || '') } };
   });
-  ipcMain.handle('scene:new-session', async (e, scene, panelId, purpose) => {
+  ipcMain.handle('scene:new-session', async (e, scene, panelId, purpose, opt) => {
     const { sc, panel } = sessPanelOf(scene, panelId);
     if (!panel) return { ok: false, err: '场景里没有面板「' + String(panelId || '') + '」' };
     const all = sessAll();
-    const cwd = sessCwdOf(panel, all);
+    // 2026-11-30（用户口径：DSH 原生「加一个目录 + 新建会话」）：允许指定工作目录。
+    //   opt.dir = 直接用这个目录；opt.pickDir = 弹目录选择框（渲染层拿不到 dialog）。
+    //   没选就还是本场景面板的目录（老行为，一个字节不变）。
+    let picked = String((opt && opt.dir) || '');
+    if (!picked && opt && opt.pickDir) {
+      const win = windowOfEvent(e) || getMainWindow();
+      if (!win) return { ok: false, err: '没有窗口' };
+      let dlg;
+      try {
+        dlg = await dialog.showOpenDialog(win, {
+          title: '选这条会话的工作目录',
+          buttonLabel: '用这个目录',
+          properties: ['openDirectory', 'createDirectory']
+        });
+      } catch (ex) { return { ok: false, err: '打开目录选择框失败：' + String((ex && ex.message) || ex) }; }
+      if (!dlg || dlg.canceled || !dlg.filePaths || !dlg.filePaths.length) return { ok: false, canceled: true, err: '没选目录' };
+      picked = dlg.filePaths[0];
+    }
+    const cwd = picked || sessCwdOf(panel, all);
     const sceneName = String((sc && (sc.name || sc.id)) || scene || '场景');
     // 标题即归属：`<场景>-临时-<用途>-<MMDDHHmm>`（桌宠/派发按标题认人，命名要可读可辨）
     const clean = String(purpose || '').replace(/[\r\n\t]+/g, ' ').replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 24) || '临时';
-    const base = sceneName + '-临时-' + clean + '-' + sessStamp();
+    // 指定了目录 ⇒ 标题用目录名（认得出是哪个项目），重名才加序号
+    const base = picked ? path.basename(picked) : (sceneName + '-临时-' + clean + '-' + sessStamp());
     // 同一分钟同用途再点一次 ⇒ 加序号，别造出两条同名会话（同名会让派发/桌宠认错人）
     let title = base, n = 1;
     while ([...all.values()].some((s) => String(s.title) === title)) { n += 1; title = base + '-' + n; }

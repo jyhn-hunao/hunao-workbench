@@ -86,7 +86,7 @@ contextBridge.exposeInMainWorld('app', {
   // ---- 场景内多会话（2026-11-13）：面板标题栏的「会话」条用它 ----
   // 缺这两个 = 主进程/preload 还是旧的 ⇒ 面板里不挂会话条（不会半残：按钮直接不出现）。
   sceneSessions: (scene, panelId) => ipcRenderer.invoke('scene:sessions', scene, panelId),
-  sceneNewSession: (scene, panelId, purpose) => ipcRenderer.invoke('scene:new-session', scene, panelId, purpose),
+  sceneNewSession: (scene, panelId, purpose, opt) => ipcRenderer.invoke('scene:new-session', scene, panelId, purpose, opt || {}),
   // ---- 一个 agent 一条主会话（2026-11-30）：人格场景左侧「对话」列表 ----
   // 缺这些 = 主进程/preload 还是旧的 ⇒ 列表显示「需重启工作台」，不假装能用。
   newMainSession: () => ipcRenderer.invoke('session:new-main'),

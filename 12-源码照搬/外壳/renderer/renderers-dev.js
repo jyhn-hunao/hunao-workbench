@@ -369,7 +369,8 @@ var mountSessionRail = function (meta, acts, onPick) {
   var label = function () {
     var cur = curRow();
     var t = String((cur && cur.title) || curTitle || '未绑定');
-    var tag = (rows.length && (!cur || cur.primary)) ? '主 · ' : '临时 · ';
+    // 2026-11-30：只标「主」（所有场景共用那条）；按目录建的会话名字就是目录名，不再叫它「临时」
+    var tag = (rows.length && (!cur || cur.primary)) ? '主 · ' : '';
     btn.textContent = (rows.length ? tag : '') + t + ' ▾';
     btn.title = '本场景的会话：主 + 临时（共 ' + rows.length + ' 条）。点一条即切过去，只影响本面板';
   };
@@ -428,6 +429,16 @@ var mountSessionRail = function (meta, acts, onPick) {
     naming = true;
     menu.innerHTML = '';
     var wrap = el('div', 'ai-project-naming');
+    // 2026-11-30：回到 DSH 原生手感 —— 先选目录，再建会话（一个目录一条会话，各推各的项目）
+    var dirSel = el('select', 'ai-project-input');
+    [{ v: 'scene', t: '目录：本场景默认' }, { v: 'pick', t: '目录：选一个目录…' }].forEach(function (it) {
+      var o = el('option', '', it.t);
+      o.value = it.v;
+      dirSel.appendChild(o);
+    });
+    var dirRow = el('span', 'ai-project-line');
+    dirRow.appendChild(dirSel);
+    wrap.appendChild(dirRow);
     var inp = el('input', 'ai-project-input');
     inp.type = 'text';
     inp.maxLength = 24;
@@ -444,22 +455,24 @@ var mountSessionRail = function (meta, acts, onPick) {
     menu.appendChild(wrap);
     try { inp.focus(); } catch (e) { wbWarn(e) }
     inp.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Enter') { ev.preventDefault(); create(inp.value); }
+      if (ev.key === 'Enter') { ev.preventDefault(); create(inp.value, dirSel.value); }
       else if (ev.key === 'Escape') { ev.preventDefault(); close(); }
     });
-    go.addEventListener('click', function (ev) { ev.stopPropagation(); create(inp.value); });
+    go.addEventListener('click', function (ev) { ev.stopPropagation(); create(inp.value, dirSel.value); });
     cancel.addEventListener('click', function (ev) { ev.stopPropagation(); close(); });
   };
 
-  // 真建：标题由主进程按 `<场景>-临时-<用途>-<MMDDHHmm>` 定，建完直接切过去
-  var create = function (purpose) {
+  // 真建：标题由主进程定（指定目录 ⇒ 目录名；否则 `<场景>-临时-<用途>-<MMDDHHmm>`），建完直接切过去
+  var create = function (purpose, dirMode) {
     naming = false;
     btn.disabled = true;
     menu.innerHTML = '';
     menu.appendChild(el('div', 'ai-project-empty', '正在建会话…（第一次可能要几秒）'));
-    Promise.resolve(api.sceneNewSession(scene, panelId, String(purpose || ''))).then(function (r) {
+    var opt = dirMode === 'pick' ? { pickDir: true } : {};
+    Promise.resolve(api.sceneNewSession(scene, panelId, String(purpose || ''), opt)).then(function (r) {
       if (!r || !r.ok) {
-        toast('新建临时会话失败：' + ((r && r.err) || '未知原因') + ((r && r.log) ? '（详情见 外壳\\server.log）' : ''), true, 12000);
+        if (r && r.canceled) { btn.disabled = false; fill(); return; }
+        toast('新建会话失败：' + ((r && r.err) || '未知原因') + ((r && r.log) ? '（详情见 外壳\\server.log）' : ''), true, 12000);
         btn.disabled = false;
         fill();
         return;
@@ -2934,7 +2947,7 @@ window.openDispatchNew = function (preset) {
   var sel = mk('select', 'sc-in');
   sel.appendChild(mk('option', '', '按原话自动认（不选场景）')).value = '__word';
   fTarget.appendChild(sel);
-  fTarget.appendChild(mk('div', 'sc-fh', '选场景 = 派给它绑定的那个会话；自动认 = 按这段字里的关键词找场景（认不出会列候选退回）。'));
+  fTarget.appendChild(mk('div', 'sc-fh', '选一条会话 = 真派到那条（主会话就是你手上这条；按目录建的项目会话才是并行）；自动认 = 按关键词找场景、派给它的主会话。'));
   var fText = mk('div', 'sc-field is-wide');
   fText.appendChild(mk('label', 'sc-fl', '要派的事'));
   var ta = mk('textarea', 'sc-in is-area');
@@ -2948,22 +2961,41 @@ window.openDispatchNew = function (preset) {
   var warn = mk('div', 'sc-warn'); warn.style.display = 'none';
   body.appendChild(warn);
 
-  // 3. 场景下拉：来自 场景能力.js（与能力弹窗同一份数据）
+  // 3. 会话下拉（2026-11-30 修）：原来按「场景 → 绑定会话」列，但 8 个场景绑的是同一条主会话，
+  //    选哪个都是派给自己。改成列「会话」：主会话只出现一次，其余按各场景会话表合并去重
+  //    （程序开发的归属已放宽成「目录即归属」，所以按目录建的项目会话会出现在这里）。
   var abil = window.app && window.app.sceneAbil;
+  var sessApi = window.app && window.app.sceneSessions;
   if (abil && typeof abil.all === 'function') {
     abil.all().then(function (r) {
       if (!r || !r.ok) return;
-      (r.scenes || []).forEach(function (s) {
-        if (!s.session) return;   // 不绑会话（工作台控制台）派不进去，不列
-        var o = mk('option', '', s.name + ' · ' + s.session);
-        o.value = s.session;
-        o.title = (s.keywords || []).slice(0, 8).join(' / ');
-        sel.appendChild(o);
-      });
-      if (preset && preset.scene) {
-        var want = (r.scenes || []).find(function (s) { return s.id === preset.scene; });
-        if (want && want.session) sel.value = want.session;
+      var scenes = (r.scenes || []).filter(function (s) { return s.session; });
+      var mainId = String((scenes[0] && scenes[0].session) || '');
+      if (mainId) {
+        var om = mk('option', '', '主会话（所有场景共用，派它 = 派给自己）· ' + mainId);
+        om.value = mainId;
+        sel.appendChild(om);
       }
+      if (typeof sessApi !== 'function') return;
+      return Promise.all(scenes.map(function (s) {
+        return Promise.resolve(sessApi(s.id, s.mainPanel))
+          .then(function (x) { return { s: s, x: x }; })
+          .catch(function () { return null; });
+      })).then(function (list) {
+        var seen = {};
+        if (mainId) seen[mainId] = 1;
+        list.forEach(function (it) {
+          if (!it || !it.x || !it.x.ok) return;
+          (it.x.sessions || []).forEach(function (s) {
+            if (!s || s.archived || seen[s.id]) return;
+            seen[s.id] = 1;
+            var o = mk('option', '', (it.s.name || it.s.id) + ' · ' + (s.title || s.id));
+            o.value = s.id;
+            o.title = s.id;
+            sel.appendChild(o);
+          });
+        });
+      });
     }).catch(function (e) { wbWarn(e); });
   }
 
