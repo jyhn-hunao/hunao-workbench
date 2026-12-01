@@ -244,6 +244,12 @@ module.exports = function register(ctx) {
         at: Date.now(),
         card: sceneCardOf(s),
       };
+      // 2026-12-01：body 是整体重写，别把 seats 冲掉 —— 冲掉就等于「用户在程序开发里切到的会话」
+      // 一到别的场景再回来就没了归属，记忆回响只给最小身份段（用户实测踩到）。
+      // 只继承 seats（工位会话表），其余字段一律按当前工位重算。
+      let prev = {};
+      try { prev = JSON.parse(fs.readFileSync(ACTIVE_SCENE_FILE, 'utf8')) || {}; } catch (ex) { prev = {}; }
+      if (Array.isArray(prev.seats) && prev.seats.length) body.seats = prev.seats.slice(0, 20);
       fs.writeFileSync(ACTIVE_SCENE_FILE, JSON.stringify(body, null, 2), 'utf8');
       return { ok: true, sceneId: body.sceneId, sceneDir: body.sceneDir };
     } catch (err) { warnOnce('scene-active', err); return { ok: false, error: String((err && err.message) || err) }; }

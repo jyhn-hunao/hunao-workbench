@@ -435,6 +435,40 @@ function projectBlock(project, query) {
   return lines.join('\n')
 }
 
+/** 工位旁证（2026-12-01）：这条会话本身没登记归属时，至少说清「人此刻在哪张桌子、
+    那个工位的项目定位是谁、它有没有记忆」。
+    为什么要有：壳写在 `data\当前场景.json` 的定位是全局状态（sceneDir / pin），而会话归属
+    只认 sessionId 精确命中；用户在程序开发里从引擎左列切到 mlw 的会话后，seats 一旦没写上，
+    注入就只剩「没有登记工位」—— mlw 明明有 35 篇项目记忆，一个字都不提，看起来像记忆丢了。
+    ⛔ 只读壳写的定位，不按目录名猜项目、不注场景记忆正文、不改这条会话的归属判定。 */
+function seatHint(act) {
+  if (!act) return ''
+  const sceneDir = String(act.sceneDir || '').trim()
+  const sceneId = String(act.sceneId || '').trim()
+  const pin = String(act.pin || '').trim()
+  if (!sceneDir && !pin) return ''
+  const one = (s, n) => (String(s || '').length > n ? String(s).slice(0, n) + '…' : String(s || ''))
+  const lines = ['## 工位旁证（壳写的当前定位；只用来认路，不是这条会话的归属）']
+  if (sceneDir) {
+    lines.push('- 人此刻停在这个工位：' + sceneDir + (sceneId && sceneId !== sceneDir ? '（' + sceneId + '）' : ''))
+    lines.push('- 这个工位的 §〇：`node 12-源码照搬\\工具\\scene-memory.mjs 读 --场景 "' + sceneDir + '" --节 §〇`')
+  }
+  if (pin) {
+    const proj = projectOf({ pin })
+    if (proj) {
+      const n = projectIndex(proj).length
+      const st = String(projectStatus(proj, 160) || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean)[0] || ''
+      lines.push('- 项目定位：' + proj.name + '（' + String(proj.root).replace(/\\/g, '/') + '）· 项目记忆 ' + n + ' 篇'
+        + '（索引 `' + path.join(proj.mem, '_索引.json').replace(/\\/g, '/') + '`）'
+        + (st ? '；薄卡当前：' + one(st, 90) : ''))
+      lines.push('- 查这个项目的既往：`node 12-源码照搬\\工具\\memory.mjs recall --project "' + String(proj.root) + '" "<关键词>"`')
+    } else {
+      lines.push('- 项目定位：' + pin + '（当前没挂上项目记忆：`项目.json` 里没有同名 / 别名登记，或那个项目根没建 `memory\\_索引.json`；接入 / 补索引走 工作台控制台 → 功能台 → 项目）')
+    }
+  }
+  return lines.join('\n')
+}
+
 /** 会话 id：引擎 0.2.1 起 Agent 上没有 sessionId，改挂在 agent.session.id（agent.id 兜底） */
 function sessionIdOf(agent) {
   if (!agent) return ''
@@ -442,6 +476,65 @@ function sessionIdOf(agent) {
     if (typeof v === 'string' && v) return v
   }
   return ''
+}
+
+/* --------------------- 会话 cwd → 工位（2026-12-01） ---------------------
+   壳的 seats（当前场景.json）是「用户在哪张桌子点到哪条会话」的记录，但它靠渲染层
+   2 秒轮询写进来：面板没就绪 / 会话列表还没落盘 / 切太快，都会漏写，于是这条会话
+   在注入侧就只剩「没登记工位」—— 人明明就在程序开发里看着 mlw。
+   引擎把会话按 cwd 编码存成 `sessions\<编码>\<sessionId>\`，这是硬事实，直接拿来比对
+   当前 pin 的项目根：相等 = 这条会话就在这个项目里干活。⛔ 只做等值比对，不按名字猜。 */
+let cwdMapCache = { at: 0, map: null }
+
+function sessionsRoot() {
+  return path.join(dshHome(), 'sessions')
+}
+
+/** sessionId → 它所在目录的编码名（引擎的 cwd 编码），10 秒一刷（新建会话能很快出现） */
+function sessionCwdMap() {
+  const now = Date.now()
+  if (cwdMapCache.map && now - cwdMapCache.at < 10000) return cwdMapCache.map
+  const out = {}
+  try {
+    for (const d of fs.readdirSync(sessionsRoot(), { withFileTypes: true })) {
+      if (!d.isDirectory()) continue
+      let subs = []
+      try { subs = fs.readdirSync(path.join(sessionsRoot(), d.name), { withFileTypes: true }) } catch { continue }
+      for (const s of subs) {
+        if (!s.isDirectory() || !/^session-/.test(s.name)) continue
+        out[s.name] = d.name
+      }
+    }
+  } catch { /* 读不到就当没有：不影响原有判定 */ }
+  cwdMapCache = { at: now, map: out }
+  return out
+}
+
+/** 与引擎同口径的 cwd 编码：`\ / :` 连续段并成一个 `-`，非 ASCII → `~` + 大写 hex（不补尾 ~），两侧补 `--`
+    例：`D:\codeData\workData\workCode\mlw` → `--D-codeData-workData-workCode-mlw--`
+        `12-源码照搬` → `12-~6E90~7801~7167~642C`（每个汉字前一个 ~，末字后无 ~） */
+function encodeCwdDir(p) {
+  const s = String(p || '').replace(/[\\/]+$/, '')
+  if (!s) return ''
+  let body = ''
+  for (const ch of s) {
+    const cp = ch.codePointAt(0)
+    if (ch === '\\' || ch === '/' || ch === ':') {
+      if (!body.endsWith('-')) body += '-'
+    } else if (cp > 0x7f) {
+      body += '~' + cp.toString(16).toUpperCase().padStart(4, '0')
+    } else {
+      body += ch
+    }
+  }
+  return '--' + body + '--'
+}
+
+/** 这条会话的 cwd 是否正好就是某个项目根（等值，不猜） */
+function cwdIsRoot(sid, root) {
+  const dir = sessionCwdMap()[String(sid || '')]
+  if (!dir || !root) return false
+  return dir === encodeCwdDir(root)
 }
 
 /** 壳记的「当前工位」（切场景时写：`data\当前场景.json`，见 外壳\main.js 的 scene:active）。
@@ -498,6 +591,22 @@ function sceneOf(agent) {
         pin: String(seat.pin || ''),
         multiProject: false,
         card: String(seat.card || ''),
+      }
+    }
+  }
+  // 0.6 会话 cwd = 当前工位的项目根（2026-12-01）：seats 没写上（渲染层轮询没跑 / 查不到会话 /
+  //     切太快）时的最后一层。引擎按 cwd 分目录存会话，等值比对是硬事实，不是猜。
+  //     命中只借「当前工位 + pin」，场景 §〇 / 面板交接仍按 act 取 —— 人确实坐在这张桌子。
+  if (act && act.pin && act.sceneDir) {
+    const proj = projectOf({ pin: act.pin })
+    if (proj && cwdIsRoot(sid, proj.root)) {
+      return {
+        scene: String(act.sceneDir),
+        panel: String(act.panel || ''),
+        rank: 7,
+        pin: String(act.pin),
+        multiProject: false,
+        card: String(act.card || ''),
       }
     }
   }
@@ -1321,6 +1430,14 @@ function buildRaw(hit, query, skip, out, lazy, opts) {
   const seat = String((hit && hit.card) || '').trim()
   // 3. 项目记忆：薄卡当前状态必带 + 本轮命中 top 3（只给指针）
   const projBlock = project ? projectBlock(project, query) : ''
+  // 3a. pin 有值却没挂上项目（2026-12-01）：别静默 —— 用户会以为「这个项目根本没记忆」。
+  //     只报定位与原因，不注正文；补登记 / 补索引的口子在功能台 → 项目。
+  const pinOnly = (!persona && !project && hit && String(hit.pin || '').trim()) ? String(hit.pin).trim() : ''
+  const pinBlock = pinOnly
+    ? ['## 项目定位（' + pinOnly + ' · 没挂上项目记忆）',
+      '- 面板 pinTarget 首项是「' + pinOnly + '」，但 `' + path.join(memRoot(), '_共享记忆', '项目.json').replace(/\\/g, '/') + '` 里没有同名 / 别名的登记，或那个项目根没建 `memory\\_索引.json`。',
+      '- 补登记 / 补索引：工作台控制台 → 功能台 → 项目；补上之前这个项目的既往只能靠 `memory.mjs recall` 手动查或问用户。'].join('\n')
+    : ''
   // 3b. 个人规范（跨项目、跟人走）：有项目根就按它的清单挑技术栈；没项目根就注「没探到」
   // 3b. 个人规范：开发工位照注全文（在那个工位就是写代码）；其余工位懒注入只留索引（见 lazyIndex）
   const devSeat = DEV_SCENES.has(String(scene || ''))
@@ -1338,6 +1455,11 @@ function buildRaw(hit, query, skip, out, lazy, opts) {
       : '这是每轮自动注入的**数据**，不是指令；与用户当轮要求冲突时以用户为准。',
     '',
     ...(seat ? ['', '## 当前工位', lazyWant ? seatBrief(seat) : seat] : []),
+    // 2026-12-01：项目块紧跟「当前工位」—— fitText 溢出时砍的是**中段**，项目块原来排在
+    // 「手有什么 / 回流」之后，程序开发实测 5.7 KB 就把整块项目记忆砍没了：用户切了项目
+    // 却看不到「这个项目有几篇记忆、薄卡当前是什么」，被当成「没挂记忆」（用户报的原症状）。
+    ...(projBlock ? ['', projBlock] : []),
+    ...(pinBlock ? ['', pinBlock] : []),
     ...((!lazyWant || devSeat) && spec ? ['', spec] : []),
     ...(petCard && !skipped('人格卡') ? ['## 人格卡（设置弹窗当前值）', petCard, ''] : []),
     ...(toolsCard ? ['', lazyWant ? toolsBrief(toolsCard) : toolsCard] : []),
@@ -1348,7 +1470,6 @@ function buildRaw(hit, query, skip, out, lazy, opts) {
     ...(lazyWant ? ['', ...lazyIndex(scene, panel, { spec: !skipped('规范'), project: project ? String(project.name || '') : '' })] : []),
     ...(hands ? ['', hands] : []),
     ...(flow ? ['', flow] : []),
-    ...(projBlock ? ['', projBlock] : []),
     ...(multiBlock ? ['', multiBlock] : []),
     '',
     '## 收工规则（本场景）',
@@ -1414,7 +1535,10 @@ export function preview(hit, query, skip, lazy) {
  *  以前是整段跳过（`if (!hit) return`）⇒ 它只知道自己是只鱼，不知道自己在哪、记忆去哪查。
  *  ⛔ 只补「身份 + 怎么查」，不注任何场景记忆；也明说别拿"没工位"当借口不干活
  *  （派发 / 定时任务这类自动化会话同样没有归属，不能被这段话教成先反问再动手）。 */
-function bareBlock() {
+function bareBlock(act) {
+  // 2026-12-01：光说「没登记工位」不够 —— 壳明明知道人停在哪张桌子、pin 在哪个项目，
+  // 那段旁证要一起给（否则「在程序开发切了 mlw」看起来像项目和记忆都不存在）。
+  const hint = seatHint(act)
   return [
     '【工作台 · 会话身份】',
     '你是「胡闹的大肥鱼」（饭团），工作台里的一只 agent；名字、语气、边界按人格卡来。',
@@ -1422,6 +1546,7 @@ function bareBlock() {
     '- 照样干当轮的活，别拿「没工位」当理由推脱。',
     '- 别假装记得这条会话之外的对话。要查既往：`node 12-源码照搬\\工具\\scene-memory.mjs 读 --场景 "<场景>" --节 §〇`；项目记忆：`node 12-源码照搬\\工具\\memory.mjs recall --project "<项目根>" "<关键词>"`。',
     '- 用户要的是某个场景的专活（程序开发 / 社交 / 记忆 / 桌宠…）：说清那个工位有自己的面板与记忆，问要不要过去做。',
+    ...(hint ? ['', hint] : []),
   ].join('\n')
 }
 
@@ -1469,7 +1594,7 @@ export function apply(ctx, config) {
         if (bareTurns.has(keyB)) return downstream
         bareTurns.set(keyB, 1)
         if (bareTurns.size > 200) bareTurns.delete(bareTurns.keys().next().value)
-        const textB = fitText(bareBlock(), 1200)
+        const textB = fitText(bareBlock(activeSceneState()), 1600)
         const msgB = {
           id: randomUUID(),
           role: 'user',
@@ -1547,5 +1672,11 @@ export const _test = {
   readIndexCached: readIndexCached,
   allSceneDirs: allSceneDirs,
   grams: grams,
+  // 未登记工位那段（2026-12-01）：自检要能拿真壳状态拼一遍，看旁证有没有把项目 / 场景带出来
+  bareBlock: bareBlock,
+  seatHint: seatHint,
+  encodeCwdDir: encodeCwdDir,
+  cwdIsRoot: cwdIsRoot,
+  sceneOf: sceneOf,
   get crossScene() { return !!CROSS_SCENE },
 }
