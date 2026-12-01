@@ -388,7 +388,10 @@ function checkIcons() {
   else add('场景图标', 'ok', '登记 ' + Object.keys(map).length + ' 个 · 兜底池 ' + pool.length + ' 个 · 未登记场景 ' + unregistered.length + ' 个（各领一枚不重复的）');
 }
 
-// ── 7. 语法：外壳与脚本一遍 node --check（拦"改了忘跑就重启"的低级崩）──────────────────
+// ── 7. 语法：外壳与脚本一遍解析（拦"改了忘跑就重启"的低级崩）────────────────────────
+// 一个进程解析全部文件（语法检查.mjs：CJS 走 vm.Script、ESM 走 vm.SourceTextModule）。
+// 以前是一文件一次 `node --check`，跑一遍要起 180 多个短命进程；内存紧张时它们成批崩，
+// 每次崩都留下收不回的提交额度（2026-12-01 系统提交被打满，连 git 都推不出去）。
 function checkSyntax() {
   const groups = [
     ...listDir(SHELL, (n) => n.endsWith('.js')),
@@ -397,12 +400,24 @@ function checkSyntax() {
     ...listDir(TOOLS, (n) => n.endsWith('.mjs')),
   ].filter((f) => !/node_modules/.test(f));
   const bad = [];
-  for (const f of groups) {
-    const r = spawnSync(process.execPath, ['--check', f], { encoding: 'utf8' });
-    if (r.status !== 0) bad.push(rel(f) + ' → ' + (r.stderr || '').split('\n').filter(Boolean).slice(-1)[0]);
+  let how = '单进程';
+  const worker = path.join(HERE, '语法检查.mjs');
+  const r = spawnSync(process.execPath, ['--experimental-vm-modules', '--no-warnings', worker],
+    { input: JSON.stringify(groups), encoding: 'utf8', timeout: 180000 });
+  let parsed = null;
+  try { parsed = JSON.parse(String(r.stdout || '')); } catch (e) { parsed = null; }
+  if (parsed && Array.isArray(parsed.bad)) {
+    for (const b of parsed.bad) bad.push(b.file + ' → ' + (b.msg || '') + (b.line ? '（' + b.line + '）' : ''));
+  } else {
+    // 兜底：批量解析器起不来就退回逐文件 --check（慢、但结论一样）
+    how = '逐文件兜底';
+    for (const f of groups) {
+      const rr = spawnSync(process.execPath, ['--check', f], { encoding: 'utf8' });
+      if (rr.status !== 0) bad.push(rel(f) + ' → ' + (rr.stderr || '').split('\n').filter(Boolean).slice(-1)[0]);
+    }
   }
-  if (bad.length) add('语法', 'fail', bad.length + ' 个文件语法不过', bad.slice(0, 20));
-  else add('语法', 'ok', groups.length + ' 个文件 node --check 全过');
+  if (bad.length) add('语法', 'fail', bad.length + ' 个文件语法不过（' + how + '）', bad.slice(0, 20));
+  else add('语法', 'ok', groups.length + ' 个文件语法全过（' + how + '解析）');
 }
 
 // ── 8. 元数据对齐：package.json 描述里的场景数与 scenarios\*.json 数量一致 ──────────────
