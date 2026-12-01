@@ -86,13 +86,13 @@ const MECHANISMS = {
     '对话列表（人格场景左栏 pet-convs）是「胡闹的大肥鱼」的全部对话：新建 / 切换 / 归档，另有导出与永久删除（2026-11-30）——导出走引擎自带 dsh-session-log-export 的 `/api/session.markdown` 与 `/api/session.export`（md 或 zip，zip 带附件与子会话），落 `DSH_HOME\\会话导出\\<标题>-<时间>/`；永久删除先跑预览（几份文件 / 多大 / 有无投影缓存），两步确认后由 外壳\\会话管理.js 清四处落点（正文目录、投影缓存、session_projcache 总表、workspace 的归档/置顶/sessionIds），删前自动导出一份 md 当备份，导出失败就不删；当前对话、仍被别的场景面板绑着的、路由会话（QQ / 微信 / 飞书一个聊天一条上下文）一律拒删',
     '社交通道新消息由 外壳\\桌宠社交回声.js 只读轮询 社交.js transcript，私聊默认冒泡、群聊只 @、去重 / 免打扰 / 频率上限，不让身体 TTS 重念',
     '派活先 桌宠.mjs 路由：归哪个工位 / 认不出该归哪，两种结果都直说；一个 agent 多工位，认出来就当场切过去做，不开新会话',
-    '要并行：另开一条子会话走 工具\\派发.mjs --词 "<原话>"（自动认场景）或 --to "<会话标题>"，干完 回执.mjs 回收执、看门狗.mjs 巡检；同一条会话一次只做一件事，不假装并行',
+    '要并行只在程序开发（唯一挂多会话的工位）：按钮弹窗从本场景的项目会话里选一条，或 工具\\派发.mjs --to "<会话标题或 id>"；干完 回执.mjs 回收执、看门狗.mjs 巡检；其余 7 个场景共用一条主会话，没有并行对象；同一条会话一次只做一件事，不假装并行',
     'routes 在 设置.json，没命中再用能力表兜底；所有场景（含社交与控制台）都归「本会话做」',
     '主动开口先过 proactiveGate：档位 / 免打扰 / 每小时上限 × 关系额度（生人 0 / 朋友 1 / 自己人 2），脚本记账',
     '派发日志落 场景记忆\\胡闹的大肥鱼\\派发日志.md',
     '定时任务（每天 / 每周：写日记、周记、生物钟）在 外壳\\data\\pet\\定时.json，timerTick 每 30 秒扫一次；同一任务每天最多成功一次，关机后开机补一次',
-    '定时任务可管理（2026-11-30）：「派发巡检」弹窗的定时段能新增 / 修改 / 删除 / 开关 / 立即执行 / 看历史（`dispatch:timerSave/timerRemove/timerToggle/timerRun/timerHistory`，数据面 外壳\\定时任务.js，写前自证 + .bak）；「立即执行」不算今天的定时，到点仍会照常跑',
-    '要人点头的活走 待批准：confirm 级派发落成条目，人在总入口的「派发巡检」面板批准 / 忽略',
+    '定时任务可管理（2026-11-30）：「派发台账」弹窗的定时段能新增 / 修改 / 删除 / 开关 / 立即执行 / 看历史（`dispatch:timerSave/timerRemove/timerToggle/timerRun/timerHistory`，数据面 外壳\\定时任务.js，写前自证 + .bak）；「立即执行」不算今天的定时，到点仍会照常跑',
+    '要人点头的活走 待批准：confirm 级派发落成条目，人在人格场景工具条「派发台账」弹窗里批准 / 忽略',
     '右侧按钮也有 DSH 工具（插件\\工作台按钮，dsh-workbench-rail）：人格 / 形象 → workbench_pet；表达 / 关系 / 边界 / 档案 / 控制台 → workbench_social（档案批量查询仍用 chat_*）；定时 / 劲儿 / 能力 → workbench_scene；派发 → workbench_ops；新对话 → workbench_conversation。workbench_rail_map 会列出每个按钮对应的工具与缺口'
   ],
   life: [
@@ -140,7 +140,7 @@ const MECHANISMS = {
   'code-dev': [
     '需求记录（右侧「需求」按钮 → 左侧抽屉 cd-req）：独立 SQLite 台账（外壳\\data\\需求库.db），7 段模板，粘贴完整 SQL 自动识别相关表 / 字段（一张或多张表，支持手改），可复制成完整 / 精简提示词；编辑自动存草稿、重启自动恢复，不与工作台记忆联动；顶部「需求脉搏」按创建月 / 周 / 日看数量与状态，项目分布和状态分布点图即筛选（时间、状态、项目联动）。**UI 参考图（可选，2026-11-30）：要还原界面的需求才传——拖图 / 选图 / 粘贴截图，图片作为工作台数据按需求分文件夹存进 外壳\\data\\需求附件\\<编号>（草稿期先落 草稿-xxx、落库时整组归位；单张 ≤20 MB、最多 12 张），可给每张写说明；面板亮出「图片目录」可打开 / 复制路径，复制提示词只给图片目录 + 文件名，用户不用自己建文件夹；纯逻辑需求空着也能保存 / 删除需求时一起清图**',
     '需求台账也是 DSH 的工具（插件\\需求工具，profile 里名 dsh-requirements）：requirements_list / requirements_get / requirements_create / requirements_update / requirements_delete 直接读写同一份 需求库.db；agent 可以新增、按编号读 7 段（含 UI 参考图：图片目录 + 文件名）、改状态 / 验收 / 相关表，create / update 传 ui_images 可把本机图挂进需求（自动归进该需求的图片文件夹）；删除必须 confirm=true 且用户明确要求；不参与每轮记忆注入',
-    '右侧按钮也有 DSH 工具：端口 / 能力 → workbench_scene；需求 → requirements_*（已有）；新对话 → workbench_conversation。workbench_rail_map 可核对有没有漏',
+    '右侧按钮也有 DSH 工具：端口 / 能力 → workbench_scene；需求 → requirements_*（已有）。会话与新建只在 AI 面板左侧（引擎原生）：本场景没有全局「新对话」按钮，要换主会话去人格场景。workbench_rail_map 可核对有没有漏',
     '三道闸：测试.mjs → 未定义检查 → 发布前检查，交付要写实际结果或「未执行 + 原因」',
     '改 main.js / 会话绑定 / 面板结构属 M 级：先给方案等确认',
     '提交 ≤8 文件 / ≤300 行，消息 type(scope): 中文摘要',

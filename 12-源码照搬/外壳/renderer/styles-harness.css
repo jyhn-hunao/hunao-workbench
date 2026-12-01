@@ -15,6 +15,22 @@
   font-size: 10px; color: var(--text-dim); opacity: .9;
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;   /* 窄面板下省略号收尾 */
 }
+/* 2026-12-01（用户：标题行不该常驻工程诊断）：排障项收进「⋯」，标题行只留一枚按钮。
+   正常状态 diag 不占位；异常时它是唯一会出现的警示小字（⚠ / 未切到 / 未绑定）。 */
+.harness-more {
+  width: 26px; min-width: 26px; height: 24px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 15px; line-height: 1; letter-spacing: .06em;
+}
+.harness-more-menu { max-height: 60vh; }
+.harness-more-diag {
+  margin: 4px 2px 2px; padding: 8px 9px;
+  max-height: 240px; overflow: auto;
+  border-top: 1px solid var(--border);
+  font-size: 10px; line-height: 1.55; color: var(--text-dim);
+  white-space: pre-wrap; word-break: break-all;
+  user-select: text;
+}
 
 /* 程序开发 · 项目下拉（2026-11-11）：自绘菜单 —— 原生 select 的弹窗会被旁边的 webview 抢焦点顶掉 */
 .ai-project-btn {

@@ -1139,18 +1139,14 @@ renderers.harness = (body, meta, head) => {
     });
   }
 
-  const reloadBtn = el('button', 'file-refresh', '🔄 重新加载');
-  reloadBtn.title = '重新加载对话窗口';
-  reloadBtn.addEventListener('click', () => {
-    if (wv) wv.setAttribute('src', wv.getAttribute('src') || '');
-    else load();
-  });
-  const diag = el('span', 'harness-diag', '精简模式：注入中…');
-  // 状态小字可点击 = 人工兜底：清掉本面板记住的会话 id，重新按会话名匹配一次。
-  // 用途：万一绑错了会话（例如会话改名后被别处占用），用户点一下即可解绑重找，
-  // 不用改代码、不用重启 GUI。（鼠标悬停有完整说明，见 injectFix 里的 diag.title）
-  diag.style.cursor = 'pointer';
-  diag.addEventListener('click', () => {
+  // 2026-12-01（用户：标题行不该常驻工程诊断）：
+  //   正常状态一个字都不显示；只有真异常（未绑定 / 未切到 / 引擎还要选工作区）才出警示小字。
+  //   原来常驻的「🔄 重新加载」、可点的「忘掉绑定重新匹配」，以及 精简 / 铺满 / 已钉 / 气泡
+  //   这些排障信息，统一收进「⋯」菜单 —— 标题行只留一枚 26px 按钮。
+  const diag = el('span', 'harness-diag', '');
+  diag.style.display = 'none';
+  let diagDetail = '';          // ⋯ 菜单里展开的完整诊断（多行纯文本）
+  const resetBind = () => {
     try {
       if (!wv || !wv.executeJavaScript) return;
       // 只清本面板的绑定（键名带面板 id），别把其它 AI 面板的记忆一起清掉
@@ -1159,14 +1155,66 @@ renderers.harness = (body, meta, head) => {
         .then(() => { try { wv.reload(); } catch (e) { wbWarn(e) } })
         .catch(() => { /* ignore */ });
     } catch (e) { wbWarn(e) }
+  };
+  const moreBtn = el('button', 'file-refresh harness-more', '⋯');
+  moreBtn.type = 'button';
+  moreBtn.title = '更多：重新加载 / 重新匹配会话 / 诊断信息';
+  const moreMenu = el('div', 'ai-project-menu harness-more-menu');
+  moreMenu.setAttribute('role', 'menu');
+  moreMenu.style.display = 'none';
+  document.body.appendChild(moreMenu);
+  let moreOpen = false;
+  const closeMore = () => { moreOpen = false; moreMenu.style.display = 'none'; };
+  const placeMore = () => {
+    const r = moreBtn.getBoundingClientRect();
+    moreMenu.style.left = Math.round(Math.max(6, Math.min(r.left, window.innerWidth - 372))) + 'px';
+    moreMenu.style.top = Math.round(r.bottom + 4) + 'px';
+    moreMenu.style.minWidth = '320px';
+  };
+  const moreRow = (text, sub, fn) => {
+    const it = el('button', 'ai-project-item');
+    it.type = 'button';
+    const line = el('span', 'ai-project-line');
+    line.appendChild(el('span', 'ai-project-name', text));
+    it.appendChild(line);
+    if (sub) it.appendChild(el('span', 'ai-project-path', sub));
+    it.addEventListener('click', (ev) => { ev.stopPropagation(); fn(); });
+    return it;
+  };
+  const paintMore = () => {
+    moreMenu.innerHTML = '';
+    moreMenu.appendChild(moreRow('重新加载对话窗口', '引擎页重载；会话与草稿不丢', () => {
+      closeMore();
+      if (wv) wv.setAttribute('src', wv.getAttribute('src') || '');
+      else load();
+    }));
+    moreMenu.appendChild(moreRow('重新匹配会话', '忘掉记住的标题，按会话名重新找一次', () => { closeMore(); resetBind(); }));
+    const d = el('div', 'harness-more-diag');
+    d.textContent = diagDetail || '（暂无诊断信息）';
+    moreMenu.appendChild(d);
+  };
+  moreBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    if (moreOpen) { closeMore(); return; }
+    placeMore();
+    moreMenu.style.display = '';
+    moreOpen = true;
+    paintMore();
   });
+  const onMoreDown = (ev) => {
+    if (!moreOpen) return;
+    if (moreMenu.contains(ev.target) || moreBtn.contains(ev.target)) return;
+    closeMore();
+  };
+  document.addEventListener('pointerdown', onMoreDown, true);
+  const onMoreKey = (ev) => { if (ev.key === 'Escape') closeMore(); };
+  document.addEventListener('keydown', onMoreKey, true);
   if (head) {
     head.classList.add('file-head');
     const acts = el('div', 'file-head-acts ai-head-acts');
-    // 顺序：按钮在左、状态小字在右。窄面板（1 列宽 AI 面板）下，
-    // 长状态文字不再把按钮挤到换行/裁切；小字自身用省略号收尾（CSS .harness-diag）。
-    acts.appendChild(reloadBtn);
+    // 顺序：异常小字在左、⋯ 在最右。正常时小字不占位，标题行只剩一枚按钮。
     acts.appendChild(diag);
+    acts.appendChild(moreBtn);
     // 2026-11-30：面板级「换会话」按钮已撤。8 个场景共用一条主会话后，换一条必须整台
     //   工作台一起换；入口收在人格场景左侧「对话」列表与各场景右侧「新对话」。
     //   换绑后由 APP_REFRESH_HARNESS 只重挂当前场景的 AI 对话面板（新分区 + 新 SESSION_ID）。
@@ -2277,13 +2325,23 @@ renderers.harness = (body, meta, head) => {
       // 2026-12-01：用户可能在左侧列表点了别的项目的会话 —— 让项目跟着会话走
       //   （只对写了 sessionProjectFollow 的面板生效；失败只提示，不影响面板本身）
       try { await followProjectOfSession(d); } catch (e) { wbWarn(e) }
+      // 2026-12-01：把「本面板此刻的会话」记到全局，供派发弹窗取「派发方」。
+      //   场景 json 里的 sessionId 是静态绑定值，用户切过会话后它就不代表现状了；
+      //   派发若回退到静态值，回执会送到主会话而不是用户手上这条（见 ipc/派发.js 注释）。
+      try { (window.__panelSession || (window.__panelSession = {}))[meta.id] = String(d.stored || ''); } catch (e) { wbWarn(e) }
     } catch (e) { wbWarn(e) }
-    diag.textContent = (simplify ? simplify + ' · ' : '') + pinTxt;
-    // 气泡样式命中自检：样式是注入到引擎页面的，选择器一旦漂了会静默失效 —— 把命中数写在标题行小字里
+    // 2026-12-01：标题行只留「真异常」；精简 / 铺满 / 已钉 / 气泡 全部进 ⋯ 菜单的诊断块。
+    diagDetail = '状态：' + pinTxt + (diag.title ? '\n' + diag.title : '');
+    if (simplify) diagDetail += '\n布局：' + simplify;
+    if (wideTxt) diagDetail += '\n铺满：' + wideTxt;
+    const diagWarn = /^(⚠|未切到|○ 未绑定)/.test(pinTxt);
+    diag.textContent = diagWarn ? pinTxt : '';
+    diag.style.display = diagWarn ? '' : 'none';
+    // 气泡样式命中自检：选择器漂了会静默失效 —— 只进诊断块，不再占标题行
     if (WANT_BUBBLE) {
       try {
         const bd = await wv.executeJavaScript(BUBBLE_DIAG_JS);
-        if (bd) diag.textContent += ' · ' + bd;
+        if (bd) diagDetail += '\n气泡自检：' + bd;
       } catch (e) { wbWarn(e) }
     }
   };
@@ -2448,6 +2506,10 @@ renderers.harness = (body, meta, head) => {
     if (pinFullTimer) clearInterval(pinFullTimer);
     if (switchCleanup) { try { switchCleanup(); } catch (e) { wbWarn(e) } }
     if (railCleanup) { try { railCleanup(); } catch (e) { wbWarn(e) } }
+    // ⋯ 菜单：监听挂在 document、卡片挂在 body，面板销毁要一起摘，否则切场景越攒越多
+    try { document.removeEventListener('pointerdown', onMoreDown, true); } catch (e) { wbWarn(e) }
+    try { document.removeEventListener('keydown', onMoreKey, true); } catch (e) { wbWarn(e) }
+    try { if (moreMenu.parentNode) moreMenu.parentNode.removeChild(moreMenu); } catch (e) { wbWarn(e) }
     try { if (window.__railRefresh) delete window.__railRefresh[String(meta.id)]; } catch (e) { wbWarn(e) }
   };
 };
