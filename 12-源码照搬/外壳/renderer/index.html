@@ -173,13 +173,10 @@
   <!-- 渲染分区 pc（2026-11-27 从 renderers.js 拆出）：必须在 renderers.js **之后** —— 它往 renderers 对象上挂 type -->
   <script id="renderers-part-pc" src="renderers-pc.js"></script>
   <!-- 渲染分区 screen（2026-11-27 从 renderers.js 拆出）：必须在 renderers.js **之后** —— 它往 renderers 对象上挂 type -->
-  <script id="renderers-part-screen" src="renderers-screen.js"></script>
   <!-- 渲染分区 quote（2026-11-27 从 renderers.js 拆出）：必须在 renderers.js **之后** —— 它往 renderers 对象上挂 type -->
-  <script id="renderers-part-quote" src="renderers-quote.js"></script>
   <!-- 渲染分区 social（2026-11-27 从 renderers.js 拆出）：必须在 renderers.js **之后** —— 它往 renderers 对象上挂 type -->
   <script id="renderers-part-social" src="renderers-social.js"></script>
   <!-- 渲染分区 flow（2026-11-27 从 renderers.js 拆出）：必须在 renderers.js **之后** —— 它往 renderers 对象上挂 type -->
-  <script id="renderers-part-flow" src="renderers-flow.js"></script>
   <!-- 渲染分区 view（2026-11-27 从 renderers.js 拆出）：必须在 renderers.js **之后** —— 它往 renderers 对象上挂 type -->
   <script id="renderers-part-view" src="renderers-view.js"></script>
   <!-- 渲染分区 ops（2026-11-27 从 renderers.js 拆出）：必须在 renderers.js **之后** —— 它往 renderers 对象上挂 type -->
@@ -189,6 +186,8 @@
   <!-- 渲染分区 msgflow（2026-11-27 从 renderers.js 拆出）：必须在 renderers.js **之后** —— 它往 renderers 对象上挂 type -->
   <script id="renderers-part-msgflow" src="renderers-msgflow.js"></script>
   <script src="renderer.js"></script>
+  <!-- 设置弹窗骨架（2026-12-01）：微信 / 外发闸门两个弹窗共用的 分节 / 行 / 开关行 构造；必须在两者之前 -->
+  <script src="settings-kit.js"></script>
   <!-- 微信通道设置弹窗（2026-11-18）：入口在社交「通道」微信卡标题行，配置读写走 wechat:settings-* -->
   <script src="wechat-settings.js"></script>
   <script src="social-reply-settings.js"></script>

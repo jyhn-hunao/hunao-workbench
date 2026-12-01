@@ -265,43 +265,12 @@
     var prevFocus = document.activeElement;
     var closed = false;
 
-    function addSec(key, titleText, hintText) {
-      var card = mk('div', 'wxs-sec');
-      var t = mk('div', 'wxs-sec-title', titleText);
-      card.appendChild(t);
-      if (hintText) card.appendChild(mk('div', 'wxs-sec-hint', hintText));
-      body.appendChild(card);
-      secs[key] = card;
-      return card;
-    }
-    function row(label, hint, control) {
-      var r = mk('div', 'wxs-row');
-      var l = mk('div', 'wxs-lab-wrap');
-      l.appendChild(mk('div', 'wxs-lab', label));
-      if (hint) l.appendChild(mk('div', 'wxs-hint', hint));
-      r.appendChild(l);
-      if (control) {
-        var c = mk('div', 'wxs-ctrl');
-        c.appendChild(control);
-        r.appendChild(c);
-      }
-      return r;
-    }
-    function switchRow(label, hint, getVal, setVal, after) {
-      var input = mk('input');
-      input.type = 'checkbox';
-      input.checked = !!getVal();
-      var sw = mk('label', 'wxs-switch');
-      var slider = mk('span', 'wxs-slider');
-      sw.appendChild(input); sw.appendChild(slider);
-      input.addEventListener('change', function () {
-        setVal(input.checked);
-        if (after) after();
-        footError = '';
-        refreshDirty();
-      });
-      return { row: row(label, hint, sw), input: input };
-    }
+    // 分节 / 行 / 开关行的构造在三处弹窗里共用（renderer\settings-kit.js）
+    var kit = window.makeSettingsKit({
+      mk: mk, body: body, secs: secs,
+      onDirty: function () { footError = ''; refreshDirty(); }
+    });
+    var addSec = kit.addSec, row = kit.row, switchRow = kit.switchRow;
     function numberRow(label, hint, path, lo, hi, unit, after) {
       var input = mk('input', 'wxs-num');
       input.type = 'number';
