@@ -88,8 +88,13 @@ function buildMachine() {
     workbenchRoot: PROJECT,
     repoRoot: REPO,
     codeRoot,
-    // 2026-11-13：端口默认值只认 工具\环境.mjs（唯一真源），这里不再抄一份字面量
-    ports: old.ports || { dsh: port('dsh'), site: port('site'), preview: port('preview'), webAi: port('webAi') },
+    // 2026-11-13：端口默认值只认 工具\环境.mjs（唯一真源），这里不再抄一份字面量。
+    // 2026-12-01：五个端口先按真源各算一次、再让老值覆盖 —— 老配置缺某一格（如 wechat）时能补上，
+    // 原来是 old.ports || 默认表，只要老值在，新端口永远补不进去。
+    ports: Object.assign(
+      { dsh: port('dsh'), site: port('site'), preview: port('preview'), webAi: port('webAi'), wechat: port('wechat') },
+      old.ports || {}
+    ),
     nodeExe,
     engineVersion: readJson(path.join(ENGINE_DIR, 'package.json'))?.version || '',
     projects,
@@ -105,7 +110,14 @@ function stepMachine() {
     add('机器配置', drift.length ? (APPLY ? 'ok' : 'warn') : 'ok', drift.length ? (APPLY ? '已对齐：' + drift.join('、') : '与本机不一致：' + drift.join('、')) : '与本机一致')
   }
   if (APPLY) {
-    const merged = { ...want, ...(have || {}), ports: (have && have.ports) || want.ports, projects: { ...want.projects, ...((have && have.projects) || {}) } }
+    // 补缺不覆盖：顶层用 have 优先；ports 也要按「逐个端口」补缺（2026-12-01）——
+    // 原来写成 ports: have.ports || want.ports，只要 have 里有 ports，新加的端口（如 wechatAdapter）就永远补不进去。
+    const merged = {
+      ...want,
+      ...(have || {}),
+      ports: { ...(want.ports || {}), ...((have && have.ports) || {}) },
+      projects: { ...want.projects, ...((have && have.projects) || {}) }
+    }
     writeJsonKeepShape(MACHINE_FILE, merged, have ? fs.readFileSync(MACHINE_FILE, 'utf8') : '')
   }
   return want

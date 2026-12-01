@@ -200,15 +200,15 @@ function buildSpecs(ctx) {
     // 程序开发场景：端口（能改）；变更单 / 登记项目属于台账，已从按钮里撤掉（接项目走 `工具\接入项目.mjs`，2026-11-27 起「AI多项目管理」面板已下线）
     'code-dev': [
       {
-        key: 'ports', kind: 'edit', title: '端口', desc: '引擎/站点/预览/网页版 AI/微信适配器 各自占哪个口', file: path.join(DSH, '机器配置.json'), danger: true, brief: ['ports.dsh', 'ports.site', 'ports.preview', 'ports.wechatAdapter'],
+        key: 'ports', kind: 'edit', title: '端口', desc: '引擎/站点/预览/网页版 AI/微信适配器 各自占哪个口', file: path.join(DSH, '机器配置.json'), danger: true, brief: ['ports.dsh', 'ports.site', 'ports.preview', 'ports.wechat'],
         fields: [
           { p: 'ports.dsh', label: '引擎端口', t: 'num', min: 1024, max: 65535, group: '端口', hint: '改完重启整壳；与其它引擎冲突时用环境变量覆盖' },
           { p: 'ports.site', label: '站点端口', t: 'num', min: 1024, max: 65535, group: '端口' },
           { p: 'ports.preview', label: '预览端口', t: 'num', min: 1024, max: 65535, group: '端口' },
           { p: 'ports.webAi', label: '网页版 AI 端口', t: 'num', min: 1024, max: 65535, group: '端口' },
           // 2026-12-01：微信适配器端口原来只认 微信通道.json 的 adapterPort（第二套账本），
-          // 这里补上；微信那边已改成优先读这一格，老的 adapterPort 只作过渡兼容。
-          { p: 'ports.wechatAdapter', label: '微信适配器端口', t: 'num', min: 1024, max: 65535, dflt: 31241, group: '端口', hint: '微信桥接把消息 POST 到这里；改完重启整壳，微信面板的「启动」按新口来' }
+          // 这里补上；键名与 工具\环境.mjs 的端口真源一致（wechat），微信那边已改成优先读这一格。
+          { p: 'ports.wechat', label: '微信适配器端口', t: 'num', min: 1024, max: 65535, dflt: 31241, group: '端口', hint: '微信桥接把消息 POST 到这里；改完重启整壳，微信面板的「启动」按新口来' }
         ]
       }
     ],

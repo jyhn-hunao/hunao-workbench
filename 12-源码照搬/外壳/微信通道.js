@@ -1274,10 +1274,11 @@ class WechatService {
   }
 
   // 端口账本只该有一份（2026-12-01）：以前这里是第二套 —— 面板改「机器配置」不生效，
-  // 改这里「机器配置」又不知道，两边各说各话。现在统一读 机器配置.json 的 ports.wechatAdapter；
-  // 老文件里的 adapterPort 只作过渡兼容（有值才用），两者都没有才落到默认 31241。
+  // 改这里「机器配置」又不知道，两边各说各话。现在统一读 机器配置.json 的 ports.wechat
+  // （键名对齐 工具\环境.mjs 的端口真源）；老文件里的 adapterPort 只作过渡兼容（有值才用），
+  // 两者都没有才落到默认 31241。
   _adapterPort(cfg) {
-    const fromMachine = Number(this._machinePort('wechatAdapter'));
+    const fromMachine = Number(this._machinePort('wechat'));
     if (fromMachine > 0) return fromMachine;
     return Number(cfg && cfg.adapterPort) || DEFAULT_ADAPTER_PORT;
   }

@@ -60,6 +60,21 @@ function stripFields(v, names) {
 //   ['ports.dsh']            → 只删 ports.dsh
 //   ['tasks.0.time']         → 只删 tasks[0].time，tasks[1] 原样
 //   ['tasks']                → 整个 tasks（新增/删除任务这种整体变更用它）
+// 2026-12-01：删空的父对象要一起收掉。原来只删叶子，留下 { ports: {} }，
+// 和原来的 {} 比「不等价」—— 往老文件里新加一个路径（如 ports.wechat）反而被判「结构被改」。
+// 两边都剪空对象，就等于只比真实内容。
+function pruneEmptyObjects(v) {
+  if (Array.isArray(v)) return v.map(pruneEmptyObjects);
+  if (v === null || typeof v !== 'object') return v;
+  const out = {};
+  for (const k of Object.keys(v)) {
+    const x = pruneEmptyObjects(v[k]);
+    if (x !== null && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).length === 0) continue;
+    out[k] = x;
+  }
+  return out;
+}
+
 function stripPaths(v, paths) {
   if (!paths || !paths.length) return v;
   if (v === null || typeof v !== 'object') return v;
@@ -75,18 +90,18 @@ function stripPaths(v, paths) {
     sub.get(head).push(s.slice(i + 1));
   }
   if (Array.isArray(v)) {
-    return v.map(function (x, idx) {
+    return pruneEmptyObjects(v.map(function (x, idx) {
       const k = String(idx);
       if (exact.has(k)) return x;
       return sub.has(k) ? stripPaths(x, sub.get(k)) : x;
-    });
+    }));
   }
   const out = {};
   for (const k of Object.keys(v)) {
     if (exact.has(k)) continue;
     out[k] = sub.has(k) ? stripPaths(v[k], sub.get(k)) : v[k];
   }
-  return out;
+  return pruneEmptyObjects(out);
 }
 
 function createDatabase(opts) {
