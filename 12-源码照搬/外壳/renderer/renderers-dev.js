@@ -2146,8 +2146,6 @@ renderers.harness = (body, meta, head) => {
     if (!sid || sid === lastFollowSid) return;
     const first = !lastFollowSid;
     lastFollowSid = sid;
-    // 面板刚加载时拿到的第一条就是 json 绑的那条会话，它的项目就是当前项目 —— 不折腾
-    if (first) return;
     const app = window.app || {};
     if (typeof app.sceneSessions !== 'function' || typeof app.sceneSwitchProject !== 'function') return;
     followBusy = true;
@@ -2156,6 +2154,15 @@ renderers.harness = (body, meta, head) => {
       const r = await app.sceneSessions(meta.scenario, meta.id);
       const row = ((r && r.ok && r.sessions) || []).filter((x) => String(x.id) === sid)[0];
       if (!row || !row.cwd) return;
+      // 1b. 登记成「这个工位的会话」（2026-12-01）：不登记的话，这条会话在记忆回响那边查不到归属，
+      //     会被当成「不属于任何场景」，只有一段最小身份 —— 而用户明明就是在程序开发里切过去的。
+      try {
+        if (typeof app.sceneSeatSession === 'function') {
+          await app.sceneSeatSession(meta.scenario, meta.id, sid, { pin: row.dir || '' });
+        }
+      } catch (e) { wbWarn(e) }
+      // 面板刚加载时拿到的第一条：登记完就收工，不去动项目（它的项目就是当前项目）
+      if (first) return;
       // 2. 已经是当前项目就不动
       const cur = await app.sceneProjects(meta.scenario, meta.id);
       const curRoot = cur && cur.ok && cur.current && cur.current.root;

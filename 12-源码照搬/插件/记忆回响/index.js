@@ -482,6 +482,25 @@ function sceneOf(agent) {
       card: String(act.card || ''),
     }
   }
+  // 0.5 工位会话表（2026-12-01）：用户在某个场景的面板里**亲手切到的**会话，也算这个工位。
+  //     壳在切会话时写进 当前场景.json 的 seats（sessionId / sceneDir / pin / card / at）。
+  //     不认这张表的话，「在程序开发里切到别的目录的会话」会被当成不属于任何场景，
+  //     只拿到最小身份 —— 用户看到的就是「我明明在这个场景里，为什么说不属于」。
+  if (act && Array.isArray(act.seats)) {
+    const seat = act.seats.filter(function (x) {
+      return x && String(x.sessionId || '') === sid && (Date.now() - Number(x.at || 0) < 7 * 24 * 3600 * 1000)
+    })[0]
+    if (seat) {
+      return {
+        scene: String(seat.sceneDir || ''),
+        panel: String(seat.panel || ''),
+        rank: 8,
+        pin: String(seat.pin || ''),
+        multiProject: false,
+        card: String(seat.card || ''),
+      }
+    }
+  }
   if (hit) return hit
   // 通用社交总表优先：微信 / QQ / 飞书都从这一张表补人格归属；旧微信映射兜底。
   const social = socialSessionMap()[sid]

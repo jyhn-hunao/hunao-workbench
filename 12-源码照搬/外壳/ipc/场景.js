@@ -237,4 +237,38 @@ module.exports = function register(ctx) {
       return { ok: true, sceneId: body.sceneId, sceneDir: body.sceneDir };
     } catch (err) { warnOnce('scene-active', err); return { ok: false, error: String((err && err.message) || err) }; }
   });
+  // 2026-12-01：把「用户在这个场景的面板里亲手切到的会话」登记成这个工位的会话。
+  //   为什么：记忆回响原来只认「当前场景.json 的 sessionId（主会话）+ 场景 json 绑的 + 社交表」，
+  //   用户在程序开发里切到别的目录的会话时，那条会话在引擎侧查不到归属 ⇒ 被当成「不属于任何场景」。
+  //   写进 当前场景.json 的 seats（按 sessionId 去重、最多 20 条），记忆回响按它认工位。
+  ipcMain.handle('scene:seat-session', (e, scene, panelId, sessionId, extra) => {
+    try {
+      const sid = String(sessionId || '');
+      const sceneId = String(scene || '');
+      if (!sid || !sceneId) return { ok: false, err: '缺 sessionId / scene' };
+      const s = sceneAbilSvc.list(sceneId);
+      if (!s) return { ok: false, err: '没有这个场景：' + sceneId };
+      let body = {};
+      try { body = JSON.parse(fs.readFileSync(ACTIVE_SCENE_FILE, 'utf8')) || {}; } catch (ex) { body = {}; }
+      const ex2 = (extra && typeof extra === 'object') ? extra : {};
+      const seat = {
+        sessionId: sid,
+        scene: sceneId,
+        sceneDir: s.memoryDir || '',
+        panel: String(panelId || ''),
+        pin: String(ex2.pin || ''),
+        card: sceneCardOf(s),
+        at: Date.now(),
+      };
+      const seats = (Array.isArray(body.seats) ? body.seats : [])
+        .filter((x) => x && String(x.sessionId || '') !== sid);
+      seats.unshift(seat);
+      body.seats = seats.slice(0, 20);
+      fs.writeFileSync(ACTIVE_SCENE_FILE, JSON.stringify(body, null, 2), 'utf8');
+      return { ok: true, seat: { sessionId: sid, scene: seat.sceneDir } };
+    } catch (err) {
+      warnOnce('scene-seat', err);
+      return { ok: false, err: '登记工位会话失败：' + String((err && err.message) || err) };
+    }
+  });
 };
