@@ -20,7 +20,9 @@ const crypto = require('crypto');
 // 为什么提前：社交状态 / 桥接 / 微信 / 功能台等模块在 require 时就会算数据路径；
 //   如果等模块加载完再写 env，它们已经按 `resources\app\data` 算死，安装版会写进安装目录。
 // 安装版：数据与安装目录分家；源码版：仍是 `外壳\data`（行为不变）。
-const PACKAGED = !!app.isPackaged;
+// 2026-12-01：源码版由 启动.vbs 用 DSH_SOURCE=1 显式声明——rcedit 改过资源（换图标 / 产品名）的 exe
+//   会被 Electron 判成 packaged，只靠 app.isPackaged 会把数据目录甩到 %LOCALAPPDATA%，源码数据全读不到。
+const PACKAGED = process.env.DSH_SOURCE ? false : !!app.isPackaged;
 const DATA_HOME = process.env.DSH_DATA_HOME || (PACKAGED
   ? path.join(process.env.LOCALAPPDATA || app.getPath('appData'), '胡闹的工作台')
   : path.join(__dirname, 'data'));
@@ -86,10 +88,12 @@ function machinePort(name, def) {
   } catch (e) { return def; }
 }
 // 桌面身体「对话」输入框的本地桥地址：与 webAiServer 同端口，只走 127.0.0.1。
-// 为什么单独成函数：ensure 在启动链里调用，别把 WEB_AI_PORT 的 const 初始化顺序拖进来。
+// 2026-12-01：改成和 webAiServer 共用同一份启动快照。原来是每次现读机器配置 ——
+// 面板改完端口不重启，桥指向新端口、服务还在旧端口，桌宠对话直接连不上
+// （webAi 是四个端口里唯一"动态读"的那个，行为和另外三个不一致）。
+const WEB_AI_PORT_BOOT = Number(process.env.WEB_AI_PORT || machinePort('webAi', 31239));
 function petChatBridgeUrl() {
-  const p = Number(process.env.WEB_AI_PORT) || machinePort('webAi', 31239);
-  return 'http://127.0.0.1:' + p + '/pet/chat';
+  return 'http://127.0.0.1:' + WEB_AI_PORT_BOOT + '/pet/chat';
 }
 const DSH_PORT = String(process.env.DSH_PORT || machinePort('dsh', 3083));
 const BASE = 'http://127.0.0.1:' + DSH_PORT;
@@ -7494,7 +7498,7 @@ if (!gotLock) {
 // 为什么这么绕：会话（引擎侧）只会跑命令，进程外只有 HTTP 进得来；而网页版是**渲染层**的 <webview>
 //   （partition=persist:webai-<key>，登录态在那儿），主进程碰不到它的 DOM —— 所以必须借渲染层的手。
 // 安全：只监听 127.0.0.1，不对外；claim 机制保证多窗口时只有一个窗口干活（不会问两遍）。
-const WEB_AI_PORT = Number(process.env.WEB_AI_PORT || machinePort('webAi', 31239));
+const WEB_AI_PORT = WEB_AI_PORT_BOOT;   // 与 petChatBridgeUrl 同一个快照（2026-12-01）
 // 桌面身体「对话」输入框 → 人格主会话：dsh-pet 的输入框 POST 到这里。
 // 只监听 127.0.0.1；先回 ok 让输入框收起，回复由 petChatSvc 后台等到后推桌面气泡。
 function handlePetChat(req, res) {
