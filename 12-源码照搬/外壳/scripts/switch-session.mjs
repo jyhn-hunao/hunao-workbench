@@ -55,12 +55,10 @@ import { RECEIPT_FLAG, evaluateHandoff } from '../../工具/handoff-gate.mjs';
 const BASE = process.env.DSH_GUI_BASE || process.env.DSH_WEB_URL || ('http://127.0.0.1:' + port('dsh'));
 
 // 面板 → 交接文件的**非标路径覆盖表**。标准路径由 handoffOf() 按场景名现算，新场景无需登记。
-// 2026-11-12：补上「AI多项目管理」（cd-ai-home，原 AI·工作区）——同一个场景记忆文件（程序开发）。
 const HANDOFF = {
   'mem-chat': path.join(DSH_HOME, '场景记忆', '记忆', '场景私有记忆.md'),
   'life-ai': path.join(DSH_HOME, '场景记忆', '生活', '场景私有记忆.md'),
   'cd-ai': path.join(DSH_HOME, '场景记忆', '程序开发', '场景私有记忆.md'),
-  'cd-ai-home': path.join(DSH_HOME, '场景记忆', '程序开发', '场景私有记忆.md'),
   'pc-ai': path.join(DSH_HOME, '场景记忆', '本地电脑', '场景私有记忆.md'),
   'sr-ai': path.join(DSH_HOME, '场景记忆', '自我复盘', '场景私有记忆.md'),
 };
@@ -109,7 +107,7 @@ function cwdOf(sessionId) {
  * 场景 → 项目根（2026-11-13 B 批②：换会话前要过项目层体检，先得知道"这个面板在哪个项目"）。
  * 三级解析，**任一级唯一才采用**，都不唯一就返回空（⇒ 只跑场景层 check，不误拦）：
  *   ① 面板当前会话的 cwd 落在某项目 `paths` 下——最准，换会话换的就是这个项目的工作；
- *   ② 面板 `pinTarget[0]` 命中项目 `name` / `aliases`（工作区面板（cd-ai-home）走这条）；
+ *   ② 面板 `pinTarget[0]` 命中项目 `name` / `aliases`（会话 cwd 不落在任何项目下时走这条）；
  *   ③ 该场景在注册表里只有一个 active 项目、且它真有 `memory\`。
  * 程序开发场景挂了 3 个项目（工作台本体 / mlw / ai-compilation-specifications），所以不能只按场景认。
  */
@@ -197,9 +195,9 @@ async function engineAlive() {
 
 /**
  * 定位卡回写（2026-11-12 新增）：每个面板在定位卡里占一行，形如
- *   | 工作区会话 | `程序开发·工作区` / `session-xxxx`（面板 `cd-ai-home`，cwd = …） |
+ *   | 项目会话 | `程序开发·项目` / `session-xxxx`（面板 `cd-ai`，cwd = …） |
  * 只改"含本面板 id 的那一行"里的会话 id，其它行（含历史记录里的旧 id）一律不动。
- * 以前这一步只打印"还有旧 id 残留"，实测 cd-ai-home 的定位卡因此停在三代前。
+ * 以前这一步只打印"还有旧 id 残留"，定位卡因此停在三代前。
  */
 function patchCardByPanel(sceneId, panelId, newId) {
   const card = path.join(GUI, 'scenarios', String(sceneId) + '-context.md');
