@@ -4347,6 +4347,25 @@ function sceneCardOf(s) {
   return String((s && s.card) || '');
 }
 
+// ---- 会话归属表（2026-12-01）：同一件事只记一本账 ----
+// 8 个 AI 面板共用一条会话，但「这条会话属于哪个工位 / 哪个目录」原来记在四处：场景 json、
+// 当前场景 seats、引擎 cwd、渲染层内存。启动时把前两处灌进 data\会话归属.json（幂等：已有行只补空），
+// 之后所有读写只走 外壳\会话归属.js。第一步还没有人读它，行为不变；坏了删表即可回滚。
+const sessionOwnerSvc = require('./会话归属').createStore({
+  fsx: FSX,
+  scenesDir: SCENARIOS_DIR,
+  activeFile: ACTIVE_SCENE_FILE,
+  projectFile: path.join(DSH_HOME, '场景记忆', '_共享记忆', '项目.json'),
+  sceneDirOf: function (id) { const r = sceneAbilSvc.list(id); return (r && r.memoryDir) || ''; },
+  onWarn: function (m) { warnOnce('会话归属', new Error(String(m))); }
+});
+try {
+  const ownerSync = sessionOwnerSvc.sync();
+  if (ownerSync && ownerSync.ok && (ownerSync.added || ownerSync.filled)) {
+    log('[会话归属] 迁移：新增 ' + ownerSync.added + ' 条，补空 ' + ownerSync.filled + ' 条');
+  }
+} catch (e) { warnOnce('会话归属', e); }
+
   // ---- 一个 agent 一条主会话：新建/切换/归档「胡闹的大肥鱼」的对话（2026-11-30）----
   // 8 个场景共用一条主会话后，「换会话」不能按面板轮换：换一个面板只改它那份 json，
   // 其余 6 个场景会继续指向已归档的旧会话。这里收成唯一入口，换绑走 外壳\scripts\主会话绑.mjs。
