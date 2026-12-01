@@ -605,7 +605,194 @@ function grams(s) {
 //              选中的 {e, meta} 记进 out.rel，真注入后由 reviewInjected 记一次 good */
 const TRIVIAL_QUERY = new Set(['在吗', '嗯', '嗯嗯', '哈哈', '晚安', '早安', '早', '你好', '好的', '收到', '继续', '谢谢', '不说了', 'ok', 'hi', 'hello'])
 
+// ---------- 跨工位召回（2026-12-01）----------
+// 为什么要有它：`_索引.json` 是按工位目录分开存的，related() 只读自己那一份 ⇒
+//   从「程序开发」切到「生活」，问一句 mlw 的事，永远搜不到那张桌子上的定论。
+//   关联性（关键词命中）与活跃度（记忆代谢的 R）本来都齐了，缺的只是搜索范围。
+// 开关：config.crossScene === false 时 CROSS_SCENE=0，一步退回只搜本工位（老行为）。
+let CROSS_SCENE = 1
+const _indexCache = new Map()   // 绝对路径 → { mtimeMs, doc }
+let _dfCache = { key: '', df: new Map(), n: 0 }
+
+/** 1. 读一个索引：mtime 没变就用缓存，变了才重解析（pre-step 是热路径，不能每轮 7 次 parse）
+ *  返回 { mtimeMs, doc }，读不到返回 null。 */
+function readIndexCached(idxFile) {
+  let mtimeMs = 0
+  try { mtimeMs = fs.statSync(idxFile).mtimeMs } catch { return null }
+  const cached = _indexCache.get(idxFile)
+  if (cached && cached.mtimeMs === mtimeMs) return cached
+  try {
+    const rec = { mtimeMs: mtimeMs, doc: JSON.parse(fs.readFileSync(idxFile, 'utf8')) }
+    _indexCache.set(idxFile, rec)
+    return rec
+  } catch { return null }
+}
+
+/** 2. 全工位目录：只认带 _索引.json 的（_共享记忆 / 临时交接这类没有索引，不算工位） */
+function allSceneDirs() {
+  const root = memRoot()
+  let names = []
+  try {
+    names = fs.readdirSync(root, { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => x.name)
+  } catch { return [] }
+  const out = []
+  for (const n of names) {
+    const d = path.join(root, n)
+    if (fs.existsSync(path.join(d, '_索引.json'))) out.push(d)
+  }
+  return out
+}
+
+/**
+ * 2b. 全库 DF（每个词出现在多少条目的标题/标签里）。
+ * 为什么需要：「面板 / 改成 / 记忆」这类词在 233 条里到处都有，只数命中词数会把噪声排前面。
+ * 按「所有索引的 mtime 拼串」缓存：索引不变就不重算（pre-step 是热路径）。
+ */
+function globalDf(docs) {
+  const key = docs.map((x) => path.basename(x.dir) + '@' + x.mtimeMs).join('|')
+  if (_dfCache.key === key) return _dfCache
+  const df = new Map()
+  let n = 0
+  for (const x of docs) {
+    const list = Array.isArray(x.doc.entries) ? x.doc.entries : []
+    for (const e of list) {
+      if (String(e.kind) === '归档') continue
+      n++
+      new Set(grams(String(e.title || '') + ' ' + (e.tags || []).join(' '))).forEach((term) => {
+        df.set(term, (df.get(term) || 0) + 1)
+      })
+    }
+  }
+  _dfCache = { key: key, df: df, n: n }
+  return _dfCache
+}
+
+/**
+ * 3. 跨工位召回：把搜索范围从「当前工位」扩到「全部工位」。
+ *
+ * 三个口径（拿真实数据定的，别随手改）：
+ *   ① 本工位 +0.5 分 —— 半个词的优势：并列时先出自己这张桌子，但多命中一个词就能反超；
+ *   ② 跨工位要求 ≥2 词命中 —— 程序开发 106 条、占全库 233 条的 45%，
+ *      只认 1 个词的撞车会把「生活」的问句淹成开发笔记；
+ *   ③ 正文兜底只扫当前工位 —— 跨工位每条要读一个 md，233 条会把 pre-step 的 IO 打爆。
+ *
+ * R 不需要统一口径：记忆代谢的 unitId = scene + path，R 是条目自身的属性，跨工位天然可比。
+ */
+function relatedMulti(sceneDir, query, limit, out) {
+  limit = Number(limit) || 3
+  const today = new Date().toISOString().slice(0, 10)
+  const usable = (e) => String(e.kind) !== '归档' && (!e.expires || String(e.expires) >= today)
+  // 0. 寒暄与太短的句子不查（与单工位口径一致）
+  const plain = String(query || '').replace(/[^\u4e00-\u9fffa-zA-Z0-9]/g, '')
+  if (plain.length < 4 || TRIVIAL_QUERY.has(plain.toLowerCase())) return []
+  const q = grams(query)
+  if (!q.size) return []
+  // 1. 当前工位索引过期先自愈重建（只修自己这张桌子；别的工位不 spawn，用现成索引）
+  const selfIdxFile = path.join(sceneDir, '_索引.json')
+  let selfMtime = 0
+  try { selfMtime = fs.statSync(selfIdxFile).mtimeMs } catch { /* 没有索引，下面尝试重建 */ }
+  if (!selfMtime || sceneIndexStale(sceneDir, selfMtime)) {
+    try {
+      const tool = path.join(dshHome(), '..', '..', '工具', 'scene-memory.mjs')
+      spawnSync(process.execPath || 'node', [tool, '索引', '--场景', path.basename(sceneDir)], { timeout: 20000, windowsHide: true, stdio: 'ignore' })
+    } catch { /* 自愈失败退回旧索引，绝不阻断对话 */ }
+  }
+  const d = decayOf()
+  const dst = d ? d.loadState() : null
+  const mode = dst ? String(dst.settings.mode || 'off') : 'off'
+  const weight = dst ? Number(dst.settings.weight) || 0 : 0
+  const now = Date.now()
+  const selfScene = path.basename(sceneDir)
+  const root = memRoot()
+
+  function rowOf(e, hit, sceneName, profile, cross) {
+    const meta = (d && dst) ? d.metaOf(sceneName, e, profile) : null
+    let R = 1
+    if (d && dst && meta) {
+      const du = d.decorate(meta, dst, now, 0)
+      if (du.frozen && mode === 'on') return null
+      R = du.R
+    }
+    const score = hit + (cross ? 0 : 0.5) + ((mode === 'on' && d && dst) ? weight * R : 0)
+    return { e: e, meta: meta, hit: hit, score: score, sceneName: sceneName, dir: path.join(root, sceneName) }
+  }
+  function take(arr) {
+    arr.forEach((x) => {
+      // 来源挂在条目上（内存对象，不落盘）：注入端要按它拼对路径、标〔工位〕
+      try { x.e._scene = x.sceneName; x.e._dir = x.dir } catch { /* 冻住就算了，不影响注入 */ }
+      if (out && Array.isArray(out.rel)) out.rel.push({ e: x.e, meta: x.meta })
+    })
+    return arr.map((x) => x.e)
+  }
+
+  // 2. 全库 DF：先收集所有索引，再算每个词的区分度
+  const docs = []
+  for (const dir of allSceneDirs()) {
+    const rec = readIndexCached(path.join(dir, '_索引.json'))
+    if (!rec) continue
+    docs.push({ dir: dir, scene: path.basename(dir), doc: rec.doc, mtimeMs: rec.mtimeMs })
+  }
+  if (!docs.length) return []
+  const gstat = globalDf(docs)
+  // idf + 0.1：不去撞 0；一个词在库里越罕见，分越高
+  const idfOf = (term) => Math.log((gstat.n + 1) / ((gstat.df.get(term) || 0) + 1)) + 0.1
+
+  // 3. 标题 / 标签：遍历全部工位索引
+  const rows = []
+  for (const x of docs) {
+    const profile = String(x.doc.profile || '')
+    const list = Array.isArray(x.doc.entries) ? x.doc.entries : []
+    const cross = x.scene !== selfScene
+    for (const e of list) {
+      if (!usable(e)) continue
+      const t = grams(String(e.title || '') + ' ' + (e.tags || []).join(' '))
+      let hit = 0, cnt = 0, top = 0, topLatin = false
+      q.forEach((term) => {
+        if (!t.has(term)) return
+        const dfv = gstat.df.get(term) || 0
+        // df≤1：全库只有一条含这个词，多半是中文 2-gram 跨词边界的巧合（"面板改动"→"板改"）。
+        // 不计门槛也不计分 —— 不加这条，「派发巡检…面板改成…」会被"板改"抬进候选。
+        if (dfv <= 1) return
+        const w = idfOf(term)
+        cnt++
+        hit += w
+        if (w > top) { top = w; topLatin = /^[a-z0-9]/.test(term) }
+      })
+      if (!cnt) continue
+      // 跨工位门槛（两道，满足其一）：
+      //   ① ≥2 个有效词，且至少一个不太大众（idf≥2 ≈ 全库 15% 以内的词）；
+      //   ② 只命中 1 个词，但这个词是**英文/数字**且极罕见（idf≥3）——项目名/文件名这类，一个就够。
+      //   ②必须限定英文：中文 2-gram 会从「聊天/气泡」里切出「天气」，单词豁免一放开就误召回。
+      const strong = (cnt === 1 && top >= 3.0 && topLatin)
+      if (cross && !strong && (cnt < 2 || top < 2.0)) continue
+      const r = rowOf(e, hit, x.scene, profile, cross)
+      if (r) rows.push(r)
+    }
+  }
+  rows.sort((a, b) => (b.score - a.score) || String(b.e.date || '').localeCompare(String(a.e.date || '')))
+  if (rows.length) return take(rows.slice(0, limit))
+
+  // 4. 标题全都没命中：只扫当前工位的正文前 2 KB（跨工位不扫，IO 划不来）
+  const selfRec = readIndexCached(selfIdxFile)
+  const selfDoc = selfRec && selfRec.doc
+  const selfProfile = String((selfDoc && selfDoc.profile) || '')
+  const fb = []
+  for (const e of (selfDoc && Array.isArray(selfDoc.entries) ? selfDoc.entries : []).slice(0, 60)) {
+    if (!usable(e)) continue
+    let txt = ''
+    try { txt = fs.readFileSync(path.join(sceneDir, String(e.path || '')), 'utf8').slice(0, 2000) } catch { continue }
+    let hit = 0
+    q.forEach((g) => { if (txt.includes(g)) hit++ })
+    if (hit < 2) continue
+    const r = rowOf(e, hit, selfScene, selfProfile, false)
+    if (r) fb.push(r)
+  }
+  return take(fb.sort((a, b) => b.score - a.score).slice(0, limit))
+}
+
 function related(sceneDir, query, limit = 3, out) {
+  // 2026-12-01：跨工位召回默认开；CROSS_SCENE=0 时整段退回下面只搜本工位的老逻辑
+  if (CROSS_SCENE) return relatedMulti(sceneDir, query, limit, out)
   const today = new Date().toISOString().slice(0, 10)
   const usable = (e) => String(e.kind) !== '归档' && (!e.expires || String(e.expires) >= today)
   // 0. 寒暄与太短的句子不查：'嗯'/'继续' 去查记忆只会撞出一堆噪声
@@ -1070,7 +1257,12 @@ function buildRaw(hit, query, skip, out, lazy) {
   let recent = ''
   try { recent = compactRecent(fs.readFileSync(path.join(dir, '_近期.md'), 'utf8')).slice(0, 700) } catch {}
   const rel = related(dir, query, 3, out)
-  const relLines = rel.map((e) => '- ' + String(e.date || '').slice(0, 10) + ' ' + String(e.kind || '') + ' · ' + String(e.title || '') + ' → `' + path.join(dir, String(e.path || '')).replace(/\\/g, '/') + '`')
+  // 2026-12-01：跨工位命中的条目按它自己的工位拼路径，并标出来自哪张桌子
+  const relLines = rel.map((e) => {
+    const relDir = e._dir || dir
+    const from = e._scene && e._scene !== scene ? '〔' + e._scene + '〕' : ''
+    return '- ' + from + String(e.date || '').slice(0, 10) + ' ' + String(e.kind || '') + ' · ' + String(e.title || '') + ' → `' + path.join(relDir, String(e.path || '')).replace(/\\/g, '/') + '`'
+  })
   const hands = handsBlock(query)
   const flow = backflowBlock()
   // 当前工位卡（壳写的）：一条会话挂多个面板时，靠它说清「此刻在哪张桌子」
@@ -1187,6 +1379,8 @@ export function apply(ctx, config) {
   const skip = Array.isArray(config && config.skip) ? config.skip : []
   // 懒注入（2026-11-30）：默认开，只配 lazy: false 才回到每轮全量注入
   const lazy = !(config && config.lazy === false)
+  // 跨工位召回（2026-12-01）：默认开；配 crossScene: false 就退回只搜当前工位
+  CROSS_SCENE = !(config && config.crossScene === false)
   // 同一轮（会话#turn）只注入一次：引擎 0.2.1 的 turn 是数字，原来的 WeakSet 那套失效
   const turns = new Map()
   // 未登记归属的会话走另一份台账（同一轮只注一次最小身份段）
@@ -1277,4 +1471,18 @@ export function apply(ctx, config) {
       return downstream
     }
   })
+}
+
+/**
+ * 自检用（2026-12-01）：不挂引擎也能验跨工位召回。
+ * 用法：设好 DSH_HOME（或 WORKBENCH_MEMORY_ROOT）后 import 本模块，调 relatedMulti ——
+ *   真代码真索引，不是复制一份逻辑来测。
+ */
+export const _test = {
+  related: related,
+  relatedMulti: relatedMulti,
+  readIndexCached: readIndexCached,
+  allSceneDirs: allSceneDirs,
+  grams: grams,
+  get crossScene() { return !!CROSS_SCENE },
 }
