@@ -375,7 +375,7 @@ function checkRenderers(used) {
 //   会话归属 +74 / 记忆条目 +94 …），没有一次往回拆 —— 光靠「记得搬 ipc 域」拦不住。
 //   这里把水位钉住：涨一行就 fail，逼新代码进 ipc\<域>.js。
 // 目标 <1500（V1 M2-④）。每拆完一个域，把 MAIN_BUDGET 改小（改小会立刻报 warn 催你落盘）。
-const MAIN_BUDGET = 7742;
+const MAIN_BUDGET = 4188;
 function checkMainSize() {
   const lineCount = (p) => read(p).replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n').length;
   const n = lineCount(path.join(SHELL, 'main.js'));
@@ -746,6 +746,8 @@ function checkPet() {
     if (b.autoRestart === undefined) bad.push('设置.默认.json 的 body 缺 autoRestart');
   } catch (e) { bad.push('设置.默认.json 解析失败：' + e.message); }
   const mainSrc = read(path.join(SHELL, 'main.js'));
+  // 2026-12-01：桌宠的 15 个通道搬到 ipc/pet.js，通道检查要同时认两处（否则搬完必然误报）
+  const petChSrc = mainSrc + '\n' + read(path.join(SHELL, 'ipc', 'pet.js'));
   if (!/petProc\(\).ensure\(/.test(mainSrc)) bad.push('main.js 没走 桌宠进程 的 ensure（身体不会被壳拉起）');
   if (!/petProcSvc\.stopSync\(\)/.test(mainSrc)) bad.push('main.js 退出时没 stopSync（会留下孤儿桌宠进程）');
   // P0–P2 收敛：菜单补丁 / 工作台菜单去重 / 人格待办 / 社交回声
@@ -783,8 +785,8 @@ function checkPet() {
     if (!/\.bak/.test(ps)) bad.push('pet-persona.js 写 main-config.jsonc 前没留 .bak');
   }
   if (!/petPersona\.sync\(/.test(mainSrc)) bad.push('main.js 启动/保存性格时没调用 petPersona.sync（桌面身体会读旧人格）');
-  if (!/pet:persona-sync/.test(mainSrc)) bad.push('main.js 没挂 pet:persona-sync（设置面板无法手动同步）');
-  if (!/pet:body-open-settings/.test(mainSrc)) bad.push('main.js 没挂 pet:body-open-settings（设置页只能裸开，会 chat HTTP 403）');
+  if (!/pet:persona-sync/.test(petChSrc)) bad.push('main.js / ipc/pet.js 没挂 pet:persona-sync（设置面板无法手动同步）');
+  if (!/pet:body-open-settings/.test(petChSrc)) bad.push('main.js / ipc/pet.js 没挂 pet:body-open-settings（设置页只能裸开，会 chat HTTP 403）');
   const preloadSrc = read(path.join(SHELL, 'preload.js'));
   const gitRenderer = read(path.join(SHELL, 'renderer', 'renderers-git.js'));
   // 形象面板：右侧按钮 → openPetAppearance；所有外观字段走 pet:appearance-get/set；
@@ -797,7 +799,7 @@ function checkPet() {
     if (/target\.whisperPrompt\s*=/.test(ls)) bad.push('pet-appearance.js 不应碰 whisperPrompt（人格归 pet-persona.js）');
     if (!/display|sizePercent|fixedEnabled|font/.test(ls)) bad.push('pet-appearance.js 没接形象字段');
   }
-  if (!/pet:appearance-get/.test(mainSrc) || !/pet:appearance-set/.test(mainSrc)) bad.push('main.js 没挂 pet:appearance-get/set（形象面板读不到 / 存不了）');
+  if (!/pet:appearance-get/.test(petChSrc) || !/pet:appearance-set/.test(petChSrc)) bad.push('main.js / ipc/pet.js 没挂 pet:appearance-get/set（形象面板读不到 / 存不了）');
   // 动作导演：空闲时按情绪 / 作息选动作；工作状态仍归 work-status，不能被随机链或导演抢。
   const behaviorFile = path.join(SHELL, 'pet-behavior.js');
   if (!exists(behaviorFile)) bad.push('pet-behavior.js 不见了（桌面动作不会按情绪 / 作息变化）');
