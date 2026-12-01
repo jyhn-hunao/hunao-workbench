@@ -1,6 +1,6 @@
 # main.js 拆分执行计划
 
-> 起于 2026-12-01。目标：`main.js` < 1500 行（V1 M2-④ 红线），当前 **7742 行**（起手 8352）。
+> 起于 2026-12-01。目标：`main.js` < 1500 行（V1 M2-④ 红线），当前 **4188 行**（起手 8352，已减 49.9%）。
 > 这份文档只写「还剩什么、按什么顺序搬、每批怎么验」。机制来历见 `doc/决策日志.md`，依赖顺序的坑见 `doc/已知风险档案.md` 第 32 条。
 
 ## 1. 为什么会有这份计划
@@ -12,11 +12,13 @@
 - **闸门**：`shell\scripts\test.mjs` 的 `MAIN_BUDGET`，涨一行就 fail。每拆完一批，把数字改小。
 - **批次**：按「自洽 + 低依赖 + 不改行为」排序，一次只搬一个簇，每批跑冒烟。
 
-## 2. 已拆（17 个域）
+## 2. 已拆（25 个 ipc 域 + 6 个服务模块）
 
-`channel-priority` / `dispatch` / `feature` / `life` / `market` / `memory-entries` / `memory-panels` / `OA` / `remote-access` / `requirement` / `review` / `scene` / `session` / `social` / `topbar` / `wechat` / `window`
+`appwin` / `balance` / `channel-priority` / `dispatch` / `feature` / `fs-panel` / `git` / `life` / `market` / `memory-entries` / `memory-panels` / `OA` / `office-pdf` / `pet` / `prefs` / `remote-access` / `requirement` / `review` / `scene` / `session` / `skills` / `social` / `topbar` / `wechat` / `window`
 
-本计划期间新搬的六批（2026-12-01）：
+服务/域模块（无通道或只带少量通道，都放 外壳 根不在 ipc/ 下）：`auto-maintenance.js`（后台自动维护 13 个入口）/ `engine-update.js`（环境适配 + 记忆包 + 更新检查 12 个入口）/ `preview-window.js`（手机预览包装页与钉住）/ `topbar-service.js`（人格待办 + 顶栏跑脚本 + 最近文件夹）/ `orphan-partitions.js`（孤儿 harness 分区回收）/ `external-links.js`（webview 外链分三分区策略接管）/ `session-rotate.js`（换会话全套 + `harness:rotate` 通道 + 到期自动换 tick）
+
+本计划期间新搬的二十一批（2026-12-01）：
 
 | 批 | 域 | 通道 | 结果 |
 | --- | --- | --- | --- |
@@ -26,18 +28,50 @@
 | 4 | `mem-entries` → `ipc/memory-entries.js` | 8 | 8190 → 8099 |
 | 5 | `life` + `channel` → `ipc/life.js` + `ipc/channel-priority.js` | 3 + 3 | 8099 → 8006 |
 | 6 | `review` → `ipc/review.js` | 11 | 8006 → 7742 |
+| 7 | `settings` + `theme` + `models` → `ipc/prefs.js` | 2 + 1 + 1 | 7742 → 7603 |
+| 8 | `balance` → `ipc/balance.js`（导出 `startPoll`） | 3 | 7603 → 7491 |
+| 9 | `appwin` → `ipc/appwin.js`（导出 `scheduleFollow`，窗口事件不动） | 5 | 7491 → 7400 |
+| 10 | **git 族 19 个** → `ipc/git.js`（整段切，仅加缩进） | 19 | 7400 → 6631 |
+| 11 | `kun:file:*` + pick + disks + probe → `ipc/fs-panel.js` | 9 | 6631 → 6484 |
+| 12 | **桌宠设置与身体控制** → `ipc/pet.js`（5 个 let 改 getter） | 15 | 6484 → 6343 |
+| 13 | **后台自动维护**（总开关 / 巡检 / 整理 / 日记 / 周记 / 采集 / 两个自愈）→ `auto-maintenance.js` | 0 | 6343 → 5550 |
+| 14 | **技能清单 + 技能进化** → `ipc/skills.js`（两段在 main.js 相隔 700 行，合并成一个模块） | 3 | 5550 → 5317 |
+| 15 | **环境适配 + 记忆包 + 引擎更新检查** → `engine-update.js` | 0 | 5317 → 5179 |
+| 16 | **「手机预览」包装页** → `preview-window.js` | 0 | 5179 → 4982 |
+| 17 | **人格待办 + 顶栏跑脚本 + 最近文件夹** → `topbar-service.js` | 0 | 4982 → 4749 |
+| 18 | **孤儿 harness 分区回收** → `orphan-partitions.js` | 0 | 4749 → 4650 |
+| 19 | **webview 外链接管** → `external-links.js`（6 个符号段外 0 引用） | 0 | 4650 → 4559 |
+| 20 | **Office / WPS → PDF** → `ipc/office-pdf.js` | 1 | 4559 → 4472 |
+| 21 | **换会话全套**（交接/建会话/换绑/归档 + 到期自动换）→ `session-rotate.js`（`toolNode` / `killTree` 留在 main.js：`mainSessionSvc` 更早按值传参） | 1 | 4472 → 4188 |
+
+> **整段切的威力（批 10）**：git 族 772 行原样切走，只做「整体加两格缩进 + 头部 ctx 解构」，
+> 一行实现都没改。前提是先用脚本扫段内用到的外部标识符（`fs/path/execFile/log/warnOnce/SHELL_DATA_DIR`），
+> 确认没有窗口/启动期状态。这类段最安全也最省事——比手抄可靠，且不会漏。
 
 ## 3. 剩余批次（按顺序做）
 
 | 批 | 目标簇 | 通道 | 位置 | 依赖 | 风险 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 7 | `appwin` | 5 | ~3610-3706 | 6 个可变状态 + `spawn` | 中高 | ⚠ `scheduleAppwFollow` 被 2599/2600 的窗口事件回调引用，搬它必须先改那两处注册；状态传容器对象 |
-| 8 | 零散前缀 | ~25 | 全散 | 各自 | 低 | life / channel 已在批 5 做掉；剩 skills / site / engine / boot / settings / balance / models / theme / plugins / shell / code / tools / clipboard |
-| 9 | `webai` | 6 | | webai 服务 | 中 | |
-| 10 | `pet` | 15 | | `petSvc` / `petBodyClient` / 3 个定时器状态 | 高 | 与身体生命周期耦合最深，放后面 |
-| 11 | `kun` | 30 | | 横跨 5000 行 | 高 | ⛔ 前缀≠域边界，拆前先判簇（`oa:` 混预览窗口的前车之鉴） |
+| 16 | 零散剩余 | 29 | 全散 | `webai` 6 / `app` 4 / `harness` 4 / `engine` 3 / `site` 3 / `boot` 2 / `kun` 2 / clipboard·code·plugins·shell·tools 各 1 | — | **不拆**（见下方红框）；纯转发类的可随时处理，但收益已进入个位数 |
 
-> 批 8 看着碎，实际最省事：这些前缀大多只有 1–3 个通道、几行转发，可以一次搬 5–6 个进一个 `ipc/misc.js`。
+> ⛔ **明确不拆的簇**：`boot`（启动页进度/重试）、`engine`（首启下载/安装）、`harness`（url/ready/token 等待/注入诊断）、`site:base`、`app:version`。
+> 它们依赖 `lastBoot` / `harnessToken` / `engineIsForeign` / `startServer` 等启动期可变状态，属于装配层本体；搬走只会把状态传递搞成意大利面，且是在改启动链路（M 级）。
+>
+> ⛔ **`webai` 不拆（2026-12-01 判定）**：6 个 IPC 与 `webAiServer`（HTTP）共用 `webAiPending` / `webAiWinVer` / `WEB_AI_WANT`；而这个 HTTP 服务同时承载 `/pet/chat`（桌面身体对话桥）。只搬 IPC = 把共享状态切断；整体搬 = 把桌宠链路一起搬进 webai 域，边界更差。要动它必须连带桌宠 chat 服务一起设计，不属于「搬通道」范畴。
+>
+> **天花板判断**（2026-12-01 更新，已到 4188）：只剩两块硬骨头——启动进度 364（绑 `lastBoot` / `sendBoot` / `bootRunning`，还被 `startServer` 全链调用）/ 桌面身体桥 421 + 右键菜单 97（共用 `petBodyClient` / `petBodyRunId` 等 5 个 `let`，必须一起搬，且 `test.mjs` 有 3 条按字面搜 main.js 的结构检查）。全做完约能到 **3400-3600**。⛔ **多窗口段不能整体搬**：里面的 `broadcast` / `windowOfEvent` 是全仓核心函数（几百处调用），只能把「布局持久化」那一小簇拆出去，收益不到 100 行，暂不做。再往 1500 压，得动的是窗口管理（`createWindow` / 布局）、引擎启停（`startServer` 全链）、以及 `pet` / 社会通道那些内联服务实现——那是三块独立的工程，不是「再搬几个通道」能解决的。真要做，另开一份计划，别混在这个批次表里。
+
+## 2.1 搬迁时顺手发现并修掉的真 bug
+
+| 日期 | 位置 | 现象 | 处置 |
+| --- | --- | --- | --- |
+| 2026-12-01 | `renderer\renderers-social.js` | `startBiliTrack` / `startBiliProbe` 全仓无定义（实现随 45fc204 渲染器分区拆分丢失），但调用还在。一抛 `ReferenceError`，后面挂 `did-finish-load` / `did-fail-load` 的那一串监听就全执行不到 ⇒ **webview 面板永远卡在加载态** | 改成 `window.xxx` + `typeof` guard，不丢将来恢复的空间；原实现约 120 行待补回 |
+| 2026-12-01 | `renderer\renderers-ops.js` | 分区文件单独 lint 看不见 `renderers.js:29` 的共享 `el`，`no-undef` 误报 4 处 | 文件头加 `/* global el */` |
+| 2026-12-01 | `外壳\scripts\test.mjs` | 桌宠检查按字面在 `main.js` 里搜 `pet:persona-sync` 等通道名，通道一搬就误报 3 条 | 改成 `petChSrc = mainSrc + ipc/pet.js` 合并文本再查 |
+
+> ⚠ 教训 1：`no-undef` 对 `typeof 未声明变量` 也会报，想让 lint 放行且运行时安全，用 `window.xxx` 取属性最稳。
+> ⚠ 教训 2：**凡是「按字面搜 main.js」的结构检查，拆通道后都会误报**。搬家前先 grep `scripts\test.mjs` 里有没有同名字符串，有就一并改成「合并 main + ipc 源」。
+> ⚠ 教训 3：`undefined-check.mjs` 走 npx eslint 缓存，并发写文件时会扫到中间态给出假报错；报错行号与源码对不上时，等一秒复跑一次再判。
 > ⚠ **搬完记得查场景记忆里的证据指针**：`决策\*.md` 会写 `12-源码照搬\外壳\main.js::通道名`，通道搬走以后发布前检查的「记忆闸门」会报证据失效（批 5 踩过：`决策\2026-11-25-生活配置面板.md`）。改成新的 `ipc\<域>.js::通道名` 即可。
 
 ## 4. 每批的五步（不许跳）
