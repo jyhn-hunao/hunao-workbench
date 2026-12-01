@@ -184,11 +184,15 @@ const PET_UPSTREAM_TOOL = path.join(__dirname, '..', '工具', 'pet-upstream-mon
 const wm = require('./window-manager')({
   fs, path, log, warnOnce, SHELL_DATA_DIR,
   getMainWindow: function () { return mainWindow; },
-  listScenarios
+  setMainWindow: function (w) { mainWindow = w; },
+  setFocusedWin: function (w) { lastFocusedWin = w; },
+  getFocusedWin: function () { return lastFocusedWin; },
+  scheduleAppwFollow, shell, BASE, listScenarios,
+  getAppT0: function () { return APP_T0; },
 });
 const { detachWindows, layoutCache, WIN_LAYOUT_FILE, SCENE_ORDER_FILE, allWindows, broadcast, windowOfEvent,
   sceneNameOf, detachedSceneIds, findSceneWindow, notifyWindowsChanged, rectOfWindow, noteWindowRect,
-  saveWinLayoutSoon, saveWinLayout, loadWinLayout, fitSavedBounds, isQuitRequested, setQuitRequested } = wm;
+  saveWinLayoutSoon, saveWinLayout, loadWinLayout, fitSavedBounds, isQuitRequested, setQuitRequested, createWindow } = wm;
 
 const petBodySvc = require('./pet-body-service')({
   fs, path, spawn, log, warnOnce, broadcast, petSvc, openSceneWindow,
@@ -947,106 +951,7 @@ function startSiteServer() {
 //   buildSiteSystem 已无任何调用点，collectSiteContext 只被 site:info 调用；面板与 IPC 均已删除。
 
 
-// 建窗口：opts = { isMain, scene, saved }
-//   isMain=true  → 主窗口（场景标签页齐全，行为与以前完全一致）
-//   isMain=false → 「场景分离窗口」：只渲染 opts.scene 这一个场景，隐藏场景标签栏（渲染层按 URL 的 solo=1 处理）
-function createWindow(opts) {
-  opts = opts || {};
-  const isMain = !!opts.isMain;
-  const scene = String(opts.scene || '');
-  const defW = isMain ? 1380 : 1220;
-  const defH = isMain ? 900 : 840;
-  const fit = fitSavedBounds(opts.saved, defW, defH);
-  const bounds = fit.bounds || { width: defW, height: defH };
-  const winOpts = {
-    width: bounds.width,
-    height: bounds.height,
-    minWidth: 1000,
-    minHeight: 660,
-    title: isMain ? 'DSH 引擎' : (sceneNameOf(scene) + ' · 胡闹的工作台'),
-    autoHideMenuBar: true,
-    frame: false,
-    // 2026-11-19：视觉分层后默认浅色画布 #e9edf2（渲染层 applyTheme 会再按实际主题同步一次）
-    backgroundColor: '#e9edf2',
-    icon: path.join(__dirname, 'icon.ico'),
-    show: false,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webviewTag: true
-    }
-  };
-  if (typeof bounds.x === 'number' && typeof bounds.y === 'number') { winOpts.x = bounds.x; winOpts.y = bounds.y; }
-  const win = new BrowserWindow(winOpts);
-  win.kunRole = isMain ? 'main' : 'scene';
-  win.kunScene = isMain ? '' : scene;
-  // 网页版 AI 桥的派发目标：记住"最后被聚焦的窗口"——分离窗口也是一整套壳（自带 preload+渲染器+桥），
-  // 任务千万不能广播（旧版本桥会抢单，界面里看到的却一直是新代码，极难排查）。
-  win.on('focus', function () { lastFocusedWin = win; });
-  if (isMain) lastFocusedWin = win;
-  win.setMenuBarVisibility(false);
-  win.once('ready-to-show', function () {
-    win.show();
-    if (fit.maximized) { try { win.maximize(); } catch (e) { warnOnce("main", e) } }
-    if (isMain) log('[boot] 窗口可见耗时 ' + (Date.now() - APP_T0) + 'ms');
-    else log('[win] 场景窗口已打开: ' + scene + (fit.clamped ? '（原屏幕已不在，已夹回主屏）' : ''));
-  });
-  win.webContents.setWindowOpenHandler(function (details) {
-    if (/^https?:/i.test(details.url) || /^mailto:/i.test(details.url)) shell.openExternal(details.url);
-    return { action: 'deny' };
-  });
-  win.webContents.on('will-navigate', function (e, url) {
-    // 只允许：引擎地址(DSH_PORT) + GUI 自己目录下的 file:// 页面。
-    // 其余一律拦截 —— 这样"把文件拖到窗口上"不会把界面导航到那个文件（观感像闪退）。
-    // 注意：主进程主动 loadFile 不会触发 will-navigate，所以启动不受影响。
-    const u = String(url);
-    const ownDir = __dirname.replace(/\\/g, '/').toLowerCase();
-    const isOwnFile = u.indexOf('file://') === 0 && decodeURIComponent(u).toLowerCase().indexOf(ownDir) >= 0;
-    if (u.indexOf(BASE) !== 0 && !isOwnFile) {
-      e.preventDefault();
-      if (/^https?:/i.test(url)) shell.openExternal(url);
-    }
-  });
-  win.on('close', function () {
-    // 关之前先把几何记下来：主窗口关闭时还要连带关闭分离窗口，那一刻它们的位置已经取不到了
-    noteWindowRect(win);
-    if (isMain) { setQuitRequested(true); saveWinLayout(); }
-  });
-  win.on('closed', function () {
-    if (isMain) {
-      mainWindow = null;
-      setQuitRequested(true);
-      // 主窗口关闭 = 整个应用退出（用户选定的行为）：连带关掉分离窗口
-      for (const w of detachWindows.slice()) { try { w.close(); } catch (e) { warnOnce("main", e) } }
-    } else {
-      const i = detachWindows.indexOf(win);
-      if (i >= 0) detachWindows.splice(i, 1);
-      // 用户主动关掉某个场景窗口 = 下次启动不再恢复它；整个应用退出时则保留布局
-      if (!isQuitRequested() && win.kunScene) delete layoutCache.detached[win.kunScene];
-      saveWinLayout();
-      notifyWindowsChanged();
-    }
-  });
-  // 窗口移动 / 缩放：工业软件内置窗与外挂面板要跟着 GUI 走
-  win.on('move', function () { scheduleAppwFollow(win); noteWindowRect(win); saveWinLayoutSoon(); });
-  win.on('resize', function () { scheduleAppwFollow(win); noteWindowRect(win); saveWinLayoutSoon(); });
-  if (isMain) {
-    mainWindow = win;
-  } else {
-    detachWindows.push(win);
-    noteWindowRect(win);
-    saveWinLayout();
-  }
-  // 分离窗口：URL 带场景 id + solo 标记 → 渲染层只画这一个场景（并隐藏场景标签栏）
-  win.loadFile(
-    path.join(__dirname, 'renderer', 'index.html'),
-    isMain ? undefined : { query: { scene: scene, solo: '1' } }
-  );
-  if (!isMain) notifyWindowsChanged();
-  return win;
-}
+// 建窗口 → window-manager.js（2026-12-01 搬出 createWindow 100 行）
 
 // 「在新窗口打开场景」：已在独立窗口里的场景 → 把那个窗口拉到前台，不重复开
 // 派发目标：最后被聚焦的窗口（网页版 AI 桥按它定向派活，不广播）
