@@ -129,7 +129,10 @@ module.exports = function register(ctx) {
         primary: isPrimary,
         archived: archived.has(String(s.id)),
         temp: t.indexOf('-临时-') >= 0,
-        at: s.at
+        at: s.at,
+        // 2026-12-01：带上目录，前端按「目录 = 工作区」分组（DSH 原生心智）
+        cwd: String(s.cwd || ''),
+        dir: path.basename(String(s.cwd || '')) || ''
       });
     }
     // 主会话永远在表里（索引还没落到缓存时也要能显示「主」）

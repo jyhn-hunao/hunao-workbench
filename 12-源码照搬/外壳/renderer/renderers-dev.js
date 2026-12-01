@@ -332,6 +332,7 @@ var mountSessionRail = function (meta, acts, onPick) {
   var rows = [];
   var curId = String(meta.sessionId || '');
   var curTitle = String(meta.sessionTitle || '');
+  var curCwd = '';      // 当前 pin 的工作目录（scene:sessions 回传），用来标「当前项目」
   var open = false;
   var naming = false;   // 正在填「用途」时别让后台的 fill 把输入框冲掉
 
@@ -374,24 +375,45 @@ var mountSessionRail = function (meta, acts, onPick) {
     btn.textContent = (rows.length ? tag : '') + t + ' ▾';
     btn.title = '本场景的会话：主 + 临时（共 ' + rows.length + ' 条）。点一条即切过去，只影响本面板';
   };
+  // 2026-12-01（用户选 A：会话按目录分组）：菜单按「目录 = 工作区」分组，
+  //   当前项目那组排最前，组内主会话置顶、其余按最近活跃排；目录名就是项目名。
   var render = function () {
     if (naming) return;
     menu.innerHTML = '';
+    var groups = [];
+    var byKey = {};
     rows.forEach(function (s) {
-      var it = el('button', 'ai-project-item' + (String(s.id) === curId ? ' cur' : ''));
-      it.type = 'button';
-      var line = el('span', 'ai-project-line');
-      line.appendChild(el('span', 'ai-project-name', String(s.title || '(未命名)')));
-      line.appendChild(el('span', 'ai-project-tag', s.primary ? '主' : (s.archived ? '归档' : (s.temp ? '临时' : '会话'))));
-      it.appendChild(line);
-      if (s.archived) {
-        it.disabled = true;
-        it.title = '已归档的会话：不能再作为当前会话（要恢复请到工作台设置页取消归档）';
-      } else {
-        it.title = (String(s.id) === curId ? '当前显示' : '切到这条会话') + '\n' + s.id;
-        it.addEventListener('click', function (ev) { ev.stopPropagation(); close(); pick(s); });
-      }
-      menu.appendChild(it);
+      var key = String(s.dir || '') || '（无目录）';
+      if (!byKey[key]) { byKey[key] = { dir: key, cwd: String(s.cwd || ''), items: [] }; groups.push(byKey[key]); }
+      byKey[key].items.push(s);
+    });
+    var latest = function (g) { return g.items.reduce(function (a, s) { return Math.max(a, Number(s.at || 0)); }, 0); };
+    groups.sort(function (a, b) {
+      var ca = curCwd && a.cwd && a.cwd.toLowerCase() === curCwd.toLowerCase() ? 1 : 0;
+      var cb = curCwd && b.cwd && b.cwd.toLowerCase() === curCwd.toLowerCase() ? 1 : 0;
+      return (cb - ca) || (latest(b) - latest(a));
+    });
+    groups.forEach(function (g) {
+      var isCurDir = curCwd && g.cwd && g.cwd.toLowerCase() === curCwd.toLowerCase();
+      var gt = el('div', 'ai-project-group', g.dir + (isCurDir ? ' · 当前项目' : ''));
+      gt.title = g.cwd || g.dir;
+      menu.appendChild(gt);
+      g.items.forEach(function (s) {
+        var it = el('button', 'ai-project-item' + (String(s.id) === curId ? ' cur' : ''));
+        it.type = 'button';
+        var line = el('span', 'ai-project-line');
+        line.appendChild(el('span', 'ai-project-name', String(s.title || '(未命名)')));
+        line.appendChild(el('span', 'ai-project-tag', s.primary ? '主' : (s.archived ? '归档' : '会话')));
+        it.appendChild(line);
+        if (s.archived) {
+          it.disabled = true;
+          it.title = '已归档的会话：不能再作为当前会话（要恢复请到工作台设置页取消归档）';
+        } else {
+          it.title = (String(s.id) === curId ? '当前显示' : '切到这条会话') + '\n' + s.id;
+          it.addEventListener('click', function (ev) { ev.stopPropagation(); close(); pick(s); });
+        }
+        menu.appendChild(it);
+      });
     });
     if (!rows.length) menu.appendChild(el('div', 'ai-project-empty', '这个场景还没有会话'));
     var add = el('button', 'ai-project-item add');
@@ -404,10 +426,26 @@ var mountSessionRail = function (meta, acts, onPick) {
     menu.appendChild(add);
   };
 
+  // 切到某条会话时，项目指针跟着它的目录走（文件 / Git / 预览一起切）
+  //   未登记的目录不切指针（别把场景改坏），只切会话本身。
+  var syncProject = function (cwd) {
+    if (!cwd || !curCwd || cwd.toLowerCase() === curCwd.toLowerCase()) return Promise.resolve(null);
+    if (typeof api.sceneProjects !== 'function' || typeof api.sceneSwitchProject !== 'function') return Promise.resolve(null);
+    return Promise.resolve(api.sceneProjects(scene, panelId)).then(function (r) {
+      var hit = r && r.ok && (r.projects || []).filter(function (p) {
+        return String(p.root || '').toLowerCase() === cwd.toLowerCase();
+      })[0];
+      if (!hit) return null;
+      return api.sceneSwitchProject(scene, panelId, hit.root);
+    }).catch(function () { return null; });
+  };
+
   var pick = function (s) {
     if (String(s.id) === curId) { toast('已经在显示这条会话了', false, 3000); return; }
     btn.disabled = true;
-    Promise.resolve(onPick(s)).then(function (r) {
+    Promise.resolve(syncProject(String(s.cwd || ''))).then(function () {
+      return onPick(s);
+    }).then(function (r) {
       if (!r || !r.ok) {
         toast('切到「' + String(s.title || s.id) + '」失败：' + ((r && r.err) || '未知原因'), true);
         btn.disabled = false;
@@ -415,6 +453,7 @@ var mountSessionRail = function (meta, acts, onPick) {
       }
       curId = String(s.id);
       curTitle = String(s.title || '');
+      if (s.cwd) curCwd = String(s.cwd);
       label(); render();
       btn.disabled = false;
       toast('已切到「' + String(s.title || s.id) + '」', false, 4000);
@@ -425,51 +464,46 @@ var mountSessionRail = function (meta, acts, onPick) {
   };
 
   // 新建临时会话：先出就地输入框问「用途」（Electron 不支持 window.prompt，别用它）
+  // 新建会话（2026-12-01 用户选 A）：不问你选目录 —— 默认就建在「当前项目」的目录里，
+  //   和 DSH 原生一样（当前工作区里新建会话）。要换项目，先切项目再新建。
   var addTemp = function () {
     naming = true;
     menu.innerHTML = '';
     var wrap = el('div', 'ai-project-naming');
-    // 2026-11-30：回到 DSH 原生手感 —— 先选目录，再建会话（一个目录一条会话，各推各的项目）
-    var dirSel = el('select', 'ai-project-input');
-    [{ v: 'scene', t: '目录：本场景默认' }, { v: 'pick', t: '目录：选一个目录…' }].forEach(function (it) {
-      var o = el('option', '', it.t);
-      o.value = it.v;
-      dirSel.appendChild(o);
-    });
-    var dirRow = el('span', 'ai-project-line');
-    dirRow.appendChild(dirSel);
-    wrap.appendChild(dirRow);
+    var inRow = el('span', 'ai-project-line');
     var inp = el('input', 'ai-project-input');
     inp.type = 'text';
     inp.maxLength = 24;
     inp.placeholder = '用途（可留空，如 排错 / 调研）· 只用于命名';
+    inRow.appendChild(inp);
+    wrap.appendChild(inRow);
+    var tip = el('div', 'ai-project-path', '建在当前项目：' + (curCwd || '本场景目录'));
+    wrap.appendChild(tip);
     var go = el('button', 'ai-project-go', '建');
     go.type = 'button';
     var cancel = el('button', 'ai-project-go ghost', '取消');
     cancel.type = 'button';
     var row = el('span', 'ai-project-line');
-    row.appendChild(inp);
     row.appendChild(go);
     row.appendChild(cancel);
     wrap.appendChild(row);
     menu.appendChild(wrap);
     try { inp.focus(); } catch (e) { wbWarn(e) }
     inp.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Enter') { ev.preventDefault(); create(inp.value, dirSel.value); }
+      if (ev.key === 'Enter') { ev.preventDefault(); create(inp.value); }
       else if (ev.key === 'Escape') { ev.preventDefault(); close(); }
     });
-    go.addEventListener('click', function (ev) { ev.stopPropagation(); create(inp.value, dirSel.value); });
+    go.addEventListener('click', function (ev) { ev.stopPropagation(); create(inp.value); });
     cancel.addEventListener('click', function (ev) { ev.stopPropagation(); close(); });
   };
 
-  // 真建：标题由主进程定（指定目录 ⇒ 目录名；否则 `<场景>-临时-<用途>-<MMDDHHmm>`），建完直接切过去
-  var create = function (purpose, dirMode) {
+  // 真建：标题由主进程定（`<场景>-临时-<用途>-<MMDDHHmm>`），目录 = 当前项目；建完直接切过去
+  var create = function (purpose) {
     naming = false;
     btn.disabled = true;
     menu.innerHTML = '';
     menu.appendChild(el('div', 'ai-project-empty', '正在建会话…（第一次可能要几秒）'));
-    var opt = dirMode === 'pick' ? { pickDir: true } : {};
-    Promise.resolve(api.sceneNewSession(scene, panelId, String(purpose || ''), opt)).then(function (r) {
+    Promise.resolve(api.sceneNewSession(scene, panelId, String(purpose || ''), {})).then(function (r) {
       if (!r || !r.ok) {
         if (r && r.canceled) { btn.disabled = false; fill(); return; }
         toast('新建会话失败：' + ((r && r.err) || '未知原因') + ((r && r.log) ? '（详情见 外壳\\server.log）' : ''), true, 12000);
@@ -477,7 +511,14 @@ var mountSessionRail = function (meta, acts, onPick) {
         fill();
         return;
       }
-      rows.unshift({ id: String(r.id), title: String(r.title || ''), primary: false, archived: false, temp: true, at: Date.now() });
+      var dirOf = function (p) {
+        return String(p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || '';
+      };
+      rows.unshift({
+        id: String(r.id), title: String(r.title || ''), primary: false, archived: false,
+        temp: true, at: Date.now(),
+        cwd: String(r.cwd || curCwd || ''), dir: String(r.cwd || curCwd || '') ? dirOf(r.cwd || curCwd) : ''
+      });
       render();
       return Promise.resolve(onPick({ id: r.id, title: r.title })).then(function (sw) {
         btn.disabled = false;
@@ -506,6 +547,7 @@ var mountSessionRail = function (meta, acts, onPick) {
         return;
       }
       rows = Array.isArray(r.sessions) ? r.sessions : [];
+      curCwd = String(r.cwd || '');
       if (!curId) curId = String((r.bound && r.bound.id) || '');
       if (!curTitle) curTitle = String((r.bound && r.bound.title) || '');
       label(); render();
