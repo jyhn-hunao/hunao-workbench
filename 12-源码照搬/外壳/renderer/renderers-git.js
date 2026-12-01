@@ -2732,12 +2732,47 @@ renderers.git = function (body, meta) {
   var onVisLive = function () { if (!document.hidden) liveTick(true); };
   window.addEventListener('focus', onFocusLive);
   document.addEventListener('visibilitychange', onVisLive);
+  // 预览面板保存了文件 ⇒ 立刻重读（2026-12-01）：
+  //   2 秒那拍只比对 .git 指纹，改工作区里的文件它看不见；不接这个事件，用户要等 20 秒的全量读。
+  //   只认落在本仓库里的路径；gitStamp 清空 ⇒ 这一拍即使被别的操作挡住，2 秒后的下一拍也会真读。
+  var saveTimer = 0;
+  var onFileSaved = function (ev) {
+    if (dead || !repo) return;
+    var p = ev && ev.detail && ev.detail.path;
+    if (!p) return;
+    var nr = function (x) { return String(x || '').replace(/[\\/]+/g, '\\').replace(/\\+$/, '').toLowerCase(); };
+    if (nr(p).indexOf(nr(repo) + '\\') !== 0) return;
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      saveTimer = 0;
+      if (dead) return;
+      gitStamp = '';
+      liveTick(true);
+    }, 120);
+  };
+  window.addEventListener('wb:file-saved', onFileSaved);
   liveTimer = setInterval(function () { if (!dead) liveTick(false); }, 2000);
   slowTimer = setInterval(function () { if (!dead) liveTick(true); }, 20000);
 
   // 预览面板里的合并编辑器「保存并标记已解决」之后调这个：立刻重读，不用等 2 秒的自动刷新
   function extReload() { if (!dead) load(); }
   window.__kunGitReload = extReload;
+  // 2026-12-01：宿主在「引擎左侧切了会话」时要能把 Git 面板换到那个会话的项目根 ——
+  //   重挂整场景会丢 AI 面板的聊天滚动，所以这里只换仓库、原地重读（不重建面板）。
+  var gitUid = String((meta && meta.id) || '');
+  function setRepo(p) {
+    var next = String(p || '').trim();
+    if (dead || !next || next === repo) return false;
+    repo = next;
+    viewRev = '';
+    logData = null;
+    data = null;
+    gitStamp = '';
+    load();
+    return true;
+  }
+  window.__kunGit = window.__kunGit || {};
+  window.__kunGit[gitUid] = { setRepo: setRepo };
 
   load();
   return function () {
@@ -2745,6 +2780,8 @@ renderers.git = function (body, meta) {
     if (window.__kunGitReload === extReload) { try { delete window.__kunGitReload; } catch (e) { window.__kunGitReload = null; } }
     if (liveTimer) { clearInterval(liveTimer); liveTimer = 0; }
     if (slowTimer) { clearInterval(slowTimer); slowTimer = 0; }
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
+    window.removeEventListener('wb:file-saved', onFileSaved);
     // 进行中的「更新 / 获取」计时器也要停：场景切走后面板已经销毁，秒数没人看（别让 timer 泄漏）
     if (runTask && runTask.timer) { clearInterval(runTask.timer); runTask.timer = 0; }
     runTask = null;

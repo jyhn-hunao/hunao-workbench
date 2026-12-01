@@ -58,6 +58,8 @@
       "sessionTitle": "胡闹的大肥鱼-对话-1130-1741",
       "sessionId": "session-54f80946-92bb-4798-9016-e996a58af942",
       "pinTarget": ["mlw", "程序开发"],
+      "nativeSidebar": true,
+      "sessionProjectFollow": { "files": "cd-files", "git": "cd-git" },
       "expand": true,
       "col": 16,
       "row": 1,

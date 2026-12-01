@@ -1242,9 +1242,10 @@ renderers.harness = (body, meta, head) => {
   // 2026-12-01（用户反馈：点左上「会话列表」开关只灰一层、列表不出来）：
   //   引擎侧栏是 grid 第 1 列；面板窄时点开关走的是「抽屉」（遮罩 + 覆盖层）。
   //   此前无条件 `display:none` 侧栏 + 把 grid 压成单列 ⇒ 遮罩出来了、列表被我们压掉，看着就是 bug。
-  //   现在**默认全放开**（`nativeSidebar:false` 才回到「只显示聊天框」的老样子）：
-  //   左侧会话列表 / 目录切换都交给引擎自己，壳不再假装这块不存在。
-  const NATIVE_SIDE = !(meta && meta.nativeSidebar === false);
+  //   **只给程序开发开**（用户口径：只有这一处需要原生的目录 / 会话切换，别的场景用不到）：
+  //   面板 json 写 `nativeSidebar: true` 才放开引擎左列；其余面板保持「只显示聊天框」，
+  //   并且把那个会出灰罩的开关一起收掉（见下面 [data-shell-leading] / [data-sidebar-mask]）。
+  const NATIVE_SIDE = !!(meta && meta.nativeSidebar);
   const HARNESS_CHAT_CSS = NATIVE_SIDE ? [
     // 只收右侧详情列与宽度拖条；左侧留给引擎自己（会话列表 / 项目切换都在里面）
     '[class*="frame"][style*="grid-template-columns"] [class*="rightbarCol"], [class*="frame"][style*="grid-template-columns"] [data-side="details"] { display: none !important; }',
@@ -1257,6 +1258,9 @@ renderers.harness = (body, meta, head) => {
     // 两套选择器都留 —— 老版靠 data-side，新版靠类名。
     '[class*="frame"][style*="grid-template-columns"] [class*="sidebarCol"], [class*="frame"][style*="grid-template-columns"] [class*="rightbarCol"] { display: none !important; }',
     '[class*="frame"][style*="grid-template-columns"] [data-side="sidebar"], [class*="frame"][style*="grid-template-columns"] [data-side="details"] { display: none !important; }',
+    // 2026-12-01：侧栏收掉之后，面板上还留着「抽屉开关」和一个抽屉遮罩（点开只有一层灰、列表不出来）
+    //   —— 开关与遮罩一起藏掉，这里根本不给「展开」的入口。
+    '[class*="frame"][style*="grid-template-columns"] [data-shell-leading], [class*="frame"][style*="grid-template-columns"] [data-sidebar-mask] { display: none !important; }',
     '[class*="frame"][style*="grid-template-columns"] [data-phase] > header { display: none !important; }',
     '[class*="frame"][style*="grid-template-columns"] [data-width-handle] { display: none !important; }',
     // 文字铺满：老写法 `[data-phase] { --dsh-chat-content-width: 100% !important }` 在引擎 0.1.6 上
@@ -1696,6 +1700,8 @@ renderers.harness = (body, meta, head) => {
         rows: (() => { try { return document.querySelectorAll('[aria-selected],[data-session-id],[role="treeitem"]').length; } catch (e) { return -1; } })(),
         clicked: !!window.__pinClickedAt,
         clickedAt: window.__pinClickedAt || 0,
+        // 2026-12-01：钉住过一次就放手（用户之后在引擎左侧列表自己切会话）
+        free: !!pinDone,
         cands: window.__pinCands || []
       };
     };
@@ -2123,6 +2129,59 @@ renderers.harness = (body, meta, head) => {
       url: location.href
     });
   })()`;
+  // 2026-12-01：**会话带项目走**（只对写了 `sessionProjectFollow` 的面板开，目前只有 code-dev 的 cd-ai）。
+  //   来源：引擎左侧列表点了哪条会话，`__pinDiag.stored`（本分区的当前会话 id）就会变；
+  //   壳拿这个 id 去 scene:sessions 里查它的 cwd —— 会话的 cwd 就是项目目录。
+  //   同步三件事：① 写场景 json 的 pinTarget / repo（`scene:switch-project`，不动 sessionId）；
+  //              ② 文件面板原地跳到项目根（`__kunFiles`）；③ Git 面板原地换仓库（`__kunGit`）。
+  //   ⛔ 不重建场景 / 不重挂 AI 面板 —— 那会把聊天滚动和输入框一起清掉。
+  const FOLLOW = (meta && meta.sessionProjectFollow) || null;
+  let lastFollowSid = '';
+  let followBusy = false;
+  const followWarned = {};      // 同一个没接入的目录只提示一次，别每切一条会话就弹
+  const normPath = (p) => String(p || '').replace(/[\\/]+/g, '\\').replace(/\\+$/, '').toLowerCase();
+  const followProjectOfSession = async (d) => {
+    if (!FOLLOW || !d || followBusy) return;
+    const sid = String(d.stored || '');
+    if (!sid || sid === lastFollowSid) return;
+    const first = !lastFollowSid;
+    lastFollowSid = sid;
+    // 面板刚加载时拿到的第一条就是 json 绑的那条会话，它的项目就是当前项目 —— 不折腾
+    if (first) return;
+    const app = window.app || {};
+    if (typeof app.sceneSessions !== 'function' || typeof app.sceneSwitchProject !== 'function') return;
+    followBusy = true;
+    try {
+      // 1. 这条会话在哪个目录
+      const r = await app.sceneSessions(meta.scenario, meta.id);
+      const row = ((r && r.ok && r.sessions) || []).filter((x) => String(x.id) === sid)[0];
+      if (!row || !row.cwd) return;
+      // 2. 已经是当前项目就不动
+      const cur = await app.sceneProjects(meta.scenario, meta.id);
+      const curRoot = cur && cur.ok && cur.current && cur.current.root;
+      if (curRoot && normPath(curRoot) === normPath(row.cwd)) return;
+      // 3. 写 pinTarget（只动定位，不动会话）
+      const sw = await app.sceneSwitchProject(meta.scenario, meta.id, row.cwd);
+      if (!sw || !sw.ok) {
+        if (!followWarned[row.cwd] && sw && sw.needOnboard) {
+          followWarned[row.cwd] = true;
+          window.__tbsToast('「' + (row.dir || row.cwd) + '」还没接入项目：文件 / Git 面板不跟。接入入口在 工作台控制台 → 功能台 → 项目', false, 9000);
+        }
+        return;
+      }
+      // 4. 两个面板原地跟过去（有就切，没有就算了，不阻塞）
+      try {
+        if (FOLLOW.files && window.__kunFiles && window.__kunFiles[FOLLOW.files]) window.__kunFiles[FOLLOW.files].open(row.cwd);
+      } catch (e) { wbWarn(e) }
+      try {
+        if (FOLLOW.git && window.__kunGit && window.__kunGit[FOLLOW.git]) window.__kunGit[FOLLOW.git].setRepo(row.cwd);
+      } catch (e) { wbWarn(e) }
+      window.__tbsToast('已跟着会话切到项目：' + ((sw.project && sw.project.name) || row.dir || row.cwd), false, 4000);
+    } finally {
+      followBusy = false;
+    }
+  };
+
   const injectFix = async () => {
     // 2026-11-20：insertCSS 每次调用都会往页面里加一份同样规则（以前 30 秒内投 20 次 = 20 份），
     //   样式表越叠越多、选择器匹配越来越慢。现在每个页面只插一次；dom-ready（新页面）时复位。
@@ -2187,10 +2246,11 @@ renderers.harness = (body, meta, head) => {
         // 空会话页但输入框还被锁成「选择一个工作区开始」⇒ 引擎里的工作区兜底没生效（补丁丢了 / 没重启整壳）
         const lockedOk = !ok && !boundOk && idOk && storedMatch && !!d.lockedPicker;
         pinTxt = unbound ? '○ 未绑定 · 面板自由选会话'
-          : (boundOk ? '✓ 已钉绑定' : (ok ? '✓ 已钉'
+          : (d.free ? '○ 已放手 · 会话跟左侧列表走'
+            : (boundOk ? '✓ 已钉绑定' : (ok ? '✓ 已钉'
             : (emptyOk ? '✓ 已绑定 · 空会话（可直接开聊）'
               : (lockedOk ? '⚠ 已绑定 · 但引擎还要选工作区（补丁/重启未生效）'
-                : ('未切到 · ' + (live || '读不到当前会话'))))));
+                : ('未切到 · ' + (live || '读不到当前会话')))))));
         if (unbound) diag.title = '该面板未绑定任何会话（场景 json 里没写 sessionTitle / sessionId / pinTarget）\n' +
           '面板停在它当前显示的会话上，不会被自动切换，也不再去找侧栏。\n' +
           '要重新绑定：给该面板补 sessionTitle + sessionId，再切一次场景即可（改了就会立刻生效）。';
@@ -2207,6 +2267,9 @@ renderers.harness = (body, meta, head) => {
           (wideTxt ? ('\n会话列铺满：' + wideTxt + '（列宽 / 可用宽；只差十几像素＝已铺满，差几百＝没铺上，多半引擎换版了）') : '') +
           '\n\n点击此处 = 忘掉记住的标题，重新按会话名匹配';
       }
+      // 2026-12-01：用户可能在左侧列表点了别的项目的会话 —— 让项目跟着会话走
+      //   （只对写了 sessionProjectFollow 的面板生效；失败只提示，不影响面板本身）
+      try { await followProjectOfSession(d); } catch (e) { wbWarn(e) }
     } catch (e) { wbWarn(e) }
     diag.textContent = (simplify ? simplify + ' · ' : '') + pinTxt;
     // 气泡样式命中自检：样式是注入到引擎页面的，选择器一旦漂了会静默失效 —— 把命中数写在标题行小字里
