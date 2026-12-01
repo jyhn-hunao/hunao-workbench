@@ -477,7 +477,9 @@ contextBridge.exposeInMainWorld('app', {
   sceneCfg: {
     list: (sceneId) => ipcRenderer.invoke('scene:cfg:list', sceneId),
     read: (sceneId, key) => ipcRenderer.invoke('scene:cfg:read', sceneId, key),
-    save: (sceneId, key, patch) => ipcRenderer.invoke('scene:cfg:save', sceneId, key, patch)
+    save: (sceneId, key, patch) => ipcRenderer.invoke('scene:cfg:save', sceneId, key, patch),
+    // 定时任务增删（2026-12-01）：action = 'add' | 'del'；只对 pet / timers 放行
+    task: (sceneId, key, action, payload) => ipcRenderer.invoke('scene:cfg:task', sceneId, key, action, payload)
   },
   // 场景能力目录（2026-11-25）：面板「能力」弹窗读这一份，与 工具\场景能力.mjs 同一算法
   sceneAbil: {

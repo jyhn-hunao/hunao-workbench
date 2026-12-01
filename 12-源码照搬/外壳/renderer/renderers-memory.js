@@ -1112,6 +1112,37 @@ window.openSceneCfg = function (sceneId, key) {
             ctrls[f.p] = { f: f, ctl: ctl };
             return;
           }
+          // 下拉：选项就是代码真认的值（2026-12-01）。
+          // 以前这类字段是自由文本，面板提示写的值代码不认，填进去被静默当默认值 —— 设置界面在骗人。
+          if (f.t === 'select') {
+            var wrapS = mk('div', 'sc-field' + (f.wide ? ' is-wide' : ''));
+            wrapS.appendChild(mk('label', 'sc-fl', f.label));
+            ctl = mk('select', 'sc-in');
+            var opts = f.options || [];
+            var cur = f.value == null ? '' : String(f.value);
+            var known = false;
+            opts.forEach(function (o) {
+              var op = document.createElement('option');
+              op.value = String(o.v);
+              op.textContent = String(o.t || o.v);
+              op.title = String(o.v);
+              if (String(o.v) === cur) { op.selected = true; known = true; }
+              ctl.appendChild(op);
+            });
+            // 文件里存着一个不认识的旧值：也别装作没看见，摆出来并标明保存会被拒
+            if (!known && cur) {
+              var badOp = document.createElement('option');
+              badOp.value = cur;
+              badOp.textContent = '未知值：' + cur + '（保存会被拒）';
+              badOp.selected = true;
+              ctl.appendChild(badOp);
+            }
+            wrapS.appendChild(ctl);
+            if (f.hint) wrapS.appendChild(mk('div', 'sc-fh', f.hint));
+            grid.appendChild(wrapS);
+            ctrls[f.p] = { f: f, ctl: ctl };
+            return;
+          }
           var wrap = mk('div', 'sc-field' + (f.wide ? ' is-wide' : ''));
           wrap.appendChild(mk('label', 'sc-fl', f.label));
           ctl = mk('input', 'sc-in');
@@ -1125,8 +1156,81 @@ window.openSceneCfg = function (sceneId, key) {
           ctrls[f.p] = { f: f, ctl: ctl };
         });
         sec.appendChild(grid);
+        // 定时任务：每条任务末尾给一个删除入口（两次点击确认）。index 从字段路径 tasks.<n>. 反推，
+        // 不靠任务名 —— 两条任务重名时按名字找会删错（2026-12-01）
+        if (d.dyn === 'petTimers') {
+          var mIdx = String((g.list[0] && g.list[0].p) || '').match(/^tasks\.(\d+)\./);
+          if (mIdx) {
+            var delIdx = Number(mIdx[1]);
+            var delWrap = mk('div', 'sc-field is-wide');
+            var bDel = mk('button', 'cfg-btn', '删掉这条任务');
+            bDel.type = 'button';
+            (function (idx, btn) {
+              var armedDel = false;
+              var timerDel = null;
+              btn.addEventListener('click', function () {
+                if (!armedDel) {
+                  armedDel = true;
+                  btn.textContent = '确认删掉第 ' + (idx + 1) + ' 条';
+                  timerDel = setTimeout(function () { armedDel = false; btn.textContent = '删掉这条任务'; }, 4000);
+                  return;
+                }
+                if (timerDel) clearTimeout(timerDel);
+                btn.disabled = true;
+                api.task('pet', 'timers', 'del', { index: idx }).then(function (r) {
+                  if (!r || !r.ok) { btn.disabled = false; armedDel = false; btn.textContent = '删掉这条任务'; toast('删除失败：' + ((r && r.error) || '没回话'), true); return; }
+                  toast('已删掉「' + (r.removed || '这条任务') + '」', false, 3000);
+                  openItem(it, null);
+                }).catch(function (e) {
+                  btn.disabled = false; armedDel = false; btn.textContent = '删掉这条任务';
+                  toast('删除失败：' + String((e && e.message) || e), true);
+                });
+              });
+            })(delIdx, bDel);
+            delWrap.appendChild(bDel);
+            sec.appendChild(delWrap);
+          }
+        }
         body.appendChild(sec);
       });
+      // 定时任务：以前只能改现有三条，想加一条得自己打开 pet\定时.json 手写（2026-12-01 补）
+      if (d.dyn === 'petTimers') {
+        var addSec = mk('div', 'sc-sec');
+        addSec.appendChild(mk('div', 'sc-sec-h', '加一条新任务'));
+        var addGrid = mk('div', 'sc-grid');
+        var fTime = mk('div', 'sc-field');
+        fTime.appendChild(mk('label', 'sc-fl', '时间'));
+        var iTime = mk('input', 'sc-in');
+        iTime.type = 'text'; iTime.placeholder = '09:30'; iTime.maxLength = 5;
+        fTime.appendChild(iTime);
+        fTime.appendChild(mk('div', 'sc-fh', 'HH:MM，24 小时制'));
+        addGrid.appendChild(fTime);
+        var fWhat = mk('div', 'sc-field is-wide');
+        fWhat.appendChild(mk('label', 'sc-fl', '到点让它干什么'));
+        var iWhat = mk('input', 'sc-in');
+        iWhat.type = 'text'; iWhat.placeholder = '到点发给她的那句话';
+        fWhat.appendChild(iWhat);
+        addGrid.appendChild(fWhat);
+        var addWrap = mk('div', 'sc-field is-wide');
+        var bAdd = mk('button', 'cfg-btn is-primary', '加到表里');
+        bAdd.type = 'button';
+        addWrap.appendChild(bAdd);
+        addGrid.appendChild(addWrap);
+        addSec.appendChild(addGrid);
+        body.appendChild(addSec);
+        bAdd.addEventListener('click', function () {
+          bAdd.disabled = true;
+          api.task('pet', 'timers', 'add', { time: String(iTime.value || '').trim(), text: String(iWhat.value || '').trim() }).then(function (r) {
+            bAdd.disabled = false;
+            if (!r || !r.ok) { toast('没加成：' + ((r && r.error) || '没回话'), true); return; }
+            toast('已加到表里（共 ' + r.count + ' 条）', false, 3000);
+            openItem(it, null);
+          }).catch(function (e) {
+            bAdd.disabled = false;
+            toast('没加成：' + String((e && e.message) || e), true);
+          });
+        });
+      }
       body._card = { _ctrls: ctrls, _danger: !!d.danger };
       bSave.style.display = '';
       bSave.textContent = '保存';
@@ -1147,8 +1251,9 @@ window.openSceneCfg = function (sceneId, key) {
     var patch = {};
     Object.keys(card._ctrls).forEach(function (k) {
       var c = card._ctrls[k];
+      // 非布尔一律原样交出去：空串要如实报「不能为空」，
+      // 先 Number('') 会变成 0，主进程只能报「不能小于最小值」，用户看不出是空值（2026-12-01）
       if (c.f.t === 'bool') patch[k] = !!c.ctl.checked;
-      else if (c.f.t === 'num') patch[k] = Number(c.ctl.value);
       else patch[k] = c.ctl.value;
     });
     bSave.disabled = true;

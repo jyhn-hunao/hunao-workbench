@@ -5,6 +5,22 @@
 
 const path = require('path');
 const fs = require('fs');
+const { createDatabase } = require('./数据库');
+
+// 0. 落盘走数据层（2026-12-01）：原来是 fs.writeFileSync 整份覆盖，没有原子写、没有备份、
+//    也没有「只改了声明字段」的自证。设置面板动的是 机器配置.json 这种 40+ 处读写的公共文件，
+//    一次写坏就是装机参数全丢。这里注入薄 fs，写盘统一 db.write(..., { allowPaths: 改过的路径 })。
+const FSX = {
+  readText: function (p) { try { return fs.readFileSync(p, 'utf8'); } catch (e) { return null; } },
+  writeText: function (p, t) { fs.writeFileSync(p, t, 'utf8'); },
+  exists: function (p) { try { return fs.existsSync(p); } catch (e) { return false; } },
+  rename: function (a, b) { fs.renameSync(a, b); },
+  unlink: function (p) { fs.unlinkSync(p); },
+};
+const db = createDatabase({
+  fsx: FSX,
+  onWarn: function (m) { console.log('[场景配置] ' + m); }
+});
 
 // 1. 读写工具：路径点号取值、只改指定键、值格式化
 function readJsonFile(p) {
@@ -55,6 +71,21 @@ function petTimerFields(file) {
   return out;
 }
 
+// 「自动维护」只有一份字段表（2026-12-01）：
+// 之前记忆场景列 8 项、控制台列 5 项，都写同一个 自动维护.json，文案却说「改哪边都一样」。
+// 现在两个工位共用这一份，谁也别再单独列一遍。
+const AUTO_FIELDS = [
+  { p: 'tidy.enabled', label: '记忆整理', t: 'bool', group: '记忆整理', hint: '把超过 180 天的条目搬进归档' },
+  { p: 'tidy.everyDays', label: '整理周期（天）', t: 'num', min: 1, max: 60, group: '记忆整理' },
+  { p: 'inspect.enabled', label: '记忆巡检', t: 'bool', group: '记忆巡检', hint: '查结构 / 词表 / 证据 / 索引过期' },
+  { p: 'inspect.everyHours', label: '巡检周期（小时）', t: 'num', min: 1, max: 72, group: '记忆巡检' },
+  { p: 'cacheClean.enabled', label: '退出清缓存', t: 'bool', group: '缓存与启动', hint: '只在正常退出时清' },
+  { p: 'cacheClean.thresholdMb', label: '缓存阈值（MB）', t: 'num', min: 100, max: 8000, group: '缓存与启动' },
+  { p: 'stagingClean.enabled', label: '清孤儿 staging', t: 'bool', group: '缓存与启动', hint: '下次启动生效' },
+  { p: 'rollback.enabled', label: '崩溃回滚', t: 'bool', group: '缓存与启动', hint: '下次启动生效' }
+];
+const AUTO_BRIEF = ['tidy.enabled', 'tidy.everyDays', 'inspect.everyHours'];
+
 // 2. 各场景的配置项表（只列真实存在、能落到文件的项）
 function buildSpecs(ctx) {
   const DATA = ctx.dataDir;
@@ -97,8 +128,24 @@ function buildSpecs(ctx) {
         file: dataFile('安全闸门.json'), danger: true, brief: ['enabled', 'mode'],
         fields: [
           { p: 'enabled', label: '总开关', t: 'bool', group: '基本', hint: '关掉 ＝ 一句都不检查（只建议临时用）' },
-          { p: 'mode', label: '模式', t: 'text', group: '基本', hint: 'enforce ＝ 拦住；warn ＝ 只记录不拦' },
-          { p: 'unknownAction', label: '拿不准时', t: 'text', group: '基本', hint: 'block ＝ 不说；redact ＝ 打过码再说' },
+          // 2026-12-01：原来这两个是自由文本，面板提示写的值（warn / redact）代码根本不认，
+          // 填进去会被静默当成 enforce / block —— 设置界面在骗人。改成下拉，选项就是代码真认的值。
+          {
+            p: 'mode', label: '模式', t: 'select', group: '基本',
+            options: [
+              { v: 'enforce', t: '拦住（不通过就不说）' },
+              { v: 'shadow', t: '只记录不拦（先看会拦什么）' }
+            ],
+            hint: 'shadow 只在日志里记，不拦消息；其余值一律按 enforce'
+          },
+          {
+            p: 'unknownAction', label: '没登记的动作', t: 'select', group: '基本',
+            options: [
+              { v: 'block', t: '拦下' },
+              { v: 'pass', t: '放行' }
+            ],
+            hint: 'QQ 里出现没登记过的 send / upload 时怎么办'
+          },
           { p: 'storeBlockedText', label: '存被拦正文', t: 'bool', group: '基本', hint: '存下来方便回看为什么被拦' },
           { p: 'channels.wechat', label: '微信', t: 'bool', group: '在哪条通道生效' },
           { p: 'channels.qq', label: 'QQ', t: 'bool', group: '在哪条通道生效' },
@@ -110,17 +157,8 @@ function buildSpecs(ctx) {
     // 记忆场景：只留「能改的」；上次整理 / 上次巡检这种台账不再单占一个按钮
     memory: [
       {
-        key: 'auto', kind: 'edit', title: '自动维护', desc: '记忆整理、巡检、退出清缓存、孤儿 staging、崩溃回滚', file: dataFile('自动维护.json'), danger: true, brief: ['tidy.enabled', 'tidy.everyDays', 'inspect.everyHours'],
-        fields: [
-          { p: 'tidy.enabled', label: '记忆整理', t: 'bool', group: '记忆整理', hint: '把超过 180 天的条目搬进归档' },
-          { p: 'tidy.everyDays', label: '整理周期（天）', t: 'num', min: 1, max: 60, group: '记忆整理' },
-          { p: 'inspect.enabled', label: '记忆巡检', t: 'bool', group: '记忆巡检', hint: '查结构 / 词表 / 证据 / 索引过期' },
-          { p: 'inspect.everyHours', label: '巡检周期（小时）', t: 'num', min: 1, max: 72, group: '记忆巡检' },
-          { p: 'cacheClean.enabled', label: '退出清缓存', t: 'bool', group: '缓存与启动', hint: '只在正常退出时清' },
-          { p: 'cacheClean.thresholdMb', label: '缓存阈值（MB）', t: 'num', min: 100, max: 8000, group: '缓存与启动' },
-          { p: 'stagingClean.enabled', label: '清孤儿 staging', t: 'bool', group: '缓存与启动', hint: '下次启动生效' },
-          { p: 'rollback.enabled', label: '崩溃回滚', t: 'bool', group: '缓存与启动', hint: '下次启动生效' }
-        ]
+        key: 'auto', kind: 'edit', title: '自动维护', desc: '记忆整理、巡检、退出清缓存、孤儿 staging、崩溃回滚', file: dataFile('自动维护.json'), danger: true, brief: AUTO_BRIEF,
+        fields: AUTO_FIELDS
       },
       {
         key: 'rotate', kind: 'edit', title: '自动换会话', desc: '上下文快满就换新会话，免得越聊越糊涂', file: dataFile('自动换会话.json'), danger: true, brief: ['enabled', 'threshold', 'minTurns'],
@@ -151,14 +189,8 @@ function buildSpecs(ctx) {
         ]
       },
       {
-        key: 'auto', kind: 'edit', title: '自动维护', desc: '与「记忆」场景同一个文件，改哪边都一样', file: dataFile('自动维护.json'), danger: true, brief: ['tidy.enabled', 'inspect.enabled'],
-        fields: [
-          { p: 'tidy.enabled', label: '记忆整理', t: 'bool', group: '开关' },
-          { p: 'inspect.enabled', label: '记忆巡检', t: 'bool', group: '开关' },
-          { p: 'cacheClean.enabled', label: '退出清缓存', t: 'bool', group: '开关' },
-          { p: 'stagingClean.enabled', label: '清孤儿 staging', t: 'bool', group: '开关' },
-          { p: 'rollback.enabled', label: '崩溃回滚', t: 'bool', group: '开关' }
-        ]
+        key: 'auto', kind: 'edit', title: '自动维护', desc: '与「记忆」场景是同一份字段、同一个文件（2026-12-01 起两边完全一致）', file: dataFile('自动维护.json'), danger: true, brief: AUTO_BRIEF,
+        fields: AUTO_FIELDS
       }
     ],
 
@@ -195,7 +227,8 @@ function buildSpecs(ctx) {
         key: 'lib', kind: 'edit', title: '复盘目录', desc: '复盘文档放哪、有几篇（写 机器配置.json 的 reviewDir）',
         file: path.join(DSH, '机器配置.json'), danger: false, brief: ['reviewDir'],
         fields: [
-          { p: 'reviewDir', label: '复盘目录（绝对路径）', t: 'text', wide: true, dflt: ctx.reviewDir || '', hint: '默认 <仓根>\\自我复盘；改完重启整壳，文档面板与「库」都跟着走' }
+          // 2026-12-01：从 text 换成 path —— 这是文档库的根目录，填相对路径 / 盘符根会直接把「库」指到别处。
+          { p: 'reviewDir', label: '复盘目录（绝对路径）', t: 'path', wide: true, dflt: ctx.reviewDir || '', hint: '默认 <仓根>\\自我复盘；改完重启整壳，文档面板与「库」都跟着走' }
         ]
       }
     ]
@@ -253,7 +286,7 @@ module.exports = function createSceneConfig(ctx) {
       if (v === undefined) out.unset = true;   // 界面上可以提示「还没配过，保存就建」
       return out;
     });
-    return { ok: true, kind: 'edit', title: it.title, desc: it.desc || '', file: it.file, danger: !!it.danger, fields, missing: !r.ok && !!r.missing };
+    return { ok: true, kind: 'edit', title: it.title, desc: it.desc || '', file: it.file, danger: !!it.danger, dyn: it.dyn || '', fields, missing: !r.ok && !!r.missing };
   }
 
   function saveItem(sceneId, key, patch) {
@@ -266,28 +299,94 @@ module.exports = function createSceneConfig(ctx) {
     const fields = fieldsOf(it);
     const allowed = fields.map((f) => f.p);
     const p = patch && typeof patch === 'object' ? patch : {};
-    // 只认表里列过的字段；类型按表里声明的收一下，收不住就报错，不做静默兜底
+    const touched = [];
+    // 只认表里列过的字段；类型按表里声明的收，收不住直接报错（⛔ 不再静默夹到边界）
     for (const k of Object.keys(p)) {
       if (!allowed.includes(k)) continue;
       const f = fields.find((x) => x.p === k);
       let v = p[k];
-      if (f.t === 'bool') v = !!v;
-      else if (f.t === 'num') {
+      if (f.t === 'bool') {
+        v = !!v;
+      } else if (f.t === 'num') {
+        if (v === '' || v === null || v === undefined) return { ok: false, error: '「' + f.label + '」不能为空' };
         v = Number(v);
         if (!Number.isFinite(v)) return { ok: false, error: '「' + f.label + '」不是数字' };
-        if (f.min != null && v < f.min) v = f.min;
-        if (f.max != null && v > f.max) v = f.max;
-      } else v = String(v == null ? '' : v);
+        if (f.min != null && v < f.min) return { ok: false, error: '「' + f.label + '」不能小于 ' + f.min + '（现在是 ' + v + '）' };
+        if (f.max != null && v > f.max) return { ok: false, error: '「' + f.label + '」不能大于 ' + f.max + '（现在是 ' + v + '）' };
+      } else if (f.t === 'select') {
+        const opts = f.options || [];
+        if (!opts.some((o) => String(o.v) === String(v))) {
+          return { ok: false, error: '「' + f.label + '」只能是 ' + opts.map((o) => o.v).join(' / ') + '（收到 ' + String(v) + '）' };
+        }
+        v = String(v);
+      } else if (f.t === 'path') {
+        v = String(v == null ? '' : v).trim();
+        if (!v) return { ok: false, error: '「' + f.label + '」不能为空' };
+        if (!path.isAbsolute(v)) return { ok: false, error: '「' + f.label + '」要写绝对路径：' + v };
+        if (path.dirname(v) === v) return { ok: false, error: '「' + f.label + '」不能是盘符根目录：' + v };
+      } else {
+        v = String(v == null ? '' : v);
+      }
       setPath(data, k, v);
+      touched.push(k);
     }
-    try {
-      fs.mkdirSync(path.dirname(it.file), { recursive: true });
-      fs.writeFileSync(it.file, JSON.stringify(data, null, 2) + '\n', 'utf8');
-      return { ok: true, file: it.file };
-    } catch (e) {
-      return { ok: false, error: '写不进去：' + String((e && e.message) || e) };
-    }
+    if (!touched.length) return { ok: false, error: '这次没有可保存的字段（表里没列这个键）' };
+    return writeJson(it.file, data, touched);
   }
 
-  return { scenes: () => Object.keys(SPECS), list: itemsFor, read: readItem, save: saveItem };
+  // 统一落盘：CRLF + 原子写 + .bak；allowPaths 声明「只许动这几个路径」。
+  // 机器配置.json 有 40+ 处读写点，只有把「允许动的字段」写死在这里，面板才不会顺手洗掉装机参数。
+  function writeJson(file, data, allowPaths) {
+    const text = JSON.stringify(data, null, 2).replace(/\r?\n/g, '\r\n') + '\r\n';
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+    } catch (e) {
+      return { ok: false, error: '建不了目录：' + String((e && e.message) || e) };
+    }
+    const w = db.write(file, text, { allowPaths: allowPaths });
+    if (!w.ok) return { ok: false, error: '没写成：' + w.err };
+    return { ok: true, file: file, changed: allowPaths, backup: w.backup || '' };
+  }
+
+  // 定时任务的增删（2026-12-01）：字段是按现有 tasks 现算的，原来只能改不能加 ——
+  // 想新增一条「每天 9 点提醒」，只能自己打开 pet\定时.json 手写。这里补两刀，落盘同样走数据层。
+  const PET_TIMER_FILE = path.join(ctx.dataDir, 'pet', '定时.json');
+
+  function addTimer(input) {
+    const t = input || {};
+    const time = String(t.time || '').trim();
+    const text = String(t.text || '').trim();
+    const title = String(t.title || '').trim() || text.slice(0, 12);
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { ok: false, error: '时间要写成 HH:MM（24 小时制），收到 ' + time };
+    if (!text) return { ok: false, error: '得写清到点让它干什么' };
+    const r = readJsonFile(PET_TIMER_FILE);
+    if (!r.ok && !r.missing) return { ok: false, error: '读不动 ' + PET_TIMER_FILE + '：' + r.error };
+    const data = r.ok ? r.data : { tasks: [] };
+    if (!Array.isArray(data.tasks)) data.tasks = [];
+    data.tasks.push({
+      id: 'custom-' + Date.now().toString(36),
+      title: title,
+      time: time,
+      text: text,
+      enabled: true
+    });
+    const w = writeJson(PET_TIMER_FILE, data, ['tasks']);
+    return w.ok ? { ok: true, count: data.tasks.length } : w;
+  }
+
+  function removeTimer(index) {
+    const i = Number(index);
+    if (!Number.isInteger(i) || i < 0) return { ok: false, error: '第几条要从 0 开始给' };
+    const r = readJsonFile(PET_TIMER_FILE);
+    if (!r.ok) return { ok: false, error: '读不到 ' + PET_TIMER_FILE + '：' + r.error };
+    const data = r.data || {};
+    const tasks = Array.isArray(data.tasks) ? data.tasks : [];
+    if (i >= tasks.length) return { ok: false, error: '只有 ' + tasks.length + ' 条任务，没有第 ' + (i + 1) + ' 条' };
+    const gone = tasks[i];
+    data.tasks = tasks.slice(0, i).concat(tasks.slice(i + 1));
+    const w = writeJson(PET_TIMER_FILE, data, ['tasks']);
+    return w.ok ? { ok: true, removed: String((gone && (gone.title || gone.id)) || '') } : w;
+  }
+
+  return { scenes: () => Object.keys(SPECS), list: itemsFor, read: readItem, save: saveItem, addTimer: addTimer, removeTimer: removeTimer };
 };

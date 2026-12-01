@@ -196,6 +196,17 @@ module.exports = function register(ctx) {
       return r;
     } catch (err) { warnOnce('scene-cfg-save', err); return { ok: false, error: String((err && err.message) || err) }; }
   });
+  // 定时任务增删（2026-12-01）：只放行 pet 场景的 timers 这一项，
+  // 别的场景/别项一律拒 —— 这是个写数组的口子，不能让它变成通用后门。
+  ipcMain.handle('scene:cfg:task', (e, sceneId, key, action, payload) => {
+    try {
+      const sid = String(sceneId || ''), k = String(key || ''), act = String(action || '');
+      if (sid !== 'pet' || k !== 'timers') return { ok: false, error: '这个口子只给 pet 的 timers 用' };
+      if (act === 'add') return sceneCfgSvc.addTimer(payload || {});
+      if (act === 'del') return sceneCfgSvc.removeTimer(payload && payload.index);
+      return { ok: false, error: '不认识的动作：' + act };
+    } catch (err) { warnOnce('scene-cfg-task', err); return { ok: false, error: String((err && err.message) || err) }; }
+  });
   ipcMain.handle('scene:abil:list', (e, sceneId) => {
     try {
       const s = sceneAbilSvc.list(String(sceneId || ''));
