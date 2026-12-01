@@ -14,29 +14,21 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseProfile, pluginPaths, patchText as readPatch, appendPatchBlock, removePatchBlock, copyPluginDir, installedState } from './plugin-common.mjs'
 
 const __HERE = path.dirname(fileURLToPath(import.meta.url))
 const DSH_HOME = process.env.DSH_HOME || process.env.DSH_CUSTOMER_HOME || path.join(__HERE, '..', '引擎数据', '.dsh')
 const SRC = path.join(__HERE, '..', '插件', '回信路由')
+const argv = process.argv.slice(2)
 // 装到哪个 profile：默认 web（npm 引擎那套）；fork 引擎的定制 profile 是 workbench（--profile workbench）
-const PROFILE_NAME = (() => {
-  const a = process.argv.slice(2), i = a.indexOf('--profile')
-  return String((i >= 0 ? a[i + 1] : '') || process.env.DSH_PROFILE || 'web')
-})()
-const PROFILE = path.join(DSH_HOME, 'profiles', PROFILE_NAME)
-const DEST = path.join(PROFILE, 'node_modules', 'dsh-reply-router')
-const PATCH = path.join(PROFILE, 'cordis.patch.yml')
-const LOG = path.join(DSH_HOME, 'logs', 'reply-router.jsonl')
+const PROFILE_NAME = parseProfile(argv, 'web')
 const MARK = 'dsh-reply-router'
 const ID = 'reply-router'
+const { PROFILE, DEST, PATCH } = pluginPaths({ dshHome: DSH_HOME, profileName: PROFILE_NAME, mark: MARK })
+const LOG = path.join(DSH_HOME, 'logs', 'reply-router.jsonl')
 
-const argv = process.argv.slice(2)
 const modeArg = argv.includes('--mode') ? argv[argv.indexOf('--mode') + 1] : ''
 const on = (f) => argv.includes(f)
-
-function patchText() {
-  return fs.existsSync(PATCH) ? fs.readFileSync(PATCH, 'utf8') : ''
-}
 
 function logSummary() {
   const out = { lines: 0, kinds: {}, errors: 0, last: null }
@@ -57,9 +49,8 @@ function logSummary() {
 }
 
 function statusInfo() {
-  const installed = fs.existsSync(path.join(DEST, 'index.js'))
-  const text = patchText()
-  const registered = text.includes('name: "' + MARK + '"')
+  const { installed, registered } = installedState(DEST, PATCH, MARK)
+  const text = readPatch(PATCH)
   const m = (text.match(new RegExp('name: "' + MARK + '"[\\s\\S]*?mode: (\\w+)')) || [])[1] || ''
   return {
     at: Date.now(),
@@ -92,13 +83,12 @@ function status() {
 }
 
 function ensurePatch(m) {
-  let text = patchText()
+  const text = readPatch(PATCH)
   if (text.includes('name: "' + MARK + '"')) {
-    text = text.replace(new RegExp('(name: "' + MARK + '"[\\s\\S]*?mode: )\\w+'), '$1' + m)
-    fs.writeFileSync(PATCH, text, 'utf8')
+    fs.writeFileSync(PATCH, text.replace(new RegExp('(name: "' + MARK + '"[\\s\\S]*?mode: )\\w+'), '$1' + m), 'utf8')
     return
   }
-  const block = [
+  appendPatchBlock(PATCH, [
     '',
     '# ---- 2026-11-24 回信路由：面板来的消息只能在面板回，通道工具只放行通道来源（工具\\reply-route.mjs 装）----',
     '- insert:',
@@ -107,32 +97,13 @@ function ensurePatch(m) {
     '      config:',
     '        mode: ' + m,
     '',
-  ].join('\n')
-  fs.writeFileSync(PATCH, text.replace(/\s*$/u, '\n') + block, 'utf8')
-}
-
-function removePatch() {
-  const text = patchText()
-  if (!text.includes('name: "' + MARK + '"')) return false
-  const next = text.replace(/\n# ---- 2026-11-24 回信路由[^\n]*\n- insert:\n    - id: reply-router\n      name: "dsh-reply-router"\n      config:\n        mode: \w+\n?/u, '\n')
-  fs.writeFileSync(PATCH, next, 'utf8')
-  return true
-}
-
-function copyPlugin() {
-  if (!fs.existsSync(path.join(SRC, 'index.js'))) throw new Error('插件源不存在：' + SRC)
-  fs.rmSync(DEST, { recursive: true, force: true })
-  fs.mkdirSync(DEST, { recursive: true })
-  for (const f of fs.readdirSync(SRC)) {
-    if (f === 'selfcheck.mjs') continue
-    fs.copyFileSync(path.join(SRC, f), path.join(DEST, f))
-  }
+  ].join('\n'))
 }
 
 if (on('--check') || !argv.length) process.exit(status() ? 0 : 1)
 
 if (on('--off')) {
-  const removed = removePatch()
+  const removed = removePatchBlock(PATCH, MARK)
   console.log(removed ? '✓ 已从 patch 摘除（重启整壳后不再加载；插件文件保留）' : '· patch 里本来就没有 ' + MARK)
   process.exit(0)
 }
@@ -142,7 +113,7 @@ if (on('--mode')) {
     console.error('✗ --mode 只认 shadow / enforce')
     process.exit(2)
   }
-  if (!patchText().includes('name: "' + MARK + '"')) {
+  if (!readPatch(PATCH).includes('name: "' + MARK + '"')) {
     console.error('✗ 还没装（先 --apply）')
     process.exit(2)
   }
@@ -153,7 +124,7 @@ if (on('--mode')) {
 
 if (on('--apply')) {
   try {
-    copyPlugin()
+    copyPluginDir(SRC, DEST)
     ensurePatch(modeArg === 'shadow' ? 'shadow' : 'enforce')
     console.log('✓ 已装：' + DEST)
     console.log('✓ 已登记 cordis.patch.yml（mode=' + (modeArg === 'shadow' ? 'shadow' : 'enforce') + '）')

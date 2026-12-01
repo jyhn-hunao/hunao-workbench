@@ -752,7 +752,7 @@ const AUTO_DIRS = [path.join(ROOT, '工具'), path.join(SHELL, 'scripts')];
 const ADOPT_FILE = path.join(CFG_DIR, '功能台自动.json');
 // 内部模块 / 已有面板入口 / 后台定时活：不登记也不算漏，未登记清单里标出来，不催人收进
 const INTERNAL = [
-  'machine-config.mjs', 'engine-token.mjs', 'dispatch-common.mjs', '_shared-scene-memory.mjs', 'handoff-gate.mjs',
+  'machine-config.mjs', 'engine-token.mjs', 'dispatch-common.mjs', 'plugin-common.mjs', '_shared-scene-memory.mjs', 'handoff-gate.mjs',
   'dispatch.mjs', 'receipt.mjs', 'wait-receipt.mjs', 'watchdog.mjs', 'handoff-switch-session.mjs',
   'sync-bridge-route.mjs', 'message-flow.mjs', 'auto-memory-organize.mjs',
   // 壳维护 / 面板按钮 / 调试用：入口在顶栏或场景里，不重复占功能台
