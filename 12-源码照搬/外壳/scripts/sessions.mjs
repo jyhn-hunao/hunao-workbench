@@ -19,16 +19,16 @@ import { fileURLToPath } from 'node:url';
 //   ⇒ CTX 永远是空 Map、所有会话压力恒为 '?'。顶层导入一次，别再依赖块内局部导入。
 import { execFileSync } from 'node:child_process';
 // 2026-11-12：轮换后的开场消息不再固定等 10 秒 —— 用 transcript 判「轮次真的开始了」再取消。
-//   多帧 zstd 的解法只在 工具\派发-公共.mjs 一处，别在这里另抄一份（会漂移）。
-import { unzstdAll } from '../../工具/派发-公共.mjs';
-// 2026-11-13：端口真源收敛到 工具\环境.mjs（env > 机器配置 > 默认），本文件不再写字面量端口。
-import { port } from '../../工具/环境.mjs';
-import { engineTokens } from '../../工具/引擎token.mjs';
+//   多帧 zstd 的解法只在 工具\dispatch-common.mjs 一处，别在这里另抄一份（会漂移）。
+import { unzstdAll } from '../../工具/dispatch-common.mjs';
+// 2026-11-13：端口真源收敛到 工具\machine-config.mjs（env > 机器配置 > 默认），本文件不再写字面量端口。
+import { port } from '../../工具/machine-config.mjs';
+import { engineTokens } from '../../工具/engine-token.mjs';
 // 2026-11-20：交接判定收敛到唯一实现（§〇 + 面板交接任一；收据优先，不再靠墙钟猜）
-import { RECEIPT_FLAG, evaluateHandoff } from '../../工具/交接闸门.mjs';
+import { RECEIPT_FLAG, evaluateHandoff } from '../../工具/handoff-gate.mjs';
 // 2026-11-30：一个 agent 一条主会话 —— 换绑必须整台工作台一次改完（所有面板 + 定位卡 + 身份索引 + 当前场景）。
 //   只改被点的那一个面板，其余场景会继续指向已归档的旧会话（切过去就是空白页）。
-import { rebind as rebindMainSession } from './主会话绑.mjs';
+import { rebind as rebindMainSession } from './main-session-bind.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PROJECT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -128,7 +128,7 @@ function memSeedBlock(sceneName, panelId) {
     { tag: '人格口径', text: personaBlock(sceneName), cut: '' },
     { tag: '本面板交接', file: path.join(mdir, '面板交接', String(panelId || '') + '.md'), cut: '' },
     { tag: '场景 §〇', file: path.join(mdir, '场景私有记忆.md'), cut: '## 核心职责', keepTail: true },
-    // 近期记忆：人格场景由 工具\人格记忆.mjs 重建，其余场景由 工具\近期记忆.mjs 重建；
+    // 近期记忆：人格场景由 工具\persona-memory.mjs 重建，其余场景由 工具\recent-memory.mjs 重建；
     // 人格场景文件里还有「长期的事 / 聊过什么」，开场只取「答应没办」，别每轮重复注入历史。
     // 没有这个文件就跳过（不至于把开场弄挂）
     { tag: '近期记忆', file: path.join(mdir, '_近期.md'), cut: '', keepFrom: String(sceneName || '') === '胡闹的大肥鱼' ? '## 答应没办' : '' },
@@ -344,8 +344,8 @@ for (const sc of scenarios) {
       // 解绑状态：场景里没写任何钉会话信息 → 面板自由选会话，这是**合法**状态，不算错 ✗
       verdict = '○ 未绑定（面板自由选会话，不会被自动切换）';
     } else if (wantId === '__待填__') {
-      // 客户包首次安装：会话还没建，id 先用占位符，等 建会话.mjs 回填
-      verdict = '○ 待建会话（装好后先跑 建会话.mjs 回填）';
+      // 客户包首次安装：会话还没建，id 先用占位符，等 create-session.mjs 回填
+      verdict = '○ 待建会话（装好后先跑 create-session.mjs 回填）';
     } else if (wantId) {
       // 有 id = 能做身份校验：id 必须真实存在，且与写的标题一致（否则说明场景写错了人）
       if (!idHit) {
@@ -430,13 +430,13 @@ if (rotating && !STRAY) {
   const dry = argv.includes('--dry');
   const force = argv.includes('--force');
   const seedIt = argv.includes('--seed');   // 默认不写开场消息：交接由「记忆回响」插件每轮注入（--seed 恢复旧行为）
-  // 2026-11-12：--defer-archive ⇒ 本次**不**改名/归档旧会话，交给上层（换会话.mjs）在
+  // 2026-11-12：--defer-archive ⇒ 本次**不**改名/归档旧会话，交给上层（switch-session.mjs）在
   //   「json + 定位卡 + 名册」全部回写成功之后再归档。这是把归档从流程中段挪到最后一步的开关：
   //   旧顺序（先归档 → 再回写）一旦回写失败，面板就指着一条已归档的会话，打开是空白。
   const deferArchive = argv.includes('--defer-archive');
   const valOf = (k) => { const i = argv.indexOf(k); return i > -1 ? String(argv[i + 1] || '') : ''; };
   const handoff = valOf('--handoff');
-  // 2026-11-20：上层（换会话.mjs）刚写完交接时带收据；有收据就按"本次刚写"判定，不看墙钟。
+  // 2026-11-20：上层（switch-session.mjs）刚写完交接时带收据；有收据就按"本次刚写"判定，不看墙钟。
   const handoffReceipt = argv.includes(RECEIPT_FLAG);
   const scenOverride = valOf('--scenario');
   const adopt = valOf('--adopt');   // 用"工作台自己建的"会话来顶替（绕过 GUI 用 RPC 建的会话会掉进「未分组」）
@@ -480,8 +480,8 @@ if (rotating && !STRAY) {
     else if (!title) die('面板没写 sessionTitle —— 轮换靠标题认人，先把标题补上');
     else {
       // ② 交接闸门
-      // 2026-11-20：判定统一走 工具\交接闸门.mjs（唯一实现），不再在这里另写一份 §〇/面板交接的口径。
-      //   生产方（交接并换会话.mjs）刚写完会带 --handoff-fresh 收据；有收据就不看墙钟。
+      // 2026-11-20：判定统一走 工具\handoff-gate.mjs（唯一实现），不再在这里另写一份 §〇/面板交接的口径。
+      //   生产方（handoff-switch-session.mjs）刚写完会带 --handoff-fresh 收据；有收据就不看墙钟。
       say('\n交接闸门（硬规矩：交接没写完不许轮换）');
       if (handoff) {
         const sceneNm = String((hit.sc && (hit.sc.name || hit.sc.id)) || '');
@@ -504,7 +504,7 @@ if (rotating && !STRAY) {
       say('\n计划：');
       say('  1) 在 ' + cwd + ' 新建会话，改名为「' + title + '」（与旧会话同名，界面/定位卡/索引都不用改）');
       say('  2) 旧会话 ' + oldId + ' 改名为「' + archTitle + '」（= 归档，数据零删除）');
-      if (deferArchive) say('  2b) --defer-archive：本步本次**不做**；上层（换会话.mjs）在 json/定位卡/名册都写成功后，才单独调 归档会话.mjs');
+      if (deferArchive) say('  2b) --defer-archive：本步本次**不做**；上层（switch-session.mjs）在 json/定位卡/名册都写成功后，才单独调 archive-session.mjs');
       say('  3) 回写 ' + path.relative(root, hit.sc.__path) + ' 里面板 ' + hit.p.id + ' 的 sessionId');
       say('  · 交接：默认不写开场消息，由「记忆回响」插件每轮 pre-step 注入（需插件已装 + 整壳已重启；--seed 可回退）');
       say('  4) 自动跑 --check 验收' + (scenOverride ? '（用了 --scenario，跳过）' : ''));
@@ -513,7 +513,7 @@ if (rotating && !STRAY) {
       else {
         // ③ token → cookie
         const LOG = process.env.DSH_LOG || path.join(root, 'server.log');
-        // 端口真源：唯一实现在 工具\环境.mjs（env > 机器配置 > 默认），脚本里不再写字面量（2026-11-13）
+        // 端口真源：唯一实现在 工具\machine-config.mjs（env > 机器配置 > 默认），脚本里不再写字面量（2026-11-13）
         const BASE = process.env.DSH_GUI_BASE || process.env.DSH_WEB_URL || ('http://127.0.0.1:' + port('dsh'));
         // token 正则跟随 BASE 的端口（原来写死 3080：引擎默认跑 3083 时取不到 token）
         const PORT = (() => { try { return new URL(BASE).port || '80'; } catch (e) { return ''; } })();
@@ -582,7 +582,7 @@ if (rotating && !STRAY) {
               const archOk = arc.status === 200 && (((readJson(path.join(DSH_HOME, 'storages', 'workspace.json')) || {}).global || {}).archivedSessionIds || []).includes(oldId);
               say('  ' + (archOk ? '✓' : '⚠ HTTP ' + arc.status) + (archOk
                 ? ' 旧会话已真归档（侧边栏里不再显示；工作台设置页「取消归档」可恢复）'
-                : ' 归档没成 ⇒ 旧会话还会留在侧边栏里；补一次：node scripts\\归档会话.mjs ' + oldId + ' --go'));
+                : ' 归档没成 ⇒ 旧会话还会留在侧边栏里；补一次：node scripts\\archive-session.mjs ' + oldId + ' --go'));
               }
               // ④ （仅 --seed）塞一条开场消息再打断：空会话不会出现在侧边栏（2026-09-21 实测）；
               //    默认不写 —— 交接由「记忆回响」插件每轮 pre-step 注入，面板切会话走直连通道，不靠侧栏行。
@@ -668,7 +668,7 @@ if (rotating && !STRAY) {
                   }
                 }
                 if (ok) {
-                  // 机器可读行：上层（换会话.mjs）据此回写定位卡 + 最后归档旧会话，别靠人去读中文输出。
+                  // 机器可读行：上层（switch-session.mjs）据此回写定位卡 + 最后归档旧会话，别靠人去读中文输出。
                   console.log('NEWID: ' + newId);
                   console.log('OLDID: ' + oldId);
                   say('\n✓ 轮换完成。在 GUI 里刷新该面板（或点 ⟳）即接上新会话。');
@@ -861,7 +861,7 @@ if (rotating && STRAY) {
       if (dry) say('\n--dry：以上都没执行。去掉 --dry 即真做。');
       else {
         const LOG = path.join(root, 'server.log');
-        const BASE = process.env.DSH_GUI_BASE || process.env.DSH_WEB_URL || ('http://127.0.0.1:' + port('dsh'));   // 端口真源见 工具\环境.mjs
+        const BASE = process.env.DSH_GUI_BASE || process.env.DSH_WEB_URL || ('http://127.0.0.1:' + port('dsh'));   // 端口真源见 工具\machine-config.mjs
         // token 正则跟随 BASE 的端口（原来写死 3080：引擎默认跑 3083 时取不到 token）
         const PORT = (() => { try { return new URL(BASE).port || '80'; } catch (e) { return ''; } })();
         const toks = engineTokens(LOG, PORT);

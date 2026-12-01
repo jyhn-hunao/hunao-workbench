@@ -1,6 +1,6 @@
 // 自动开口 —— DSH 引擎插件：她自己想说话时，往 agent 的 inbox 排一条「不是人说的」消息（2026-11-27）
 //
-// 为什么重做（2026-11-27）：旧做法是壳里 spawn `工具\开口.mjs`，走 HTTP `promptSession` 往独白会话
+// 为什么重做（2026-11-27）：旧做法是壳里 spawn `工具\speak.mjs`，走 HTTP `promptSession` 往独白会话
 //   发一条 prompt 等她回。那条消息的 source.kind = 'user' —— 在引擎眼里就是「人说的话」：
 //     · 会话历史被污染成「用户让 AI 说一句」（独白会话 152 条 user/message 全是这种）
 //     · 抢的是人类输入通道的语义（人类说话时自动工作该让行，伪造的不会让）
@@ -17,8 +17,8 @@
 //
 // 分工（引擎为基础、外壳为定制层）：
 //   插件：攒劲儿判定 → 排消息 → 抓产出 → 归档 + 写 outbox（纯引擎机制，不碰外部通道）
-//   外壳：轮询 outbox → 工具\通道发送.mjs 投递 → 失败记未送出（`main.js` 的 deliverSpeakOutbox）
-//   工具：`开口.mjs` 只剩 查 / 手动开口 / 充值 / 清
+//   外壳：轮询 outbox → 工具\channel-send.mjs 投递 → 失败记未送出（`main.js` 的 deliverSpeakOutbox）
+//   工具：`speak.mjs` 只剩 查 / 手动开口 / 充值 / 清
 //
 // 数据（单一真源都在 外壳\data\pet\）：
 //   设置.json    speak 段：on / delivery / wakeFrom / wakeTo / growPerHour / speakMin / speakCost / maxPerHour / minGapMin
@@ -225,7 +225,7 @@ function decayOf() {
   if (DECAY_TRIED) return DECAY_CORE
   DECAY_TRIED = true
   try {
-    DECAY_CORE = createRequire(import.meta.url)(path.join(shellData(), '..', '记忆代谢.js'))
+    DECAY_CORE = createRequire(import.meta.url)(path.join(shellData(), '..', 'memory-metabolism.js'))
   } catch { DECAY_CORE = null }
   return DECAY_CORE
 }
@@ -594,5 +594,5 @@ export function apply(ctx) {
   note(ctx, { level: 'info', kind: 'mounted', why: '自动开口已挂载（引擎侧，source.kind=self-talk）' })
 }
 
-/** 自检用：不经过引擎，直接验证判定与文案（自检.mjs 只读这些） */
+/** 自检用：不经过引擎，直接验证判定与文案（selfcheck.mjs 只读这些） */
 export const _test = { DEFAULTS, speakCfg, readEnergy, tickEnergy, spendEnergy, isAwake, canSpeak, collectMaterial, renderPrompt, blocksText }

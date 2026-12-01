@@ -46,10 +46,10 @@ DSH 是 Cordis 微内核：**没有特权核心，一切皆插件**（模型适�
 | 工作台现状 | fork 后落法 |
 |---|---|
 | `scenarios/*.json`（id/panels/sessionId） | 每场景一个 `agent-preset`，plugins=能力清单 |
-| `场景能力.js` 的 `MECHANISMS` 文字清单 | 删除，能力=preset 的 plugins（代码即清单） |
+| `scene-capability.js` 的 `MECHANISMS` 文字清单 | 删除，能力=preset 的 plugins（代码即清单） |
 | 人格卡 `pet/设置.json` persona 文本 | 人格场景 preset 挂 `dsh-persona` row（prefix=人格真源）+ 加载期守卫禁其它场景挂 persona |
 | 记忆回响插件（`agent/pre-step` 注入） | `systemPrompt.context()`（动态 context，cache-safe，scoped） |
-| `派发.mjs --to` 跨场景派活 | `agent-team` 任务 DAG + subagent（`dsh-base` 现成） |
+| `dispatch.mjs --to` 跨场景派活 | `agent-team` 任务 DAG + subagent（`dsh-base` 现成） |
 | 派发回执（手干完回大脑） | agent-team task `completed` + `send_message` 回报 |
 | 人拍板（exit 3 等人点头） | `approval/request`（ask→未授予则 deny） |
 | 社交通道（QQ/微信/飞书） | 通道 adapter plugin（工作台自写，挂社交场景 preset） |
@@ -147,7 +147,7 @@ luanyujia-workbench/         # 工作台仓库（外壳侧，基本不动）
 - 先 shadow（只记录不拦截），再 enforce
 
 **期四：派发层（大脑派手）**
-- `派发.mjs` → `agent-team` 任务 DAG（`dsh-base` 现成，开启 Team mode + 定制语义）
+- `dispatch.mjs` → `agent-team` 任务 DAG（`dsh-base` 现成，开启 Team mode + 定制语义）
 - 大脑 createTask，手认领 owner，blockedBy 依赖；派发回执 = task completed
 
 ## 七、关键设计决策（需你拍板）

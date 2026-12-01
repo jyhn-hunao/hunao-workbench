@@ -7,7 +7,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node scripts/测试.mjs",
+    "test": "node scripts/test.mjs",
     "build:dir": "electron-builder --dir --win --x64",
     "build:installer": "electron-builder --win nsis --x64 --publish never"
   },
@@ -22,6 +22,7 @@
     },
     "files": [
       "**/*",
+      "!.idea/**",
       "!captures/**",
       "!data/**",
       "!.engine-staging-*/**",

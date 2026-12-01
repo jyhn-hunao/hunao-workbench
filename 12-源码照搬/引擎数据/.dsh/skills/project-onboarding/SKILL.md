@@ -21,7 +21,7 @@ description: 【场景：程序开发】接入新项目的工作技能：注册�
 ```powershell
 cd <工作台>\12-源码照搬
 $env:DSH_GUI_BASE = 'http://127.0.0.1:3083'      # 端口以 启动.vbs 的 DSH_PORT 为准
-node 外壳\scripts\接入项目.mjs --root "<项目根>" --name "<显示名>"
+node 外壳\scripts\attach-project.mjs --root "<项目根>" --name "<显示名>"
 ```
 
 脚本做三件事，任一失败会直接报错退出（不会留半套）：
@@ -61,15 +61,15 @@ powershell -File ~/.dsh/standards/install/verify.ps1 -Segment project,drift -Pro
    - **数据来源与业务规则**：数据从哪来（表 / 接口 / 文件）、谁维护、哪些字段脏、规则与例外；
    - **接口与契约**：对外接口、字段含义、跨端约定、版本。
 2. `_共享记忆\项目.json` 里该项目的 `memory` 已由脚本指向这个文件；神经元面板据此显示项目。
-3. ⛔ 业务知识**不要**写进 `程序开发\场景私有记忆.md`——那里只放跨项目规矩（`场景记忆.mjs check` 会在出现项目名时告警）。
+3. ⛔ 业务知识**不要**写进 `程序开发\场景私有记忆.md`——那里只放跨项目规矩（`scene-memory.mjs check` 会在出现项目名时告警）。
 4. 场景 §〇：把"接了哪个项目、当前卡在哪、下一步"写进 `程序开发\场景私有记忆.md`。
 
 ## 四、验收（四项全过才算接完）
 
 ```powershell
 node 外壳\scripts\sessions.mjs --check        # 面板 sessionId 命中、标题一致
-node 外壳\scripts\自检.mjs                     # 场景 json 数量与结构
-node 工具\场景记忆.mjs check --场景 程序开发     # 记忆骨架
+node 外壳\scripts\selfcheck.mjs                     # 场景 json 数量与结构
+node 工具\scene-memory.mjs check --场景 程序开发     # 记忆骨架
 ```
 
 - 顶栏 ⟳ 切到「程序开发」，面板 `pinTarget` 应显示该项目；会话仍是同一条主会话，不是新开的项目会话；

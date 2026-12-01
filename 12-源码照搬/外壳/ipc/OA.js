@@ -1,4 +1,4 @@
-// ipc/OA.js —— 由 工具\IPC拆分.mjs 从 main.js 搬出（2026-11-27 · M2 第四刀）
+// ipc/OA.js —— 由 工具\ipc-split.mjs 从 main.js 搬出（2026-11-27 · M2 第四刀）
 //
 // 只负责「把 IPC 通道接到 service 上」；service 实例、常量、日志一律经 ctx 进来，
 // ⛔ 不 require('../main')（会循环），⛔ 不在这里 new 任何 service（退出清理要拿同一个对象）。

@@ -1,6 +1,6 @@
 # 图标库（生成产物，别手改）
 
-本目录下的 `*.svg` 由 `12-源码照搬\外壳\scripts\图标库.mjs` 从 Lucide 官方图标库抓取后写入，
+本目录下的 `*.svg` 由 `12-源码照搬\外壳\scripts\icon-library.mjs` 从 Lucide 官方图标库抓取后写入，
 手改会在下次重跑时被覆盖。改图标请改脚本里的 `SPEC`，再加场景登记（见下）。
 
 - 来源：<https://lucide.dev> · npm 包 `lucide-static@1.72.0`
@@ -10,8 +10,8 @@
 ## 加一个场景图标（四步）
 
 1. 到 <https://lucide.dev/icons> 挑图标，记下英文名（如 `fish`）；
-2. 在 `scripts\图标库.mjs` 的 `SPEC` 里加一条（`name` = 图标名，`note` = 哪个场景用）；
-3. 跑 `node 12-源码照搬\外壳\scripts\图标库.mjs`（只补这一个新文件，不重下已有的）；
+2. 在 `scripts\icon-library.mjs` 的 `SPEC` 里加一条（`name` = 图标名，`note` = 哪个场景用）；
+3. 跑 `node 12-源码照搬\外壳\scripts\icon-library.mjs`（只补这一个新文件，不重下已有的）；
 4. 在 `renderer\scene-icons.js` 的 `MAP` 里登记 `'<场景 id>': '<图标名>'`，
    然后 `node 12-源码照搬\外壳\scripts\check-gui.mjs` 过一遍 —— 会检出「没登记 / 两个场景撞同一个图标 / 文件缺失」。
 
@@ -56,6 +56,6 @@
 | `book-open.svg` | 自我复盘 · 复盘库 |
 | `network.svg` | 程序开发 · 端口 |
 | `git-branch.svg` | 程序开发 · 变更单 |
-| `list-checks.svg` | 总入口 · 派发巡检（弹窗） |
+| `list-checks.svg` | 总入口 · 派发台账（弹窗） |
 | `monitor.svg` | 社交 · SnowLuma 控制台（弹窗） |
 | `plus.svg` | 新对话 · 各场景右侧功能条（新建主会话） |

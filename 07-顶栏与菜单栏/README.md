@@ -6,8 +6,8 @@
 >
 > | 文件 | 摘自 | 管什么 | 改完怎么生效 |
 > |---|---|---|---|
-> | [1-建标签（外壳侧）.js](1-建标签（外壳侧）.js) | `renderer.js` | 建 DOM、钉会话、图标、⧉ 新窗口打开 | ⚠ **必须重启 GUI** |
-> | [2-标签交互（热更新侧）.js](2-标签交互（热更新侧）.js) | `renderers.js` | 拖拽换位、未激活收成图标、固定组 | ⟳ 热加载即可 |
+> | [1-create-tab-shell.js](1-create-tab-shell.js) | `renderer.js` | 建 DOM、钉会话、图标、⧉ 新窗口打开 | ⚠ **必须重启 GUI** |
+> | [2-tab-interaction-hot-reload.js](2-tab-interaction-hot-reload.js) | `renderers.js` | 拖拽换位、未激活收成图标、固定组 | ⟳ 热加载即可 |
 > | [tabbar.css](tabbar.css) | `styles.css` | 标签本体 / 激活态 / 收起态 / 拖拽态 | ⟳ 热加载 |
 
 > 为什么刻意分成两侧：**外壳侧改一次要重启**（体验差），所以把"手感类"的东西（拖拽、收起、动画）全放到

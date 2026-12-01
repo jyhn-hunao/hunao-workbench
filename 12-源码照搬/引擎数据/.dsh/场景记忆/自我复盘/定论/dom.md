@@ -3,7 +3,7 @@ kind: 定论
 topic: dom
 date: 2026-11-13
 status: confirmed
-generated_by: 工具/场景记忆.mjs 沉淀
+generated_by: 工具/scene-memory.mjs 沉淀
 tags:
   - 定论
   - dom

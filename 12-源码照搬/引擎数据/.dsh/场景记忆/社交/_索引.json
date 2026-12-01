@@ -9,14 +9,14 @@
       "kind": "决策",
       "title": "聊天档案删除靠墓碑表，删了不会再被同步灌回",
       "displayTitle": "聊天档案删除靠墓碑表，删了不会再被同步灌回",
-      "summary": "社交档案库.js 加 deleted_ranges（只记时段与原因，不记正文），insertMessage 写库前过 isDeletedAt，同聊天相邻/重叠时",
+      "summary": "social-profile-store.js 加 deleted_ranges（只记时段与原因，不记正文），insertMessage 写库前过 isDeletedAt，同聊天相邻/重叠时",
       "date": "2026-11-30",
       "tags": [
         "决策"
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\外壳\\社交档案库.js::function isDeletedAt(db, chatKey, ts)"
+        "12-源码照搬\\外壳\\social-profile-store.js::function isDeletedAt(db, chatKey, ts)"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -83,7 +83,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\工具\\通道发送.mjs::sendQQ"
+        "12-源码照搬\\工具\\channel-send.mjs::sendQQ"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -120,7 +120,7 @@
       "kind": "坑",
       "title": "开口要靠壳内跑",
       "displayTitle": "开口要靠壳内跑",
-      "summary": "server.log 的 token 已脱敏，外部手跑 开口.mjs 换不到 cookie，只有壳 spawn 的子进程带 DSH_TOKEN",
+      "summary": "server.log 的 token 已脱敏，外部手跑 speak.mjs 换不到 cookie，只有壳 spawn 的子进程带 DSH_TOKEN",
       "date": "2026-11-25",
       "tags": [
         "坑"

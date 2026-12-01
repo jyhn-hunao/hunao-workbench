@@ -531,7 +531,7 @@
     }
 
     // ---------- 标准（只读） ----------
-    // 2026-11-24：分数 / 曲线 / 情绪联动表由 社交状态.js 的 DEFAULT_CONFIG 固定；
+    // 2026-11-24：分数 / 曲线 / 情绪联动表由 social-state.js 的 DEFAULT_CONFIG 固定；
     // 面板只展示标准，不提供输入框；要改标准走代码评审，避免两套口径。
     function renderStandard() {
       var d = state.data;
@@ -601,7 +601,7 @@
       ]));
 
       var foot = section('怎么改这套标准', '面板只读，不提供加减分、曲线、情绪联动表的输入框。');
-      foot.appendChild(mk('div', 'wxs-note', '标准写在「外壳\\社交状态.js」的 DEFAULT_CONFIG；要调整就改代码并跑测试，避免面板、CLI、文件三套口径。'));
+      foot.appendChild(mk('div', 'wxs-note', '标准写在「外壳\\social-state.js」的 DEFAULT_CONFIG；要调整就改代码并跑测试，避免面板、CLI、文件三套口径。'));
       body.appendChild(foot);
     }
     // ---------- 预览 ----------

@@ -15,7 +15,7 @@
 // ⚠ 注册顺序要求：总线必须**最先注册**（cordis.patch.yml 里排最前）。
 //   `agent/pre-step` 是瀑布：先注册的插件包住后面的，处理阶段最后才轮到它 ——
 //   只有最后处理，才收得齐别的插件在 await next() 期间 add 的段。
-//   排序由 工具\上下文总线.mjs --apply 保证（它把本段插在第一个 insert 之前）。
+//   排序由 工具\context-bus.mjs --apply 保证（它把本段插在第一个 insert 之前）。
 //
 // 失败绝不阻断对话：任何异常都退回 next() 的原结果，只记一行日志。
 import fs from 'node:fs'

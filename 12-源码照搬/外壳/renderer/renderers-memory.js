@@ -102,7 +102,7 @@ renderers['mem-review'] = (body, meta, head) => {
    为什么要有这块：memory-recall.jsonl 一行一轮只记 scene/panel/bytes，
    正文刻意不落盘（含人格卡、§〇、项目路径）⇒ 界面上看不出「这块面板到底
    注入了什么、有没有注入」。这里只做展示：台账与 dry-run 预览都来自
-   工具\记忆注入台账.mjs（同一条 IPC），渲染层不拼注入文本 —— 真源是
+   工具\memory-injection-ledger.mjs（同一条 IPC），渲染层不拼注入文本 —— 真源是
    插件\记忆回响\index.js 的 build，改口径只改那一处。
    ══════════════════════════════════════════════════════════════════ */
 
@@ -581,7 +581,7 @@ window.openLifeConfig = function () {
      刷   清醒时段 / 劲儿门槛 / 每小时恢复 / 刷一次扣多少
      评论 总开关 / 每小时 / 每天 / 间隔 / 同视频几天一次
      喊你 刷到喜欢的要不要通知 / 每天最多几次 / 走哪条通道
-   真源 场景记忆\生活\节奏.json；消费方 工具\刷内容.mjs、工具\B站操作.mjs。
+   真源 场景记忆\生活\节奏.json；消费方 工具\refresh-content.mjs、工具\bilibili-ops.mjs。
    每天刷几次 / 深读几条 仍在「生活设置」的内容源里，这里不重复放（避免两处改同一个数）。
    ══════════════════════════════════════════════════════════════════ */
 window.openLifeRhythm = function () {
@@ -763,7 +763,7 @@ window.openLifeRhythm = function () {
   const bSave = el('button', 'cfg-btn is-primary', '保存节奏');
   bSave.type = 'button';
   bSave.addEventListener('click', save);
-  wrap.appendChild(el('div', 'life-foot', '这三个"什么时候"写在同一份 节奏.json：刷内容.mjs 读它判时段与劲儿，B站操作.mjs 读它判额度，刷完一条按它决定喊不喊你。'));
+  wrap.appendChild(el('div', 'life-foot', '这三个"什么时候"写在同一份 节奏.json：refresh-content.mjs 读它判时段与劲儿，bilibili-ops.mjs 读它判额度，刷完一条按它决定喊不喊你。'));
   const foot = el('div', 'cfg-foot');
   foot.appendChild(note);
   foot.appendChild(bSave);
@@ -789,7 +789,7 @@ window.openLifeRhythm = function () {
    社交 · 主动出消息走哪个通道（弹窗，2026-11-25）
    入口：社交场景「通道规矩」卡（type=links，open=openChannelOrder），不常驻面板。
    默认 微信 → QQ → 飞书 → 其它，前一条不通顺位往下。
-   真源 外壳\data\通道优先级.json；探测口径在 工具\通道发送.mjs。
+   真源 外壳\data\通道优先级.json；探测口径在 工具\channel-send.mjs。
    ══════════════════════════════════════════════════════════════════ */
 window.openChannelOrder = function () {
   const api = window.app && window.app.channelPriority;
@@ -938,7 +938,7 @@ window.openChannelOrder = function () {
    场景设置（弹窗，2026-11-25）
    每个场景一张常驻「设置」卡 → 这里。先看目录，点一项进单项：
    能改的给表单，只读的给当前值，已有专用弹窗的（人格与表达 / 生活设置 / 主动出消息）直接开那个。
-   数据来自 外壳\场景配置.js（主进程），渲染侧不读文件、不猜字段。
+   数据来自 外壳\scene-config.js（主进程），渲染侧不读文件、不猜字段。
    ══════════════════════════════════════════════════════════════════ */
 window.__cfgCall = function (name) {
   // 统一入口：'scene-cfg:<场景>[:<项>]' 走场景设置弹窗（带项就直达那一项）；
@@ -1343,7 +1343,7 @@ window.openSceneCfg = function (sceneId, key) {
    为什么有它：场景不是"把活推来推去"的隔断，是能力容器。这个弹窗一次回答两件事——
      ① 这个场景能接什么任务（关键词，跟派发路由同一套口径）
      ② 它现在有哪些功能（面板 / 工具条按钮 / 常用命令），每条都能当场点开
-   数据来自 外壳\场景能力.js（主进程现算），与 工具\场景能力.mjs 查 是同一份算法。
+   数据来自 外壳\scene-capability.js（主进程现算），与 工具\scene-capability.mjs 查 是同一份算法。
    ══════════════════════════════════════════════════════════════════ */
 window.openSceneAbilities = function (sceneId) {
   var api = window.app && window.app.sceneAbil;
@@ -1529,7 +1529,7 @@ window.__cfgOpen = window.__cfgOpen || {};
 /* ══════════════════════════════════════════════════════════════════
    技能进化台（type = "skills-board"，记忆场景右侧抽屉，2026-11-26）
    六个页签：技能 / 建议 / 草稿 / 回测 / 轨迹 / 回收站。左列表右详情，内容铺满。
-   数据与写操作全走 工具\技能进化.mjs（一条 IPC `skills:call`，动作白名单在主进程），
+   数据与写操作全走 工具\skill-evolution.mjs（一条 IPC `skills:call`，动作白名单在主进程），
    渲染层不拼业务逻辑；写操作两步确认，反馈一律顶栏 toast。
    ══════════════════════════════════════════════════════════════════ */
 
@@ -2392,8 +2392,8 @@ renderers['skills-board'] = (body, meta, head) => {
    记忆 · 记忆代谢（type = "mem-decay"，右侧抽屉，2026-11-27）
    为什么要有这块：代谢以前只在命令行里，界面上看不出“哪条快忘了、为什么忘、
    怎么让它别忘”。这里只做展示与三个写动作（改参数 / 想起一次 / 解冻），
-   算法与状态都归 外壳\记忆代谢.js，渲染层不自己算 R —— 面板显示什么，
-   命令行就显示什么（同一份 工具\记忆代谢.mjs 报告）。
+   算法与状态都归 外壳\memory-metabolism.js，渲染层不自己算 R —— 面板显示什么，
+   命令行就显示什么（同一份 工具\memory-metabolism.mjs 报告）。
    ══════════════════════════════════════════════════════════════════ */
 
 renderers['mem-decay'] = (body, meta, head) => {
@@ -2733,7 +2733,7 @@ renderers['mem-decay'] = (body, meta, head) => {
    为什么要有这块：分条记忆（决策/坑/通知）一直只能靠命令行 写/整理 维护，
    界面只有只读的神经元图。这里补「人工纠错 / 软删 / 回收站」——
    按用户偏好「记忆自动采集、人工只做纠错」，不提供手工新增。
-   写操作全部走 工具\场景记忆.mjs（条目/读条目/改/软删/回收站/恢复/清空回收站），
+   写操作全部走 工具\scene-memory.mjs（条目/读条目/改/软删/回收站/恢复/清空回收站），
    渲染层不自己动文件；软删进 回收站\，可恢复，清空才永久删除（两步确认）。
    ══════════════════════════════════════════════════════════════════ */
 

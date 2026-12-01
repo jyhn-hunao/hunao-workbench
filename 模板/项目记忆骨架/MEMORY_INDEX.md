@@ -25,5 +25,5 @@
 ## 检索顺序
 
 1. 本文件 → 类目 `README.md`；
-2. 召回：`node 工具\记忆.mjs recall --project "<项目根>" "<问题>"`；
+2. 召回：`node 工具\memory.mjs recall --project "<项目根>" "<问题>"`；
 3. 命中后只读命中文件；空命中直接读代码，不阻塞、不猜。

@@ -5,5 +5,5 @@
 > 新增：`YYYY/MM/YYYY-MM-DD-动作-对象.sql`；执行状态按 `待执行 → 已执行待复核 → 已完成`。
 
 <!-- AUTO:BEGIN -->
-（工具 `记忆.mjs index` 生成：日期 · 文件 · 标题）
+（工具 `memory.mjs index` 生成：日期 · 文件 · 标题）
 <!-- AUTO:END -->

@@ -5,5 +5,5 @@
 > 规则：**移入不删除**；归档也要在上级 README 更新索引。
 
 <!-- AUTO:BEGIN -->
-（工具 `记忆.mjs index` 生成：日期 · 文件 · 标题）
+（工具 `memory.mjs index` 生成：日期 · 文件 · 标题）
 <!-- AUTO:END -->

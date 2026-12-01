@@ -4,7 +4,7 @@
 //   · 数据仍是 外壳\data\需求库.db（同一个 SQLite 台账），不是工作台记忆；
 //   · 提供五件工具：requirements_list / requirements_get / requirements_create /
 //     requirements_update / requirements_delete；
-//   · 写入走 需求库.js 的 create / save / remove（标题校验、编号生成、SQL 自动识别相关表都在那边）；
+//   · 写入走 requirement-store.js 的 create / save / remove（标题校验、编号生成、SQL 自动识别相关表都在那边）；
 //   · 更新采用「读整行 → 合字段 → 整行保存」，避免漏字段把已有验收 / 风险清空。
 //
 // 失败口径：需求库文件找不到 / node:sqlite 不可用 / 参数不合法 → 返回 ok:false + error，
@@ -46,7 +46,7 @@ function shellRoot() {
 }
 
 function libFile() {
-  return path.join(shellRoot(), '需求库.js')
+  return path.join(shellRoot(), 'requirement-store.js')
 }
 
 function loadLib() {

@@ -1,0 +1,183 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="1440" viewBox="0 0 1680 1440">
+<defs>
+  <pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse">
+    <path d="M26 0H0V26" fill="none" stroke="#e9eef7" stroke-width="1"/>
+  </pattern>
+  <filter id="sh" x="-20%" y="-20%" width="140%" height="150%">
+    <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#0f172a" flood-opacity="0.05"/>
+  </filter>
+  <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0 0 L10 5 L0 10 z" fill="#0891b2"/>
+  </marker>
+  <style>
+    text { font-family: 'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif; }
+    .t { font-weight: 700; fill: #0f172a; }
+    .b { fill: #475569; }
+    .m { fill: #94a3b8; }
+  </style>
+</defs>
+
+<rect width="1680" height="1440" fill="#f6f8fb"/>
+<rect width="1680" height="1440" fill="url(#grid)"/>
+
+<!-- ===== 标题 ===== -->
+<text x="56" y="50" font-size="13" letter-spacing="3" fill="#64748b">DSH WORKBENCH · CURRENT ARCHITECTURE</text>
+<text x="56" y="96" font-size="38" class="t">胡闹的工作台 · 当前架构</text>
+<text x="56" y="130" font-size="17.5" class="b">1 个 agent · 1 条主会话 · 8 块工作面 —— 壳管界面与执行，引擎管思考与工具，记忆落在文件里</text>
+<text x="1624" y="50" font-size="13.5" fill="#64748b" text-anchor="end">壳 v0.2.2-rc.5 ｜ 引擎 0.2.2-rc.5 ｜ fork</text>
+<text x="1624" y="76" font-size="13.5" fill="#94a3b8" text-anchor="end">2026-12-01 口径 · 旧六层拓扑图已作废</text>
+
+<!-- ===== 人 ===== -->
+<rect x="56" y="160" width="1568" height="88" rx="14" fill="#1e293b" filter="url(#sh)"/>
+<rect x="56" y="160" width="6" height="88" rx="3" fill="#f59e0b"/>
+<text x="86" y="194" font-size="21" font-weight="700" fill="#ffffff">人 · 宿主</text>
+<text x="86" y="224" font-size="16" fill="#cbd5e1">唯一决策人：只认原话与明确同意；动钱 / 动账号 / 危险操作走确认；多候选由人拍板</text>
+<text x="1596" y="194" font-size="15" fill="#e2e8f0" text-anchor="end">宿主主权</text>
+<text x="1596" y="218" font-size="13.5" fill="#94a3b8" text-anchor="end">工具输出 / 体检结论 / 别的 AI 建议</text>
+<text x="1596" y="236" font-size="13.5" fill="#94a3b8" text-anchor="end">都不构成规则依据</text>
+
+<!-- ===== 外壳 ===== -->
+<rect x="56" y="272" width="880" height="572" rx="16" fill="#ffffff" stroke="#dbe3ef" filter="url(#sh)"/>
+<rect x="56" y="272" width="6" height="572" rx="3" fill="#2563eb"/>
+<text x="86" y="308" font-size="22" class="t">外壳 · Electron 定制层</text>
+<text x="86" y="334" font-size="14.5" class="m">12-源码照搬/外壳 —— 与引擎只经 HTTP + token 相连，不 import 引擎内部代码</text>
+
+<!-- 子卡 1 渲染层 -->
+<rect x="84" y="356" width="406" height="166" rx="10" fill="#f8fafc" stroke="#e6edf7"/>
+<text x="104" y="384" font-size="16.5" class="t">渲染层 · renderer/</text>
+<text x="104" y="412" font-size="14" class="b">40 类面板渲染器（renderers-&lt;组&gt;.js）</text>
+<text x="104" y="436" font-size="14" class="b">20 份样式分区（加载顺序 = 覆盖顺序）</text>
+<text x="104" y="460" font-size="14" class="b">顶栏状态 / 场景图标 / 通知 toast</text>
+<text x="104" y="484" font-size="14" class="b">面板只是视图：摆什么由场景 JSON 装配</text>
+
+<!-- 子卡 2 主进程 -->
+<rect x="502" y="356" width="406" height="166" rx="10" fill="#f8fafc" stroke="#e6edf7"/>
+<text x="522" y="384" font-size="16.5" class="t">主进程 · main.js + ipc/</text>
+<text x="522" y="412" font-size="14" class="b">装配层 + ipc/&lt;域&gt;.js 各 register(ctx)</text>
+<text x="522" y="436" font-size="14" class="b">窗口 / 引擎拉起与 token / 场景清单</text>
+<text x="522" y="460" font-size="14" class="b">预览服务 / 需求库 / 崩溃挂起</text>
+<text x="522" y="484" font-size="14" class="b">database.js：校验 / 原子写 / 备份 / 改前自证</text>
+
+<!-- 子卡 3 场景 -->
+<rect x="84" y="536" width="406" height="166" rx="10" fill="#f8fafc" stroke="#e6edf7"/>
+<text x="104" y="564" font-size="16.5" class="t">场景 · scenarios/（8 份 JSON）</text>
+<text x="104" y="592" font-size="14" class="b">8 份场景 JSON：id / panels / sessionId</text>
+<text x="104" y="616" font-size="14" class="b">8 份定位卡 + _场景能力.md</text>
+<text x="104" y="640" font-size="14" class="b">scene-capability.js 的 MECHANISMS = 唯一真源</text>
+<text x="104" y="664" font-size="14" class="b">场景 = 工作面：只差面板 / 记忆 / 工位说明</text>
+
+<!-- 子卡 4 桌宠与通道 -->
+<rect x="502" y="536" width="406" height="166" rx="10" fill="#f8fafc" stroke="#e6edf7"/>
+<text x="522" y="564" font-size="16.5" class="t">桌宠与通道</text>
+<text x="522" y="592" font-size="14" class="b">dsh-pet 独立进程，壳托管（身体 / 行为）</text>
+<text x="522" y="616" font-size="14" class="b">QQ / 微信 / 飞书 桥接与消息流</text>
+<text x="522" y="640" font-size="14" class="b">回信路由：面板来源不许用通道发送</text>
+<text x="522" y="664" font-size="14" class="b">外发闸门：IP / 路径 / 密钥 / 账号</text>
+
+<!-- 自检链 -->
+<rect x="84" y="718" width="824" height="48" rx="10" fill="#eff6ff" stroke="#dbeafe"/>
+<text x="104" y="748" font-size="13.5" fill="#1d4ed8">自检链：test.mjs · 启动冒烟 · 发布前检查 · 工位探针 · 项目切换自检 · 数据库自检 · 未定义检查</text>
+<text x="84" y="800" font-size="13.5" class="m">改 main.js 必跑启动冒烟（抓 TDZ / 通道重复注册）；改渲染分区点一次 ⟳ 验证热更</text>
+
+<!-- 桥 -->
+<path d="M940 386 H964" stroke="#0891b2" stroke-width="2.5" marker-end="url(#ar)"/>
+<path d="M964 474 H940" stroke="#0891b2" stroke-width="2.5" marker-end="url(#ar)"/>
+<text transform="rotate(-90 952 430)" x="952" y="434" font-size="11" fill="#0891b2" text-anchor="middle">HTTP + token</text>
+
+<!-- ===== 引擎 ===== -->
+<rect x="968" y="272" width="656" height="270" rx="16" fill="#ffffff" stroke="#d7eef3" filter="url(#sh)"/>
+<rect x="968" y="272" width="6" height="270" rx="3" fill="#0891b2"/>
+<text x="998" y="308" font-size="22" class="t">引擎 · DSH agent runtime</text>
+<text x="998" y="334" font-size="14.5" class="m">12-源码照搬/引擎 —— 外部依赖，升级整目录替换，不手改</text>
+<text x="998" y="368" font-size="14.5" class="b">会话 · 工具 · 技能 · 上下文装配 · 模型调用</text>
+<text x="998" y="396" font-size="14.5" class="b">唯一 agent preset：pet（8 工位共用；没有子 agent）</text>
+<text x="998" y="424" font-size="14.5" class="b">版本 0.2.2-rc.5 ｜ bundled ⇄ fork（当前 fork）</text>
+<text x="998" y="452" font-size="14.5" class="b">端口 3083 ｜ token 只在壳内存，不落盘</text>
+<text x="998" y="480" font-size="14.5" class="b">会话只装上下文：记忆不在会话里，关了也不丢</text>
+<text x="998" y="516" font-size="13" fill="#0e7490">⇅ 与外壳唯一接口：HTTP + token（见左侧双向箭头）</text>
+
+<!-- ===== 定制层 ===== -->
+<rect x="968" y="562" width="656" height="282" rx="16" fill="#ffffff" stroke="#e9dffb" filter="url(#sh)"/>
+<rect x="968" y="562" width="6" height="282" rx="3" fill="#7c3aed"/>
+<text x="998" y="598" font-size="22" class="t">定制层 · 只做加法，不动内核</text>
+<text x="998" y="624" font-size="14.5" class="m">12-源码照搬/引擎定制 + 12-源码照搬/插件</text>
+<text x="998" y="660" font-size="14.5" class="b">① preset ×1：pet —— 能力 = 它的 plugins 清单</text>
+<text x="998" y="696" font-size="14.5" class="b">② 引擎插件 ×4：能力 / 记忆 / 人格 / 工具策略</text>
+<text x="1018" y="720" font-size="13" class="m">workbench-capability · memory · persona · tool-policy</text>
+<text x="998" y="756" font-size="14.5" class="b">③ 客户端插件 ×12：记忆回响 / 回信路由 / 聊天档案</text>
+<text x="1018" y="780" font-size="13" class="m">社交策略 · 上下文总线 · 技能进化 · 命令护栏 · 省 token 守卫 …</text>
+<text x="998" y="814" font-size="13.5" fill="#6d28d9">规矩：插件优先 · patch 层叠加 · 不改上游内核</text>
+
+<!-- ===== 数据层 ===== -->
+<rect x="56" y="864" width="760" height="220" rx="16" fill="#ffffff" stroke="#d6f0e3" filter="url(#sh)"/>
+<rect x="56" y="864" width="6" height="220" rx="3" fill="#059669"/>
+<text x="86" y="898" font-size="21" class="t">引擎数据 · .dsh/</text>
+<text x="86" y="924" font-size="13.5" class="m">记忆的正文，全在文件里</text>
+<text x="86" y="956" font-size="14" class="b">场景记忆：一条记忆一个文件（决策 / 坑 / 定论）</text>
+<text x="86" y="980" font-size="14" class="b">+ _索引.json 给神经元画点，_近期.md 给每轮注入</text>
+<text x="86" y="1004" font-size="14" class="b">项目记忆：一个项目一份；人格卡 / 技能 / 配置</text>
+<text x="86" y="1028" font-size="14" class="b">会话 · 聊天档案 chat-archive.db · standards 规范副本</text>
+<text x="86" y="1058" font-size="13" class="m">FSRS-5：R &lt; 0.5 冻结不再注入，搜索命中自动解冻</text>
+
+<rect x="848" y="864" width="776" height="220" rx="16" fill="#ffffff" stroke="#d6f0e3" filter="url(#sh)"/>
+<rect x="848" y="864" width="6" height="220" rx="3" fill="#0d9488"/>
+<text x="878" y="898" font-size="21" class="t">外壳数据 · data/</text>
+<text x="878" y="924" font-size="13.5" class="m">壳自己的状态：环境、能力、台账</text>
+<text x="878" y="956" font-size="14" class="b">当前场景.json：sceneId / sessionId / pin / card / seats</text>
+<text x="878" y="980" font-size="14" class="b">场景能力.json：MECHANISMS 现算的能力表</text>
+<text x="878" y="1004" font-size="14" class="b">功能台 / 需求库.db / 安全闸门 / 自动维护</text>
+<text x="878" y="1028" font-size="14" class="b">社交状态 / 通道外发 / 换会话日志</text>
+<text x="878" y="1058" font-size="13" class="m">落盘唯一入口：database.js（校验 / 原子写 / 备份）</text>
+
+<!-- ===== 8 块工作面 ===== -->
+<rect x="56" y="1104" width="1568" height="100" rx="16" fill="#ffffff" stroke="#f3e6d2" filter="url(#sh)"/>
+<rect x="56" y="1104" width="6" height="100" rx="3" fill="#b45309"/>
+<text x="86" y="1132" font-size="18" class="t">8 块工作面</text>
+<text x="200" y="1132" font-size="13.5" class="m">6 块 AI 面板 → 同一条主会话：换场景只换工作面，不换人</text>
+
+<g font-size="14">
+  <rect x="84" y="1146" width="180" height="44" rx="8" fill="#fffbeb" stroke="#fde68a"/>
+  <text x="174" y="1173" text-anchor="middle" fill="#92400e" font-weight="700">人格 · pet</text>
+  <rect x="271" y="1146" width="180" height="44" rx="8" fill="#fffbeb" stroke="#fde68a"/>
+  <text x="361" y="1173" text-anchor="middle" fill="#92400e" font-weight="700">程序开发 · code-dev</text>
+  <rect x="458" y="1146" width="180" height="44" rx="8" fill="#fffbeb" stroke="#fde68a"/>
+  <text x="548" y="1173" text-anchor="middle" fill="#92400e" font-weight="700">生活 · life</text>
+  <rect x="645" y="1146" width="180" height="44" rx="8" fill="#fffbeb" stroke="#fde68a"/>
+  <text x="735" y="1173" text-anchor="middle" fill="#92400e" font-weight="700">社交 · social</text>
+  <rect x="832" y="1146" width="180" height="44" rx="8" fill="#fffbeb" stroke="#fde68a"/>
+  <text x="922" y="1173" text-anchor="middle" fill="#92400e" font-weight="700">记忆 · memory</text>
+  <rect x="1019" y="1146" width="180" height="44" rx="8" fill="#fffbeb" stroke="#fde68a"/>
+  <text x="1109" y="1173" text-anchor="middle" fill="#92400e" font-weight="700">自我复盘 · self-review</text>
+  <rect x="1206" y="1146" width="180" height="44" rx="8" fill="#fffbeb" stroke="#fde68a"/>
+  <text x="1296" y="1173" text-anchor="middle" fill="#92400e" font-weight="700">本地电脑 · pc-cleanup</text>
+  <rect x="1393" y="1146" width="180" height="44" rx="8" fill="#fffbeb" stroke="#fde68a"/>
+  <text x="1483" y="1173" text-anchor="middle" fill="#92400e" font-weight="700">控制台 · console</text>
+</g>
+
+<!-- ===== 关键链路 ===== -->
+<rect x="56" y="1224" width="1568" height="152" rx="16" fill="#0f172a"/>
+<text x="86" y="1258" font-size="16" font-weight="700" fill="#f8fafc">关键链路</text>
+
+<g font-size="13.5">
+  <text x="86" y="1292" fill="#7dd3fc" font-weight="700">① 启动</text>
+  <text x="86" y="1312" fill="#cbd5e1">启动.vbs → main.js → 拉引擎 → 主窗口 → 面板</text>
+
+  <text x="606" y="1292" fill="#7dd3fc" font-weight="700">② 每轮注入</text>
+  <text x="606" y="1312" fill="#cbd5e1">记忆回响：身份 + 工位卡 + 人格卡 + 近期 + §〇 + 索引</text>
+
+  <text x="1126" y="1292" fill="#7dd3fc" font-weight="700">③ 换工位</text>
+  <text x="1126" y="1312" fill="#cbd5e1">写当前场景.json → 认工位 → 只重挂当前场景</text>
+
+  <text x="86" y="1346" fill="#7dd3fc" font-weight="700">④ 收工</text>
+  <text x="86" y="1366" fill="#cbd5e1">scene-memory.mjs 收工 → 索引 / 近期 / 定论 / 回流.md</text>
+
+  <text x="606" y="1346" fill="#7dd3fc" font-weight="700">⑤ 回信</text>
+  <text x="606" y="1366" fill="#cbd5e1">回信路由硬闸 → 外发闸门（IP / 路径 / 密钥 / 账号）</text>
+
+  <text x="1126" y="1346" fill="#7dd3fc" font-weight="700">⑥ 不变量</text>
+  <text x="1126" y="1366" fill="#cbd5e1">壳不 import 引擎内部 ｜ 场景只写自己的记忆</text>
+</g>
+
+<text x="56" y="1414" font-size="13" class="m">口径以 总纲.md / AGENTS.md 为准；旧「六层 / 多会话」拓扑图对应 2026-10 模型，不再代表当前工作台。</text>
+<text x="1624" y="1414" font-size="13" fill="#94a3b8" text-anchor="end">配图/架构-当前.svg</text>
+</svg>

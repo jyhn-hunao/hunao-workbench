@@ -66,8 +66,8 @@
       "row": 1,
       "w": 7,
       "h": 5,
-      "sessionTitle": "胡闹的大肥鱼-对话-1130-1741",
-      "sessionId": "session-54f80946-92bb-4798-9016-e996a58af942",
+      "sessionTitle": "胡闹的大肥鱼-对话-1201-1442",
+      "sessionId": "session-1297b166-2599-4958-b7b4-02bae782cbea",
       "pinTarget": [
         "记忆"
       ]
@@ -105,7 +105,7 @@
     {
       "id": "mem-decay",
       "title": "记忆代谢",
-      "sub": "会想起，也会遗忘：牢固度低于冻结线就不再主动注入；参数可改 · 条目可查 · 冻结可解（写状态走 工具\\记忆代谢.mjs）",
+      "sub": "会想起，也会遗忘：牢固度低于冻结线就不再主动注入；参数可改 · 条目可查 · 冻结可解（写状态走 工具\\memory-metabolism.mjs）",
       "type": "mem-decay",
       "drawer": "right",
       "width": 720,

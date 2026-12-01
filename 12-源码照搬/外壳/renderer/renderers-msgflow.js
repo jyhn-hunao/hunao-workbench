@@ -11,7 +11,7 @@
 //   虽然桌宠不会通过面板查看消息，但为了让功能看上去是连上的，没有这个场景的面板就会让产品有割裂」。
 //   ⇒ 通道（协议端 / dsh-im 凭据）归别人，**看得见**归工作台：这一格只做「消息流 + 通道亮没亮」。
 //
-// 数据：window.app.social.flow({ sessionId, sessionTitle, limit }) → 外壳\社交.js
+// 数据：window.app.social.flow({ sessionId, sessionTitle, limit }) → 外壳\social.js
 //   · messages：role 'them' = 对面（IM 通道投进来的也是它），'her' = 她；
 //   · channels：ok = 真在听；warn = 装了没通；off = 没有 —— ⛔ 不许把 warn 画成绿。
 // 规矩：只读轮询（4 s）；样式全走 styles.css 的 .mf-* 组件类 + 设计令牌（不内联写死颜色）；

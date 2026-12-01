@@ -1,6 +1,6 @@
 {
   // 工作台默认（2026-11-27）：dsh-pet 独立模式的用户配置模板。
-  // 只在 <DSH_HOME>\dsh-pet\main-config.jsonc 不存在时由 外壳\桌宠进程.js 播种；
+  // 只在 <DSH_HOME>\dsh-pet\main-config.jsonc 不存在时由 外壳\pet-process.js 播种；
   // 已有用户配置绝不覆盖。这里只是默认（一只 main / desktop），不限制多宠或显示方式。
   "pets": [
     {

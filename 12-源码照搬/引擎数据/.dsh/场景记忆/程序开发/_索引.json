@@ -16,7 +16,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\外壳\\项目切换.js::function saveProject(req)"
+        "12-源码照搬\\外壳\\project-switch.js::function saveProject(req)"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -83,7 +83,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\外壳\\会话管理.js::findBodyDir"
+        "12-源码照搬\\外壳\\session-manager.js::findBodyDir"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -105,7 +105,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\外壳\\scripts\\主会话绑.mjs::export function rebind",
+        "12-源码照搬\\外壳\\scripts\\main-session-bind.mjs::export function rebind",
         "12-源码照搬\\外壳\\scenarios\\pet.json::\"id\": \"pet-convs\""
       ],
       "expires": "",
@@ -128,7 +128,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "D:\\codeData\\myself\\luanyujia-workbench\\12-源码照搬\\外壳\\scripts\\主会话绑.mjs::rebind",
+        "D:\\codeData\\myself\\luanyujia-workbench\\12-源码照搬\\外壳\\scripts\\main-session-bind.mjs::rebind",
         "D:\\codeData\\myself\\luanyujia-workbench\\12-源码照搬\\外壳\\scenarios\\code-dev-context.md::一个 agent 一条主会话"
       ],
       "expires": "",
@@ -173,7 +173,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\工具\\场景记忆.mjs::for (const abs of walkMd(memDir))"
+        "12-源码照搬\\工具\\scene-memory.mjs::for (const abs of walkMd(memDir))"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -230,7 +230,7 @@
       "distinct": [],
       "evidence": [
         "12-源码照搬/外壳/renderer/renderers-chan.js::这张卡不放设置按钮",
-        "12-源码照搬/外壳/场景配置.js::openQqChannelSettings"
+        "12-源码照搬/外壳/scene-config.js::openQqChannelSettings"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -263,14 +263,14 @@
       "kind": "决策",
       "title": "桌宠路由与场景能力合并兜底",
       "displayTitle": "桌宠路由与场景能力合并兜底",
-      "summary": "桌宠设置里的 routes 一直在生效：桌宠.mjs 路由/派 读它，命中即派，级别 read/confirm 由它给",
+      "summary": "桌宠设置里的 routes 一直在生效：pet.mjs 路由/派 读它，命中即派，级别 read/confirm 由它给",
       "date": "2026-11-25",
       "tags": [
         "决策"
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/外壳/桌宠设置.js"
+        "12-源码照搬/外壳/pet-settings.js"
       ],
       "expires": "",
       "consolidatedInto": "定论/场景能力.md",
@@ -314,7 +314,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/外壳/场景配置.js::fieldsOf(it)"
+        "12-源码照搬/外壳/scene-config.js::fieldsOf(it)"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -329,7 +329,7 @@
       "kind": "决策",
       "title": "大脑与手打通-机制台账-每轮注入-收工回流",
       "displayTitle": "大脑与手打通 机制台账 每轮注入 收工回流",
-      "summary": "机制真源在 外壳\\场景能力.js 的 MECHANISMS（8 场景 40 余条），场景能力.mjs 生成 同时重建 场景能力.json、_场景能力.md、人格",
+      "summary": "机制真源在 外壳\\scene-capability.js 的 MECHANISMS（8 场景 40 余条），scene-capability.mjs 生成 同时重建 场景能力.json、_场景能力.md、人格",
       "date": "2026-11-25",
       "tags": [
         "决策"
@@ -337,7 +337,7 @@
       "distinct": [],
       "evidence": [
         "12-源码照搬\\插件\\记忆回响\\index.js::function handsBlock(query)",
-        "12-源码照搬\\工具\\场景记忆.mjs::function appendBackflow(name, dir, info)"
+        "12-源码照搬\\工具\\scene-memory.mjs::function appendBackflow(name, dir, info)"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -381,7 +381,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/外壳/场景配置.js::function buildSpecs",
+        "12-源码照搬/外壳/scene-config.js::function buildSpecs",
         "12-源码照搬/外壳/renderer/renderers-memory.js::window.__cfgOpen['scene-cfg:' + sid]"
       ],
       "expires": "",
@@ -397,14 +397,14 @@
       "kind": "决策",
       "title": "场景能力目录与能力弹窗",
       "displayTitle": "场景能力目录与能力弹窗",
-      "summary": "场景=能力容器：每个场景能接什么任务、有哪些面板/按钮/设置/命令，由 外壳\\场景能力.js 从 scenarios\\*.json + 场景配置.js 现算，不",
+      "summary": "场景=能力容器：每个场景能接什么任务、有哪些面板/按钮/设置/命令，由 外壳\\scene-capability.js 从 scenarios\\*.json + scene-config.js 现算，不",
       "date": "2026-11-25",
       "tags": [
         "决策"
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/外壳/场景能力.js::KEYWORDS"
+        "12-源码照搬/外壳/scene-capability.js::KEYWORDS"
       ],
       "expires": "",
       "consolidatedInto": "定论/场景能力.md",
@@ -426,7 +426,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/工具/引擎token.mjs"
+        "12-源码照搬/工具/engine-token.mjs"
       ],
       "expires": "",
       "consolidatedInto": "定论/token.md",
@@ -510,7 +510,7 @@
       "kind": "定论",
       "title": "场景能力",
       "displayTitle": "场景能力",
-      "summary": "2026-11-25 桌宠路由与场景能力合并兜底：桌宠设置里的 routes 一直在生效：桌宠.mjs 路由/派 读它，命中即派，级别 read/confirm",
+      "summary": "2026-11-25 桌宠路由与场景能力合并兜底：桌宠设置里的 routes 一直在生效：pet.mjs 路由/派 读它，命中即派，级别 read/confirm",
       "date": "2026-11-25",
       "tags": [
         "定论",
@@ -518,8 +518,8 @@
       ],
       "distinct": [],
       "evidence": [
-        "D:/codeData/myself/luanyujia-workbench/12-源码照搬/引擎数据/.dsh/场景记忆/程序开发/决策/2026-11-25-桌宠路由与场景能力合并兜底.md::桌宠设置里的 routes 一直在生效：桌宠.mjs 路由/派 读它，命中即派，级别 read/confirm 由它给",
-        "D:/codeData/myself/luanyujia-workbench/12-源码照搬/引擎数据/.dsh/场景记忆/程序开发/决策/2026-11-25-场景能力目录与能力弹窗.md::场景=能力容器：每个场景能接什么任务、有哪些面板/按钮/设置/命令，由 外壳\\场景能力.js 从 scenarios\\*"
+        "D:/codeData/myself/luanyujia-workbench/12-源码照搬/引擎数据/.dsh/场景记忆/程序开发/决策/2026-11-25-桌宠路由与场景能力合并兜底.md::桌宠设置里的 routes 一直在生效：pet.mjs 路由/派 读它，命中即派，级别 read/confirm 由它给",
+        "D:/codeData/myself/luanyujia-workbench/12-源码照搬/引擎数据/.dsh/场景记忆/程序开发/决策/2026-11-25-场景能力目录与能力弹窗.md::场景=能力容器：每个场景能接什么任务、有哪些面板/按钮/设置/命令，由 外壳\\scene-capability.js 从 scenarios\\*"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -609,7 +609,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\外壳\\桌宠设置.js::function actionOfRoute(rv)"
+        "12-源码照搬\\外壳\\pet-settings.js::function actionOfRoute(rv)"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -716,8 +716,8 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/工具/交接并换会话.mjs::handoffSaved",
-        "12-源码照搬/工具/场景记忆.mjs::cmdIndex(name, true)"
+        "12-源码照搬/工具/handoff-switch-session.mjs::handoffSaved",
+        "12-源码照搬/工具/scene-memory.mjs::cmdIndex(name, true)"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -742,7 +742,7 @@
       "distinct": [],
       "evidence": [
         "12-源码照搬\\外壳\\main.js::const done = (ok, status) => { if (timer) clearTimeout(timer)",
-        "12-源码照搬\\工具\\未定义检查.mjs::no-undef"
+        "12-源码照搬\\工具\\undefined-check.mjs::no-undef"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -859,7 +859,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\外壳\\桥接.js::function createService",
+        "12-源码照搬\\外壳\\bridge.js::function createService",
         "12-源码照搬\\外壳\\main.js::bridgeService.autoStart",
         "12-源码照搬\\外壳\\renderer\\renderers.js::打开桥接"
       ],
@@ -1043,7 +1043,7 @@
       "distinct": [],
       "evidence": [
         "D:/codeData/myself/luanyujia-workbench/12-源码照搬/引擎数据/.dsh/场景记忆/程序开发/决策/2026-11-12-第一次真换失败在-换不到-cookie.md::2026-11-12（换会话实测·跨项目）：第一次真换失败在 `✗ 换不到 cookie` —— 不是引擎，是 `ses",
-        "D:/codeData/myself/luanyujia-workbench/12-源码照搬/引擎数据/.dsh/场景记忆/程序开发/决策/2026-11-12-派发-mjs-加-project-项目名-别称-只认-共享记忆.md::2026-11-12（工具修·派发/换会话）：① `派发.mjs` 加 `--project \"<项目名/别称>\"`：只"
+        "D:/codeData/myself/luanyujia-workbench/12-源码照搬/引擎数据/.dsh/场景记忆/程序开发/决策/2026-11-12-派发-mjs-加-project-项目名-别称-只认-共享记忆.md::2026-11-12（工具修·派发/换会话）：① `dispatch.mjs` 加 `--project \"<项目名/别称>\"`：只"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -1058,7 +1058,7 @@
       "kind": "定论",
       "title": "程序开发",
       "displayTitle": "程序开发",
-      "summary": "2026-11-12 `程序开发\\程序开发场景私有记忆.md` 按设计应是正本的兼容硬链接（`场景记忆.mjs:283` 在 init 时 `：2026-11-",
+      "summary": "2026-11-12 `程序开发\\程序开发场景私有记忆.md` 按设计应是正本的兼容硬链接（`scene-memory.mjs:283` 在 init 时 `：2026-11-",
       "date": "2026-11-13",
       "tags": [
         "定论",
@@ -1139,9 +1139,9 @@
     {
       "path": "决策\\2026-11-12-程序开发-程序开发场景私有记忆-md.md",
       "kind": "决策",
-      "title": "`程序开发\\程序开发场景私有记忆.md` 按设计应是正本的兼容硬链接（`场景记忆.mjs:283` 在 init 时 `",
-      "displayTitle": "`程序开发\\程序开发场景私有记忆.md` 按设计应是正本的兼容硬链接（`场景记忆.mjs:283` 在 init 时 `",
-      "summary": "2026-11-12（清理·目录）：`程序开发\\程序开发场景私有记忆.md` 按设计应是正本的**兼容硬链接**（`场景记忆.mjs:283` 在 init 时",
+      "title": "`程序开发\\程序开发场景私有记忆.md` 按设计应是正本的兼容硬链接（`scene-memory.mjs:283` 在 init 时 `",
+      "displayTitle": "`程序开发\\程序开发场景私有记忆.md` 按设计应是正本的兼容硬链接（`scene-memory.mjs:283` 在 init 时 `",
+      "summary": "2026-11-12（清理·目录）：`程序开发\\程序开发场景私有记忆.md` 按设计应是正本的**兼容硬链接**（`scene-memory.mjs:283` 在 init 时",
       "date": "2026-11-12",
       "tags": [
         "决策",
@@ -1181,9 +1181,9 @@
     {
       "path": "决策\\2026-11-12-派发-mjs-加-project-项目名-别称-只认-共享记忆.md",
       "kind": "决策",
-      "title": "① `派发.mjs` 加 `--project \"<项目名/别称>\"`：只认 `_共享记忆\\项目.json` 的 nam",
-      "displayTitle": "① `派发.mjs` 加 ` project \"<项目名/别称>\"`：只认 `_共享记忆\\项目.json` 的 nam",
-      "summary": "2026-11-12（工具修·派发/换会话）：① `派发.mjs` 加 `--project \"<项目名/别称>\"`：只认 `_共享记忆\\项目.json` 的 ",
+      "title": "① `dispatch.mjs` 加 `--project \"<项目名/别称>\"`：只认 `_共享记忆\\项目.json` 的 nam",
+      "displayTitle": "① `dispatch.mjs` 加 ` project \"<项目名/别称>\"`：只认 `_共享记忆\\项目.json` 的 nam",
+      "summary": "2026-11-12（工具修·派发/换会话）：① `dispatch.mjs` 加 `--project \"<项目名/别称>\"`：只认 `_共享记忆\\项目.json` 的 ",
       "date": "2026-11-12",
       "tags": [
         "决策",
@@ -1286,9 +1286,9 @@
     {
       "path": "决策\\2026-11-12-场景记忆-mjs-两处缺陷已修.md",
       "kind": "决策",
-      "title": "`场景记忆.mjs` 两处缺陷已修",
-      "displayTitle": "`场景记忆.mjs` 两处缺陷已修",
-      "summary": "2026-11-12（工具修·跨项目）：`场景记忆.mjs` 两处缺陷已修 —— ① `cmdCheck` 的 `SESS` 改成 `path.join(MEM",
+      "title": "`scene-memory.mjs` 两处缺陷已修",
+      "displayTitle": "`scene-memory.mjs` 两处缺陷已修",
+      "summary": "2026-11-12（工具修·跨项目）：`scene-memory.mjs` 两处缺陷已修 —— ① `cmdCheck` 的 `SESS` 改成 `path.join(MEM",
       "date": "2026-11-12",
       "tags": [
         "决策",
@@ -1757,7 +1757,7 @@
       "kind": "决策",
       "title": "换项目改成面板标题栏「项目」下拉（用户当面反馈「程序开发里无法切换项目」）",
       "displayTitle": "换项目改成面板标题栏「项目」下拉（用户当面反馈「程序开发里无法切换项目」）",
-      "summary": "2026-11-11（决策）：**换项目改成面板标题栏「项目」下拉**（用户当面反馈「程序开发里无法切换项目」）。之前只有 `接入项目.mjs` 一条路：每次都",
+      "summary": "2026-11-11（决策）：**换项目改成面板标题栏「项目」下拉**（用户当面反馈「程序开发里无法切换项目」）。之前只有 `attach-project.mjs` 一条路：每次都",
       "date": "2026-11-11",
       "tags": [
         "决策",
@@ -1818,9 +1818,9 @@
     {
       "path": "决策\\2026-11-11-memory-与项目-AGENTS-md-默认不入库-记忆.md",
       "kind": "决策",
-      "title": "`memory\\` 与项目 `AGENTS.md` 默认不入库，`记忆.mjs init` 会把 `memory/`、`",
-      "displayTitle": "`memory\\` 与项目 `AGENTS.md` 默认不入库，`记忆.mjs init` 会把 `memory/`、`",
-      "summary": "2026-11-11（规矩·跨项目）：`memory\\` 与项目 `AGENTS.md` **默认不入库**，`记忆.mjs init` 会把 `memory/",
+      "title": "`memory\\` 与项目 `AGENTS.md` 默认不入库，`memory.mjs init` 会把 `memory/`、`",
+      "displayTitle": "`memory\\` 与项目 `AGENTS.md` 默认不入库，`memory.mjs init` 会把 `memory/`、`",
+      "summary": "2026-11-11（规矩·跨项目）：`memory\\` 与项目 `AGENTS.md` **默认不入库**，`memory.mjs init` 会把 `memory/",
       "date": "2026-11-11",
       "tags": [
         "决策",
@@ -1860,9 +1860,9 @@
     {
       "path": "坑\\2026-11-11-换会话-mjs-sessions-mjs-把记忆根写成-工作台.md",
       "kind": "坑",
-      "title": "`换会话.mjs` / `sessions.mjs` 把记忆根写成 `<工作台>\\引擎\\场景记忆`（公开模板里不存在，真",
-      "displayTitle": "`换会话.mjs` / `sessions.mjs` 把记忆根写成 `<工作台>\\引擎\\场景记忆`（公开模板里不存在，真",
-      "summary": "2026-11-11（工具坑·跨项目）：`换会话.mjs` / `sessions.mjs` 把记忆根写成 `<工作台>\\引擎\\场景记忆`（公开模板里不存在，真",
+      "title": "`switch-session.mjs` / `sessions.mjs` 把记忆根写成 `<工作台>\\引擎\\场景记忆`（公开模板里不存在，真",
+      "displayTitle": "`switch-session.mjs` / `sessions.mjs` 把记忆根写成 `<工作台>\\引擎\\场景记忆`（公开模板里不存在，真",
+      "summary": "2026-11-11（工具坑·跨项目）：`switch-session.mjs` / `sessions.mjs` 把记忆根写成 `<工作台>\\引擎\\场景记忆`（公开模板里不存在，真",
       "date": "2026-11-11",
       "tags": [
         "坑",
@@ -2020,9 +2020,9 @@
     {
       "path": "坑\\2026-11-10-建会话-mjs-等脚本原先写死-3080-端口取-token.md",
       "kind": "坑",
-      "title": "`建会话.mjs` 等脚本原先写死 3080 端口取 token，本机 3083 全废",
-      "displayTitle": "`建会话.mjs` 等脚本原先写死 3080 端口取 token，本机 3083 全废",
-      "summary": "2026-11-10（坑）：`建会话.mjs` 等脚本原先写死 3080 端口取 token，本机 3083 全废；已修（提交 7c4a386）。新增脚本一律按",
+      "title": "`create-session.mjs` 等脚本原先写死 3080 端口取 token，本机 3083 全废",
+      "displayTitle": "`create-session.mjs` 等脚本原先写死 3080 端口取 token，本机 3083 全废",
+      "summary": "2026-11-10（坑）：`create-session.mjs` 等脚本原先写死 3080 端口取 token，本机 3083 全废；已修（提交 7c4a386）。新增脚本一律按",
       "date": "2026-11-10",
       "tags": [
         "坑",

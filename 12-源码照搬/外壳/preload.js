@@ -417,7 +417,7 @@ contextBridge.exposeInMainWorld('app', {
     dog: () => ipcRenderer.invoke('dispatch:dog'),
     dogFix: (id) => ipcRenderer.invoke('dispatch:dogFix', id),
     dogOpen: (id) => ipcRenderer.invoke('dispatch:dogOpen', id),
-    // 壳内新建派发：壳外脚本拿不到 DSH_TOKEN，所以这里由主进程起 派发.mjs（env 自带 token）
+    // 壳内派给项目：壳外脚本拿不到 DSH_TOKEN，所以这里由主进程起 dispatch.mjs（env 自带 token）
     send: (payload) => ipcRenderer.invoke('dispatch:send', payload || {}),
     // 待批准队列（confirm 级不再靠聊天点头）：列出 / 批准 / 忽略
     approvals: () => ipcRenderer.invoke('dispatch:approvals'),
@@ -473,7 +473,7 @@ contextBridge.exposeInMainWorld('app', {
     probe: () => ipcRenderer.invoke('channel:probe')
   },
   // ---- 场景设置目录（每个场景一张「设置」卡，2026-11-25）----
-  // 列项 / 读一项 / 只写白名单字段；表在 外壳\场景配置.js
+  // 列项 / 读一项 / 只写白名单字段；表在 外壳\scene-config.js
   sceneCfg: {
     list: (sceneId) => ipcRenderer.invoke('scene:cfg:list', sceneId),
     read: (sceneId, key) => ipcRenderer.invoke('scene:cfg:read', sceneId, key),
@@ -481,7 +481,7 @@ contextBridge.exposeInMainWorld('app', {
     // 定时任务增删（2026-12-01）：action = 'add' | 'del'；只对 pet / timers 放行
     task: (sceneId, key, action, payload) => ipcRenderer.invoke('scene:cfg:task', sceneId, key, action, payload)
   },
-  // 场景能力目录（2026-11-25）：面板「能力」弹窗读这一份，与 工具\场景能力.mjs 同一算法
+  // 场景能力目录（2026-11-25）：面板「能力」弹窗读这一份，与 工具\scene-capability.mjs 同一算法
   sceneAbil: {
     list: (sceneId) => ipcRenderer.invoke('scene:abil:list', sceneId),
     all: () => ipcRenderer.invoke('scene:abil:all'),
@@ -673,7 +673,7 @@ contextBridge.exposeInMainWorld('app', {
     // 2026-11-12：环境适配（整台工作台的属性：本机路径 / 私有插件落位 / 会话 / 端口）
     envCheck: () => ipcRenderer.invoke('topbar:env-check'),
     envApply: () => ipcRenderer.invoke('topbar:env-apply'),
-    // 2026-11-13：记忆包（可移植性安全网：打包/核对/恢复/升版，工具 = 工具\记忆打包.mjs）
+    // 2026-11-13：记忆包（可移植性安全网：打包/核对/恢复/升版，工具 = 工具\memory-bundle.mjs）
     memPackages: () => ipcRenderer.invoke('topbar:mem-packages'),
     memPack: () => ipcRenderer.invoke('topbar:mem-pack'),
     memCheck: (pkgName) => ipcRenderer.invoke('topbar:mem-check', pkgName || ''),

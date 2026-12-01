@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { FILES, DIRS } from './备份清单.mjs';
+import { FILES, DIRS } from './backup-manifest.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BK_DIR = path.join(ROOT, 'data', 'backups');

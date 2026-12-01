@@ -364,7 +364,7 @@ if (rotating && !STRAY) {
               const archOk = arc.status === 200 && (((readJson(path.join(DSH_HOME, 'storages', 'workspace.json')) || {}).global || {}).archivedSessionIds || []).includes(oldId);
               say('  ' + (archOk ? '✓' : '⚠ HTTP ' + arc.status) + (archOk
                 ? ' 旧会话已真归档（侧边栏里不再显示；工作台设置页「取消归档」可恢复）'
-                : ' 归档没成 ⇒ 旧会话还会留在侧边栏里；补一次：node scripts\\归档会话.mjs ' + oldId + ' --go'));
+                : ' 归档没成 ⇒ 旧会话还会留在侧边栏里；补一次：node scripts\\archive-session.mjs ' + oldId + ' --go'));
               // ④ 塞一条开场消息再立刻打断：空会话不会出现在侧边栏（2026-09-21 用户实测），有内容才会
               if (seedIt && !adopt) {
                 // 开场消息同时是"安全指令"：明确禁止读文件/调工具/开始干活 ⇒ 这轮即使跑完也只是回一句话，不会改任何东西

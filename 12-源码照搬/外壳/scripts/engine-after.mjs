@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { nodeExe as pickNode } from '../../工具/环境.mjs'
+import { nodeExe as pickNode } from '../../工具/machine-config.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))          // 外壳\scripts
 const SHELL = path.dirname(HERE)                                   // 外壳
@@ -28,7 +28,7 @@ const bad = (t) => rows.push({ level: 'fail', text: t })
 const exists = (p) => { try { return fs.existsSync(p) } catch (e) { return false } }
 const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')) } catch (e) { return null } }
 
-// 0. 用哪个 node 跑 dump-config：与 自检.mjs / main.js 同口径（机器配置.json 的 nodeExe 优先），
+// 0. 用哪个 node 跑 dump-config：与 selfcheck.mjs / main.js 同口径（机器配置.json 的 nodeExe 优先），
 //    别让"PATH 里的低版本 node"把 dump-config 的结论与 Node 判断一起带偏（2026-11-14 踩过一次）。
 let NODE = process.execPath
 let NODE_NOTE = '本进程'
@@ -106,7 +106,7 @@ else {
     }
     if (wired.length) ok('私有插件已接线：' + wired.join(' / '))
     if (broken.length) bad('patch/bundles 登记了但没装（启动会报加载失败）：' + broken.join(' / '))
-    for (const n of off) warn('已安装但未登记（当前是关的，要开跑 工具\\守卫开关.mjs --on 之类）：' + n)
+    for (const n of off) warn('已安装但未登记（当前是关的，要开跑 工具\\guard-switch.mjs --on 之类）：' + n)
     if (absent.length) warn('没装也没登记（未启用）：' + absent.join(' / '))
     // 没有 package.json 的目录多半是"只读调研"，不算失败（2026-11-14 实测 社交通道 就是这种）
     if (notPkg.length) warn('这些目录没有 package.json（当文档看，不算插件）：' + notPkg.join(' / '))

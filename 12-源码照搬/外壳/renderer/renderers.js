@@ -1648,7 +1648,7 @@ function highlightEngineMismatch(on) {
 // 这里按场景 id 覆写标签图标 ⇒ 换图标立刻生效，不必重启，两边写法保持一致即可。
 // ⚠ 2026-11-13 起：这张表只放**需要品牌感 / 官方 logo**的手绘图（B站；命令/自我复盘/程序开发/本地电脑是内联 SVG）。
 //   常规场景图标不要再往这里加 —— 去 renderer\scene-icons.js 登记（图标本体在 renderer\assets\icons\，
-//   由 scripts\图标库.mjs 从 Lucide 抓取），三层取用规则见下面的 decorateScenarioIcons。
+//   由 scripts\icon-library.mjs 从 Lucide 抓取），三层取用规则见下面的 decorateScenarioIcons。
 // 2026-11-13 清理：抖音 / OA运维 / 同花顺 / 视频工作流 / DSH·GUI改造 / 设计杂活 / 工作台定制 这 7 个
 //   已不在任何 scenarios\*.json 里的场景图标已删除（原来留着会让"这张表有什么"和"实际有哪些场景"对不上）。
 var SCENARIO_ICONS = {

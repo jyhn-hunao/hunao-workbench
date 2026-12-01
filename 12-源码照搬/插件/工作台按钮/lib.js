@@ -148,7 +148,7 @@ let _abil = null
 
 function cfgSvc() {
   if (_cfg) return _cfg
-  _cfg = loadShell('场景配置.js')({
+  _cfg = loadShell('scene-config.js')({
     dataDir: dataDir(),
     dshHome: dshHome(),
     reviewDir: reviewDir(),
@@ -163,7 +163,7 @@ function reviewDir() {
 
 function abilSvc() {
   if (_abil) return _abil
-  _abil = loadShell('场景能力.js')({ dataDir: dataDir() })
+  _abil = loadShell('scene-capability.js')({ dataDir: dataDir() })
   return _abil
 }
 
@@ -513,17 +513,17 @@ let _petLook = null
 let _petPersona = null
 
 function petSvc() {
-  if (!_pet) _pet = loadShell('桌宠设置.js')
+  if (!_pet) _pet = loadShell('pet-settings.js')
   return _pet
 }
 
 function petLookSvc() {
-  if (!_petLook) _petLook = loadShell('桌宠形象.js')
+  if (!_petLook) _petLook = loadShell('pet-appearance.js')
   return _petLook
 }
 
 function petPersonaSvc() {
-  if (!_petPersona) _petPersona = loadShell('桌宠人格.js')
+  if (!_petPersona) _petPersona = loadShell('pet-persona.js')
   return _petPersona
 }
 
@@ -585,7 +585,7 @@ function petAction(action, args) {
       return r
     }
     if (action === 'dispatch_list') {
-      return runNodeJson('工具/桌宠.mjs', ['待批准', '--json'])
+      return runNodeJson('工具/pet.mjs', ['待批准', '--json'])
     }
     if (action === 'dispatch_approve' || action === 'dispatch_ignore') {
       if (a.confirm !== true) {
@@ -594,7 +594,7 @@ function petAction(action, args) {
       const id = str(a.id)
       if (!id) return { ok: false, error: '要传待批准 id（先 dispatch_list）' }
       const cmd = action === 'dispatch_approve' ? '批准' : '忽略'
-      return runNode('工具/桌宠.mjs', [cmd, id])
+      return runNode('工具/pet.mjs', [cmd, id])
     }
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e) }
@@ -615,43 +615,43 @@ let _qqRoutes = null
 let _archive = null
 
 function socialSvc() {
-  if (!_social) _social = loadShell('社交状态.js')
+  if (!_social) _social = loadShell('social-state.js')
   return _social
 }
 
 function replySvc() {
-  if (!_reply) _reply = loadShell('社交回复.js')
+  if (!_reply) _reply = loadShell('social-reply.js')
   return _reply
 }
 
 function gateSvc() {
-  if (!_gate) _gate = loadShell('外发闸门.js')
+  if (!_gate) _gate = loadShell('outbound-gate.js')
   return _gate
 }
 
 function bridgeSvc() {
-  if (!_bridge) _bridge = loadShell('桥接.js')
+  if (!_bridge) _bridge = loadShell('bridge.js')
   return _bridge
 }
 
 function qqMediaSvc() {
-  if (!_qqMedia) _qqMedia = loadShell('QQ能力.js').createService({ dshHome: dshHome() })
+  if (!_qqMedia) _qqMedia = loadShell('qq-capability.js').createService({ dshHome: dshHome() })
   return _qqMedia
 }
 
 function qqGroupSvc() {
-  if (!_qqGroup) _qqGroup = loadShell('QQ群聊.js').createService({ dshHome: dshHome(), media: qqMediaSvc() })
+  if (!_qqGroup) _qqGroup = loadShell('qq-group.js').createService({ dshHome: dshHome(), media: qqMediaSvc() })
   return _qqGroup
 }
 
 function wechatSvc() {
-  if (!_wechat) _wechat = loadShell('微信通道.js').createService({})
+  if (!_wechat) _wechat = loadShell('wechat-channel.js').createService({})
   return _wechat
 }
 
 function qqRoutesSvc() {
   if (!_qqRoutes) {
-    _qqRoutes = loadShell('QQ会话.js').createService({
+    _qqRoutes = loadShell('qq-session.js').createService({
       dshHome: dshHome(),
       scenariosDir: path.join(shellRoot(), 'scenarios'),
     })
@@ -660,7 +660,7 @@ function qqRoutesSvc() {
 }
 
 function archiveSvc() {
-  if (!_archive) _archive = loadShell('社交档案.js').createService({ dshHome: dshHome() })
+  if (!_archive) _archive = loadShell('social-profile.js').createService({ dshHome: dshHome() })
   return _archive
 }
 
@@ -833,7 +833,7 @@ async function socialAction(action, args) {
       return await archiveSvc().syncOnce('manual')
     }
     if (action === 'order_probe') {
-      return runNodeJson('工具/通道发送.mjs', ['探测', '--json'])
+      return runNodeJson('工具/channel-send.mjs', ['探测', '--json'])
     }
     if (action === 'outbound_status') {
       const st = gateSvc().inspect ? gateSvc().inspect() : null
@@ -926,20 +926,20 @@ function overview() {
 function opsAction(action, args) {
   const a = args || {}
   try {
-    if (action === 'dispatch_list') return runNodeJson('工具/桌宠.mjs', ['待批准', '--json'])
+    if (action === 'dispatch_list') return runNodeJson('工具/pet.mjs', ['待批准', '--json'])
     if (action === 'dispatch_approve' || action === 'dispatch_ignore') {
       if (a.confirm !== true) return { ok: false, error: '批准 / 忽略派发必须由用户明确点头，并传 confirm=true', needConfirm: true }
       const id = str(a.id)
       if (!id) return { ok: false, error: '要传待批准 id（先 dispatch_list）' }
-      return runNode('工具/桌宠.mjs', [action === 'dispatch_approve' ? '批准' : '忽略', id])
+      return runNode('工具/pet.mjs', [action === 'dispatch_approve' ? '批准' : '忽略', id])
     }
-    if (action === 'watch') return runNodeJson('工具/看门狗.mjs', ['--json'])
-    if (action === 'maintenance_status') return runNodeJson('工具/自动维护.mjs', ['status', '--json'])
+    if (action === 'watch') return runNodeJson('工具/watchdog.mjs', ['--json'])
+    if (action === 'maintenance_status') return runNodeJson('工具/auto-maintain.mjs', ['status', '--json'])
     if (action === 'maintenance_run') {
       if (a.confirm !== true) return { ok: false, error: '跑自动维护会改记忆 / 索引，要 confirm=true', needConfirm: true }
       const what = str(a.what || a.target).toLowerCase()
       if (what !== 'tidy' && what !== 'inspect') return { ok: false, error: 'what 只能是 tidy / inspect' }
-      return runNode('工具/自动维护.mjs', ['run', '--' + what], 180000)
+      return runNode('工具/auto-maintain.mjs', ['run', '--' + what], 180000)
     }
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e) }
@@ -986,7 +986,7 @@ async function conversationAction(action, args) {
       const m = String(created.stdout || '').match(/sessionId\s*=\s*(session-[0-9a-fA-F-]+)/)
       if (!created.ok || !m) return { ok: false, error: '建会话失败：' + (created.error || created.stdout || '没拿到 sessionId') }
       const newId = m[1]
-      const mod = await import(pathToFileURL(path.join(shellRoot(), 'scripts', '主会话绑.mjs')).href + '?t=' + Date.now())
+      const mod = await import(pathToFileURL(path.join(shellRoot(), 'scripts', 'main-session-bind.mjs')).href + '?t=' + Date.now())
       const rebound = mod.rebind({
         shellRoot: shellRoot(),
         scenariosDir: path.join(shellRoot(), 'scenarios'),
@@ -1012,7 +1012,7 @@ function stamp() {
 }
 
 function createSession(title) {
-  return runNode('外壳/scripts/建会话.mjs', ['--title', title], 120000)
+  return runNode('外壳/scripts/create-session.mjs', ['--title', title], 120000)
 }
 
 function safeCall(fn) {

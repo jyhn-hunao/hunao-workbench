@@ -5,5 +5,5 @@
 > 新增：本目录 `YYYY-MM-DD-动作-功能名.md`；标题写结论。
 
 <!-- AUTO:BEGIN -->
-（工具 `记忆.mjs index` 生成：日期 · 文件 · 标题）
+（工具 `memory.mjs index` 生成：日期 · 文件 · 标题）
 <!-- AUTO:END -->

@@ -25,4 +25,4 @@
 
 配套位置信息（工作台自包含，不读桌面端宿主目录）：
 
-个人编码规范正文在 `12-源码照搬\引擎数据\.dsh\standards\specs\个人编码与AI协作规范.md`；个人习惯在 `specs\个人偏好.md`，身份与协作习惯在 `specs\用户画像.md`（两份随工作台内置，含个人资料，公开前脱敏）；入口在 `12-源码照搬\引擎数据\.dsh\AGENTS.md`。自检用 `node 12-源码照搬\外壳\scripts\检查内置规范.mjs`。
+个人编码规范正文在 `12-源码照搬\引擎数据\.dsh\standards\specs\个人编码与AI协作规范.md`；个人习惯在 `specs\个人偏好.md`，身份与协作习惯在 `specs\用户画像.md`（两份随工作台内置，含个人资料，公开前脱敏）；入口在 `12-源码照搬\引擎数据\.dsh\AGENTS.md`。自检用 `node 12-源码照搬\外壳\scripts\check-builtin-standards.mjs`。

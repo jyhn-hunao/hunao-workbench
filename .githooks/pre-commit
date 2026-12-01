@@ -4,7 +4,7 @@
 #   ② 同一文件还有未暂存改动 → 警告并列出（多半是另一个会话在写这个文件）。
 # 测试不在这里跑 —— 重的三道在 pre-push。
 #
-# node 路径同 pre-push：来自 .git/workbench-node.txt（工具\安装门禁.mjs --apply 写入，不进仓库）。
+# node 路径同 pre-push：来自 .git/workbench-node.txt（工具\install-hooks.mjs --apply 写入，不进仓库）。
 
 GITDIR=$(git rev-parse --git-dir 2>/dev/null)
 NODEFILE="$GITDIR/workbench-node.txt"
@@ -14,7 +14,7 @@ TOP=$(git rev-parse --show-toplevel 2>/dev/null)
 
 if [ -z "$GITDIR" ] || [ ! -f "$NODEFILE" ]; then
   echo "[提交闸门] 没挂上：找不到 node 路径记录 —— 本次不拦，但等于没查。"
-  echo "[提交闸门] 装一次：node 12-源码照搬/工具/安装门禁.mjs --apply"
+  echo "[提交闸门] 装一次：node 12-源码照搬/工具/install-hooks.mjs --apply"
   exit 0
 fi
 
@@ -24,5 +24,5 @@ if [ ! -x "$NODE" ]; then
   exit 0
 fi
 
-"$NODE" "12-源码照搬/工具/提交闸门.mjs"
+"$NODE" "12-源码照搬/工具/commit-gate.mjs"
 exit $?

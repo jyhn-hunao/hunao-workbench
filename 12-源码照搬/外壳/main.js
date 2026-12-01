@@ -49,30 +49,30 @@ const MACHINE_FILE_EARLY = process.env.DSH_MACHINE_FILE || (PACKAGED
   ? path.join(DSH_HOME, '机器配置.json')
   : path.join(__dirname, '..', '引擎数据', '.dsh', '机器配置.json'));
 
-const projectSwitch = require('./项目切换');   // 程序开发场景「项目下拉」的数据面（可单测：scripts\项目切换自检.mjs）
-const timerTasks = require('./定时任务');       // 定时.json 的唯一写入口：列表 / 增改删 / 历史（2026-11-30）
-const engineBoot = require('./引擎引导');       // 首启下载引擎：检测 / 下载 / sha256 / 解包 / 整目录替换（可单测：工具\引擎引导.mjs）
-const socialSvc = require('./社交');           // 社交场景「消息流」的数据面（只读 transcript + 探 OneBot 端口；可单测：工具\消息流.mjs）
-const qqChatSvc = require('./QQ会话');         // QQ 私聊/群聊独立 DSH 会话路由（建会话 + 写 qq-bridge routes）
-const qqMediaSvc = require('./QQ能力');        // QQ 媒体能力：语音转写 / 语音合成（不碰第三方插件）
-const qqGroupSvc = require('./QQ群聊');        // QQ 群旁听 + 随机接话（不抢 @ 原生路由）
-const bridgeSvc = require('./桥接');           // QQ 个人号桥接（SnowLuma）的进程面：随壳启动/退出、面板按钮按需打开
-const wechatSvc = require('./微信通道');       // 微信个人号通道（whale_girl）的进程面 + 31241 换脑适配器
-const outGateSvc = require('./外发闸门');       // 外发安全闸门：QQ 代理 + 正文判定 + 审计（唯一判据出处）
-const petSvc = require('./桌宠设置');          // 桌宠层的机器可读设置 + 路由打分 + 派发日志（面板与 工具\桌宠.mjs 共用）
-const petBehavior = require('./桌宠行为');      // 动作导演：按情绪 / 作息 / 空闲态给 dsh-pet /anim 派一个动作（不碰工作状态）
-const timerPolicy = require('./pet/定时判定');   // 定时任务的补偿判定（纯函数；单测见 scripts\测试.mjs 的 timers 项）
-const chatArchiveSvc = require('./社交档案');   // 聊天长期档案：SnowLuma messages.db → 本地 SQLite/FTS5（只读源库）
-const socialStateSvc = require('./社交状态');    // 关系 + 情绪：数据根下的 社交关系.json / 社交情绪.json（可观测、可配置）
-const projectSearchSvc = require('./项目搜索');   // 程序开发「全局搜索」：只读扫项目内容，返回文件 + 行号（可单测）
+const projectSwitch = require('./project-switch');   // 程序开发场景「项目下拉」的数据面（可单测：scripts\project-switch-selfcheck.mjs）
+const timerTasks = require('./cron-jobs');       // 定时.json 的唯一写入口：列表 / 增改删 / 历史（2026-11-30）
+const engineBoot = require('./engine-bootstrap');       // 首启下载引擎：检测 / 下载 / sha256 / 解包 / 整目录替换（可单测：工具\engine-bootstrap.mjs）
+const socialSvc = require('./social');           // 社交场景「消息流」的数据面（只读 transcript + 探 OneBot 端口；可单测：工具\message-flow.mjs）
+const qqChatSvc = require('./qq-session');         // QQ 私聊/群聊独立 DSH 会话路由（建会话 + 写 qq-bridge routes）
+const qqMediaSvc = require('./qq-capability');        // QQ 媒体能力：语音转写 / 语音合成（不碰第三方插件）
+const qqGroupSvc = require('./qq-group');        // QQ 群旁听 + 随机接话（不抢 @ 原生路由）
+const bridgeSvc = require('./bridge');           // QQ 个人号桥接（SnowLuma）的进程面：随壳启动/退出、面板按钮按需打开
+const wechatSvc = require('./wechat-channel');       // 微信个人号通道（whale_girl）的进程面 + 31241 换脑适配器
+const outGateSvc = require('./outbound-gate');       // 外发安全闸门：QQ 代理 + 正文判定 + 审计（唯一判据出处）
+const petSvc = require('./pet-settings');          // 桌宠层的机器可读设置 + 路由打分 + 派发日志（面板与 工具\pet.mjs 共用）
+const petBehavior = require('./pet-behavior');      // 动作导演：按情绪 / 作息 / 空闲态给 dsh-pet /anim 派一个动作（不碰工作状态）
+const timerPolicy = require('./pet/cron-eval');   // 定时任务的补偿判定（纯函数；单测见 scripts\test.mjs 的 timers 项）
+const chatArchiveSvc = require('./social-profile');   // 聊天长期档案：SnowLuma messages.db → 本地 SQLite/FTS5（只读源库）
+const socialStateSvc = require('./social-state');    // 关系 + 情绪：数据根下的 社交关系.json / 社交情绪.json（可观测、可配置）
+const projectSearchSvc = require('./project-search');   // 程序开发「全局搜索」：只读扫项目内容，返回文件 + 行号（可单测）
 
 // ---- 端口真源（2026-11-20）：env > 机器配置.json 的 ports > 默认 ----
 // 为什么补这一层：控制台的「机器层」展示的是 机器配置.json 的 ports，但主进程原来只认 env / 写死默认；
-//   改机器配置后，脚本（工具\环境.mjs）按新端口连，外壳还在老端口听 ⇒ 两边错位。
-// ⛔ 默认值只留在这里与 工具\环境.mjs 的 DEFAULT_PORTS；别处不许再写端口字面量。
+//   改机器配置后，脚本（工具\machine-config.mjs）按新端口连，外壳还在老端口听 ⇒ 两边错位。
+// ⛔ 默认值只留在这里与 工具\machine-config.mjs 的 DEFAULT_PORTS；别处不许再写端口字面量。
 
 // 安装版首启：建数据目录 + 不覆盖地写机器配置 + 种入 skills / standards
-const firstRunData = require('./首启数据');
+const firstRunData = require('./first-run-data');
 let firstRunInfo = null;
 if (PACKAGED) {
   firstRunInfo = firstRunData.prepare({
@@ -129,7 +129,7 @@ function rotateLog() {
 // rotateLog() 挪到 warnOnce 定义之后再调：首次启动日志文件还不存在时，
 // catch 里会走 warnOnce，而 warnOnce 依赖的 WARN_SEEN / WARN_IN 还没初始化（TDZ 崩溃）。
 const SCENARIOS_DIR = path.join(__dirname, 'scenarios');
-// 数据面共用的一层薄 fs（数据库.js 的原子写要用 rename / unlink）
+// 数据面共用的一层薄 fs（database.js 的原子写要用 rename / unlink）
 const FSX = {
   readText: function (p) { try { return fs.readFileSync(p, 'utf8'); } catch (e) { return null; } },
   writeText: function (p, t) { fs.writeFileSync(p, t, 'utf8'); },
@@ -140,7 +140,7 @@ const FSX = {
   rename: function (from, to) { fs.renameSync(from, to); },
   unlink: function (p) { fs.unlinkSync(p); }
 };
-// 数据面在 项目切换.js（列项目 / 定点改场景 json / 同步定位卡与索引），这里只接 fs 与 IPC。
+// 数据面在 project-switch.js（列项目 / 定点改场景 json / 同步定位卡与索引），这里只接 fs 与 IPC。
 // 口径：项目只是 pinTarget 定位，切项目不换会话（2026-11-27）。
 const projectSwitchSvc = projectSwitch.createService({
   scenariosDir: SCENARIOS_DIR,
@@ -154,18 +154,18 @@ const projectSwitchSvc = projectSwitch.createService({
 // 2026-11-12：个人站场景（官网静态预览 / 社区站预览 / 本地文件浏览）已整块删除，
 //   这个端口只剩 `/chat`（用当前 token 跳引擎对话页）。2026-11-23 起桌宠 Live2D 面板也移除。
 //   删面板前先确认过：6 个场景 json 无一引用 personal-site，`code-urls` 只用 app.site.open/probe（不在此服务内）。
-// 2026-11-12 跨机器移植：端口统一可 env 覆盖（与 外壳\scripts\自检.mjs、工具\环境.mjs 同源）
+// 2026-11-12 跨机器移植：端口统一可 env 覆盖（与 外壳\scripts\selfcheck.mjs、工具\machine-config.mjs 同源）
 const SITE_PORT = Number(process.env.SITE_PORT || machinePort('site', 31238));
 let siteServer = null;
 
-// 四态判定（复用 社交.js 读人格会话 transcript）
-const petState = require('./桌宠状态');
-const petBody = require('./桌宠身体');   // 桌面身体（dsh-pet 0.4.9）薄客户端：只推状态/说一句，不借它的人格与账
-const petProcMod = require('./桌宠进程'); // 桌面身体的进程面：壳自己拉 dsh-pet 独立模式，退出时收干净（2026-11-27）
-const petPersona = require('./桌宠人格'); // 人格 / 关系 / 情绪 → dsh-pet 用户配置（只改 name + whisperPrompt，保留它独有的台词与多宠）
-const petLook = require('./桌宠形象'); // 形象面板数据面：只读 / 写 display、size、position、fixed、字体等，保留其它字段
-const petSocialSvc = require('./桌宠社交回声'); // 社交通道新消息 → 桌面气泡（只回显，不生成/不发送）
-const petChatMod = require('./桌宠对话'); // 桌面「对话」输入框的本地桥：一句话投人格主会话，回复回桌面气泡
+// 四态判定（复用 social.js 读人格会话 transcript）
+const petState = require('./pet-state');
+const petBody = require('./pet-body');   // 桌面身体（dsh-pet 0.4.9）薄客户端：只推状态/说一句，不借它的人格与账
+const petProcMod = require('./pet-process'); // 桌面身体的进程面：壳自己拉 dsh-pet 独立模式，退出时收干净（2026-11-27）
+const petPersona = require('./pet-persona'); // 人格 / 关系 / 情绪 → dsh-pet 用户配置（只改 name + whisperPrompt，保留它独有的台词与多宠）
+const petLook = require('./pet-appearance'); // 形象面板数据面：只读 / 写 display、size、position、fixed、字体等，保留其它字段
+const petSocialSvc = require('./pet-social-echo'); // 社交通道新消息 → 桌面气泡（只回显，不生成/不发送）
+const petChatMod = require('./pet-dialog'); // 桌面「对话」输入框的本地桥：一句话投人格主会话，回复回桌面气泡
 
 // ---- 桌面身体桥（2026-11-20；2026-11-27 改壳托管独立模式）----
 // 为什么：工作台自己的 Live2D 已停维护，桌面形象用 dsh-pet 0.4.9 当身体；它只负责渲染/动画/物理/气泡，
@@ -516,7 +516,7 @@ function stopPetUpstreamWatch() {
 function startPetUpstreamWatch() {
   if (petUpstreamTimer || petUpstreamKick) return;
   if (!fs.existsSync(PET_UPSTREAM_TOOL)) {
-    log('[pet-upstream] 跳过：没有 工具\\桌宠上游监控.mjs');
+    log('[pet-upstream] 跳过：没有 工具\\pet-upstream-monitor.mjs');
     return;
   }
   function run() {
@@ -872,7 +872,7 @@ let harnessToken = null;
 // 2026-11-17 · token 传给子脚本：2026-11-14 起 server.log 里的 token 被打成 `token=***`（防泄露），
 //   但脚本们（建会话/换会话/sessions/归档/改名/派发）仍是「从日志正则取 token」⇒ 闸门放行后必然
 //   「换不到 cookie」。token 本体只留在内存，所以改由壳在 spawn 时注入 DSH_TOKEN，
-//   脚本侧统一走 工具\引擎token.mjs（env 优先、日志兜底）。
+//   脚本侧统一走 工具\engine-token.mjs（env 优先、日志兜底）。
 function scriptEnv(extra) {
   return Object.assign({}, process.env, harnessToken ? { DSH_TOKEN: harnessToken } : {}, {
     DSH_MACHINE_FILE: process.env.DSH_MACHINE_FILE || MACHINE_FILE_EARLY,
@@ -910,7 +910,7 @@ function warnOnce(tag, e) {
 rotateLog();
 
 // ---- 2026-11-14 · 缓存体积巡检（只提示，不自动删）----
-// 与 自检.mjs 的阈值同源：外壳\data 超过 800 MB 就该清；清理必须退壳后跑 `清理缓存.mjs --apply`
+// 与 selfcheck.mjs 的阈值同源：外壳\data 超过 800 MB 就该清；清理必须退壳后跑 `clear-cache.mjs --apply`
 //   （在壳运行中硬删会让面板白屏 / 分区损坏）。
 // 7 天内只提示一次（data\cache-hint.json 记时间戳）——刚清过就别反复弹，也避免每次开机都刷一条。
 const CACHE_HINT_MB = 800;
@@ -947,9 +947,9 @@ async function maybeHintCacheSize() {
     const last = readJsonSafe(CACHE_HINT_FILE, {}) || {};
     if (typeof last.at === 'number' && Date.now() - last.at < CACHE_HINT_DAYS * 24 * 3600 * 1000) return;
     writeJsonSafe(CACHE_HINT_FILE, { at: Date.now(), mb: mb });
-    log('[cache] 数据目录 ' + mb + ' MB（阈值 ' + threshold + ' MB）⇒ 建议退壳后跑 清理缓存.mjs --apply');
+    log('[cache] 数据目录 ' + mb + ' MB（阈值 ' + threshold + ' MB）⇒ 建议退壳后跑 clear-cache.mjs --apply');
     broadcast('topbar:toast', {
-      text: '数据目录已 ' + mb + ' MB（阈值 ' + threshold + ' MB）：退出工作台后跑 node 12-源码照搬\\外壳\\scripts\\清理缓存.mjs --apply 能回收大部分缓存',
+      text: '数据目录已 ' + mb + ' MB（阈值 ' + threshold + ' MB）：退出工作台后跑 node 12-源码照搬\\外壳\\scripts\\clear-cache.mjs --apply 能回收大部分缓存',
       bad: false,
       ms: 12000,
     });
@@ -959,7 +959,7 @@ async function maybeHintCacheSize() {
 // ---- 2026-11-14 · 自动维护（用户不用记得手动跑）----
 // 三件事：① 启动时清"孤儿 staging"；② 引擎就绪 60s 后后台巡检（每 12 小时最多一次）；③ 退出时自动清缓存。
 // 判据与手动命令完全一样（不复制第二套规则）：孤儿 = 引擎更新\ 下的 staging-* 里 state.json 没指向的那些；
-//   巡检 = 工具\自动巡检.mjs；清缓存 = scripts\清理缓存.mjs --after-exit <pid>。
+//   巡检 = 工具\auto-inspect.mjs；清缓存 = scripts\clear-cache.mjs --after-exit <pid>。
 const UPDATE_DIR_AUTO = path.join(path.dirname(__dirname), '引擎更新');   // 12-源码照搬\引擎更新
 const INSPECT_FILE = path.join(SHELL_DATA_DIR, '巡检.json');
 const STAGING_FILE = path.join(SHELL_DATA_DIR, 'staging-clean.json');
@@ -1045,14 +1045,14 @@ function spawnTool(nodeMode, script, args, opts) {
 }
 
 // 面板会话自愈（2026-11-21）：安装版首启 / 升级后，场景 json 里的 sessionId 在本地会话库里不存在
-//   ⇒ 面板打开是空白的。这里让 工具\首启绑定.mjs 扫一遍，缺的自动建并写回（一个进程一次搞定）。
+//   ⇒ 面板打开是空白的。这里让 工具\first-run-bind.mjs 扫一遍，缺的自动建并写回（一个进程一次搞定）。
 // 每次启动最多跑一次；失败只写日志，不影响启动（下次再试）。
 let HEAL_TRIED = false;
 function healSessionBindings() {
   if (HEAL_TRIED) return;
   HEAL_TRIED = true;
-  const script = path.join(__dirname, '..', '工具', '首启绑定.mjs');
-  if (!fs.existsSync(script)) { log('[boot] 跳过会话自愈：没有 工具\\首启绑定.mjs'); return; }
+  const script = path.join(__dirname, '..', '工具', 'first-run-bind.mjs');
+  if (!fs.existsSync(script)) { log('[boot] 跳过会话自愈：没有 工具\\first-run-bind.mjs'); return; }
   try {
     const proc = spawnTool(null, script, ['--go'], { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
@@ -1160,7 +1160,7 @@ function scheduleAutoInspection() {
     };
 
     // 2. 脚本在不在这件事，每轮都查：补装后不用重启壳
-    const tool = path.join(__dirname, '..', '工具', '自动巡检.mjs');
+    const tool = path.join(__dirname, '..', '工具', 'auto-inspect.mjs');
     if (!fs.existsSync(tool)) {
       log('[auto] 自动巡检脚本不在，跳过：' + tool);
       finish();
@@ -1211,7 +1211,7 @@ function scheduleAutoCacheCleanup() {
   const hint = readJsonSafe(CACHE_HINT_FILE, null) || {};
   const sizeMb = typeof hint.mb === 'number' ? hint.mb : 0;
   if (sizeMb < cfg.cacheClean.thresholdMb) return;
-  const script = path.join(__dirname, 'scripts', '清理缓存.mjs');
+  const script = path.join(__dirname, 'scripts', 'clear-cache.mjs');
   if (!fs.existsSync(script)) return;
   try {
     const child = spawnTool(null, script, ['--after-exit', String(process.pid), '--apply'], { detached: true });
@@ -1271,7 +1271,7 @@ function scheduleAutoMemoryTidy() {
     };
 
     // 2. 脚本在不在这件事，每轮都查：补装后不用重启壳
-    const tool = path.join(__dirname, '..', '工具', '自动记忆整理.mjs');
+    const tool = path.join(__dirname, '..', '工具', 'auto-memory-organize.mjs');
     if (!fs.existsSync(tool)) {
       log('[auto] 自动记忆整理脚本不在，跳过：' + tool);
       finish();
@@ -1313,10 +1313,10 @@ function scheduleAutoMemoryTidy() {
 }
 
 // ⑤ 每晚日记：每天 23:00 后让「胡闹的大肥鱼」写今天的日记（默认只给自己看，不进开场注入）。
-//    判定：到点 + 今天的日记文件还不存在 + 没在写 ⇒ 起 工具\日记.mjs 写（后台等她写完落盘）。
+//    判定：到点 + 今天的日记文件还不存在 + 没在写 ⇒ 起 工具\diary.mjs 写（后台等她写完落盘）。
 //    写失败下次 tick 再试；写成后当天不再触发。错过 23:00（当天关机）时，下一次 tick 补写昨天，
 //    但只在昨天有面板对话时补，避免凭空写一篇空日记。
-const DIARY_TOOL = path.join(__dirname, '..', '工具', '日记.mjs');
+const DIARY_TOOL = path.join(__dirname, '..', '工具', 'diary.mjs');
 const DIARY_DIR = path.join(DSH_HOME, '场景记忆', '胡闹的大肥鱼', '日记');
 const PANEL_TALK_DIR = path.join(DSH_HOME, '场景记忆', '胡闹的大肥鱼', '对话');
 const AUTO_DIARY_TICK_MS = 30 * 60 * 1000;
@@ -1399,7 +1399,7 @@ function scheduleAutoDiary() {
       log('[auto] 日记完成（exit ' + code + '）' + (code === 0 ? ' → ' + target : '，下次 tick 再试') + (catchup ? '（补写）' : ''));
       if (code !== 0) {
         broadcast('topbar:toast', {
-          text: target + ' 的日记没写成（详情见 server.log，或手动跑 工具\\日记.mjs 写' + (catchup ? (' --日 ' + target) : '') + '）',
+          text: target + ' 的日记没写成（详情见 server.log，或手动跑 工具\\diary.mjs 写' + (catchup ? (' --日 ' + target) : '') + '）',
           bad: true, ms: 15000
         });
       }
@@ -1419,9 +1419,9 @@ function scheduleAutoDiary() {
 }
 
 // ⑥ 每周存档 + 周记：周日 23:30 后让「胡闹的大肥鱼」存本周快照并写周记（默认只给自己看）。
-//    判定：周日 23:30 后 + 本周周记文件还不存在 + 没在写 ⇒ 起 工具\周记.mjs 写（先存档再写周记）。
+//    判定：周日 23:30 后 + 本周周记文件还不存在 + 没在写 ⇒ 起 工具\weekly-note.mjs 写（先存档再写周记）。
 //    存档离线就能成，正文要等引擎在线；写失败下次 tick 再试，写成后当周不再触发。错过周日就不补上周。
-const WEEKLY_TOOL = path.join(__dirname, '..', '工具', '周记.mjs');
+const WEEKLY_TOOL = path.join(__dirname, '..', '工具', 'weekly-note.mjs');
 const WEEK_DIR = path.join(DSH_HOME, '场景记忆', '胡闹的大肥鱼', '日记', '周记');
 const AUTO_WEEKLY_TICK_MS = 30 * 60 * 1000;
 let autoWeeklyTimer = null;
@@ -1477,7 +1477,7 @@ function scheduleAutoWeekly() {
       log('[auto] 周记完成（exit ' + code + '）' + (code === 0 ? ' → ' + file : '，下次 tick 再试'));
       if (code !== 0) {
         broadcast('topbar:toast', {
-          text: '本周的周记没写成（详情见 server.log，或手动跑 工具\\周记.mjs 写）',
+          text: '本周的周记没写成（详情见 server.log，或手动跑 工具\\weekly-note.mjs 写）',
           bad: true, ms: 15000
         });
       }
@@ -1496,15 +1496,15 @@ function scheduleAutoWeekly() {
   autoWeeklyTimer = setTimeout(tick, 6 * 60 * 1000);
 }
 
-// ⑦ 主动开口的投递端（2026-11-27 重做；旧「spawn 开口.mjs 发 prompt 等人回复」已废）
+// ⑦ 主动开口的投递端（2026-11-27 重做；旧「spawn speak.mjs 发 prompt 等人回复」已废）
 //    机制在引擎插件 self-talk：她自己 idle 时往主会话 inbox 排一条 source.kind=self-talk 的消息，
 //    pre-step 守卫、turn/end 收口、写完归档再写 data\pet\开口-outbox.json。
 //    壳只做外壳该做的事：把 outbox 里的那句按通道优先级发出去（微信→QQ→飞书→其它）。
 //    判定（开关 / 时段 / 劲儿 / 每小时 / 间隔）全在插件里；⛔ 这里不再叠免打扰与档位闸门——两套判定只会互相打架。
 const SPEAK_OUTBOX = path.join(__dirname, 'data', 'pet', '开口-outbox.json');
 const SPEAK_UNSENT = path.join(__dirname, 'data', 'pet', '开口-未送出.jsonl');
-const CHANNEL_TOOL = path.join(__dirname, '..', '工具', '通道发送.mjs');
-const BROWSE_TOOL = path.join(__dirname, '..', '工具', '刷内容.mjs');   // 2026-11-30 只负责到点提醒；抓候选/深读/记账由她用 life_content_* 工具
+const CHANNEL_TOOL = path.join(__dirname, '..', '工具', 'channel-send.mjs');
+const BROWSE_TOOL = path.join(__dirname, '..', '工具', 'refresh-content.mjs');   // 2026-11-30 只负责到点提醒；抓候选/深读/记账由她用 life_content_* 工具
 const AUTO_SPEAK_TICK_MS = 30 * 1000;
 const AUTO_BROWSE_TICK_MS = 30 * 60 * 1000;
 let autoSpeakTimer = null;
@@ -1575,7 +1575,7 @@ function scheduleAutoSpeak() {
   autoSpeakTimer = setTimeout(tick, 5000);   // 起来先看有没有积压（上次退出时没发出去的）
 }
 
-// 2026-11-25：生活场景到点敲一下（每 30 分钟评估一轮；时段/次数/劲儿由 刷内容.mjs 内部判，不够就 exit 1）
+// 2026-11-25：生活场景到点敲一下（每 30 分钟评估一轮；时段/次数/劲儿由 refresh-content.mjs 内部判，不够就 exit 1）
 // 2026-11-30：这里只负责「该刷了」提醒，不再让生活先抓候选；候选/深读/记账都由她调 life_content_* 工具完成。
 function scheduleAutoBrowse() {
   if (autoBrowseStarted) return;
@@ -1622,12 +1622,12 @@ function scheduleAutoBrowse() {
 
 // 2026-11-25：会话标题自愈 —— 场景改名之后，面板写的 sessionTitle 与引擎里那条会话的标题会漂移
 //   （sessions.mjs --check 报「id 与标题不一致」，记忆回响的 pinTarget、开口 按标题都找不到人）。
-//   判据在 工具\标题自愈.mjs：以面板写的 sessionTitle 为准，用引擎 session/rename 改回（不新建、不动历史）。
+//   判据在 工具\title-self-heal.mjs：以面板写的 sessionTitle 为准，用引擎 session/rename 改回（不新建、不动历史）。
 //   只在引擎就绪后跑一次；幂等，跑完再跑只会说「全部一致」。
 let titleHealed = false;
 function healSessionTitles() {
   if (titleHealed) return;
-  const tool = path.join(__dirname, '..', '工具', '标题自愈.mjs');
+  const tool = path.join(__dirname, '..', '工具', 'title-self-heal.mjs');
   if (!fs.existsSync(tool)) return;
   titleHealed = true;
   // 等引擎把会话索引写稳（与首启绑定同一个节奏），壳 spawn 的子进程带 DSH_TOKEN 才换得到 cookie
@@ -1644,8 +1644,8 @@ function healSessionTitles() {
 
 // 2026-11-25：记忆自主链（面板对话 10 分钟一抓；通道往来 30 分钟一抓）
 // 「设置 → 记忆 → 记下聊过什么」关掉时整条链停；写入仍走 人格记忆/场景记忆 自己的闸门，不在这里二次确认。
-const CAPTURE_TOOL = path.join(__dirname, '..', '工具', '自主记忆.mjs');
-const CHANNEL_MEM_TOOL = path.join(__dirname, '..', '工具', '通道记忆.mjs');
+const CAPTURE_TOOL = path.join(__dirname, '..', '工具', 'autonomous-memory.mjs');
+const CHANNEL_MEM_TOOL = path.join(__dirname, '..', '工具', 'channel-memory.mjs');
 const CAPTURE_STATUS_FILE = path.join(SHELL_DATA_DIR, 'pet', '自主记忆.json');
 const AUTO_CAPTURE_TICK_MS = 10 * 60 * 1000;
 const AUTO_CHANNEL_MEM_TICK_MS = 30 * 60 * 1000;
@@ -1752,7 +1752,7 @@ function scheduleAutoChannelMemory() {
 
 // ---- B站小号账号同步（2026-11-25）----
 // 她在生活场景的网页（panel bv-web，分区 persist:embed-bv-web）登录小号后，
-// 壳把 cookie 抓出来存到 data\bili-account.json，供 工具\B站操作.mjs 与 B站适配器使用。
+// 壳把 cookie 抓出来存到 data\bili-account.json，供 工具\bilibili-ops.mjs 与 B站适配器使用。
 // 只写盘、不打印 cookie；没 SESSDATA 就不动。
 const BILI_ACCOUNT_FILE = path.join(SHELL_DATA_DIR, 'bili-account.json');
 const BILI_PARTITION = 'persist:embed-bv-web';
@@ -1984,12 +1984,12 @@ function captureToken(text) {
   const m = String(text).match(new RegExp('http:\\/\\/127\\.0\\.0\\.1:' + DSH_PORT + '\\/\\?token=([A-Za-z0-9_\\-]+)'));
   if (m && m[1]) {
     harnessToken = m[1];
-    // 2026-11-18：微信通道复用 工具\派发-公共.mjs 的 getCookie；它读 DSH_TOKEN。
+    // 2026-11-18：微信通道复用 工具\dispatch-common.mjs 的 getCookie；它读 DSH_TOKEN。
     // token 本身仍只在内存，只是让同一进程内的适配器能取到（子进程会由 scriptEnv 显式注入）。
     process.env.DSH_TOKEN = m[1];
     // 2026-11-14 · 别把 token 本体写进日志（原来这行是明文的第二处泄漏，log() 的脱敏只管 token=xxx 形态）
     log('[token] captured（长度 ' + m[1].length + '）');
-    // 2026-11-25 · 引擎 home 里的 .web-token：CLI 侧（人格会话里跑 派发.mjs / 建会话.mjs）没有 DSH_TOKEN，
+    // 2026-11-25 · 引擎 home 里的 .web-token：CLI 侧（人格会话里跑 dispatch.mjs / create-session.mjs）没有 DSH_TOKEN，
     //   日志又已脱敏，只能靠这一份本机文件换 cookie。⛔ 已在 .gitignore / 发布前检查里挡掉，绝不入库。
     writeWebToken(m[1]);
   }
@@ -2016,7 +2016,7 @@ function sendBoot(patch) {
 
 // 已构建的 CLI 入口：可跳过 cmd.exe → pnpm → tsx 三层转译，作为 pnpm 起不来时的兜底
 // 2026-11-14：原来只认源码版 apps/cli/lib/bin.js，打包版引擎（引擎/lib/bin.js）命中不到 ⇒ 兜底永远不可用。
-//   现在两套布局都认，与 自检.mjs 的 ENGINE_BINS 同源。
+//   现在两套布局都认，与 selfcheck.mjs 的 ENGINE_BINS 同源。
 //   ⚠ 实测（见下方 plans 处注释）本机 pnpm 比内置入口更快，所以它只当兜底、不再排第一。
 const CLI_CANDS = [
   path.join(HARNESS_DIR, 'apps', 'cli', 'lib', 'bin.js'),   // 源码版
@@ -2201,7 +2201,7 @@ function resetBootFail() {
  */
 function markEngineGood() {
   try {
-    const tool = path.join(__dirname, '..', '工具', '引擎快照.mjs');
+    const tool = path.join(__dirname, '..', '工具', 'engine-snapshot.mjs');
     if (!fs.existsSync(tool)) return;
     topbarRunAsync(tool, ['--save', '--quiet'], 120000).then(function (r) {
       if (r && r.ok) log('[engine] 已更新“正常点”配置快照');
@@ -2348,7 +2348,7 @@ async function startServer() {
     log('[engine] start failed, consecutive=' + n)
     // 连续两次起不来：自动回退到上一次“正常点”配置，再让用户点重试。
     if (n >= 2) {
-      const tool = path.join(__dirname, '..', '工具', '引擎快照.mjs')
+      const tool = path.join(__dirname, '..', '工具', 'engine-snapshot.mjs')
       if (fs.existsSync(tool)) {
         log('[engine] 连续失败 ⇒ 自动回退引擎配置正常点')
         topbarRunAsync(tool, ['--restore', '--yes'], 120000).then(function (r) {
@@ -2831,13 +2831,13 @@ ipcMain.handle('harness:wv:inject', (e, webContentsId, note) => {
   } catch (ex) { warnOnce('main', ex) }
   return { ok: true };
 });
-// → ipc/场景.js（16 个通道已搬走）
+// → ipc/scene.js（16 个通道已搬走）
 // ---- 程序开发 · 项目下拉（2026-11-11）----
-// 三个通道：列项目 / 切项目 / 接入新目录。写盘与判断全在 项目切换.js，这里只负责
+// 三个通道：列项目 / 切项目 / 接入新目录。写盘与判断全在 project-switch.js，这里只负责
 // 「首次接入」时跑既有脚本（工作区 + 会话 + 改名 + 项目记忆），不另写一套 onboarding。
 function runOnboardProject(root) {
   return new Promise(function (resolve) {
-    const script = path.join(__dirname, 'scripts', '接入项目.mjs');
+    const script = path.join(__dirname, 'scripts', 'attach-project.mjs');
     if (!fs.existsSync(script)) { resolve({ ok: false, err: '找不到接入脚本：' + script }); return; }
     const nodeExe = resolveNodeExe();
     // 脚本按 DSH_GUI_BASE 的端口取 token、按 DSH_HOME 找会话：显式给一遍，别让它退回 3080 或 C 盘
@@ -2852,14 +2852,14 @@ function runOnboardProject(root) {
       });
   });
 }
-// → ipc/场景.js（16 个通道已搬走）
+// → ipc/scene.js（16 个通道已搬走）
 // ---- 场景内多会话（2026-11-13）：列会话 / 建临时会话 ----
 // 口径：一个场景 = 一条主会话（面板 json 里那条，唯一写场景记忆）+ N 条临时会话（同 cwd、同一套场景身份，用完归档）。
 // 这里只做「读列表」「建一条」；切到哪条由渲染层在自己分区里记（写会话键 + 重载 webview），不改场景配置。
 const SESSION_CACHE_DIR = path.join(DSH_HOME, 'storages', 'session_projcache', 'sessions');
 function sessJson(p) { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch (e) { return null; } }
 function sessNorm(p) { return String(p || '').replace(/[\\/]+/g, '/').replace(/\/+$/, '').toLowerCase(); }
-// 1. 会话索引快照：逐会话缓存是真源，总表补齐（与 工具\派发-公共.mjs 同一口径，别另立一套）
+// 1. 会话索引快照：逐会话缓存是真源，总表补齐（与 工具\dispatch-common.mjs 同一口径，别另立一套）
 function sessAll() {
   const out = new Map();
   if (fs.existsSync(SESSION_CACHE_DIR)) {
@@ -2909,13 +2909,13 @@ function sessPanelOf(scene, panelId) {
   if (panel && panel.cwd) return String(panel.cwd);
   return path.join(path.dirname(__dirname), '工作区');
 }
-// → ipc/场景.js（16 个通道已搬走）
-// 3. 建一条临时会话：走 建会话.mjs（与 换会话 同一套 token→cookie→RPC），不自造通道；
+// → ipc/scene.js（16 个通道已搬走）
+// 3. 建一条临时会话：走 create-session.mjs（与 换会话 同一套 token→cookie→RPC），不自造通道；
 //    --no-seed 跳过「塞开场消息再取消」那 10 秒 —— 建完立刻由面板打开，侧边栏自然会显示。
 function sessStamp() { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return p(d.getMonth() + 1) + p(d.getDate()) + p(d.getHours()) + p(d.getMinutes()); }
 function sessionCreate(title, cwd) {
   return new Promise((resolve) => {
-    const script = path.join(__dirname, 'scripts', '建会话.mjs');
+    const script = path.join(__dirname, 'scripts', 'create-session.mjs');
     if (!fs.existsSync(script)) { resolve({ ok: false, err: '找不到建会话脚本：' + script }); return; }
     try { fs.mkdirSync(cwd, { recursive: true }); } catch (e) { warnOnce("main", e) }
     const nodeExe = resolveNodeExe();
@@ -2932,9 +2932,9 @@ function sessionCreate(title, cwd) {
       });
   });
 }
-// → ipc/场景.js（16 个通道已搬走）
+// → ipc/scene.js（16 个通道已搬走）
 // 场景标签顺序（拖拽换位）：渲染层拖完报上来，下次开机 / 其它窗口都读它
-// → ipc/场景.js（16 个通道已搬走）
+// → ipc/scene.js（16 个通道已搬走）
 
 // ---- 宿主通用能力（不属于任何场景）：打开/定位任意路径 ----
 // 之前各场景为了"打开文件夹"互相借用通道（例如 OA 文件面板去调 app.site），
@@ -3706,11 +3706,11 @@ ipcMain.handle('appwin:release', async () => {
 });
 
 // ---- 派发巡检面板（总入口「胡闹的大肥鱼」· type=dispatch-board）----
-// 判据只有一份：调用 工具\看门狗.mjs，壳只负责起进程 + 把 JSON 摊给面板（不在这里复制一套判定，免得两处漂移）。
-// ⛔ 巡检只读；「补投回执」必须人点按钮（走 等回执.mjs --once），不自动补、不改任何派发单。
+// 判据只有一份：调用 工具\watchdog.mjs，壳只负责起进程 + 把 JSON 摊给面板（不在这里复制一套判定，免得两处漂移）。
+// ⛔ 巡检只读；「补投回执」必须人点按钮（走 wait-receipt.mjs --once），不自动补、不改任何派发单。
 const DISPATCH_DIR = path.join(DSH_HOME, '派发');
-const DOG_TOOL = path.join(__dirname, '..', '工具', '看门狗.mjs');
-const DOG_WAIT_TOOL = path.join(__dirname, '..', '工具', '等回执.mjs');
+const DOG_TOOL = path.join(__dirname, '..', '工具', 'watchdog.mjs');
+const DOG_WAIT_TOOL = path.join(__dirname, '..', '工具', 'wait-receipt.mjs');
 const DISPATCH_STUCK_MIN = Math.max(3, Number(MACHINE.dispatchStuckMin) || 15);
 
 // 1. 起一次工具进程（看门狗 / 等回执共用）；失败把 stderr 原样带出，不吞
@@ -3729,19 +3729,19 @@ function runToolSync(tool, args, timeoutMs) {
 // 2. 面板拉一次：--all 让「已回执」也带回来，显示哪几条由面板决定。
 //    阈值走机器配置 dispatchStuckMin（默认 15 分；err = 2 倍），
 //    免得"顶栏弹了卡住、面板却还写着在跑"两套口径打架。
-// → ipc/派发.js（9 个通道已搬走）
+// → ipc/dispatch.js（9 个通道已搬走）
 
 // 3. 补投回执：只对点中的那一单起 等回执 --once；失败把最后一行原因带回来
-// → ipc/派发.js（9 个通道已搬走）
+// → ipc/dispatch.js（9 个通道已搬走）
 
 // 4. 打开单子：只认派发目录下的单号，别让面板传任意路径过来
-// → ipc/派发.js（9 个通道已搬走）
+// → ipc/dispatch.js（9 个通道已搬走）
 
 // 5. 壳内派发（2026-11-25）：壳外脚本没有 DSH_TOKEN（token 只在壳内存、日志已脱敏），
-//    人格会话里 `派发.mjs` 必然「换不到 cookie」。所以人想手派时由壳起进程 ——
+//    人格会话里 `dispatch.mjs` 必然「换不到 cookie」。所以人想手派时由壳起进程 ——
 //    env 里 process.env.DSH_TOKEN 是 captureToken 写进来的，子进程直接继承。
 //    from 用该场景的主会话（默认人格「胡闹的大肥鱼」），回执才会回到会说人话的那个会话。
-const DISPATCH_TOOL = path.join(__dirname, '..', '工具', '派发.mjs');
+const DISPATCH_TOOL = path.join(__dirname, '..', '工具', 'dispatch.mjs');
 function sceneMainSession(sceneId) {
   try {
     const j = readJsonSafe(path.join(__dirname, 'scenarios', String(sceneId || 'pet') + '.json'), null);
@@ -3751,19 +3751,19 @@ function sceneMainSession(sceneId) {
 }
 
   // 派发的 require 挪到 writeJsonSafe 之后（APPROVAL_FILE / PET_TOOL / TIMER_* / readJsonSafe 都在那之前才定义）
-// → ipc/派发.js（9 个通道已搬走）
+// → ipc/dispatch.js（9 个通道已搬走）
 
 // ---- 待批准 / 定时触发（2026-11-14）----
 // confirm 级不再靠「聊天里点头」：派发工具把未确认的派发落进 待批准.json，面板点【批准】当场派出。
-// 触发（Trigger）：定时.json 里到点的任务自动走 桌宠.mjs 派；confirm 级会自然落进待批准，仍由人一键放行。
-const PET_TOOL = path.join(__dirname, '..', '工具', '桌宠.mjs');
-const PET_UPSTREAM_TOOL = path.join(__dirname, '..', '工具', '桌宠上游监控.mjs');
+// 触发（Trigger）：定时.json 里到点的任务自动走 pet.mjs 派；confirm 级会自然落进待批准，仍由人一键放行。
+const PET_TOOL = path.join(__dirname, '..', '工具', 'pet.mjs');
+const PET_UPSTREAM_TOOL = path.join(__dirname, '..', '工具', 'pet-upstream-monitor.mjs');
 const APPROVAL_FILE = path.join(SHELL_DATA_DIR, 'pet', '待批准.json');
 const TIMER_FILE = path.join(SHELL_DATA_DIR, 'pet', '定时.json');
 const TIMER_STATE = path.join(SHELL_DATA_DIR, 'pet', '定时-已跑.json');
 const TIMER_DEFAULT = path.join(__dirname, 'pet', '定时.默认.json');
 
-// 待批准条数：桌面身体的气泡/状态用它；与 桌宠.mjs 读同一个文件，不另存一份账
+// 待批准条数：桌面身体的气泡/状态用它；与 pet.mjs 读同一个文件，不另存一份账
 function pendingApprovalCount() {
   try {
     const list = readJsonSafe(APPROVAL_FILE, []);
@@ -3781,12 +3781,12 @@ function writeJsonSafe(file, data) {
 
   // ---- 派发 IPC（9 + 4 个通道）：派活 / 看门狗 / 回执 / 定时任务 CRUD ----
   // ⚠ 工具路径与看门狗超时是装配层的配置值（DISPATCH_TOOL / DOG_TOOL / DISPATCH_STUCK_MIN）
-  // 定时任务的数据面（2026-11-30）：列表 / 新增 / 修改 / 删除 / 历史统一走 定时任务.js（写前自证 + .bak）
+  // 定时任务的数据面（2026-11-30）：列表 / 新增 / 修改 / 删除 / 历史统一走 cron-jobs.js（写前自证 + .bak）
   const timerSvc = timerTasks.createService({
     file: TIMER_FILE, defFile: TIMER_DEFAULT, stateFile: TIMER_STATE,
     fsx: FSX, log: log
   });
-  require('./ipc/派发')({
+  require('./ipc/dispatch')({
     ipcMain: ipcMain, fs: fs, path: path,
     DISPATCH_DIR: DISPATCH_DIR, DISPATCH_STUCK_MIN: DISPATCH_STUCK_MIN,
     DISPATCH_TOOL: DISPATCH_TOOL, DOG_TOOL: DOG_TOOL, DOG_WAIT_TOOL: DOG_WAIT_TOOL,
@@ -3827,20 +3827,20 @@ function timerWriteState(key, record, expectPid) {
   return true;
 }
 
-// 1. 待批准队列：与 桌宠.mjs 读写同一个文件（判据只有一份，壳不复制一套规则）
-// → ipc/派发.js（9 个通道已搬走）
+// 1. 待批准队列：与 pet.mjs 读写同一个文件（判据只有一份，壳不复制一套规则）
+// → ipc/dispatch.js（9 个通道已搬走）
 
-// 2. 批准 / 忽略：起一次 桌宠.mjs（真正的派发逻辑在那边，壳只转发结果）
-// → ipc/派发.js（9 个通道已搬走）
+// 2. 批准 / 忽略：起一次 pet.mjs（真正的派发逻辑在那边，壳只转发结果）
+// → ipc/dispatch.js（9 个通道已搬走）
 
-// → ipc/派发.js（9 个通道已搬走）
+// → ipc/dispatch.js（9 个通道已搬走）
 
 // 3. 定时任务（Trigger）：读写 定时.json；没有这个文件时按 pet\定时.默认.json 的示例显示（默认全关）
-// → ipc/派发.js（9 个通道已搬走）
+// → ipc/dispatch.js（9 个通道已搬走）
 
-// → ipc/派发.js（9 个通道已搬走）
+// → ipc/dispatch.js（9 个通道已搬走）
 
-// 4. 定时触发：每 30 秒扫一次；判定交给 pet\定时判定.js，不再用「当前 HH:MM 精确等于计划时间」。
+// 4. 定时触发：每 30 秒扫一次；判定交给 pet\cron-eval.js，不再用「当前 HH:MM 精确等于计划时间」。
 //    为什么改（2026-11-24）：原来是精确分钟匹配，机器在 09:30 那一分钟关着/睡着，重启后就永远不再触发；
 //    现在按「今天这格跑没跑 + 昨天那格漏没漏」补一次，关机错过的那次在开机后能补上。
 //    定时任务是用户显式配的，不走「少吭声 / 每小时上限」的主动闸门（否则默认 proactive=low 会把每天的任务
@@ -3934,9 +3934,9 @@ const STOCK_SCENARIOS = ['stock', 'oa-ops', 'personal-site'];
 function normScenario(s) {
   return STOCK_SCENARIOS.indexOf(String(s || '')) >= 0 ? String(s) : 'stock';
 }
-// → ipc/行情.js（45 个通道已搬走）
+// → ipc/market.js（45 个通道已搬走）
 // 场景透传：不传时默认 'stock'，OA 场景必须显式传 'oa-ops'，避免串读
-// → ipc/行情.js（45 个通道已搬走）
+// → ipc/market.js（45 个通道已搬走）
 
 // ---- 生活场景配置与 B站账号（2026-11-25）----
 // 面板「生活配置」用：读/写 内容源.json、发布.json；手动同步小号 cookie；读账号状态（脱敏）。
@@ -3952,7 +3952,7 @@ const LIFE_DEFAULTS = {
     sources: [{ id: 'bili-hot', name: 'B站热门', platform: 'bilibili', kind: 'popular', weight: 3, limit: 12, enabled: true }]
   },
   publish: { ownerMid: '', commentEnabled: true, dmEnabled: true, dynamicEnabled: true },
-  // 与 工具\生活节奏.mjs 的 DEFAULT_RHYTHM 同一口径：脚本读不到文件时按这套跑，面板显示也用它兜底
+  // 与 工具\life-rhythm.mjs 的 DEFAULT_RHYTHM 同一口径：脚本读不到文件时按这套跑，面板显示也用它兜底
   rhythm: {
     browse: { from: '09:00', to: '23:30', minEnergy: 25, growPerHour: 6, cost: 25 },
     comment: { enabled: true, hourMax: 12, dayMax: 30, cooldownSec: 120, videoCooldownDays: 7 },
@@ -3996,10 +3996,10 @@ ipcMain.handle('life:account:sync', () => { syncBiliAccount('面板'); return { 
 
 // ---- 通道优先级（2026-11-25）----
 // 面板「主动出消息」用：顺序 / 开关 / 每条通道能不能用 / 最近一次落在哪。
-// 探测口径在 工具\通道发送.mjs（照抄 外壳\社交.js 的 channelStates），壳这里只做读写与转发。
+// 探测口径在 工具\channel-send.mjs（照抄 外壳\social.js 的 channelStates），壳这里只做读写与转发。
 const CH_PRIO_FILE = path.join(SHELL_DATA_DIR, '通道优先级.json');
 const CH_LAST_FILE = path.join(SHELL_DATA_DIR, '通道外发-最近.json');
-const CH_TOOL_PATH = path.join(__dirname, '..', '工具', '通道发送.mjs');
+const CH_TOOL_PATH = path.join(__dirname, '..', '工具', 'channel-send.mjs');
 const CH_KEYS = ['wechat', 'qq', 'feishu', 'other'];
 const CH_DEFAULTS = {
   order: ['wechat', 'qq', 'feishu', 'other'],
@@ -4031,7 +4031,7 @@ ipcMain.handle('channel:priority:save', (e, payload) => {
   }
 });
 ipcMain.handle('channel:probe', () => new Promise((resolve) => {
-  if (!fs.existsSync(CH_TOOL_PATH)) { resolve({ ok: false, error: '没有 工具\\通道发送.mjs' }); return; }
+  if (!fs.existsSync(CH_TOOL_PATH)) { resolve({ ok: false, error: '没有 工具\\channel-send.mjs' }); return; }
   execFile(process.execPath, [CH_TOOL_PATH, '探测', '--json'], { cwd: __dirname, env: scriptEnv(), timeout: 30000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
     if (err) { resolve({ ok: false, error: String((stderr || (err && err.message) || '').trim().slice(0, 200) || '探测失败') }); return; }
     try { resolve(Object.assign({ ok: true }, JSON.parse(stdout))); }
@@ -4041,17 +4041,17 @@ ipcMain.handle('channel:probe', () => new Promise((resolve) => {
 
 // ---- 场景设置目录（2026-11-25）----
 // 每个场景的常驻「设置」卡都走这三个口：列项 / 读一项 / 写白名单字段。
-// 表在 外壳\场景配置.js（真源路径、字段类型、danger 等级），凭证类字段不进表。
-const sceneCfgSvc = require('./场景配置.js')({ dataDir: SHELL_DATA_DIR, dshHome: DSH_HOME, reviewDir: REVIEW_DIR });
+// 表在 外壳\scene-config.js（真源路径、字段类型、danger 等级），凭证类字段不进表。
+const sceneCfgSvc = require('./scene-config.js')({ dataDir: SHELL_DATA_DIR, dshHome: DSH_HOME, reviewDir: REVIEW_DIR });
 
-// → ipc/场景.js（16 个通道已搬走）
+// → ipc/scene.js（16 个通道已搬走）
 
 // ---- 场景能力目录（2026-11-25）----
 // 概念：场景 = 能力容器。这里只把「能接什么任务 / 有哪些面板 / 哪些按钮 / 哪些命令」现算出来，
-// 面板「能力」弹窗与 工具\场景能力.mjs 查走同一份算法（外壳\场景能力.js），不另存手写清单。
-const sceneAbilSvc = require('./场景能力.js')({ dataDir: SHELL_DATA_DIR, dshHome: DSH_HOME, reviewDir: REVIEW_DIR, sceneCfg: sceneCfgSvc });
+// 面板「能力」弹窗与 工具\scene-capability.mjs 查走同一份算法（外壳\scene-capability.js），不另存手写清单。
+const sceneAbilSvc = require('./scene-capability.js')({ dataDir: SHELL_DATA_DIR, dshHome: DSH_HOME, reviewDir: REVIEW_DIR, sceneCfg: sceneCfgSvc });
   // 场景的 require 挪到 sceneCardOf 之后（ACTIVE_SCENE_FILE 在 L3760 才定义）
-// → ipc/场景.js（16 个通道已搬走）
+// → ipc/scene.js（16 个通道已搬走）
 
 // ---- 一个 agent 多工位：把「现在在哪个工位」写给引擎 ----
 // 8 个 AI 面板共用一条会话（同一个人、同一份人格与记忆），所以「我在哪张桌子」不能靠换 preset 来区分，
@@ -4060,16 +4060,16 @@ const sceneAbilSvc = require('./场景能力.js')({ dataDir: SHELL_DATA_DIR, dsh
 const ACTIVE_SCENE_FILE = path.join(SHELL_DATA_DIR, '当前场景.json');
 
 function sceneCardOf(s) {
-  // 格式的唯一真源在 外壳\场景能力.js 的 cardOf（已算进 s.card）。
-  // ⛔ 别在这里再拼一遍：工具\工位探针.mjs 要预演「壳会写什么卡」，两处各拼一份必然漂。
+  // 格式的唯一真源在 外壳\scene-capability.js 的 cardOf（已算进 s.card）。
+  // ⛔ 别在这里再拼一遍：工具\workstation-probe.mjs 要预演「壳会写什么卡」，两处各拼一份必然漂。
   return String((s && s.card) || '');
 }
 
 // ---- 会话归属表（2026-12-01）：同一件事只记一本账 ----
 // 8 个 AI 面板共用一条会话，但「这条会话属于哪个工位 / 哪个目录」原来记在四处：场景 json、
 // 当前场景 seats、引擎 cwd、渲染层内存。启动时把前两处灌进 data\会话归属.json（幂等：已有行只补空），
-// 之后所有读写只走 外壳\会话归属.js。第一步还没有人读它，行为不变；坏了删表即可回滚。
-const sessionOwnerSvc = require('./会话归属').createStore({
+// 之后所有读写只走 外壳\session-ownership.js。第一步还没有人读它，行为不变；坏了删表即可回滚。
+const sessionOwnerSvc = require('./session-ownership').createStore({
   fsx: FSX,
   scenesDir: SCENARIOS_DIR,
   activeFile: ACTIVE_SCENE_FILE,
@@ -4086,8 +4086,8 @@ try {
 
   // ---- 一个 agent 一条主会话：新建/切换/归档「胡闹的大肥鱼」的对话（2026-11-30）----
   // 8 个场景共用一条主会话后，「换会话」不能按面板轮换：换一个面板只改它那份 json，
-  // 其余 6 个场景会继续指向已归档的旧会话。这里收成唯一入口，换绑走 外壳\scripts\主会话绑.mjs。
-  const mainSessionSvc = require('./主会话').createMainSessionSvc({
+  // 其余 6 个场景会继续指向已归档的旧会话。这里收成唯一入口，换绑走 外壳\scripts\main-session-bind.mjs。
+  const mainSessionSvc = require('./main-session').createMainSessionSvc({
     shellRoot: __dirname,
     dshHome: DSH_HOME,
     getScenario: getScenario,
@@ -4101,8 +4101,8 @@ try {
   });
 
   // ---- 对话导出 / 永久删除（2026-11-30，CRUD 清单 P2 第一项）----
-  // 数据面在 会话管理.js；这里只做两件事：① 给它一个「壳进程内直接打引擎 HTTP」的 fetch
-  //   （token 在内存里，照 建会话.mjs 的 token→cookie 范式换签名 cookie；导出路由是引擎
+  // 数据面在 session-manager.js；这里只做两件事：① 给它一个「壳进程内直接打引擎 HTTP」的 fetch
+  //   （token 在内存里，照 create-session.mjs 的 token→cookie 范式换签名 cookie；导出路由是引擎
   //   dsh-session-log-export 自带的 GET /api/session.markdown 与 /api/session.export）；
   //   ② 告诉它 pet-ai 面板现在绑着哪条（当前主会话不许删）。
   let engineCookie = '';
@@ -4137,7 +4137,7 @@ try {
         req.end();
       };
       if (useCookie) { run(useCookie); return; }
-      // 换 cookie：GET /?token=<t> 必须不跟随重定向，取 set-cookie（与 建会话.mjs 同一配方）
+      // 换 cookie：GET /?token=<t> 必须不跟随重定向，取 set-cookie（与 create-session.mjs 同一配方）
       if (!harnessToken) { resolve({ status: 0, error: '引擎 token 还没拿到（引擎没就绪）' }); return; }
       const u = new URL(BASE + '/');
       const q = http.request({ protocol: u.protocol, hostname: u.hostname, port: u.port, path: '/?token=' + encodeURIComponent(harnessToken), method: 'GET', timeout: 15000 }, function (res) {
@@ -4155,7 +4155,7 @@ try {
       q.end();
     });
   }
-  const sessionMgr = require('./会话管理').createService({
+  const sessionMgr = require('./session-manager').createService({
     fsx: FSX,
     dshHome: DSH_HOME,
     scenariosDir: SCENARIOS_DIR,
@@ -4167,7 +4167,7 @@ try {
     listAll: sessAll,
     engineFetch: engineHttp,
   });
-  require('./ipc/会话')({
+  require('./ipc/session')({
     ipcMain: ipcMain,
     mainSessionSvc: mainSessionSvc,
     sessionMgr: sessionMgr,
@@ -4178,7 +4178,7 @@ try {
   });
 
   // ---- 场景 / 会话管理 IPC（16 个通道）：切项目、建/换会话、场景列表 ----
-  require('./ipc/场景')({
+  require('./ipc/scene')({
     ipcMain: ipcMain, fs: fs, log: log, warnOnce: warnOnce,
     listScenarios: listScenarios, getScenario: getScenario,
     projectSwitchSvc: projectSwitchSvc, runOnboardProject: runOnboardProject,
@@ -4194,7 +4194,7 @@ try {
     sceneCardOf: sceneCardOf, ACTIVE_SCENE_FILE: ACTIVE_SCENE_FILE,
   });
 
-// → ipc/场景.js（16 个通道已搬走）
+// → ipc/scene.js（16 个通道已搬走）
 
 // ---- OA 运维场景：数据读写（D 盘 data/oa.db，与股票完全隔离）----
 
@@ -4800,22 +4800,22 @@ function buildOaSystem(c) {
   // runOaShell 已搬进 ipc/OA.js
 
 
-// → ipc/行情.js（45 个通道已搬走）
+// → ipc/market.js（45 个通道已搬走）
 // ---- 交易（同花顺口径：费用 / 摊薄成本 / T+1 / 已实现盈亏）----
-// → ipc/行情.js（45 个通道已搬走）
+// → ipc/market.js（45 个通道已搬走）
 // 费率设置（佣金/印花税/过户费）
-// → ipc/行情.js（45 个通道已搬走）
+// → ipc/market.js（45 个通道已搬走）
 // ---- 板块每日快照（趋势看板历史数据：按 市场+日期 存当天各板块行情概况）----
-// → ipc/行情.js（45 个通道已搬走）
+// → ipc/market.js（45 个通道已搬走）
 // ---- 账户 / 总资产（现金、资产快照）----
-// → ipc/行情.js（45 个通道已搬走）
+// → ipc/market.js（45 个通道已搬走）
 
 // ---- 股票助手：运行 Python 数据脚本（akshare / baostock）----
 const PYTHON = '<盘根>:\\software\\yuyanhuanjing\\python\\python.exe';
-// → ipc/行情.js（45 个通道已搬走）
+// → ipc/market.js（45 个通道已搬走）
 
 // ---- 股票助手：真实行情（腾讯行情接口，批量 0.5s 级）----
-// → ipc/行情.js（45 个通道已搬走）
+// → ipc/market.js（45 个通道已搬走）
 
 // ---- K线缓存的时效判定（★2026-10-15 加）----
 // 原来缓存命中只看"非空"⇒ 日/周/月K 一旦写过就**永不回源**（实测 660 行 day 缓存里 633 行早于当天），
@@ -4845,7 +4845,7 @@ function klineCacheFresh(cached) {
 
   // ---- 行情 IPC（45 个通道）：自选 / 记忆 / 聊天 / 盯盘 ----
   // ⚠ PYTHON / klineCacheFresh / stockStore 都在行情段末尾，require 只能放这里
-  require('./ipc/行情')({
+  require('./ipc/market')({
     ipcMain: ipcMain, stockStore: stockStore, normScenario: normScenario,
     warnOnce: warnOnce, PYTHON: PYTHON, klineCacheFresh: klineCacheFresh,
   });
@@ -4853,15 +4853,15 @@ function klineCacheFresh(cached) {
 // ---- K线历史数据（腾讯接口：日/周/月 K + 当日分时），供 K线图表面板 ----
 // 持久缓存：先读 data/market.db 的 kline_cache（按 code+period），命中直接返回；
 // 未命中才请求腾讯接口，成功后写入缓存，下次秒开。
-// → ipc/行情.js（45 个通道已搬走）
+// → ipc/market.js（45 个通道已搬走）
 
 // ---- 批量日K线（选股器打分用）：优先读缓存，未命中并发拉腾讯，返回 { ok, data: { code: kline } } ----
-// → ipc/行情.js（45 个通道已搬走）
+// → ipc/market.js（45 个通道已搬走）
 
 // ---- 全市场排名（东方财富 clist：涨幅榜/跌幅榜双向扫描）----
 // 供选股器使用：情绪（涨跌家数/涨停数）、超跌反弹（60日跌幅榜）、波段启动（涨幅榜）。
 // 返回 { ok, type, list: [{code,name,price,pct,chg,vol,turn,mcap,totalMcap}], ts }
-// → ipc/行情.js（45 个通道已搬走）
+// → ipc/market.js（45 个通道已搬走）
 
 // ---- 插件 / 模型 面板（只读；数据全部来自项目文件夹，核心原则：不落 C 盘） ----
 // 插件源：源码版在 <工作台>\插件（与 引擎 同级、不在引擎里）；安装版由 extraResources 放到 resources\插件。
@@ -5592,7 +5592,7 @@ function topbarRecentFolders(limit) {
   return rows;
 }
 
-// → ipc/顶栏.js（28 个通道已搬走）
+// → ipc/topbar.js（28 个通道已搬走）
 
 // ① 上下文压力：跑 ctx.mjs --panels --json（名册里的 10 面板 + 5 帮手；只回传渲染层要的字段）
 //   ⛔ 必须走异步版：spawnSync 会把主进程连整个窗口一起卡住（实测 0.3s/次 × 每 90s 一次）
@@ -5653,10 +5653,10 @@ ipcMain.handle('kun:sys:load', async () => {
 // ==========================================================================================
 /* 开源版：本地抠图（IPC + Python 引擎）已移除 */
 ;
-// → ipc/顶栏.js（28 个通道已搬走）
+// → ipc/topbar.js（28 个通道已搬走）
 
 // ---- 社交场景「消息流」（2026-11-13）----
-// 数据面在 社交.js（读社交会话的 transcript + 探 OneBot 3000/3001 + 看两个 IM 插件装没装），这里只接 IPC。
+// 数据面在 social.js（读社交会话的 transcript + 探 OneBot 3000/3001 + 看两个 IM 插件装没装），这里只接 IPC。
 // 为什么要它：通道（协议端 / dsh-im 凭据）是别人的活，但**在面板里看得见**是本工作台的活 ——
 //   没有这一格，社交场景只剩一个 AI 对话框，用户说的「割裂感」就在这里。
 // 只读：不写会话、不改场景、不启停引擎；通道没通就诚实地显示没通，渲染层不许把它画成绿的。
@@ -5666,11 +5666,11 @@ const socialService = socialSvc.createService({ dshHome: DSH_HOME });
 // 微信 / QQ / 飞书共用一套 emoji、表情包频率；通道只声明能力，不各装一套开关；口吻归人格卡。
 // 这里读写的是 外壳\data\社交回复.json；DSH_HOME 显式传入，避免主进程环境变量
 // 只给引擎子进程设了 DSH_HOME、外壳自己读不到镜像路径。
-const socialReplySvc = require('./社交回复');
+const socialReplySvc = require('./social-reply');
 
 // ---- QQ 私聊 / 群聊独立会话（2026-11-19）----
 // 用户原话：QQ 也要私聊群聊独立会话，不然会串数据。这里只改 Q 桥接的 routes，
-// 建会话走 建会话.mjs；写配置优先走插件 /api/qq-bridge/save 热生效，失败才落文件等重启。
+// 建会话走 create-session.mjs；写配置优先走插件 /api/qq-bridge/save 热生效，失败才落文件等重启。
 const qqChatService = qqChatSvc.createService({
   dshHome: DSH_HOME,
   scenariosDir: SCENARIOS_DIR,
@@ -5702,7 +5702,7 @@ const qqGroupService = qqGroupSvc.createService({
 });
 
 // ---- 聊天长期档案（2026-11-19）----
-// 数据面在 社交档案.js：读 SnowLuma 的 messages.db（只读），写 引擎数据\.dsh\社交档案\chat-archive.db。
+// 数据面在 social-profile.js：读 SnowLuma 的 messages.db（只读），写 引擎数据\.dsh\社交档案\chat-archive.db。
 // 普通闲聊不查；只有 DSH 工具在「昨天/上次/谁说过/原话」这类历史意图时按需查。
 // 不含任何发送动作；同步失败把原因写进状态，面板显示红项，不静默当「没消息」。
 const chatArchiveService = chatArchiveSvc.createService({
@@ -5720,7 +5720,7 @@ const bridgeService = bridgeSvc.createService();
 
 // ---- 外发安全闸门（2026-11-18）----
 // 用户要求：只写提示词不够，要有机制；机制要可配置。落位：
-//   · 判定唯一出处：外壳\外发闸门.js（工具\外发闸门.mjs 只是命令行壳）
+//   · 判定唯一出处：外壳\outbound-gate.js（工具\outbound-gate.mjs 只是命令行壳）
 //   · QQ：本机代理 3100 → SnowLuma 的 OneBot HTTP；把插件 onebotHttp 指过来，发送必经这里
 //   · 微信：createService 时把 gate 注入微信通道，_reply() 返回正文前过闸
 //   · 飞书：dsh-im 直连云端，出站不可拦，开关默认关；接线前要先换成自己的发送器
@@ -5748,21 +5748,21 @@ const wechatService = wechatSvc.createService({
   },
   log: log
 });
-// → ipc/微信.js（20 个通道已搬走，含 sync-breeze 的说明注释；本段只留 service 创建）
-// 社交 / QQ / 通道 / 出站闸门的 IPC 已搬到 ipc/社交.js（2026-11-27）；service 实例仍在这里创建，
-require('./ipc/社交')({
+// → ipc/wechat.js（20 个通道已搬走，含 sync-breeze 的说明注释；本段只留 service 创建）
+// 社交 / QQ / 通道 / 出站闸门的 IPC 已搬到 ipc/social.js（2026-11-27）；service 实例仍在这里创建，
+require('./ipc/social')({
   ipcMain: ipcMain, path: path, fs: fs, shell: shell,
   DSH_HOME: DSH_HOME, SHELL_DATA_DIR: SHELL_DATA_DIR, warnOnce: warnOnce,
   socialService: socialService, socialReplySvc: socialReplySvc,
   qqChatService: qqChatService, qqMediaService: qqMediaService, qqGroupService: qqGroupService,
   chatArchiveService: chatArchiveService, bridgeService: bridgeService, outGateService: outGateService
 });
-require('./ipc/微信')({ ipcMain, wechatService, qqMediaService });
+require('./ipc/wechat')({ ipcMain, wechatService, qqMediaService });
 // ---- 程序开发 · 需求记录（2026-11-30）----
 // 独立 SQLite（外壳\data\需求库.db），只做个人需求台账，不接工作台记忆 / 每轮注入。
 // 服务懒打开：启动与「启动冒烟」都不会建库文件，第一次读写才落盘。
-const reqSvc = require('./需求库').createService({ dataDir: SHELL_DATA_DIR, log: log });
-require('./ipc/需求')({
+const reqSvc = require('./requirement-store').createService({ dataDir: SHELL_DATA_DIR, log: log });
+require('./ipc/requirement')({
   ipcMain, reqSvc, log, dialog, nativeImage, clipboard,
   getWindow: function () { return mainWindow }
 });
@@ -5813,7 +5813,7 @@ ipcMain.handle('pet:body-status', () => ({
   proc: petProcSvc ? petProcSvc.status() : null,
 }));
 // 形象面板（只读总览 + 改基础外观）：所有值都从 main-config.jsonc 现读，不另存一份快照；
-// 保存后重启身体，让 dsh-pet 重新读用户配置。人格正文不在这里改（归 桌宠人格.js）。
+// 保存后重启身体，让 dsh-pet 重新读用户配置。人格正文不在这里改（归 pet-persona.js）。
 function petAppearanceSnapshot() {
   const body = (petSvc.getSettings() || {}).body || {};
   const proc = petProc().status();
@@ -5930,23 +5930,23 @@ ipcMain.handle('pet:voice-test', async (e, args) => {
 });
 
 // ② 谁在等我：共用定位卡 §六 未办结行 + 各场景记忆 §〇 的「卡点」+ 人格待办 _待办.md
-// → ipc/顶栏.js（28 个通道已搬走）
+// → ipc/topbar.js（28 个通道已搬走）
 
 // ②.1 人格待办写操作：列表 / 新增 / 办结 / 删除；真源是 _待办.md（不再写 dsh-pet 的 todos.json）
-// → ipc/顶栏.js（28 个通道已搬走）
+// → ipc/topbar.js（28 个通道已搬走）
 
 // ③ 快照：列最近 12 份 / 立即打一份 / 回滚到指定那份（回滚前弹原生确认框）
-// → ipc/顶栏.js（28 个通道已搬走）
+// → ipc/topbar.js（28 个通道已搬走）
 // ===== 2026-10-24（宿主）：「引擎回退也能记录，上限 5 份」 =====
-// 工具（工具\引擎快照.mjs）早就支持多代（--list / --restore-gen），这里只把清单翻译成结构化数据给界面。
-// → ipc/顶栏.js（28 个通道已搬走）
+// 工具（工具\engine-snapshot.mjs）早就支持多代（--list / --restore-gen），这里只把清单翻译成结构化数据给界面。
+// → ipc/topbar.js（28 个通道已搬走）
 
 // ⑥ 环境适配（2026-11-12）：换机器 / 换盘符后的自检与自愈
-//   跑 外壳\scripts\环境适配.mjs --json，把结构化结果交给顶栏「⋯ 更多 → 环境适配」渲染。
+//   跑 外壳\scripts\env-adapt.mjs --json，把结构化结果交给顶栏「⋯ 更多 → 环境适配」渲染。
 //   ⛔ 界面不给 --rotate：它会归档现有会话，只能由用户在命令行显式跑。
 function envRun(mode) {
-  const script = path.join(__dirname, 'scripts', '环境适配.mjs');
-  if (!fs.existsSync(script)) return Promise.resolve({ ok: false, rows: [], error: '找不到 外壳\\scripts\\环境适配.mjs' });
+  const script = path.join(__dirname, 'scripts', 'env-adapt.mjs');
+  if (!fs.existsSync(script)) return Promise.resolve({ ok: false, rows: [], error: '找不到 外壳\\scripts\\env-adapt.mjs' });
   const args = [(mode === 'apply' ? '--apply' : '--check'), '--json'];
   return topbarRunAsync(script, args, 180000).then((r) => {
     // 有 ✗ 时进程退出码为 1，但 stdout 里仍是完整 JSON ⇒ 从第一个 { 起解析
@@ -5961,12 +5961,12 @@ function envRun(mode) {
     return { ok: false, rows: [], at: Date.now(), mode, error: txt.slice(0, 400) || '脚本没有输出' };
   });
 }
-// → ipc/顶栏.js（28 个通道已搬走）
+// → ipc/topbar.js（28 个通道已搬走）
 
-// ⑥b 记忆包（2026-11-13）：顶栏「记忆包」胶囊 —— 打包/核对/恢复/升版 全走 工具\记忆打包.mjs。
+// ⑥b 记忆包（2026-11-13）：顶栏「记忆包」胶囊 —— 打包/核对/恢复/升版 全走 工具\memory-bundle.mjs。
 //   包目录 = <工作台>\记忆包（.gitignore 已挡）；恢复是覆盖写，工具侧会先自动快照当前（可回滚）。
 function memPkgTool() {
-  const t = path.join(TOPBAR_ROOT, '工具', '记忆打包.mjs');
+  const t = path.join(TOPBAR_ROOT, '工具', 'memory-bundle.mjs');
   return fs.existsSync(t) ? t : '';
 }
 // 列记忆包目录（记忆包-* 与 恢复前备份-*）；名字带时间戳 ⇒ 字典序即时间倒序
@@ -5993,15 +5993,15 @@ function memPkgResolve(name) {
   const t = path.join(dir, n);
   return fs.existsSync(t) ? t : '';
 }
-// → ipc/顶栏.js（28 个通道已搬走）
+// → ipc/topbar.js（28 个通道已搬走）
 
 // ⑥c 引擎更新（2026-11-13）：查版本 → 下载装配 → 替换 → 回退
-//   工具（工具\引擎更新.mjs）只认 registry 的 dist-tags，**不写死版本号**；官方以后怎么发版都走这一套。
+//   工具（工具\engine-update.mjs）只认 registry 的 dist-tags，**不写死版本号**；官方以后怎么发版都走这一套。
 //   ⛔ 替换必须停机：引擎整目录被运行中的 node 占着（Windows 文件锁）。所以「立即更新」的真实动作是：
 //      起一个脱离 Electron 的子进程 → 主进程退出 → 子进程等端口释放 → 备份 → 换入 → 探活 → 把工作台拉起来。
 //      子进程负责验收与自动回退，所以主进程退出不会把"半坏状态"留在盘上。
 function updateScript() {
-  const tool = path.join(TOPBAR_ROOT, '工具', '引擎更新.mjs');
+  const tool = path.join(TOPBAR_ROOT, '工具', 'engine-update.mjs');
   return fs.existsSync(tool) ? tool : '';
 }
 // 把脚本 stdout 里第一个 { 起的 JSON 翻成对象（退出码非 0 也翻，里面带 error）
@@ -6018,7 +6018,7 @@ function updateParse(r) {
 }
 function updateRun(args, timeout) {
   const tool = updateScript();
-  if (!tool) return Promise.resolve({ ok: false, error: '找不到 工具\\引擎更新.mjs' });
+  if (!tool) return Promise.resolve({ ok: false, error: '找不到 工具\\engine-update.mjs' });
   return topbarRunAsync(tool, args, timeout || 60000).then(updateParse);
 }
 // 脱离主进程跑 apply / rollback，然后自己退出——停机替换只能这么干
@@ -6038,7 +6038,7 @@ function updateSpawnDetached(args) {
   setTimeout(() => { try { app.quit(); } catch (e) { log('[update] quit 失败：' + e.message); } }, 700);
   return { ok: true, willRestart: true };
 }
-// → ipc/顶栏.js（28 个通道已搬走）
+// → ipc/topbar.js（28 个通道已搬走）
 function updateConfirm(title, message, detail, okText) {
   try {
     const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0] || null;
@@ -6046,7 +6046,7 @@ function updateConfirm(title, message, detail, okText) {
     return (win ? dialog.showMessageBoxSync(win, opt) : dialog.showMessageBoxSync(opt)) === 0;
   } catch (e) { return false; }
 }
-// → ipc/顶栏.js（28 个通道已搬走）
+// → ipc/topbar.js（28 个通道已搬走）
 
 // ⑥d 自动检查（2026-11-13）：查版本这件事归壳自己干，不依赖任何外部定时任务。
 //   启动后 40 秒跑一次，之后每 6 小时看一眼；24 小时内查过的不重复联网（registry 没必要反复打）。
@@ -6063,8 +6063,8 @@ function updateReadCheck() {
   }
 }
 function updateFetchCheck() {
-  const tool = path.join(TOPBAR_ROOT, '工具', '引擎更新检查.mjs');
-  if (!fs.existsSync(tool)) return Promise.resolve({ ok: false, error: '找不到 工具\\引擎更新检查.mjs' });
+  const tool = path.join(TOPBAR_ROOT, '工具', 'engine-update-check.mjs');
+  if (!fs.existsSync(tool)) return Promise.resolve({ ok: false, error: '找不到 工具\\engine-update-check.mjs' });
   return topbarRunAsync(tool, ['--json'], 120000).then((r) => {
     const txt = String((r && r.out) || '');
     const i = txt.indexOf('{');
@@ -6086,14 +6086,14 @@ function updateAutoCheck(force) {
   }
   return updateFetchCheck();
 }
-// → ipc/顶栏.js（28 个通道已搬走）
+// → ipc/topbar.js（28 个通道已搬走）
 setTimeout(() => { updateAutoCheck(false).catch(() => {}); }, 40000);
 setInterval(() => { updateAutoCheck(false).catch(() => {}); }, 6 * 3600 * 1000);
 
   // ---- 顶栏 IPC（28 个通道）：最近文件夹 / 压力 / 待办 / 快照 / 更新检查 ----
   // ⚠ 这些 helper 留在 main.js：updateAutoCheck 的定时器与「系统唤醒补查」还在装配层调用
   // ---- 顶栏 IPC（28 个通道）：最近文件夹 / 压力 / 待办 / 快照 ----
-  require('./ipc/顶栏')({
+  require('./ipc/topbar')({
     ipcMain: ipcMain, fs: fs, path: path, log: log, warnOnce: warnOnce,
     SHELL_DATA_DIR: SHELL_DATA_DIR,
     TOPBAR_CTX: TOPBAR_CTX, TOPBAR_MEM: TOPBAR_MEM, TOPBAR_CARD: TOPBAR_CARD,
@@ -6111,7 +6111,7 @@ setInterval(() => { updateAutoCheck(false).catch(() => {}); }, 6 * 3600 * 1000);
 // 每次启动先落一枚"这次开过、还没正常退出"的哨（clean:false）；正常退出时改写成 clean:true。
 // 下次启动若发现上次 clean:false（崩溃 / 被强关 / 升级中途关掉），60 秒后探一次引擎：
 //   · 引擎起来了  → 什么都不做；
-//   · 引擎没起来 且 有"正常点" → 自动 引擎快照.mjs --restore --yes，并给界面推一条 toast。
+//   · 引擎没起来 且 有"正常点" → 自动 engine-snapshot.mjs --restore --yes，并给界面推一条 toast。
 // ⛔ 只回「启动配置」，不碰源码/构建产物（源码坏了要走 git，这个工具做不到，也不该自动做）。
 const GUARD_FILE = path.join(SHELL_DATA_DIR, 'start-guard.json');
 function readGuard() { try { return JSON.parse(fs.readFileSync(GUARD_FILE, 'utf8')); } catch (e) { return null; } }
@@ -6134,7 +6134,7 @@ async function guardCheckAfterBoot() {
   try { up = await probe(); } catch (e) { up = false; }
   if (up) { log('[guard] 引擎正常，不做回退'); writeGuard({ clean: false, at: Date.now(), pid: process.pid, note: '引擎正常' }); return; }
   if (!good) { log('[guard] 引擎没起来，但还没有"正常点"，无法自动回退'); return; }
-  const tool = path.join(TOPBAR_ROOT, '工具', '引擎快照.mjs');
+  const tool = path.join(TOPBAR_ROOT, '工具', 'engine-snapshot.mjs');
   let ok = false;
   try {
     const r = topbarRun(tool, ['--restore', '--yes'], 120000);
@@ -6152,7 +6152,7 @@ async function guardCheckAfterBoot() {
 }
 
 // ---- 工具清单（2026-11-12 改为实时扫描：新增工具 = 引擎里多一个 dsh-tool-* 包，不再靠人维护 json）----
-// 扫描逻辑在 外壳\工具清单.js（可脱离 Electron 单测：node 外壳\工具清单.js）：
+// 扫描逻辑在 外壳\tool-manifest.js（可脱离 Electron 单测：node 外壳\tool-manifest.js）：
 //   ① 启用名单 = <引擎>\node_modules\@deepseek-ai\dsh-base\cordis.patch.yml 里未 disabled 的 dsh-tool-* 行；
 //   ② 中文名/说明 = 每个工具包自带 locale\zh.json 的 meta.title / meta.description；
 //   ③ 兜底 = 包 package.json 的 description；装了但没在默认 profile 启用的包也列出并标「未启用」。
@@ -6164,15 +6164,15 @@ ipcMain.handle('tools:catalog', () => {
     try { return JSON.parse(fs.readFileSync(p, 'utf8')); }
     catch (e) { return { updated: null, groups: [], error: String((e && e.message) || e) }; }
   }
-  try { return require('./工具清单').buildCatalog({ harnessDir: HARNESS_DIR, extraPatches: [path.join(DSH_HOME, 'profiles', 'web', 'cordis.patch.yml')] }); }
+  try { return require('./tool-manifest').buildCatalog({ harnessDir: HARNESS_DIR, extraPatches: [path.join(DSH_HOME, 'profiles', 'web', 'cordis.patch.yml')] }); }
   catch (e) { return { updated: null, groups: [], error: '扫描引擎工具包失败：' + String((e && e.message) || e) }; }
 });
 
 // ---- 功能台（2026-11-14）：把「只能命令行」的功能接出界面入口（场景「工作台控制台」）----
-// 登记表与执行都在 外壳\功能台.js（可脱离 Electron 自测：node 外壳\功能台.js）
+// 登记表与执行都在 外壳\feature-console.js（可脱离 Electron 自测：node 外壳\feature-console.js）
 //   界面只传 id / action / 白名单输入项；主进程照登记表 spawn 脚本，参数逐项进 argv，不拼命令行。
 //   五个插件开关的当下状态不让界面猜：一律跑脚本 --status / --check（feature:status，60 秒内复用）。
-const featureDesk = require('./功能台');
+const featureDesk = require('./feature-console');
 ipcMain.handle('feature:list', () => featureDesk.list());
 ipcMain.handle('feature:run', (e, id, actionId, inputs) => featureDesk.run(id, actionId, inputs));
 ipcMain.handle('feature:status', () => featureDesk.status());
@@ -6181,10 +6181,10 @@ ipcMain.handle('feature:config:set', (e, patch) => featureDesk.configSet(patch))
 ipcMain.handle('feature:kill', (e, id, actionId) => featureDesk.kill(id, actionId));
 
 // ---- 记忆注入台账（2026-11-25）：每个会话面板注入没注入 / 此刻会注入哪些段（只读）----
-// 场景「记忆」的「注入台账」抽屉读这条；台账与 dry-run 预览都走 工具\记忆注入台账.mjs，
+// 场景「记忆」的「注入台账」抽屉读这条；台账与 dry-run 预览都走 工具\memory-injection-ledger.mjs，
 // 界面不自己拼文本 —— 拼装真源在 插件\记忆回响\index.js 的 build，改口径只改那一处。
 // 只接受场景名 / 面板 id / 关键词三个短字符串（去掉换行、截长），其余参数写死。
-const MEM_INJECT_TOOL = path.join(__dirname, '..', '工具', '记忆注入台账.mjs');
+const MEM_INJECT_TOOL = path.join(__dirname, '..', '工具', 'memory-injection-ledger.mjs');
 ipcMain.handle('mem-inject:get', (e, opt) => {
   const o = (opt && typeof opt === 'object') ? opt : {};
   const arg = (v, n) => String(v == null ? '' : v).replace(/[\r\n]/g, ' ').trim().slice(0, n);
@@ -6206,9 +6206,9 @@ ipcMain.handle('mem-inject:get', (e, opt) => {
 });
 
 // ---- 记忆代谢（2026-11-27）：会想起，也会遗忘 ----
-// 算法与状态归 外壳\记忆代谢.js（FSRS-5 牢固度），面板只经 工具\记忆代谢.mjs 读/写，不自己算 R。
+// 算法与状态归 外壳\memory-metabolism.js（FSRS-5 牢固度），面板只经 工具\memory-metabolism.mjs 读/写，不自己算 R。
 // 三个动作：get 报告（只读）/ set 参数（模式 · 冻结线 · 冷却 · 权重）/ review 记一次想起（可解冻）。
-const MEM_DECAY_TOOL = path.join(__dirname, '..', '工具', '记忆代谢.mjs');
+const MEM_DECAY_TOOL = path.join(__dirname, '..', '工具', 'memory-metabolism.mjs');
 function memDecayData(r) {
   if (!r.ok) return { ok: false, err: r.err };
   let data = null;
@@ -6253,8 +6253,8 @@ ipcMain.handle('mem-decay:review', (e, opt) => {
 });
 
 // ---- 记忆待复核（2026-11-26）：体检自动归档的条目在「记忆」场景「待复核」抽屉逐条确认 ----
-// 数据与写操作都走 工具\记忆.mjs 待复核 列/确认/打开（单一真源），主进程只做 IPC 转发 + 打开文件。
-const MEM_TOOL = path.join(__dirname, '..', '工具', '记忆.mjs');
+// 数据与写操作都走 工具\memory.mjs 待复核 列/确认/打开（单一真源），主进程只做 IPC 转发 + 打开文件。
+const MEM_TOOL = path.join(__dirname, '..', '工具', 'memory.mjs');
 
 // 列：聚合项目.json 里所有已接入项目的 memory/_待复核.md
 ipcMain.handle('mem-review:list', (e) => {
@@ -6295,9 +6295,9 @@ ipcMain.handle('mem-review:open', async (e, opt) => {
 });
 
 // ---- 记忆条目（2026-11-30）：纠错 / 软删 / 回收站，场景「记忆」的「记忆条目」抽屉用 ----
-// 数据与写操作都走 工具\场景记忆.mjs（条目/读条目/改/软删/回收站/恢复/清空回收站，单一真源），
+// 数据与写操作都走 工具\scene-memory.mjs（条目/读条目/改/软删/回收站/恢复/清空回收站，单一真源），
 // 主进程只做参数清洗 + 转发。⛔ 面板不能传任意命令 / 任意路径：rel 只允许「类\文件名」一层。
-const SCENE_MEM_TOOL = path.join(__dirname, '..', '工具', '场景记忆.mjs');
+const SCENE_MEM_TOOL = path.join(__dirname, '..', '工具', 'scene-memory.mjs');
 
 function memEntriesArg(v, n) {
   return String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').trim().slice(0, n);
@@ -6389,9 +6389,9 @@ ipcMain.handle('mem-entries:purge', (e, opt) => {
 });
 
 // ---- 技能进化（2026-11-26）：技能管理 + 自进化，场景「记忆」的「技能进化台」抽屉用 ----
-// 单一写入口是 工具\技能进化.mjs（ledger/evals 全部加锁）；主进程只做动作白名单 + 参数清洗 + 转发，
+// 单一写入口是 工具\skill-evolution.mjs（ledger/evals 全部加锁）；主进程只做动作白名单 + 参数清洗 + 转发，
 // 正文走临时文件（命令行不拼长文本），跑完删。⛔ 面板不能传任意命令，只能选这里的动作。
-const SKILL_EVO_TOOL = path.join(__dirname, '..', '工具', '技能进化.mjs');
+const SKILL_EVO_TOOL = path.join(__dirname, '..', '工具', 'skill-evolution.mjs');
 const SKILL_EVO_TEXT_MAX = 200 * 1024;
 function skevoArg(v, n) { return String(v == null ? '' : v).replace(/[\r\n\t]/g, ' ').trim().slice(0, n) }
 function skevoWs(o) {
@@ -6564,7 +6564,7 @@ function rotateJournal(ev) {
   } catch (e) { warnOnce("main", e) }
 }
 
-// 进程树杀（Windows）：child.kill() 只结束直接子进程，孙子（sessions.mjs / 归档会话.mjs）会继续跑 ⇒
+// 进程树杀（Windows）：child.kill() 只结束直接子进程，孙子（sessions.mjs / archive-session.mjs）会继续跑 ⇒
 //   上层已经判"超时失败"，json 和归档还在被改，用户看到状态自己跳变。taskkill /T 才杀得干净。
 function killTree(pid) {
   try { spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); }
@@ -6594,7 +6594,7 @@ function sceneInfoOf(panelId) {
   return null;
 }
 
-// 会话压力 / 轮次 / 最后落盘：自动换会话的判据（口径与 scripts/换会话.mjs 的 pressures() 一致）。
+// 会话压力 / 轮次 / 最后落盘：自动换会话的判据（口径与 scripts/switch-session.mjs 的 pressures() 一致）。
 function sessionStatOf(sid) {
   const base = path.join(DSH_HOME, 'storages');
   try {
@@ -6687,8 +6687,8 @@ function runRotate(panelId, opts, onStage) {
     const handover = String((opts && opts.mode) || '') === 'handover';
     const auto = !!(opts && opts.auto);
     const script = handover
-      ? path.join(__dirname, '..', '工具', '交接并换会话.mjs')
-      : path.join(__dirname, 'scripts', '换会话.mjs');
+      ? path.join(__dirname, '..', '工具', 'handoff-switch-session.mjs')
+      : path.join(__dirname, 'scripts', 'switch-session.mjs');
     const scriptArgs = handover
       ? [script, '--panel', id, '--mode', 'transcript']
       : [script, id, '--go', '--force'];
@@ -6835,10 +6835,10 @@ setInterval(function () {
     rotateJournal({ ev: 'auto-crash', panel: 'pet-ai', err: (e && e.message) || e });
   });
 }, 5 * 60 * 1000);
-// → ipc/顶栏.js（28 个通道已搬走）
+// → ipc/topbar.js（28 个通道已搬走）
 
 // 选股器秒开：直接返回本地缓存的最近一次全市场排名（不发网络请求）
-// → ipc/行情.js（45 个通道已搬走）
+// → ipc/market.js（45 个通道已搬走）
 
 // ---- 窗口控制（自定义标题栏用）----
 // ★按发起方寻址★：分离窗口上的按钮必须动它自己 —— 若仍用 mainWindow，
@@ -6849,17 +6849,17 @@ setInterval(function () {
 //   恢复（restore）时再 maximize 回去。日志写 server.log，便于以后核对。
   // ---- 窗口 IPC（8 个通道）：最小化 / 最大化 / 分窗 / 位置 ----
   // ⚠ mainWindow 是 let（窗口创建时才赋值），只能传 getter
-  require('./ipc/窗口')({
+  require('./ipc/window')({
     ipcMain: ipcMain, log: log, warnOnce: warnOnce,
     getMainWindow: function () { return mainWindow; },
     windowOfEvent: windowOfEvent, sceneNameOf: sceneNameOf, detachedSceneIds: detachedSceneIds,
     openSceneWindow: openSceneWindow,
   });
 
-// → ipc/窗口.js（8 个通道已搬走）
+// → ipc/window.js（8 个通道已搬走）
 
 // ---- 多窗口（场景分离）：我是谁 / 开场景窗口 / 关自己 / 哪些场景已分离 ----
-// → ipc/窗口.js（8 个通道已搬走）
+// → ipc/window.js（8 个通道已搬走）
 
 // ---- 启动页 IPC：当前进度快照 / 失败后重试 ----
 ipcMain.handle('boot:state', () => lastBoot);
@@ -7223,7 +7223,7 @@ function handlePetChat(req, res) {
     const text = String((p && p.text) || '').trim();
     if (!text) return reply(200, { ok: false, reason: 'bad-request', message: '先写一句再发' });
     // 「歇着吧」「起来吧」「跳个舞」是身体意图，不投给大脑：否则会先把回复说完再动，看起来像没停。
-    // 只认很短的祈使句（intentOf 的具体规则在 桌宠行为.js / 桌宠动作.js），正常聊天不会误触。
+    // 只认很短的祈使句（intentOf 的具体规则在 pet-behavior.js / pet-actions.js），正常聊天不会误触。
     const bodyCmd = petBehavior.commandOf(text);
     const bodyIntent = petBehavior.intentOf(text);
     if (bodyCmd || bodyIntent) {
@@ -7431,7 +7431,7 @@ const webAiServer = http.createServer(function (req, res) {
     res.end(JSON.stringify(obj));
   };
   const u = (req.url || '/').split('?')[0];
-  // 桌面「对话」输入框：dsh-pet helper 的 /chat 被补丁指到这里（见 桌宠\patch\工作台菜单.mjs）
+  // 桌面「对话」输入框：dsh-pet helper 的 /chat 被补丁指到这里（见 桌宠\patch\workbench-menu.mjs）
   if (u === '/pet/chat' && req.method === 'OPTIONS') {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
@@ -7500,7 +7500,7 @@ try {
 // ===== 外部刷新通道（2026-09-26 立；AI 会话自助刷新，不再让用户手点 ⟳）=====
 // 背景：工作台是「零构建 + 单文件渲染器 + ⟳ 热更」，而 ⟳ 以前只能人手点 ⇒ 每次改完 renderer 都要用户动手。
 // 现在：任何进程写 data/reload-panels.cmd（内容 all 或场景 id）⇒ 本进程 500ms 内重载匹配的 webview 面板。
-// 会话用法：node scripts\刷新面板.mjs all
+// 会话用法：node scripts\refresh-panel.mjs all
 const RELOAD_CMD = path.join(SHELL_DATA_DIR, 'reload-panels.cmd');
 // 2026-10-16：顶栏状态区文件的"版本哨"——启动时先记一份 mtime，之后只要它变了就把主窗口整页重载一次
 // （不这样记，第一条刷新命令只会"记录"、第二条才重载，白等一轮）。

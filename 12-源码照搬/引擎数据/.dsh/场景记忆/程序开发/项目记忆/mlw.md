@@ -12,7 +12,7 @@
   - `memory/decisions/2026-11-24-前端浏览器基线必须兼容搜狗旧-Chromium.md` · 前端浏览器基线必须兼容搜狗旧 Chromium · 2026-11-24
   - `memory/pitfalls/2026-11-24-搜狗旧-Chromium-不认-inset-导致大屏圆环压到左上角.md` · 搜狗旧 Chromium 不认 inset 导致大屏圆环压到左上角 · 2026-11-24
   - `memory/function_realize/2026-11-23-态势大屏顶栏改为原型-viz-header-三列版式.md` · 态势大屏顶栏改为原型 viz-header 三列版式 · 2026-11-23
-- 召回：`node "D:\codeData\myself\luanyujia-workbench\12-源码照搬\工具\记忆.mjs" recall --project "D:\codeData\workData\workCode\mlw" "<关键词>"`
+- 召回：`node "D:\codeData\myself\luanyujia-workbench\12-源码照搬\工具\memory.mjs" recall --project "D:\codeData\workData\workCode\mlw" "<关键词>"`
 <!-- AUTO:END -->
 
 ## 当前状态（手写，≤3 行）

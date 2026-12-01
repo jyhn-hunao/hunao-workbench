@@ -20,21 +20,21 @@
     - id: tool-schedule
       name: "@deepseek-ai/dsh-tool-schedule"
 
-# ---- 2026-11-13 记忆回响：每轮用户发言前注入 §〇 / 近期 / 相关条目（工具\记忆回响.mjs 装）----
+# ---- 2026-11-13 记忆回响：每轮用户发言前注入 §〇 / 近期 / 相关条目（工具\memory-echo.mjs 装）----
 - insert:
     - id: memory-recall
       name: "dsh-memory-recall"
       config:
         mode: enforce
 
-# ---- 2026-11-19 社交策略：给已登记的社交会话注入回复卡（工具\社交策略.mjs 装）----
+# ---- 2026-11-19 社交策略：给已登记的社交会话注入回复卡（工具\social-strategy.mjs 装）----
 - insert:
     - id: social-policy
       name: "dsh-social-policy"
       config:
         mode: enforce
 
-# ---- 2026-11-19 聊天档案：按需查历史原文与单聊天记忆（工具\聊天档案.mjs 装）----
+# ---- 2026-11-19 聊天档案：按需查历史原文与单聊天记忆（工具\chat-archive.mjs 装）----
 - insert:
     - id: chat-archive
       name: "dsh-chat-archive"
@@ -47,29 +47,29 @@
     model: deepseek-flash
     reasoningEffort: high
 
-# ---- 2026-11-24 回信路由：面板来的消息只能在面板回，通道工具只放行通道来源（工具\回信路由.mjs 装）----
+# ---- 2026-11-24 回信路由：面板来的消息只能在面板回，通道工具只放行通道来源（工具\reply-route.mjs 装）----
 - insert:
     - id: reply-router
       name: "dsh-reply-router"
       config:
         mode: enforce
 
-# ---- 2026-11-26 技能进化采集器：按轮打分，够格就落「待复盘」交复盘（工具\技能进化.mjs 安装）----
+# ---- 2026-11-26 技能进化采集器：按轮打分，够格就落「待复盘」交复盘（工具\skill-evolution.mjs 安装）----
 - insert:
     - id: skill-evolution
       name: "dsh-skill-evolution"
 
-# ---- 2026-11-27 自动开口：她自己想说话时往主会话 inbox 排一条 source.kind=self-talk 的消息（工具\自动开口.mjs 装）----
+# ---- 2026-11-27 自动开口：她自己想说话时往主会话 inbox 排一条 source.kind=self-talk 的消息（工具\auto-speak.mjs 装）----
 - insert:
     - id: self-talk
       name: "dsh-self-talk"
 
-# ---- 2026-11-30 需求工具：需求台账增删改查（工具\需求工具.mjs 装）----
+# ---- 2026-11-30 需求工具：需求台账增删改查（工具\requirement-tools.mjs 装）----
 - insert:
     - id: requirements-ledger
       name: "dsh-requirements"
 
-# ---- 2026-11-30 内容工具：生活内容源交给脑自己刷（工具\内容工具.mjs 装）----
+# ---- 2026-11-30 内容工具：生活内容源交给脑自己刷（工具\content-tools.mjs 装）----
 - insert:
     - id: life-content
       name: "dsh-life-content"

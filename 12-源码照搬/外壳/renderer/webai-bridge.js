@@ -676,7 +676,7 @@
     try {
       curKey = String(key || '');
       // ★v3.23★ `[[self-reload]]`＝让**宿主渲染进程**自己重载一次（等同点一次工作台的 ⟳）。
-      //   为什么必须自己来：桥活在宿主 renderer 里，而工作台的"自刷新通道"（scripts\刷新面板.mjs → main.js 轮询
+      //   为什么必须自己来：桥活在宿主 renderer 里，而工作台的"自刷新通道"（scripts\refresh-panel.mjs → main.js 轮询
       //   `data\reload-panels.cmd`）只重载 `getType()==='webview'` 的 webContents ⇒ **桥本身永远刷不到新版**，
       //   每次改完桥都得请人点 ⟳（2026-09-26 连点三次）。有了这条，会话自己就能把新桥装上，闭环。
       //   ⚠ 顺序：先让这一单正常回包（done 由 accept 在 handle 返回后才调），所以重载延迟 1.2 秒。

@@ -14,7 +14,7 @@
 
 1. 复制对应 json 到 `外壳\scenarios\<名字>.json`
 2. 改 `id` / `name`（面板 id 建议与场景 id 一致）
-3. 跑 `node 外壳\scripts\建会话.mjs --title "<场景名>"`，把输出的 `sessionId` 写回面板
+3. 跑 `node 外壳\scripts\create-session.mjs --title "<场景名>"`，把输出的 `sessionId` 写回面板
 4. 顶栏 ⟳ 刷新
 
 > 想加自己的场景、面板怎么摆 → 看 [`01-场景模式`](../01-场景模式/)；字段含义见 [`01-场景模式/场景配置格式.md`](../01-场景模式/场景配置格式.md)。

@@ -1,7 +1,7 @@
 // 聊天档案 —— DSH 引擎插件（2026-11-19）
 //
 // 定位：把「聊天长期档案」接到 DSH 的推理链上。
-//   · 外壳 社交档案.js 负责从 SnowLuma messages.db 全量归档；
+//   · 外壳 social-profile.js 负责从 SnowLuma messages.db 全量归档；
 //   · 本插件只读同一份 chat-archive.db（写记忆时也写它），给模型六件工具：
 //       chat_history_search / chat_quote_lookup / chat_daily_digest / chat_reply_status /
 //       chat_memory_recall / chat_memory_write
@@ -73,7 +73,7 @@ function serviceOf(ctx, key) {
 function loadArchiveLib() {
   try {
     const req = createRequire(import.meta.url)
-    const file = path.join(shellRoot(), '社交档案库.js')
+    const file = path.join(shellRoot(), 'social-profile-store.js')
     if (!fs.existsSync(file)) return null
     return req(file)
   } catch {
@@ -83,7 +83,7 @@ function loadArchiveLib() {
 
 function openArchive() {
   const lib = loadArchiveLib()
-  if (!lib) return { ok: false, error: '聊天档案库没找到：外壳\\社交档案库.js 不存在（先重启工作台让它落库）' }
+  if (!lib) return { ok: false, error: '聊天档案库没找到：外壳\\social-profile-store.js 不存在（先重启工作台让它落库）' }
   const file = lib.dbFile(dshHome())
   try {
     const db = lib.openDb(file)

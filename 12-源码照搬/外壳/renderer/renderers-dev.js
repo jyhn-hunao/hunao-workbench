@@ -133,7 +133,7 @@ var mountProjectSwitch = function (meta, acts) {
     var al = el('span', 'ai-project-line');
     al.appendChild(el('span', 'ai-project-name', '＋ 接入新项目…'));
     add.appendChild(al);
-    add.appendChild(el('span', 'ai-project-path', '选一个目录，走 接入项目.mjs'));
+    add.appendChild(el('span', 'ai-project-path', '选一个目录，走 attach-project.mjs'));
     add.addEventListener('click', function (ev) { ev.stopPropagation(); close(); run('__add__'); });
     menu.appendChild(add);
     if (typeof api.sceneProjectSave !== 'function') {
@@ -1107,6 +1107,7 @@ renderers.harness = (body, meta, head) => {
   let hostTimer = null;   // 加载后注入兜底窗口（12s）
   let pinTimer = null;    // 常驻轻量 tick（6s：只调 __pinTick，不再整份重投）
   let pinFullTimer = null; // 整份脚本兜底重投（60s：防 webview 内部重载后守卫失效）
+  let followTimer = null; // 会话带项目走：2s 一拍读「本分区当前会话」（只对写了 sessionProjectFollow 的面板开）
   let cssDone = false;    // 本页样式只插一次（换页 dom-ready 复位）
   let fixDone = false;    // 本页 fix/pin 脚本只装一次（之后只取轻量状态，不再每轮重投 25KB）
   let disposed = false;   // 场景切换后停止一切注入
@@ -1973,6 +1974,19 @@ renderers.harness = (body, meta, head) => {
     window.__pinGen = GEN;
     window.__pinTick = () => {
       if (window.__kunActive === false) return;
+      // 2026-12-01（会话带项目走 · 二次修）：钉住一次后 clickItem 整段让位 ⇒ __pinDiag 会定格在
+      //   「钉住那一刻」，宿主读到的 stored 永远是旧会话（用户在左侧切了会话也看不出来，
+      //   文件 / Git 面板自然不跟）。这里每拍只刷「当前会话」这三个字段，不扫 DOM（不跑
+      //   findBest / listCands），6 秒一次的代价可忽略。
+      try {
+        if (window.__pinDiag) {
+          const s = readSel();
+          window.__pinDiag.stored = (s && s.sessionId) ? String(s.sessionId) : '';
+          window.__pinDiag.free = !!pinDone;
+          window.__pinDiag.title = titleOf();
+        }
+      } catch (e) { wbWarn(e) }
+      if (pinDone) return;
       try { clickItem(); } catch (e) { wbWarn(e) }
     };
 
@@ -2178,49 +2192,104 @@ renderers.harness = (body, meta, head) => {
     });
   })()`;
   // 2026-12-01：**会话带项目走**（只对写了 `sessionProjectFollow` 的面板开，目前只有 code-dev 的 cd-ai）。
-  //   来源：引擎左侧列表点了哪条会话，`__pinDiag.stored`（本分区的当前会话 id）就会变；
+  //   来源：引擎左侧列表点了哪条会话，本分区 `dsh.sessions.current` 就会写新的会话 id；
   //   壳拿这个 id 去 scene:sessions 里查它的 cwd —— 会话的 cwd 就是项目目录。
   //   同步三件事：① 写场景 json 的 pinTarget / repo（`scene:switch-project`，不动 sessionId）；
   //              ② 文件面板原地跳到项目根（`__kunFiles`）；③ Git 面板原地换仓库（`__kunGit`）。
   //   ⛔ 不重建场景 / 不重挂 AI 面板 —— 那会把聊天滚动和输入框一起清掉。
+  //   2026-12-01 二次修（用户实测「切了项目会话，文件 / Git 面板全不动」）：
+  //     ① 原来只在加载后**前 10 秒**的 injectFix 里读一次（hostTimer 10 秒就被 clear）⇒ 之后整个机制停摆。
+  //        现在独立 2 秒轮询（followTimer），与 injectFix 解耦；
+  //     ② 原来读 __pinDiag.stored，而钉住成功后 clickItem 立即让位、refreshDiag 不再刷新 ⇒ 读到的是旧会话。
+  //        现在直接读本分区 localStorage 的当前会话（引擎写的就是它，最权威），__pinDiag 只用来判「钉会话放手没」。
   const FOLLOW = (meta && meta.sessionProjectFollow) || null;
   let lastFollowSid = '';
   let followBusy = false;
   const followWarned = {};      // 同一个没接入的目录只提示一次，别每切一条会话就弹
+  const followTries = {};       // 会话索引还没落盘时（刚建的会话）给几拍机会，别一次就放弃
+  const followSeatPin = {};     // sid → 最近一次登记「工位会话」用的 pin（项目正名优先，目录名兜底）
+  let followPending = null;     // { sid, row, at }：钉会话还没放手时先记住解析结果，别每拍重读索引
   const normPath = (p) => String(p || '').replace(/[\\/]+/g, '\\').replace(/\\+$/, '').toLowerCase();
+  // 只读「本分区当前会话」（约 100 字节），比读 __pinDiag 可靠：那份快照在钉住后会停更。
+  const FOLLOW_PROBE_JS = `(() => {
+    try {
+      const s = JSON.parse(localStorage.getItem('dsh.sessions.current') || 'null');
+      return JSON.stringify({
+        stored: (s && s.sessionId) ? String(s.sessionId) : '',
+        free: !!(window.__pinDiag && window.__pinDiag.free)
+      });
+    } catch (e) { return ''; }
+  })()`;
+  // 登记成「这个工位的会话」（2026-12-01）：不登记的话，这条会话在记忆回响那边查不到归属，
+  // 会被当成「不属于任何场景」，只有一段最小身份 —— 而用户明明就是在程序开发里切过去的。
+  // pin 用「项目正名」而不是目录名：记忆回响按 项目.json 的 name / aliases 认项目，目录名不一定对得上。
+  const seatSession = async (sid, pin) => {
+    const p = String(pin || '');
+    if (followSeatPin[sid] === p) return;
+    followSeatPin[sid] = p;
+    try {
+      const app = window.app || {};
+      if (typeof app.sceneSeatSession === 'function') {
+        await app.sceneSeatSession(meta.scenario, meta.id, sid, { pin: p });
+      }
+    } catch (e) { wbWarn(e) }
+  };
   const followProjectOfSession = async (d) => {
     if (!FOLLOW || !d || followBusy) return;
     const sid = String(d.stored || '');
     if (!sid || sid === lastFollowSid) return;
-    const first = !lastFollowSid;
-    lastFollowSid = sid;
     const app = window.app || {};
     if (typeof app.sceneSessions !== 'function' || typeof app.sceneSwitchProject !== 'function') return;
     followBusy = true;
     try {
-      // 1. 这条会话在哪个目录
-      const r = await app.sceneSessions(meta.scenario, meta.id);
-      const row = ((r && r.ok && r.sessions) || []).filter((x) => String(x.id) === sid)[0];
-      if (!row || !row.cwd) return;
-      // 1b. 登记成「这个工位的会话」（2026-12-01）：不登记的话，这条会话在记忆回响那边查不到归属，
-      //     会被当成「不属于任何场景」，只有一段最小身份 —— 而用户明明就是在程序开发里切过去的。
-      try {
-        if (typeof app.sceneSeatSession === 'function') {
-          await app.sceneSeatSession(meta.scenario, meta.id, sid, { pin: row.dir || '' });
+      // 1. 这条会话在哪个目录（同一个 sid 的解析结果先记住：钉会话还没放手时会连判几拍）
+      let row = (followPending && followPending.sid === sid) ? followPending.row : null;
+      if (!row) {
+        const r = await app.sceneSessions(meta.scenario, meta.id);
+        row = ((r && r.ok && r.sessions) || []).filter((x) => String(x.id) === sid)[0];
+        if (!row || !row.cwd) {
+          // 刚建的会话，会话索引可能还没落盘：给 5 拍（约 10 秒）机会；还查不到就认怂，等下一次切换。
+          // ⛔ 别在这里就把 lastFollowSid 记死 —— 那样一次查不到就永远不再跟这条了。
+          followTries[sid] = (followTries[sid] || 0) + 1;
+          if (followTries[sid] >= 5) lastFollowSid = sid;
+          return;
         }
-      } catch (e) { wbWarn(e) }
-      // 面板刚加载时拿到的第一条：登记完就收工，不去动项目（它的项目就是当前项目）
-      if (first) return;
+        delete followTries[sid];
+        followPending = { sid: sid, row: row, at: Date.now() };
+      }
+      // 1b. 先按目录名登记一次（查不到项目正名时也能有个归属）；已经登记过正名的别再降级写一遍
+      if (!followSeatPin[sid]) await seatSession(sid, row.dir);
+      // 面板刚加载时拿到的第一条：钉会话脚本还没放手（free=false）就先别动项目 —— 它正在把面板
+      // 收敛回 json 绑的那条，这会儿跟着走会把项目切来切去。等它钉住（free）再按「实际停在哪条」判一次；
+      // 实在等不到（绑的会话没了 / 补丁没生效）就 8 秒后按现状判，别让文件 / Git 一直停在旧项目。
+      // ⛔ 这里 return 时**不提交** lastFollowSid：下一拍还要用同一条会话接着判。
+      const settled = !!d.free || !!(followPending && (Date.now() - followPending.at) > 8000);
+      if (!lastFollowSid && !settled) return;
+      lastFollowSid = sid;
+      followPending = null;
+      if (disposed) return;   // 期间用户切走了场景：别再往这个工位回写（面板已被回收）
       // 2. 已经是当前项目就不动
       const cur = await app.sceneProjects(meta.scenario, meta.id);
       const curRoot = cur && cur.ok && cur.current && cur.current.root;
-      if (curRoot && normPath(curRoot) === normPath(row.cwd)) return;
+      if (curRoot && normPath(curRoot) === normPath(row.cwd)) {
+        // 同一个项目：把 seat 的 pin 修正成项目正名（目录名不一定等于项目名，别名也可能不同）
+        await seatSession(sid, (cur.current && cur.current.name) || row.dir);
+        return;
+      }
       // 3. 写 pinTarget（只动定位，不动会话）
       const sw = await app.sceneSwitchProject(meta.scenario, meta.id, row.cwd);
       if (!sw || !sw.ok) {
-        if (!followWarned[row.cwd] && sw && sw.needOnboard) {
+        // 以前只在 needOnboard 时提示，其它失败（尤其 notListed）一声不响 ⇒ 用户只看到面板不动。
+        if (!followWarned[row.cwd]) {
           followWarned[row.cwd] = true;
-          window.__tbsToast('「' + (row.dir || row.cwd) + '」还没接入项目：文件 / Git 面板不跟。接入入口在 工作台控制台 → 功能台 → 项目', false, 9000);
+          const nm = row.dir || row.cwd;
+          if (sw && sw.needOnboard) {
+            window.__tbsToast('「' + nm + '」还没接入项目：文件 / Git 面板不跟。接入入口在 工作台控制台 → 功能台 → 项目', false, 9000);
+          } else if (sw && sw.notListed) {
+            window.__tbsToast('「' + nm + '」不在项目列表里：先在 工作台控制台 → 功能台 → 项目 接入，文件 / Git 面板才会跟着切', false, 9000);
+          } else {
+            window.__tbsToast('切项目失败，文件 / Git 面板没跟过去：' + ((sw && sw.err) || '原因未知'), true, 9000);
+          }
         }
         return;
       }
@@ -2228,13 +2297,46 @@ renderers.harness = (body, meta, head) => {
       try {
         if (FOLLOW.files && window.__kunFiles && window.__kunFiles[FOLLOW.files]) window.__kunFiles[FOLLOW.files].open(row.cwd);
       } catch (e) { wbWarn(e) }
+      // Git 只在后端真写了 repo 时才换（项目根不是 git 仓库时后端按规矩不动，界面也别硬挪）
+      const gitRoot = (sw.git && sw.git.changed) ? String(sw.git.root || '') : '';
       try {
-        if (FOLLOW.git && window.__kunGit && window.__kunGit[FOLLOW.git]) window.__kunGit[FOLLOW.git].setRepo(row.cwd);
+        if (gitRoot && FOLLOW.git && window.__kunGit && window.__kunGit[FOLLOW.git]) window.__kunGit[FOLLOW.git].setRepo(gitRoot);
       } catch (e) { wbWarn(e) }
-      window.__tbsToast('已跟着会话切到项目：' + ((sw.project && sw.project.name) || row.dir || row.cwd), false, 4000);
+      // 4b. 面板重建（⟳）是按 meta 重画的 ⇒ 内存里的 meta 一起跟上，否则用户点一次 ⟳
+      //     Git 又回到旧仓库 / AI 面板又按旧 pinTarget 认项目（磁盘上的场景 json 已经是新的了）。
+      try {
+        if (Array.isArray(meta.pinTarget) && sw.project && sw.project.name) meta.pinTarget[0] = String(sw.project.name);
+      } catch (e) { wbWarn(e) }
+      try {
+        const gid = String(FOLLOW.git || '').replace(/"/g, '\\"');
+        const gm = gid ? document.querySelector('#grid .panel[data-panel-id="' + gid + '"]') : null;
+        if (gitRoot && gm && gm.__meta && Object.prototype.hasOwnProperty.call(gm.__meta, 'repo')) gm.__meta.repo = gitRoot;
+      } catch (e) { wbWarn(e) }
+      // 4c. 项目已切过去 ⇒ seat 的 pin 换成项目正名（记忆回响据此挂项目薄卡 / 项目记忆）
+      await seatSession(sid, (sw.project && sw.project.name) || row.dir);
+      // 项目根不是 git 仓库时后端不动 Git 面板（warnings 里记一条）—— 提示里说清楚，别让人以为全跟了
+      const noGit = (sw.warnings || []).some((w) => String(w).indexOf('不是 git 仓库') >= 0);
+      window.__tbsToast('已跟着会话切到项目：' + ((sw.project && sw.project.name) || row.dir || row.cwd)
+        + (noGit ? '（Git 面板没跟：不是 git 仓库）' : ''), false, noGit ? 7000 : 4000);
     } finally {
       followBusy = false;
     }
+  };
+
+  // 2 秒一拍：读「本分区当前会话」→ 变了就让项目 / 文件 / Git 跟过去。
+  //   ⛔ 别塞回 injectFix：那条宿主定时器只在前 10 秒跑（之后被 clear），而用户切会话是随时的事。
+  const followPoll = async () => {
+    if (disposed || !FOLLOW || followBusy) return;
+    if (!wv || typeof wv.executeJavaScript !== 'function') return;
+    let d = null;
+    try {
+      const raw = await wv.executeJavaScript(FOLLOW_PROBE_JS);
+      if (raw) d = JSON.parse(raw);
+    } catch (e) { wbWarn(e); return; }   // webview 正在换页 / 还没加载好：下一拍再读，不算错
+    if (!d || !d.stored) return;
+    // 派发以「用户此刻在看的那条」为准：这条也跟着 2 秒轮询保鲜（injectFix 只在前 10 秒写它）
+    try { (window.__panelSession || (window.__panelSession = {}))[meta.id] = String(d.stored); } catch (e) { wbWarn(e) }
+    try { await followProjectOfSession(d); } catch (e) { wbWarn(e) }
   };
 
   const injectFix = async () => {
@@ -2322,12 +2424,12 @@ renderers.harness = (body, meta, head) => {
           (wideTxt ? ('\n会话列铺满：' + wideTxt + '（列宽 / 可用宽；只差十几像素＝已铺满，差几百＝没铺上，多半引擎换版了）') : '') +
           '\n\n点击此处 = 忘掉记住的标题，重新按会话名匹配';
       }
-      // 2026-12-01：用户可能在左侧列表点了别的项目的会话 —— 让项目跟着会话走
-      //   （只对写了 sessionProjectFollow 的面板生效；失败只提示，不影响面板本身）
-      try { await followProjectOfSession(d); } catch (e) { wbWarn(e) }
-      // 2026-12-01：把「本面板此刻的会话」记到全局，供派发弹窗取「派发方」。
+      // 2026-12-01：用户可能在左侧列表点了别的项目的会话 —— 让项目跟着会话走。
+      //   ⛔ 这里不再调 followProjectOfSession：d 是 __pinDiag 快照（钉住后会停更，最多差 6 秒），
+      //     拿它去切项目会把「刚切过去」又切回来。真源是 followPoll（2 秒一拍，直读本分区 localStorage）。
+      //   把「本面板此刻的会话」记到全局，供派发弹窗取「派发方」。
       //   场景 json 里的 sessionId 是静态绑定值，用户切过会话后它就不代表现状了；
-      //   派发若回退到静态值，回执会送到主会话而不是用户手上这条（见 ipc/派发.js 注释）。
+      //   派发若回退到静态值，回执会送到主会话而不是用户手上这条（见 ipc/dispatch.js 注释）。
       try { (window.__panelSession || (window.__panelSession = {}))[meta.id] = String(d.stored || ''); } catch (e) { wbWarn(e) }
     } catch (e) { wbWarn(e) }
     // 2026-12-01：标题行只留「真异常」；精简 / 铺满 / 已钉 / 气泡 全部进 ⋯ 菜单的诊断块。
@@ -2494,12 +2596,15 @@ renderers.harness = (body, meta, head) => {
     }
   };
   load();
+  // 2 秒一拍跟上「用户在引擎左侧切了会话」（只有写了 sessionProjectFollow 的面板才开，见上方 followPoll）
+  if (FOLLOW) followTimer = setInterval(() => { followPoll(); }, 2000);
   // 场景切换清理：停止注入定时器（webview DOM 由 loadScenario 统一移除）
   return () => {
     disposed = true;
     clearWait();
     if (unhookReady) { try { unhookReady(); } catch (e) { wbWarn(e) } unhookReady = null; }
     if (hostTimer) clearInterval(hostTimer);
+    if (followTimer) clearInterval(followTimer);
     if (pinTimer) clearInterval(pinTimer);
     if (pinFullTimer) clearInterval(pinFullTimer);
     if (switchCleanup) { try { switchCleanup(); } catch (e) { wbWarn(e) } }
@@ -2669,7 +2774,7 @@ renderers['code-urls'] = (body, meta, head) => {
 /* ══════════════════════════════════════════════════════════════════
    总入口 · 派发巡检（type = "dispatch-board"）
    一张单一行：判成什么（在跑 / 没送到 / 干完没回执 / 超时）+ 两个按钮（补投回执 / 看单子）。
-   数据来自主进程调 工具\看门狗.mjs（--json）；面板不自己判、不直接读文件，也不自动投消息。
+   数据来自主进程调 工具\watchdog.mjs（--json）；面板不自己判、不直接读文件，也不自动投消息。
    ══════════════════════════════════════════════════════════════════ */
 
 renderers['dispatch-board'] = (body, meta, head) => {
@@ -2681,12 +2786,12 @@ renderers['dispatch-board'] = (body, meta, head) => {
   if (head) {
     head.classList.add('file-head');
     const acts = el('div', 'file-head-acts');
-    const newBtn = el('button', 'file-refresh', '＋ 新建派发');
-    newBtn.title = '壳内起 派发.mjs（自带引擎 token）：选场景或按原话认，派完回执回到派发方会话';
+    const newBtn = el('button', 'file-refresh', '＋ 派给项目');
+    newBtn.title = '把一条任务交给另一个项目目录的会话（壳内起 dispatch.mjs，自带引擎 token）；干完回执回到这条会话';
     newBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       if (window.openDispatchNew) window.openDispatchNew();
-      else if (window.__tbsToast) window.__tbsToast('新建派发入口没接上：重启一次工作台', true, 8000);
+      else if (window.__tbsToast) window.__tbsToast('派给项目入口没接上：重启一次工作台', true, 8000);
     });
     const scanBtn = el('button', 'file-refresh', '↻ 立即巡检');
     scanBtn.title = '马上扫一遍派发单（只读，不改单、不投消息）';
@@ -3052,9 +3157,11 @@ renderers['dispatch-board'] = (body, meta, head) => {
 };
 
 /* ══════════════════════════════════════════════════════════════════
-   总入口 · 派发巡检弹窗（2026-11-25：从常驻面板 `pet-dog` 收进设置工具条）
+   派发巡检弹窗（2026-11-25：从常驻面板 `pet-dog` 收进设置工具条）
    复用 renderers['dispatch-board']：同一套渲染 + 60 秒轮询；关掉弹窗即 dispose，不留后台定时器。
-   入口：胡闹的大肥鱼 场景最右「设置」竖条上的「派发」按钮（openDispatchBoard）。
+   入口（2026-12-01）：程序开发 工具条「派发」+ 人格场景工具条「派发台账」。
+   新建派活只在程序开发（跨项目并行）；人格场景这枚只用来查看台账与管定时任务
+   （弹窗里的定时段是定时任务唯一的可管理入口，别因为「人格不派活」就一起摘掉）。
    ══════════════════════════════════════════════════════════════════ */
 window.openDispatchBoard = function () {
   var old = document.getElementById('dg-modal');
@@ -3104,11 +3211,13 @@ window.openDispatchBoard = function () {
 };
 
 /* ══════════════════════════════════════════════════════════════════
-   新建派发（弹窗，2026-11-25）
+   派给项目（弹窗；2026-11-25 建，2026-12-01 收窄）
    为什么有它：壳外脚本拿不到引擎 token（token 只在壳内存、server.log 已脱敏），
-   所以「人格会话里派两次都没派出去」不可能靠 CLI 修；这条入口由主进程起
-   工具\派发.mjs（子进程继承 process.env.DSH_TOKEN），人不用再想办法灌 token。
-   派给谁 = 场景（取它的主会话），或「按原话自动认」（场景能力.js 同一套关键词）。
+   所以派活只能由主进程起 工具\dispatch.mjs（子进程继承 process.env.DSH_TOKEN）。
+   派给谁（2026-12-01 改）：只有「程序开发」挂多条会话（多项目并行，引擎原生侧栏 + 目录即归属），
+   其余 7 个场景共用一条主会话 —— 跨场景派发没有对象，认出来也是「派给自己」。
+   所以候选 = 本场景的目录会话，按项目目录分组；自己这条不出现（后端也会挡）。
+   回执回到「派发方」= 用户此刻在看的这条会话（__panelSession，来自 __pinDiag.stored）。
    ══════════════════════════════════════════════════════════════════ */
 window.openDispatchNew = function (preset) {
   function mk(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
@@ -3120,6 +3229,13 @@ window.openDispatchNew = function (preset) {
     return Promise.resolve(null);
   }
 
+  // 0. 身份：本场景 / 本面板 / 我这条会话（派发方）。
+  //    ME 取自 __panelSession（refreshDiag 每轮写 __pinDiag.stored），不是场景 json 的静态 sessionId。
+  var SCENE = (preset && preset.scene) || 'code-dev';
+  var PANEL = (preset && preset.panel) || 'cd-ai';
+  var ME = String((window.__panelSession && window.__panelSession[PANEL]) || '');
+  var sessApi = window.app && window.app.sceneSessions;
+
   // 1. 骨架（与设置 / 能力弹窗同一套 cfg-*）
   var old = document.getElementById('dgn-modal');
   if (old && old.parentNode) old.parentNode.removeChild(old);
@@ -3127,8 +3243,8 @@ window.openDispatchNew = function (preset) {
   var dlg = mk('div', 'psed-dlg cfg-dlg');
   var head = mk('div', 'cfg-head');
   var hw = mk('div', 'cfg-hw');
-  var hT = mk('div', 'cfg-title', '新建派发');
-  var hS = mk('div', 'cfg-sub', '壳里起进程派出去（自带引擎 token）；派完回执会回到派发方会话。');
+  var hT = mk('div', 'cfg-title', '派给项目');
+  var hS = mk('div', 'cfg-sub', '把活交给另一个项目目录的会话，你继续当前项目；干完回执回到这条会话。');
   hw.appendChild(hT); hw.appendChild(hS);
   var x = mk('button', 'cfg-x', '✕'); x.type = 'button'; x.title = '关闭（Esc）';
   head.appendChild(hw); head.appendChild(x);
@@ -3142,20 +3258,23 @@ window.openDispatchNew = function (preset) {
   dlg.appendChild(head); dlg.appendChild(body); dlg.appendChild(foot);
   mask.appendChild(dlg);
 
-  // 2. 表单：派给谁（场景 / 自动认）+ 要派的事
+  // 2. 表单：派给哪个项目 + 要派的事
   var sec = mk('div', 'sc-sec');
   var grid = mk('div', 'sc-grid');
   var fTarget = mk('div', 'sc-field is-wide');
-  fTarget.appendChild(mk('label', 'sc-fl', '派给谁'));
+  fTarget.appendChild(mk('label', 'sc-fl', '派给哪个项目'));
   var sel = mk('select', 'sc-in');
-  sel.appendChild(mk('option', '', '按原话自动认（不选场景）')).value = '__word';
+  sel.disabled = true;
+  var optLoading = mk('option', '', '正在读本场景的会话…'); optLoading.value = '__loading';
+  sel.appendChild(optLoading);
   fTarget.appendChild(sel);
-  fTarget.appendChild(mk('div', 'sc-fh', '选一条会话 = 真派到那条（主会话就是你手上这条；按目录建的项目会话才是并行）；自动认 = 按关键词找场景、派给它的主会话。'));
+  var fhT = mk('div', 'sc-fh', '只列本场景（程序开发）的会话，按项目目录分组；你自己这条不在里面。');
+  fTarget.appendChild(fhT);
   var fText = mk('div', 'sc-field is-wide');
   fText.appendChild(mk('label', 'sc-fl', '要派的事'));
   var ta = mk('textarea', 'sc-in is-area');
   ta.rows = 5;
-  ta.placeholder = '例如：去 B 站关注「大肥鱼小课堂」的 UP 主，这个系列每更一集就学一遍';
+  ta.placeholder = '例如：把 mlw 的 Git 面板里那三个未提交文件分成两次提交，别动源码';
   fText.appendChild(ta);
   fText.appendChild(mk('div', 'sc-fh', '写清要它做成什么样；回执会按这条对账（别只写「看着办」）。'));
   grid.appendChild(fTarget); grid.appendChild(fText);
@@ -3164,43 +3283,65 @@ window.openDispatchNew = function (preset) {
   var warn = mk('div', 'sc-warn'); warn.style.display = 'none';
   body.appendChild(warn);
 
-  // 3. 会话下拉（2026-11-30 修）：原来按「场景 → 绑定会话」列，但 8 个场景绑的是同一条主会话，
-  //    选哪个都是派给自己。改成列「会话」：主会话只出现一次，其余按各场景会话表合并去重
-  //    （程序开发的归属已放宽成「目录即归属」，所以按目录建的项目会话会出现在这里）。
-  var abil = window.app && window.app.sceneAbil;
-  var sessApi = window.app && window.app.sceneSessions;
-  if (abil && typeof abil.all === 'function') {
-    abil.all().then(function (r) {
-      if (!r || !r.ok) return;
-      var scenes = (r.scenes || []).filter(function (s) { return s.session; });
-      var mainId = String((scenes[0] && scenes[0].session) || '');
-      if (mainId) {
-        var om = mk('option', '', '主会话（所有场景共用，派它 = 派给自己）· ' + mainId);
-        om.value = mainId;
-        sel.appendChild(om);
-      }
-      if (typeof sessApi !== 'function') return;
-      return Promise.all(scenes.map(function (s) {
-        return Promise.resolve(sessApi(s.id, s.mainPanel))
-          .then(function (x) { return { s: s, x: x }; })
-          .catch(function () { return null; });
-      })).then(function (list) {
-        var seen = {};
-        if (mainId) seen[mainId] = 1;
-        list.forEach(function (it) {
-          if (!it || !it.x || !it.x.ok) return;
-          (it.x.sessions || []).forEach(function (s) {
-            if (!s || s.archived || seen[s.id]) return;
-            seen[s.id] = 1;
-            var o = mk('option', '', (it.s.name || it.s.id) + ' · ' + (s.title || s.id));
-            o.value = s.id;
-            o.title = s.id;
-            sel.appendChild(o);
-          });
-        });
+  // 3. 候选 = 本场景的目录会话，按目录分组（2026-12-01 收窄）
+  //    只列本场景：8 个场景共用一条主会话，跨场景派发没有对象；唯一挂多会话的是程序开发。
+  //    排除三类：自己（派给自己没意义，后端也会挡）、归档（丢废纸篓）、_临时 下的通道会话（不是项目）。
+  var syncSend = function () {
+    var to = String(sel.value || '');
+    var ok = !!to && to !== '__loading' && to !== '__none' && to !== ME;
+    if (ok) ok = !!String(ta.value || '').trim();
+    bSend.disabled = !ok;
+  };
+  if (typeof sessApi === 'function') {
+    Promise.resolve(sessApi(SCENE, PANEL)).then(function (r) {
+      var rows = (r && r.ok && r.sessions) || [];
+      var byDir = {}, order = [];
+      rows.forEach(function (s) {
+        if (!s || !s.id || s.archived) return;
+        if (String(s.id) === ME) return;
+        if (/_临时[\\/]/.test(String(s.cwd || ''))) return;
+        var d = String(s.dir || '').trim() || String(s.cwd || '').split(/[\\/]/).filter(Boolean).pop() || '未归类';
+        if (!byDir[d]) { byDir[d] = []; order.push(d); }
+        byDir[d].push(s);
       });
-    }).catch(function (e) { wbWarn(e); });
+      sel.innerHTML = '';
+      if (!order.length) {
+        var o0 = mk('option', '', '没有别的项目会话'); o0.value = '__none';
+        sel.appendChild(o0);
+        sel.disabled = true;
+        fhT.textContent = '本场景只挂了一条会话。要在别的项目里并行：先在引擎左侧列表按目录新建一条，再回来派。';
+        syncSend();
+        return;
+      }
+      order.forEach(function (d) {
+        var g = document.createElement('optgroup');
+        g.label = d;
+        byDir[d].forEach(function (s) {
+          var o = mk('option', '', String(s.title || s.id));
+          o.value = s.id;
+          o.title = String(s.cwd || '') + '\n' + s.id;
+          g.appendChild(o);
+        });
+        sel.appendChild(g);
+      });
+      sel.disabled = false;
+      syncSend();
+    }).catch(function (e) {
+      wbWarn(e);
+      sel.innerHTML = '';
+      var oe = mk('option', '', '读不到本场景的会话列表'); oe.value = '__none';
+      sel.appendChild(oe);
+      sel.disabled = true;
+      syncSend();
+    });
+  } else {
+    sel.innerHTML = '';
+    var on = mk('option', '', '壳还没接会话列表通道，重启一次工作台'); on.value = '__none';
+    sel.appendChild(on);
+    syncSend();
   }
+  ta.addEventListener('input', syncSend);
+  sel.addEventListener('change', syncSend);
 
   function close() {
     try { if (mask.parentNode) mask.parentNode.removeChild(mask); } catch (e) { wbWarn(e) }
@@ -3212,21 +3353,22 @@ window.openDispatchNew = function (preset) {
   mask.addEventListener('mousedown', function (e) { if (e.target === mask) close(); });
   document.addEventListener('keydown', onKey);
 
-  // 4. 派发：主进程起 派发.mjs（--no-watch，回执走消息投回来）；失败把最后几行原样摆出来
+  // 4. 派发：主进程起 dispatch.mjs（--no-watch，回执走消息投回来）；失败把最后几行原样摆出来
+  //    from 显式传 ME：主进程只在没传时才回退场景主会话，而 code-dev 切过会话后那不是现状。
   function send() {
     var text = String(ta.value || '').trim();
-    var to = sel.value === '__word' ? '' : String(sel.value || '');
-    if (to && !text) { fh.textContent = '先写「要派的事」'; fh.className = 'cfg-fh is-bad'; return; }
+    var to = String(sel.value || '');
+    if (!to || to === '__loading' || to === '__none') { fh.textContent = '先选一个项目会话'; fh.className = 'cfg-fh is-bad'; return; }
+    if (ME && to === ME) { fh.textContent = '目标就是你自己这条会话，换一个项目'; fh.className = 'cfg-fh is-bad'; return; }
     if (!text) { fh.textContent = '先写「要派的事」'; fh.className = 'cfg-fh is-bad'; return; }
-    if (!to && text.length < 2) { fh.textContent = '自动认场景至少给一句像话的原话'; fh.className = 'cfg-fh is-bad'; return; }
     bSend.disabled = true;
     var old = bSend.textContent; bSend.textContent = '派发中…';
     fh.textContent = ''; fh.className = 'cfg-fh';
     warn.style.display = 'none'; warn.textContent = '';
-    api.send({ to: to, word: to ? '' : text, text: text, scene: (preset && preset.scene) || 'pet' }).then(function (r) {
+    api.send({ to: to, text: text, scene: SCENE, from: ME }).then(function (r) {
       bSend.disabled = false; bSend.textContent = old;
       if (r && r.ok) {
-        toast('已派出' + (r.ticket ? '（单号 ' + r.ticket + '）' : '') + '，回执回来我再说一句。', false, 5000);
+        toast('已派出' + (r.ticket ? '（单号 ' + r.ticket + '）' : '') + '；干完回执会回到这条会话。', false, 5000);
         close();
         return;
       }

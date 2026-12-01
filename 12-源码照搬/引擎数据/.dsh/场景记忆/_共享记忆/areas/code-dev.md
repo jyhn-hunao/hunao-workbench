@@ -6,8 +6,8 @@
 - 记忆：`场景记忆\程序开发\场景私有记忆.md`
 - 项目记忆薄卡：`场景记忆\程序开发\项目记忆\<项目>.md`（≤1.5 KB，只放指针）
 - 项目记忆正文：`<项目根>\memory\`（8 类 + `MEMORY_INDEX.md`，默认 `.gitignore` 忽略）
-- 召回：`node 工具\记忆.mjs recall --project "<项目根>" "<关键词>"`
-- 接入项目的固定流程：技能 `project-onboarding` + `外壳\scripts\接入项目.mjs`
+- 召回：`node 工具\memory.mjs recall --project "<项目根>" "<关键词>"`
+- 接入项目的固定流程：技能 `project-onboarding` + `外壳\scripts\attach-project.mjs`
 
 ## 当前项目
 

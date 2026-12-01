@@ -985,7 +985,7 @@ renderers['feature-config'] = (body, meta, head) => {
     if (un.length) {
       const open = un.filter((x) => !x.internal).length;
       pageBox.appendChild(el('div', 'fc-grp-h', '未登记脚本 ' + un.length + (open ? '（' + open + ' 个可收进）' : '（都是内部 / 已有入口）')));
-      pageBox.appendChild(el('div', 'fc-grp-p', '新脚本头部写一行 `// @功能台 {...}` 就自动进目录；没写的先在这儿。收进 = 记到本机 功能台自动.json，默认只有只读「跑一遍」，要按钮 / 参数仍照 功能台.js 手写。'));
+      pageBox.appendChild(el('div', 'fc-grp-p', '新脚本头部写一行 `// @功能台 {...}` 就自动进目录；没写的先在这儿。收进 = 记到本机 功能台自动.json，默认只有只读「跑一遍」，要按钮 / 参数仍照 feature-console.js 手写。'));
       un.forEach((x) => {
         const row = el('div', 'fc-row');
         const mid = el('div', 'fc-row-mid');
@@ -1218,7 +1218,7 @@ renderers['feature-config'] = (body, meta, head) => {
 /* ==================================================================
    工作台控制台 · 症状表（type = "feature-triage"）
    目的：不要求人记住 100 项功能，只记 6 条「出什么事 → 点哪张卡」。
-   数据来自 功能台.js 的 TRIAGE（feature:list 一起下发），点按钮只「跳过去」，不代你执行。
+   数据来自 feature-console.js 的 TRIAGE（feature:list 一起下发），点按钮只「跳过去」，不代你执行。
    ================================================================== */
 
 renderers.rail = (body, meta) => {
@@ -1262,7 +1262,7 @@ renderers.rail = (body, meta) => {
     btn.title = label;
     btn.setAttribute('aria-label', label);
     btn.setAttribute('aria-pressed', 'false');
-    // 图标只从本地 Lucide 图标库取（renderer\assets\icons\*.svg，见 scripts\图标库.mjs）；
+    // 图标只从本地 Lucide 图标库取（renderer\assets\icons\*.svg，见 scripts\icon-library.mjs）；
     // 没有图库时退回文字，至少不出现空白按钮（正常壳里 scene-icons.js 一定先加载）。
     const lib = window.WB_SCENE_ICONS;
     if (it.icon && lib && typeof lib.dir === 'string') {
@@ -2029,7 +2029,7 @@ renderers['feature-recent'] = (body, meta, head) => {
    记忆 · 待复核（type = "mem-review"，右侧抽屉，2026-11-26）
    体检自动归档的证据失效条目都进 memory/_待复核.md，这里逐条人审：
    保持归档（确认过时）/ 恢复（移回原目录，失效证据剔掉或写 no_evidence）/ 打开。
-   数据与写操作都走 工具\记忆.mjs 待复核（同一条 IPC），渲染层不拼逻辑。
+   数据与写操作都走 工具\memory.mjs 待复核（同一条 IPC），渲染层不拼逻辑。
    ══════════════════════════════════════════════════════════════════ */
 
 // ── feature-triage（症状清单；2026-11-27 追加，本组最后一个）──────────

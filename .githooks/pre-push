@@ -8,7 +8,7 @@
 #   未定义检查（no-undef，node --check 抓不到）、
 #   启动冒烟 · 打包判定（DSH_SOURCE 能不能顶掉 isPackaged，数据目录别甩到 %LOCALAPPDATA%）。
 #
-# node 路径来自 .git/workbench-node.txt（由 工具\安装门禁.mjs --apply 写入，不进仓库）。
+# node 路径来自 .git/workbench-node.txt（由 工具\install-hooks.mjs --apply 写入，不进仓库）。
 # 本机 node 由 nvm 管、不在系统 PATH，所以不能直接调 `node`。
 
 GITDIR=$(git rev-parse --git-dir 2>/dev/null)
@@ -20,7 +20,7 @@ TOP=$(git rev-parse --show-toplevel 2>/dev/null)
 
 if [ -z "$GITDIR" ] || [ ! -f "$NODEFILE" ]; then
   echo "[门禁] 没挂上：找不到 node 路径记录（$NODEFILE）"
-  echo "[门禁] 先跑：node 12-源码照搬/工具/安装门禁.mjs --apply"
+  echo "[门禁] 先跑：node 12-源码照搬/工具/install-hooks.mjs --apply"
   echo "[门禁] 本次不拦，但等于没检查。"
   exit 0
 fi
@@ -28,7 +28,7 @@ fi
 NODE=$(cat "$NODEFILE")
 if [ ! -x "$NODE" ]; then
   echo "[门禁] 记录的 node 已不存在：$NODE"
-  echo "[门禁] 重跑：node 12-源码照搬/工具/安装门禁.mjs --apply"
+  echo "[门禁] 重跑：node 12-源码照搬/工具/install-hooks.mjs --apply"
   exit 0
 fi
 
@@ -46,15 +46,15 @@ run() {
   fi
 }
 
-run "静态测试（测试.mjs）" "12-源码照搬/外壳/scripts/测试.mjs"
+run "静态测试（test.mjs）" "12-源码照搬/外壳/scripts/test.mjs"
 if [ "$fail" -eq 0 ]; then
-  run "切项目自检（项目切换自检.mjs）" "12-源码照搬/外壳/scripts/项目切换自检.mjs"
+  run "切项目自检（project-switch-selfcheck.mjs）" "12-源码照搬/外壳/scripts/project-switch-selfcheck.mjs"
 fi
 if [ "$fail" -eq 0 ]; then
-  run "未定义检查（未定义检查.mjs）" "12-源码照搬/工具/未定义检查.mjs"
+  run "未定义检查（undefined-check.mjs）" "12-源码照搬/工具/undefined-check.mjs"
 fi
 if [ "$fail" -eq 0 ]; then
-  run "启动冒烟 · 打包判定（启动冒烟.mjs --打包判定）" "12-源码照搬/外壳/scripts/启动冒烟.mjs" "--打包判定"
+  run "启动冒烟 · 打包判定（startup-smoke.mjs --打包判定）" "12-源码照搬/外壳/scripts/startup-smoke.mjs" "--打包判定"
 fi
 
 echo ""

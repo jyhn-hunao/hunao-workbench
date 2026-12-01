@@ -11,7 +11,7 @@
  *
  * 位置：**最右边** —— 插进 .titlebar-controls（窗口按钮那一簇）里、`─ □ ✕` 前面。
  * 数据：window.app.topbar.*（压力/待办/快照，走主进程 IPC）+ 复用已有的 app.sys.disks / app.file.read / app.app.*
- * 生效：只改本文件与 styles.css ⇒ 跑 `刷新面板.mjs all` 即热更新，**不用重启**。
+ * 生效：只改本文件与 styles.css ⇒ 跑 `refresh-panel.mjs all` 即热更新，**不用重启**。
  */
 (function () {
   'use strict';
@@ -1227,10 +1227,10 @@
     foot.appendChild(b);
     foot.appendChild(el('span', 'tbs-pop-hint', ENV.at ? ('上次 ' + new Date(ENV.at).toLocaleTimeString('zh-CN', { hour12: false })) : ''));
     box.appendChild(foot);
-    if (ENV.rows.length) box.appendChild(el('div', 'tbs-pop-hint', '新机器上的会话必须重建：命令行 node 外壳\\scripts\\环境适配.mjs --rotate（会归档旧会话，所以界面不给这个按钮）。'));
+    if (ENV.rows.length) box.appendChild(el('div', 'tbs-pop-hint', '新机器上的会话必须重建：命令行 node 外壳\\scripts\\env-adapt.mjs --rotate（会归档旧会话，所以界面不给这个按钮）。'));
   }
 
-  // ⑤b 记忆包（2026-11-13）：可移植性安全网 —— 打包/核对/恢复/升版，工具 = 工具\记忆打包.mjs。
+  // ⑤b 记忆包（2026-11-13）：可移植性安全网 —— 打包/核对/恢复/升版，工具 = 工具\memory-bundle.mjs。
   //    打的是「连 git 都不跟」的记忆快照（归档/身份卡/项目.json），换机与误删兜底；
   //    恢复前工具会自动把当前数据快照到 恢复前备份-<时间>，界面再要一次确认，双保险。
   var MEM = { state: 'idle', rows: [], dir: '', at: 0, err: '', busy: false, out: '', confirmAt: 0 };

@@ -16,7 +16,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\工具\\场景记忆.mjs::cmdEditEntry / cmdSoftDelete / cmdPurgeTrash"
+        "12-源码照搬\\工具\\scene-memory.mjs::cmdEditEntry / cmdSoftDelete / cmdPurgeTrash"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -38,7 +38,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "工具\\场景记忆.mjs::function sceneMdFiles"
+        "工具\\scene-memory.mjs::function sceneMdFiles"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -60,7 +60,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "工具\\看门狗.mjs::只读派发单 + transcript"
+        "工具\\watchdog.mjs::只读派发单 + transcript"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -151,7 +151,7 @@
       "distinct": [],
       "evidence": [
         "12-源码照搬/外壳/renderer/renderers-neuron.js::function buildAssociations",
-        "12-源码照搬/工具/场景记忆.mjs::function cmdIndex"
+        "12-源码照搬/工具/scene-memory.mjs::function cmdIndex"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -173,7 +173,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/工具/场景记忆.mjs::function cmdFinish"
+        "12-源码照搬/工具/scene-memory.mjs::function cmdFinish"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -198,8 +198,8 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/工具/场景记忆.mjs::function cmdSplit",
-        "12-源码照搬/工具/场景记忆.mjs::const KIND_SIZE = 2048"
+        "12-源码照搬/工具/scene-memory.mjs::function cmdSplit",
+        "12-源码照搬/工具/scene-memory.mjs::const KIND_SIZE = 2048"
       ],
       "expires": "",
       "consolidatedInto": "定论/场景记忆.md",
@@ -221,7 +221,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/工具/场景记忆.mjs::function cmdConfirm",
+        "12-源码照搬/工具/scene-memory.mjs::function cmdConfirm",
         "12-源码照搬/外壳/renderer/renderers-neuron.js::distinct: ds"
       ],
       "expires": "",
@@ -248,7 +248,7 @@
       "distinct": [],
       "evidence": [
         "12-源码照搬\\外壳\\renderer\\renderers-neuron.js::场景目录.json",
-        "12-源码照搬\\工具\\场景记忆.mjs::cmdIndexAll"
+        "12-源码照搬\\工具\\scene-memory.mjs::cmdIndexAll"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -263,14 +263,14 @@
       "kind": "坑",
       "title": "证据闸门上线：近30天决策坑必须能自证",
       "displayTitle": "证据闸门上线：近30天决策坑必须能自证",
-      "summary": "`记忆.mjs 写`：`--类 decisions|pitfalls` 必须带 `--证据`，或 `--无证据 \"原因\"`（写进 frontmatter `no",
+      "summary": "`memory.mjs 写`：`--类 decisions|pitfalls` 必须带 `--证据`，或 `--无证据 \"原因\"`（写进 frontmatter `no",
       "date": "2026-11-13",
       "tags": [
         "坑"
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/工具/记忆.mjs::近 30 天的决策/坑缺证据"
+        "12-源码照搬/工具/memory.mjs::近 30 天的决策/坑缺证据"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -347,9 +347,9 @@
     {
       "path": "决策\\2026-11-11-发现-场景记忆-mjs-check-的会话检查按旧布局找.md",
       "kind": "决策",
-      "title": "发现：`场景记忆.mjs check` 的会话检查按旧布局找 `.dsh\\sessions\\<ws>\\<id>\\sess",
-      "displayTitle": "发现：`场景记忆.mjs check` 的会话检查按旧布局找 `.dsh\\sessions\\<ws>\\<id>\\sess",
-      "summary": "2026-11-11 发现：`场景记忆.mjs check` 的会话检查按旧布局找 `.dsh\\sessions\\<ws>\\<id>\\session.v4.js",
+      "title": "发现：`scene-memory.mjs check` 的会话检查按旧布局找 `.dsh\\sessions\\<ws>\\<id>\\sess",
+      "displayTitle": "发现：`scene-memory.mjs check` 的会话检查按旧布局找 `.dsh\\sessions\\<ws>\\<id>\\sess",
+      "summary": "2026-11-11 发现：`scene-memory.mjs check` 的会话检查按旧布局找 `.dsh\\sessions\\<ws>\\<id>\\session.v4.js",
       "date": "2026-11-11",
       "tags": [
         "决策"

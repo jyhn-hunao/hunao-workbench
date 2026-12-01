@@ -19,7 +19,7 @@
 1. 从上游复制 `specs` 正文到本目录。
 2. 保留 `specs/个人编码与AI协作规范.md` 中「工作台自带」的差异段（安装位置、0.3、0.4、个人偏好层说明）。
 3. 同步 `rules/iron-rules.txt`。
-4. 跑 `node 12-源码照搬\外壳\scripts\检查内置规范.mjs`。
+4. 跑 `node 12-源码照搬\外壳\scripts\check-builtin-standards.mjs`。
 
 ## 为什么不在项目根再复制一份
 

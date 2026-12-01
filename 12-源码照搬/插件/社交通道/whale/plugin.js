@@ -2,7 +2,7 @@
 // whale_girl 换脑插件（Api 4）—— 只做「把消息交给工作台适配器，把回复交回鲸鲸」
 //
 // 安装位置：<whale_girl>\data\plugins\dsh-wechat.flow.json + .enabled + .flow-grant.json
-// 由 外壳\微信通道.js 自动写入；不需要走插件市场。
+// 由 外壳\wechat-channel.js 自动写入；不需要走插件市场。
 //
 // 关键约定：
 //   · chat.generate 返回 {text} 会替换鲸鲸自己的模型调用；

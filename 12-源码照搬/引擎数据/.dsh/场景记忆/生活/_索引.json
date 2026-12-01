@@ -16,7 +16,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\工具\\刷内容.mjs::nudgePrompt"
+        "12-源码照搬\\工具\\refresh-content.mjs::nudgePrompt"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -106,7 +106,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/工具/追更.mjs::const DECIDER"
+        "12-源码照搬/工具/follow-updates.mjs::const DECIDER"
       ],
       "expires": "",
       "consolidatedInto": "定论/大肥鱼小课.md",
@@ -128,7 +128,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/工具/追更.mjs::盯住某个 UP/系列"
+        "12-源码照搬/工具/follow-updates.mjs::盯住某个 UP/系列"
       ],
       "expires": "",
       "consolidatedInto": "定论/大肥鱼小课.md",
@@ -197,7 +197,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/工具/生活节奏.mjs::export const DEFAULT_RHYTHM"
+        "12-源码照搬/工具/life-rhythm.mjs::export const DEFAULT_RHYTHM"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -219,7 +219,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/工具/刷内容.mjs"
+        "12-源码照搬/工具/refresh-content.mjs"
       ],
       "expires": "",
       "consolidatedInto": "定论/大肥鱼小课.md",
@@ -234,14 +234,14 @@
       "kind": "决策",
       "title": "对外说话白盒",
       "displayTitle": "对外说话白盒",
-      "summary": "评论/私信/动态统一走 B站操作.mjs，额度脚本内管（12/时·30/天·120 秒·同视频 7 天）",
+      "summary": "评论/私信/动态统一走 bilibili-ops.mjs，额度脚本内管（12/时·30/天·120 秒·同视频 7 天）",
       "date": "2026-11-25",
       "tags": [
         "决策"
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\工具\\B站操作.mjs::function gateOutbound"
+        "12-源码照搬\\工具\\bilibili-ops.mjs::function gateOutbound"
       ],
       "expires": "",
       "consolidatedInto": "定论/大肥鱼小课.md",
@@ -305,7 +305,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\工具\\标题自愈.mjs::wanted()"
+        "12-源码照搬\\工具\\title-self-heal.mjs::wanted()"
       ],
       "expires": "",
       "consolidatedInto": "",

@@ -6,13 +6,13 @@ node_modules/
 _临时/
 发布/
 
-# 记忆包（工具\记忆打包.mjs 产物：全量记忆快照，含 gitignore 掉的归档/登记表，不入库）
+# 记忆包（工具\memory-bundle.mjs 产物：全量记忆快照，含 gitignore 掉的归档/登记表，不入库）
 记忆包/
 
 # 引擎数据（用户自己的，不入库）
 引擎数据/.dsh/sessions/
 引擎数据/.dsh/storages/
-# 机器层配置：本机路径 / 端口 / node 路径（换机器由 外壳/scripts/环境适配.mjs --apply 重新生成，不入库）
+# 机器层配置：本机路径 / 端口 / node 路径（换机器由 外壳/scripts/env-adapt.mjs --apply 重新生成，不入库）
 引擎数据/.dsh/机器配置.json
 # 跨会话派发单：谁派给谁、回执状态、回执日志（运行时数据）
 引擎数据/.dsh/派发/
@@ -33,8 +33,8 @@ _临时/
 引擎/
 
 # 桌面身体 dsh-pet 上游源码（75MB：素材 65MB + 构建产物；与 引擎/ 同类，按版本整包取，不入库）
-# 换机器 / 首次拉仓后先跑：node 12-源码照搬\工具\桌宠身体.mjs install
-# 只入仓的是接入代码：外壳\桌宠进程.js、外壳\桌宠身体.js、工具\桌宠身体.mjs、说明\桌宠接入.md
+# 换机器 / 首次拉仓后先跑：node 12-源码照搬\工具\pet-body.mjs install
+# 只入仓的是接入代码：外壳\pet-process.js、外壳\pet-body.js、工具\pet-body.mjs、说明\桌宠接入.md
 桌宠/dsh-pet/
 
 # 引擎更新的工作区（staging 装配中的完整引擎 + 整目录备份，每份 500MB 上下，绝不入库）

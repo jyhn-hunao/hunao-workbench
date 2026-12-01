@@ -46,7 +46,7 @@ function memRoot() {
   return process.env.WORKBENCH_MEMORY_ROOT || path.join(dshHome(), '场景记忆')
 }
 
-// 记忆代谢（2026-11-27）：插件与外壳同机，直接 require 外壳\记忆代谢.js —— 公式只写一处。
+// 记忆代谢（2026-11-27）：插件与外壳同机，直接 require 外壳\memory-metabolism.js —— 公式只写一处。
 // 取不到就退回「不做代谢」（注入行为与加它之前一致），绝不阻断对话。
 let DECAY_CORE = null
 let DECAY_TRIED = false
@@ -59,7 +59,7 @@ function decayOf() {
   try {
     const shell = shellDirOf()
     if (!shell) return null
-    DECAY_CORE = createRequire(import.meta.url)(path.join(shell, '记忆代谢.js'))
+    DECAY_CORE = createRequire(import.meta.url)(path.join(shell, 'memory-metabolism.js'))
   } catch { DECAY_CORE = null }
   return DECAY_CORE
 }
@@ -183,7 +183,7 @@ function sessionMap(force) {
 }
 
 /* --------------------- 项目记忆自动召回（2026-11-20） ---------------------
-   场景层已经每轮注入，但项目层原来只靠模型自觉跑 `记忆.mjs recall`：
+   场景层已经每轮注入，但项目层原来只靠模型自觉跑 `memory.mjs recall`：
    mlw 35 篇 82.6 KB，2026-11-20 体检时 `memory\_召回.log` 根本不存在 ——
    记忆一直在写，却从没被按需读。这里把「读项目记忆」变成每轮的硬动作：
    面板 pinTarget 首项 → _共享记忆\项目.json → 项目根\memory，
@@ -259,7 +259,7 @@ function projectIndexStale(mem, idxMtime) {
 function projectIndex(project) {
   const file = path.join(project.mem, '_索引.json')
   // 与 scenariosDir() 同一套约定：DSH_HOME/../../ 即 12-源码照搬（开发布局）
-  const tool = path.join(dshHome(), '..', '..', '工具', '记忆.mjs')
+  const tool = path.join(dshHome(), '..', '..', '工具', 'memory.mjs')
   const rebuild = () => {
     try {
       spawnSync(process.execPath || 'node', [tool, 'index', '--project', String(project.root || '')], { timeout: 20000, windowsHide: true, stdio: 'ignore' })
@@ -304,7 +304,7 @@ function sceneIndexStale(sceneDir, idxMtime) {
   return walk(sceneDir)
 }
 
-/** 与 工具\记忆.mjs 的 tokenize 同口径：中文二字词 + 英文/数字词 */
+/** 与 工具\memory.mjs 的 tokenize 同口径：中文二字词 + 英文/数字词 */
 function projGrams(text) {
   const out = new Set()
   const s = String(text || '').toLowerCase()
@@ -411,7 +411,7 @@ function logProjectRecall(project, q, hits, total, top) {
 
 /** 项目块：命中才带薄卡状态 + 条目；没命中只带一行落点（项目名 + 状态首行）。
  *  2026-11-30：原来「薄卡当前状态必带 260 字」+ 标题，让程序开发每轮固定多背 308 字；
- *  单 agent 8 工位共用 5800 字预算，改成按需 —— 完整状态仍可用 `记忆.mjs recall` 取。
+ *  单 agent 8 工位共用 5800 字预算，改成按需 —— 完整状态仍可用 `memory.mjs recall` 取。
  *  路径相对项目根（面板会话 cwd = 项目根），比三条绝对路径省一半字符。 */
 function projectBlock(project, query) {
   const { total, hits } = projectRecall(project, query)
@@ -420,7 +420,7 @@ function projectBlock(project, query) {
     const first = String(projectStatus(project, 200) || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)[0] || ''
     if (!first) return ''
     const cut = (s, n) => (String(s || '').length > n ? String(s).slice(0, n) + '…' : String(s || ''))
-    return ['## 项目记忆（' + project.name + '）', '- 当前：' + cut(first, 80) + '（要细节用 `记忆.mjs recall`）'].join('\n')
+    return ['## 项目记忆（' + project.name + '）', '- 当前：' + cut(first, 80) + '（要细节用 `memory.mjs recall`）'].join('\n')
   }
   const status = projectStatus(project, 160)
   const cut = (s, n) => (String(s || '').length > n ? String(s).slice(0, n) + '…' : String(s || ''))
@@ -548,7 +548,7 @@ function tailOf(text, n) {
   if (Buffer.byteLength(t, 'utf8') <= n) return t
   const head = Buffer.from(t, 'utf8').subarray(0, 120).toString('utf8').replace(/\uFFFD$/, '')
   const tail = Buffer.from(t, 'utf8').subarray(-(n - Buffer.byteLength(head, 'utf8') - 40)).toString('utf8').replace(/^\uFFFD+/, '')
-  return head + '\n…（§〇 中段省略，保留末尾「下一步·卡点」；全文用 场景记忆.mjs 读）…\n' + tail
+  return head + '\n…（§〇 中段省略，保留末尾「下一步·卡点」；全文用 scene-memory.mjs 读）…\n' + tail
 }
 
 /** 头截：人格卡整张要进上下文，按字节上限切，别切出半个汉字（切掉才提示去哪里读全文） */
@@ -556,7 +556,7 @@ function headOf(text, n) {
   const t = String(text || '')
   if (Buffer.byteLength(t, 'utf8') <= n) return t
   const cut = Buffer.from(t, 'utf8').subarray(0, n).toString('utf8').replace(/\uFFFD+$/, '')
-  return cut.trimEnd() + '\n…（人格卡后段省略；全文用 场景记忆.mjs 读 --场景 胡闹的大肥鱼 --节 §〇）…'
+  return cut.trimEnd() + '\n…（人格卡后段省略；全文用 scene-memory.mjs 读 --场景 胡闹的大肥鱼 --节 §〇）…'
 }
 
 /** 面板交接：取「面板职责」「这次在做」「下一步 / 卡点」三节；都没有才退回文件尾 maxBytes
@@ -617,7 +617,7 @@ function related(sceneDir, query, limit = 3, out) {
   try { idxMtime = fs.statSync(idxFile).mtimeMs } catch { /* 没有索引，下面尝试重建 */ }
   if (!idxMtime || sceneIndexStale(sceneDir, idxMtime)) {
     try {
-      const tool = path.join(dshHome(), '..', '..', '工具', '场景记忆.mjs')
+      const tool = path.join(dshHome(), '..', '..', '工具', 'scene-memory.mjs')
       spawnSync(process.execPath || 'node', [tool, '索引', '--场景', path.basename(sceneDir)], { timeout: 20000, windowsHide: true, stdio: 'ignore' })
     } catch { /* 自愈失败退回旧索引，绝不阻断对话 */ }
   }
@@ -679,7 +679,7 @@ function related(sceneDir, query, limit = 3, out) {
 }
 
 /** 真注入之后记一次「顺利想起」（good）：只记真的进了上下文的条目（被预算截掉的不算）；
-    冷却（默认 60 分）与冻结线都由 外壳\记忆代谢.js 管，这里不另存口径。 */
+    冷却（默认 60 分）与冻结线都由 外壳\memory-metabolism.js 管，这里不另存口径。 */
 function reviewInjected(text, items) {
   if (NO_LOG || !items || !items.length) return 0
   const d = decayOf()
@@ -700,7 +700,7 @@ function reviewInjected(text, items) {
   return n
 }
 
-/** 设置弹窗的当前值：设置.json 覆盖 设置.默认.json（与 桌宠设置.js 同一套口径，插件不另存） */
+/** 设置弹窗的当前值：设置.json 覆盖 设置.默认.json（与 pet-settings.js 同一套口径，插件不另存） */
 function petSettingsOf() {
   const shell = path.resolve(dshHome(), '..', '..', '外壳')
   const rd = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')) || {} } catch { return {} } }
@@ -751,7 +751,7 @@ const PET_TOOL_LABEL = {
   shell: '跑命令行', git_push: '推送代码', http_post: '对外发请求'
 }
 
-/** 能力边界：派活由壳层硬拦（桌宠.mjs 白名单），其余项是口径（引擎里的工具壳拦不住，别装成硬门） */
+/** 能力边界：派活由壳层硬拦（pet.mjs 白名单），其余项是口径（引擎里的工具壳拦不住，别装成硬门） */
 function petToolsBlock(scene) {
   try {
     if (!isPersona(scene)) return ''
@@ -785,7 +785,7 @@ function fitText(text, maxChars = 4000) {
 }
 
 /** 手有什么（2026-11-25）：大脑要知道每双手能干什么、现在怎么干。
- *  数据源 = 外壳\data\场景能力.json（`场景能力.mjs 生成` 从 外壳\场景能力.js 的 MECHANISMS 同步）；
+ *  数据源 = 外壳\data\场景能力.json（`scene-capability.mjs 生成` 从 外壳\scene-capability.js 的 MECHANISMS 同步）；
  *  每轮只列「场景 · 一句机制」，本轮消息命中某场景关键词再展开该场景全部机制。 */
 /** 场景能力目录：优先读 `外壳\data\场景能力.json`（本机派生、gitignore 掉了）；
  *  换机器 / 安装版首次没有这个文件，就退回读 `scenarios\_场景能力.md`（随 git 走、格式固定），
@@ -869,7 +869,7 @@ function backflowBlock() {
 // 为什么不是「往项目里生成 AGENTS.md」：那样每开一个新项目都要重写一遍。而且工作台改成
 // 「一个 agent 多工位」后主会话 cwd 不是项目根，引擎压根读不到项目的 AGENTS.md ——
 // 规矩必须由这一层带：铁律原文直注（零漂移）+ 常驻卡（偏好/身份/提交）+ 技术栈纲要。
-// 原文是真源，本段只是摘要；摘要过期由 工具\规范卡.mjs 的指纹校验兜住，不静默漂移。
+// 原文是真源，本段只是摘要；摘要过期由 工具\standards-card.mjs 的指纹校验兜住，不静默漂移。
 function standardsDir() {
   // 安装版在 DSH_HOME/standards；测试或多 home 时用 env 指
   return process.env.WORKBENCH_STANDARDS_ROOT || path.join(dshHome(), 'standards')
@@ -990,7 +990,7 @@ function specBlock(scene, root) {
   return [
     '## 个人规范（跨项目 · 跟人走 · 每轮注入；新项目不用再写 AGENTS.md）',
     body ? ironTitle + body : '',
-    card ? '### 常驻卡（偏好 / 身份 / 提交要点；全文在 `specs\\`，摘要过期由 `工具\\规范卡.mjs` 查）\n' + card : '',
+    card ? '### 常驻卡（偏好 / 身份 / 提交要点；全文在 `specs\\`，摘要过期由 `工具\\standards-card.mjs` 查）\n' + card : '',
     stack,
     '判据以原文为准：`12-源码照搬\\引擎数据\\.dsh\\standards\\`。',
   ].filter(Boolean).join('\n\n')
@@ -1006,7 +1006,7 @@ function seatBrief(seat) {
   const lines = String(seat || '').split('\n').filter((l) => l.trim())
   const head = lines[0] || ''
   const duty = lines.find((l) => /^负责[:：]/.test(l)) || lines[1] || ''
-  return [head, duty, '能力清单（面板 / 按钮 / 命令）：`场景能力.mjs 列`（工具在 `12-源码照搬\\工具\\`）']
+  return [head, duty, '能力清单（面板 / 按钮 / 命令）：`scene-capability.mjs 列`（工具在 `12-源码照搬\\工具\\`）']
     .filter(Boolean).join('\n')
 }
 
@@ -1028,10 +1028,10 @@ function toolsBrief(card) {
 function lazyIndex(scene, panel, m) {
   const q = '"' + scene + '"'
   const out = ['## 可查上下文（需要时先取再答；不取就答 = 编）', '工具都在 `12-源码照搬\\工具\\`，用 node 跑。']
-  if (m.spec) out.push('- 个人规范全文（铁律 13 条 / 提交规则 / 技术栈）：`规范卡.mjs show`')
-  out.push('- 本场景 §〇 全文：`场景记忆.mjs 读 --场景 ' + q + ' --节 §〇`；单条召回：`场景记忆.mjs 召回 --场景 ' + q + ' --词 "<关键词>"`')
-  if (panel) out.push('- 本工位能力清单（面板 / 按钮 / 常用命令）：`场景能力.mjs 列`')
-  if (m.project) out.push('- 项目记忆（' + m.project + '）：`记忆.mjs recall --project "<项目根>" "<关键词>"`')
+  if (m.spec) out.push('- 个人规范全文（铁律 13 条 / 提交规则 / 技术栈）：`standards-card.mjs show`')
+  out.push('- 本场景 §〇 全文：`scene-memory.mjs 读 --场景 ' + q + ' --节 §〇`；单条召回：`scene-memory.mjs 召回 --场景 ' + q + ' --词 "<关键词>"`')
+  if (panel) out.push('- 本工位能力清单（面板 / 按钮 / 常用命令）：`scene-capability.mjs 列`')
+  if (m.project) out.push('- 项目记忆（' + m.project + '）：`memory.mjs recall --project "<项目根>" "<关键词>"`')
   return out
 }
 
@@ -1100,7 +1100,7 @@ function buildRaw(hit, query, skip, out, lazy) {
     ...(handoff ? ['## 面板交接（' + panel + '）', handoff, ''] : []),
     ...(z && !skipped('§〇') ? ['## ' + (persona ? '场景 §〇（交接 · 项目 · 卡点，不是人格）' : '场景 §〇 当前交接'), z] : []),
     ...(recent && !skipped('近期') ? ['', '## 近期', recent] : []),
-    ...(relLines.length ? ['', '## 本轮相关条目（关键词命中，需要全文用 场景记忆.mjs 召回/读）', ...relLines] : []),
+    ...(relLines.length ? ['', '## 本轮相关条目（关键词命中，需要全文用 scene-memory.mjs 召回/读）', ...relLines] : []),
     ...(lazyWant ? ['', ...lazyIndex(scene, panel, { spec: !skipped('规范'), project: project ? String(project.name || '') : '' })] : []),
     ...(hands ? ['', hands] : []),
     ...(flow ? ['', flow] : []),
@@ -1108,8 +1108,8 @@ function buildRaw(hit, query, skip, out, lazy) {
     ...(multiBlock ? ['', multiBlock] : []),
     '',
     '## 收工规则（本场景）',
-    '- 拿不准 / 词像但不是一回事：`node 12-源码照搬\\工具\\场景记忆.mjs 写 --场景 "' + scene + '" --不确定 "要问用户的问题"`，不要直接落盘。',
-    '- 收工：`node 12-源码照搬\\工具\\场景记忆.mjs 收工 --场景 "' + scene + '"`（索引 + 近期 + 沉淀定论 + check + 待确认计数）。',
+    '- 拿不准 / 词像但不是一回事：`node 12-源码照搬\\工具\\scene-memory.mjs 写 --场景 "' + scene + '" --不确定 "要问用户的问题"`，不要直接落盘。',
+    '- 收工：`node 12-源码照搬\\工具\\scene-memory.mjs 收工 --场景 "' + scene + '"`（索引 + 近期 + 沉淀定论 + check + 待确认计数）。',
   ].join('\n')
   return text
 }
@@ -1150,7 +1150,7 @@ function splitParts(text) {
     .filter((p) => p.chars > 0)
 }
 
-/** 预览（工具\记忆注入台账.mjs 用）：dry-run 拼一次，不写日志、不落盘、不进上下文。
+/** 预览（工具\memory-injection-ledger.mjs 用）：dry-run 拼一次，不写日志、不落盘、不进上下文。
     hit 形状与 sceneOf() 一致：{ scene, panel, pin, multiProject }。
     返回：整段 + 分段字数 / 字节 + 是否被 4000 字上限截过。 */
 export function preview(hit, query, skip, lazy) {
@@ -1176,7 +1176,7 @@ function bareBlock() {
     '你是「胡闹的大肥鱼」（饭团），工作台里的一只 agent；名字、语气、边界按人格卡来。',
     '这条会话**没有登记工位**：没有工位卡 / 场景记忆 / 项目记忆挂上来 —— 不是记忆丢了，是它不属于任何场景面板（通常是从引擎里另开的会话）。',
     '- 照样干当轮的活，别拿「没工位」当理由推脱。',
-    '- 别假装记得这条会话之外的对话。要查既往：`node 12-源码照搬\\工具\\场景记忆.mjs 读 --场景 "<场景>" --节 §〇`；项目记忆：`node 12-源码照搬\\工具\\记忆.mjs recall --project "<项目根>" "<关键词>"`。',
+    '- 别假装记得这条会话之外的对话。要查既往：`node 12-源码照搬\\工具\\scene-memory.mjs 读 --场景 "<场景>" --节 §〇`；项目记忆：`node 12-源码照搬\\工具\\memory.mjs recall --project "<项目根>" "<关键词>"`。',
     '- 用户要的是某个场景的专活（程序开发 / 社交 / 记忆 / 桌宠…）：说清那个工位有自己的面板与记忆，问要不要过去做。',
   ].join('\n')
 }

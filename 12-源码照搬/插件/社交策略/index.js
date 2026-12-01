@@ -79,7 +79,7 @@ function shellCodeDir() {
   if (env) return env
   const src = path.resolve(PLUGIN_DIR, '..', '..', '外壳')
   try {
-    if (fs.existsSync(path.join(src, '社交状态.js'))) return src
+    if (fs.existsSync(path.join(src, 'social-state.js'))) return src
   } catch { /* 路径探测失败按 DSH_HOME 兜底 */ }
   return shellRoot()
 }
@@ -169,7 +169,7 @@ function core() {
   if (coreCache !== undefined) return coreCache
   try {
     const req = createRequire(import.meta.url)
-    const file = path.join(shellCodeDir(), '社交回复.js')
+    const file = path.join(shellCodeDir(), 'social-reply.js')
     coreCache = fs.existsSync(file) ? req(file) : null
   } catch {
     coreCache = null
@@ -183,7 +183,7 @@ function socialStateCore() {
   if (stateCache !== undefined) return stateCache
   try {
     const req = createRequire(import.meta.url)
-    const file = path.join(shellCodeDir(), '社交状态.js')
+    const file = path.join(shellCodeDir(), 'social-state.js')
     stateCache = fs.existsSync(file) ? req(file) : null
   } catch {
     stateCache = null
@@ -695,7 +695,7 @@ function noteToolDef() {
     execute: async (args, exec) => {
       const a = args || {}
       const st = socialStateCore()
-      if (!st || typeof st.applyNote !== 'function') return { ok: false, error: '社交状态模块不可用（外壳\\社交状态.js 没找到）' }
+      if (!st || typeof st.applyNote !== 'function') return { ok: false, error: '社交状态模块不可用（外壳\\social-state.js 没找到）' }
       const sid = String((exec && exec.agent && exec.agent.session && exec.agent.session.id) || '')
       let entry = readSessionMap()[sid]
       if (!entry || !entry.channel || !entry.chatId) {

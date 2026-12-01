@@ -25,16 +25,16 @@
     {
       "path": "决策\\2026-11-30-定时任务-CRUD-归-定时任务-js.md",
       "kind": "决策",
-      "title": "定时任务 CRUD 归 定时任务.js，立即执行不占今天额度",
-      "displayTitle": "定时任务 CRUD 归 定时任务.js，立即执行不占今天额度",
-      "summary": "定时.json 唯一写入口是 外壳\\定时任务.js（list/save/remove/toggle/history），写盘走 db.write + allowF",
+      "title": "定时任务 CRUD 归 cron-jobs.js，立即执行不占今天额度",
+      "displayTitle": "定时任务 CRUD 归 cron-jobs.js，立即执行不占今天额度",
+      "summary": "定时.json 唯一写入口是 外壳\\cron-jobs.js（list/save/remove/toggle/history），写盘走 db.write + allowF",
       "date": "2026-11-30",
       "tags": [
         "决策"
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\外壳\\定时任务.js::function history(limit)"
+        "12-源码照搬\\外壳\\cron-jobs.js::function history(limit)"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -269,14 +269,14 @@
       "kind": "决策",
       "title": "跨场景任务当场派不许回绝",
       "displayTitle": "跨场景任务当场派不许回绝",
-      "summary": "用户说的事只要落在别的场景能力里，立即派：桌宠.mjs 派 --文本（人格会话）或 派发.mjs --to 会话；派完只回一句已交给谁，回执回来再报",
+      "summary": "用户说的事只要落在别的场景能力里，立即派：pet.mjs 派 --文本（人格会话）或 dispatch.mjs --to 会话；派完只回一句已交给谁，回执回来再报",
       "date": "2026-11-25",
       "tags": [
         "决策"
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬/工具/场景能力.mjs"
+        "12-源码照搬/工具/scene-capability.mjs"
       ],
       "expires": "",
       "consolidatedInto": "",
@@ -742,8 +742,8 @@
       "distinct": [],
       "evidence": [
         "12-源码照搬\\外壳\\renderer\\renderers-git.js::window.openPetSettings = function",
-        "12-源码照搬\\工具\\桌宠.mjs::function cmdProactive",
-        "12-源码照搬\\工具\\人格记忆.mjs::function cmdWrite"
+        "12-源码照搬\\工具\\pet.mjs::function cmdProactive",
+        "12-源码照搬\\工具\\persona-memory.mjs::function cmdWrite"
       ],
       "expires": "",
       "consolidatedInto": "定论/聊天气泡.md",
@@ -765,7 +765,7 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\工具\\人格记忆.mjs::function rebuildRecent",
+        "12-源码照搬\\工具\\persona-memory.mjs::function rebuildRecent",
         "12-源码照搬\\引擎数据\\.dsh\\AGENTS.md::开场先读人格卡与近期记忆"
       ],
       "expires": "",
@@ -788,9 +788,9 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\外壳\\桌宠设置.js::function resolveRoute",
-        "12-源码照搬\\工具\\桌宠.mjs::const table = { 路由",
-        "12-源码照搬\\外壳\\scripts\\换会话.mjs::⑦ 桥接路由"
+        "12-源码照搬\\外壳\\pet-settings.js::function resolveRoute",
+        "12-源码照搬\\工具\\pet.mjs::const table = { 路由",
+        "12-源码照搬\\外壳\\scripts\\switch-session.mjs::⑦ 桥接路由"
       ],
       "expires": "",
       "consolidatedInto": "定论/聊天气泡.md",
@@ -812,8 +812,8 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\外壳\\桌宠设置.js::dispatchPolicy",
-        "工具\\桌宠自检.mjs::通道来的 confirm ⇒ 升到 never"
+        "12-源码照搬\\外壳\\pet-settings.js::dispatchPolicy",
+        "工具\\pet-selfcheck.mjs::通道来的 confirm ⇒ 升到 never"
       ],
       "expires": "",
       "consolidatedInto": "定论/聊天气泡.md",

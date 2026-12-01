@@ -6,7 +6,7 @@
 //   · life_content_read：她选定某条后才深读，一轮受 deepRead 额度；
 //   · life_content_note：她看完/跳过后记账，一轮只记一次。
 //
-// 执行端是 工具\刷内容.mjs（同一套内容源适配器与账本），插件只做工具注册与 JSON 转接；
+// 执行端是 工具\refresh-content.mjs（同一套内容源适配器与账本），插件只做工具注册与 JSON 转接；
 // 不复制抓取/去重逻辑，避免两套口径漂移。
 //
 // 失败口径：脚本找不到 / 执行失败 / 返回不是 JSON → ok:false + error，不伪造成功。
@@ -36,7 +36,7 @@ function dshHome() {
 function scriptFile() {
   const override = String(process.env.DSH_LIFE_CONTENT_SCRIPT || '').trim()
   if (override) return override
-  return path.resolve(dshHome(), '..', '..', '工具', '刷内容.mjs')
+  return path.resolve(dshHome(), '..', '..', '工具', 'refresh-content.mjs')
 }
 
 function serviceOf(ctx, key) {

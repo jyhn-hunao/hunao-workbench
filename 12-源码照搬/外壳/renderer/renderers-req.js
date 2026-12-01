@@ -2,7 +2,7 @@
 /* ══════════════════════════════════════════════════════════════════
    程序开发 · 需求记录（type = "requirements"）
    入口：右侧工具条「需求」按钮（scene json 的 rail item kind=drawer → cd-req，左侧抽屉，不遮场景）
-   数据：外壳\需求库.js（SQLite，外壳\data\需求库.db），不接工作台记忆
+   数据：外壳\requirement-store.js（SQLite，外壳\data\需求库.db），不接工作台记忆
    模板：7 段固定（① 基本信息 … ⑦ 备注），新增按模板铺表单
    ══════════════════════════════════════════════════════════════════ */
 renderers.requirements = (body, meta, head) => {

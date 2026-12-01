@@ -81,10 +81,10 @@
         },
         {
           "kind": "call",
-          "label": "派发",
+          "label": "派发台账",
           "icon": "list-checks",
           "open": "openDispatchBoard",
-          "title": "派发巡检：待批准 / 定时触发 / 超时未回执 / 补投（弹窗）"
+          "title": "派发单台账 + 定时任务管理：待批准 / 超时未回执 / 补投 / 定时增删改与立即执行"
         },
         {
           "kind": "call",
@@ -115,8 +115,8 @@
       "row": 1,
       "w": 20,
       "h": 12,
-      "sessionTitle": "胡闹的大肥鱼-对话-1130-1741",
-      "sessionId": "session-54f80946-92bb-4798-9016-e996a58af942",
+      "sessionTitle": "胡闹的大肥鱼-对话-1201-1442",
+      "sessionId": "session-1297b166-2599-4958-b7b4-02bae782cbea",
       "sessionRail": false,
       "chatStyle": "bubble",
       "hideThinking": true,

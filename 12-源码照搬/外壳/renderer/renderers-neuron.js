@@ -45,7 +45,7 @@ renderers.neuron = (body, meta, head) => {
   };
   // 2026-11-13：归口色对齐设计令牌（--warn / --ok / --err），不再用自己调的一套近似色
   const COLOR = { core: '#7fe3ff', engine: '#8fb4ff', ui: '#e5b355', code: '#b79bff', content: '#34c98f', ops: '#ef5d6d', skill: '#6f8fd6', doc: '#c9d4e6', project: '#2dd4bf', memory: '#dfe7ff', source: '#8f9bb3', chain: '#e5b355', persona: '#f0a6d0' };
-  // 记忆档型（2026-11-25）：一个场景记什么，由它怎么干活决定（与 工具\场景记忆.mjs 的 PROFILE_BY_ID 保持一致）
+  // 记忆档型（2026-11-25）：一个场景记什么，由它怎么干活决定（与 工具\scene-memory.mjs 的 PROFILE_BY_ID 保持一致）
   const PROFILE_BY_ID = {
     'pet': 'persona', 'social': 'channel', 'pc-cleanup': 'ops',
     'self-review': 'review', 'life': 'life', 'memory': 'meta', 'code-dev': 'project'
@@ -261,7 +261,7 @@ renderers.neuron = (body, meta, head) => {
   }
 
   // ---------- 联想层（2026-11-13 B 层） ----------
-  //   数据面：每个场景的 `_索引.json`（工具\场景记忆.mjs 索引 产出，含 title/date/tags/evidence）。
+  //   数据面：每个场景的 `_索引.json`（工具\scene-memory.mjs 索引 产出，含 title/date/tags/evidence）。
   //   连线规则：标题 + 标签切中文二元词（bigram）与英文词，按 IDF 加权；同一对条目重合越多分越高。
   //   汇总到场景对 → 取最强 3 条 → 够阈值才连，每个场景最多 3 条联想边。
   //   宁可少连也不糊成一团：标签里大量「决策」「坑」这类通用词，靠 IDF 自动压掉。
@@ -582,7 +582,7 @@ renderers.neuron = (body, meta, head) => {
         }));
       });
 
-      // 自动进图（2026-11-13 修）：场景清单改用 工具\场景记忆.mjs 生成的 `_共享记忆\场景目录.json`。
+      // 自动进图（2026-11-13 修）：场景清单改用 工具\scene-memory.mjs 生成的 `_共享记忆\场景目录.json`。
       //   原来走 oaApi.filesLocal —— 全仓 grep 0 命中（真实壳没有这个 IPC），所以自动扫描**一直静默失效**，
       //   面板只剩手工登记表里的 5 个场景（用户 2026-11-13 报「社交/胡闹的大肥鱼没进来」）。
       //   现在：新场景跑一次 `索引` 就进图，不依赖登记表，也不需要目录扫描能力。
@@ -1666,11 +1666,11 @@ renderers.neuron = (body, meta, head) => {
       if (n.entryCount) detail.appendChild(el('div', 'kneu-ds', '分条记忆：' + n.entryCount + ' 条（双击下钻：页签 → 条目）'));
       else if (n.hasIndex) detail.appendChild(el('div', 'kneu-ds', '索引已就绪 · 还没有条目（空白是真实状态，不是坏）'));
       else {
-        // 2026-11-14：这里原来写「先 node 工具\场景记忆.mjs 索引 --场景 X」—— 在面板里教人敲命令，等于没入口
+        // 2026-11-14：这里原来写「先 node 工具\scene-memory.mjs 索引 --场景 X」—— 在面板里教人敲命令，等于没入口
         detail.appendChild(el('div', 'kneu-ds', '还没有分条索引（点下面的按钮就地建，不碰正文）'));
         var bIdx = el('button', 'kneu-btn', '⚙ 建这个场景的分条索引');
         bIdx.type = 'button';
-        bIdx.title = 'node 工具\\场景记忆.mjs 索引 --场景 "' + (n.scene || '') + '"';
+        bIdx.title = 'node 工具\\scene-memory.mjs 索引 --场景 "' + (n.scene || '') + '"';
         bIdx.addEventListener('click', function (ev) {
           ev.stopPropagation();
           var api = (window.app && window.app.feature) || null;
@@ -1890,7 +1890,7 @@ renderers.neuron = (body, meta, head) => {
       var data = null;
       try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = null; }
       if (!data || !Array.isArray(data.docs) || !data.docs.length) {
-        stat.textContent = '⚠ 没有记忆或索引为空：' + idxPath + '（先 node 工具\\记忆.mjs init --project "<根>"）';
+        stat.textContent = '⚠ 没有记忆或索引为空：' + idxPath + '（先 node 工具\\memory.mjs init --project "<根>"）';
         return;
       }
       var memRoot = p.memoryRoot || '';
@@ -2078,7 +2078,7 @@ renderers.neuron = (body, meta, head) => {
       try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = null; }
       if (!data || !Array.isArray(data.entries)) {
         stat.textContent = '⚠ 这个场景还没有分条索引：' + p.sceneIndex
-          + '（先 node 工具\\场景记忆.mjs 索引 --场景 "' + (p.scene || p.label) + '"）';
+          + '（先 node 工具\\scene-memory.mjs 索引 --场景 "' + (p.scene || p.label) + '"）';
         return;
       }
       var profile = String(data.profile || p.profile || 'meta');

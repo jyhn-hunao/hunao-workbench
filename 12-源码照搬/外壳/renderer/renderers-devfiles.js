@@ -215,7 +215,7 @@ renderers['file'] = (body, meta, head) => {
       return it;
     };
     // 删除：两步确认 → 主进程进回收站（可恢复）→ 刷新这一栏
-    var askDelete = function (full, isDir, name) {
+    var askDelete = function (full, isDir, name, rowEl) {
       var what = isDir ? '文件夹' : '文件';
       var ask = (typeof window.__wbConfirm === 'function')
         ? window.__wbConfirm({
@@ -233,6 +233,9 @@ renderers['file'] = (body, meta, head) => {
           if (disposed) return;
           if (!r || r.ok === false) { showTip('删除失败：' + ((r && r.err) || '未知原因'), 6000); return; }
           showTip('已移到回收站：' + name, 3200);
+          // 树形列表：只把这一节点从树上摘掉，别整棵重读（重读会把用户展开的目录全收起来）
+          var item = (treeMode && rowEl && rowEl.closest) ? rowEl.closest('.oa-tree-item') : null;
+          if (item && item.parentNode) { item.parentNode.removeChild(item); return; }
           // 删的正是当前所在目录（或它的下级）⇒ 退到还活着的那一层；其余情况原地刷新
           var gone = normWin(full), cur = normWin(state.root);
           if (cur.toLowerCase().indexOf(gone.toLowerCase()) === 0) load(gone.replace(/\\[^\\]+$/, '') || nicePath(LOCAL_ROOT));
@@ -240,7 +243,7 @@ renderers['file'] = (body, meta, head) => {
         }).catch(function (e) { wbWarn(e); showTip('删除失败：' + ((e && e.message) || e), 6000); });
       });
     };
-    var openCtxMenu = function (ev, full, isDir, name) {
+    var openCtxMenu = function (ev, full, isDir, name, rowEl) {
       ev.preventDefault(); ev.stopPropagation();
       closeAnyCtx();
       var box = mk('div', 'oa-file-menu');
@@ -262,7 +265,7 @@ renderers['file'] = (body, meta, head) => {
         showTip('✓ 已复制：' + nicePath(full), 2200);
       }));
       box.appendChild(mk('div', 'oa-file-menu-sep'));
-      box.appendChild(ctxRow('删除' + (isDir ? '文件夹' : '文件') + '…', function () { askDelete(full, isDir, name); }));
+      box.appendChild(ctxRow('删除' + (isDir ? '文件夹' : '文件') + '…', function () { askDelete(full, isDir, name, rowEl); }));
       document.body.appendChild(box);
       // 贴着鼠标弹；右下贴边时翻到鼠标左侧 / 上方（菜单不滚动，宁可翻过去）
       var w = box.offsetWidth, h = box.offsetHeight;
@@ -558,7 +561,7 @@ renderers['file'] = (body, meta, head) => {
       if (isLocal) {
         row.addEventListener('contextmenu', function (ev) {
           treeSelectRow(row);
-          openCtxMenu(ev, full, !!it.isDir, label);
+          openCtxMenu(ev, full, !!it.isDir, label, row);
         });
       }
       item.appendChild(row);
@@ -745,7 +748,7 @@ renderers['file'] = (body, meta, head) => {
             card.addEventListener('contextmenu', function (ev) {
               Array.prototype.forEach.call(list.querySelectorAll('.oa-thumb.sel'), function (r) { r.classList.remove('sel'); });
               card.classList.add('sel');
-              openCtxMenu(ev, full, false, it.name);
+              openCtxMenu(ev, full, false, it.name, card);
             });
           }
           card.addEventListener('dblclick', function () {
@@ -806,11 +809,12 @@ renderers['file'] = (body, meta, head) => {
             previewTo((state.root || '').replace(/[\\/]+$/, '') + '\\' + it.name, it.name);
           }
         });
-        if (isLocal) {
+        // 右键菜单：盘符行（「此电脑」里的 D:）不算文件，不挂（它没有可删的路径）
+        if (isLocal && !it.__drive) {
           row.addEventListener('contextmenu', function (ev) {
             Array.prototype.forEach.call(list.querySelectorAll('.oa-file-row.sel'), function (r) { r.classList.remove('sel'); });
             row.classList.add('sel');
-            openCtxMenu(ev, rowFull, !!it.isDir, it.name);
+            openCtxMenu(ev, rowFull, !!it.isDir, it.name, row);
           });
         }
         row.addEventListener('dblclick', function () {

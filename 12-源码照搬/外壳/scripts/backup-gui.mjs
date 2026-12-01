@@ -12,13 +12,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FILES, DIRS } from './备份清单.mjs';
+import { FILES, DIRS } from './backup-manifest.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BK_DIR = path.join(ROOT, 'data', 'backups');
 const KEEP = 5;   // 2026-10-24 宿主：界面回退和引擎回退都只留 5 份
 
-// 要备份的源码清单：统一在 备份清单.mjs 维护（backup 与 restore 共用，避免两边漂移）
+// 要备份的源码清单：统一在 backup-manifest.mjs 维护（backup 与 restore 共用，避免两边漂移）
 
 const list = () => {
   if (!fs.existsSync(BK_DIR)) return [];

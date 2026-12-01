@@ -1,7 +1,7 @@
 // 内容源适配器：B站（2026-11-25）
 // 只读接口优先用免签名路由（popular / ranking / view / reply），避开 WBI 与高频风控；
 // UP 主投稿走 space/wbi/arc/search（必须 WBI 签名，裸接口会 -352/-799），密钥 1 小时缓存。
-// 撞到 412/429 由上层 刷内容.mjs / 追更.mjs 的 pacer 统一退避，这里只抛错、不重试。
+// 撞到 412/429 由上层 refresh-content.mjs / follow-updates.mjs 的 pacer 统一退避，这里只抛错、不重试。
 export const meta = { id: 'bilibili', name: 'B站', platform: 'bilibili' };
 
 import crypto from 'node:crypto';

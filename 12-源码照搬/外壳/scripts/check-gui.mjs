@@ -164,7 +164,7 @@ for (const id of sceneIds) {
   owner[n] = id;
   const f = path.join('renderer', 'assets', 'icons', n + '.svg');
   if (exists(f)) ok(`${id} → ${n}.svg`);
-  else bad(`${id} 图标文件不存在：${f}（跑 node scripts\\图标库.mjs）`);
+  else bad(`${id} 图标文件不存在：${f}（跑 node scripts\\icon-library.mjs）`);
 }
 for (const id of Object.keys(libMap)) {
   if (!sceneIds.includes(id)) warn(`scene-icons.js 登记了「${id}」，但 scenarios/ 里没有这个场景（陈旧项？）`);
@@ -298,7 +298,7 @@ else bad('renderer.js 缺少全局 drop 兜底：把文件拖进窗口会把界�
 // 7.z 多窗口（场景分离）：窗口控制按发起方寻址 + 广播发全部窗口 + 布局可恢复
 //     回归症状：分离窗口点「关闭」把主窗口关掉 → 整个应用连同其它场景一起消失
 {
-  // 2026-11-27：窗口 IPC 已搬到 ipc/窗口.js，护栏扫描必须连 ipc/ 一起扫，
+  // 2026-11-27：窗口 IPC 已搬到 ipc/window.js，护栏扫描必须连 ipc/ 一起扫，
   // 否则「搬走」会被误判成「护栏丢了」（拆 main.js 时要防的第一类假红）。
   const mjs = read('main.js') + '\n' + ipcFiles.map((f) => read('ipc/' + f)).join('\n');
   const MW = [
@@ -377,9 +377,9 @@ if (exists('renderer/index.html')) {
 //   2026-11-14 修：这份清单原来还要求 backup-gui.mjs / restore-gui.mjs / check-injected.mjs / engine-before.mjs ——
 //   这四个是**内部维护脚本**，2026-11-04「公开副本清理」时已明确删除（见 更新清单.md 该日条目），
 //   清单没跟着改 ⇒ check-gui 每次固定报 4 条 warning，把真正的缺件淹了。
-//   现在的职责分工：备份/回退 = 工具\引擎快照.mjs；升级后核对 = scripts\engine-after.mjs；注入契约 = 测试.mjs 的 IPC 配对项。
+//   现在的职责分工：备份/回退 = 工具\engine-snapshot.mjs；升级后核对 = scripts\engine-after.mjs；注入契约 = test.mjs 的 IPC 配对项。
 for (const f of ['start.vbs', 'icon.ico', 'scripts/check-gui.mjs', 'scripts/sessions.mjs',
-  'scripts/engine-after.mjs', '../工具/引擎快照.mjs']) {
+  'scripts/engine-after.mjs', '../工具/engine-snapshot.mjs']) {
   if (exists(f)) ok(f + ' 存在');
   else warn(f + ' 缺失');
 }
@@ -403,7 +403,7 @@ for (const f of ['start.vbs', 'icon.ico', 'scripts/check-gui.mjs', 'scripts/sess
 // 9.2 每个场景声明的 sessionTitle/pinTarget 是否命中引擎里真实存在的会话。
 head('9. AI 面板：注入脚本与场景↔会话对照');
 // 9.1 注入脚本：check-injected.mjs 是 2026-11-04 随内部维护脚本一起删掉的，
-//     它当年查的是"注入进 webview 的脚本能否解析"。这件事现在由 scripts\测试.mjs 的
+//     它当年查的是"注入进 webview 的脚本能否解析"。这件事现在由 scripts\test.mjs 的
 //     「IPC 配对 + 全量语法」两项覆盖（渲染层脚本本身就是被注入/执行的那份），这里不再重复跑；
 //     有独立脚本时仍优先用它（保留扩展位）。
 if (exists('scripts/check-injected.mjs')) {
@@ -412,7 +412,7 @@ if (exists('scripts/check-injected.mjs')) {
   if (r.status === 0) ok('check-injected.mjs → ' + (lines[lines.length - 1] || '通过'));
   else { bad('check-injected.mjs 未通过：'); for (const l of lines.slice(-6)) console.log('      ' + l.trim()); }
 } else {
-  ok('注入脚本契约 → 由 测试.mjs 的 IPC 配对 / 全量语法两项覆盖（check-injected.mjs 已随内部脚本下线）');
+  ok('注入脚本契约 → 由 test.mjs 的 IPC 配对 / 全量语法两项覆盖（check-injected.mjs 已随内部脚本下线）');
 }
 // 9.2 场景↔会话对照
 for (const s of ['scripts/sessions.mjs']) {
@@ -445,47 +445,47 @@ head('10. 目录契约（哪里放什么 · 防乱建）');
 const ALLOWED_DIRS = ['renderer', 'scenarios', 'scripts', 'data', 'captures', 'node_modules', '.git', 'GUI改造的项目信息', 'pet', '.idea', 'ipc'];   // .idea = 本机 IDE 缓存（不入库）   // 2026-11-13：pet = 桌宠参数与运行时快照；pet3d/petlive2d 已随个性化形象移除（2026-11-23）   // 2026-11-27：ipc = main.js 的 IPC 域模块
 const ALLOWED_FILES = [
   'main.js', 'preload.js', 'stock-store.js', 'oa-store.js', 'oa-ssh.js', 'updater.js', 'crash.js',
-  '项目切换.js',   // 2026-11-11：程序开发「项目下拉」的数据面（main.js require；单测见 scripts\项目切换自检.mjs）
-  '项目搜索.js',   // 2026-11-24：程序开发「全局搜索」数据面（main.js require；另一会话建的源码，登记进目录契约）
-  '桌宠设置.js',   // 2026-11-13：桌宠参数 + 审批策略 + 主动闸门（main.js require；工具\桌宠.mjs 也 require）
-  '桌宠状态.js',   // 2026-11-13：桌宠运行状态快照（桌宠面板读）
-  '桌宠社交回声.js', // 2026-11-27：社交通道新消息 → 桌面气泡（main.js require；只回显不生成/不发送）
-  '桥接.js',       // 2026-11-13：SnowLuma 桥接进程（main.js require）
-  '社交.js',       // 2026-11-13：社交通道消息流数据面（main.js require）
-  '社交回复.js',   // 2026-11-18：各通道回复策略与出站裁剪（微信通道.js require）
-  '微信通道.js',   // 2026-11-18：微信鲸鲸通道进程（main.js require）
-  '外发闸门.js',   // 2026-11-18：出站内容安全闸门（微信通道 / 社交回复 require）
-  'QQ自动注入.js', // 2026-11-19：QQ 按号注入 SnowLuma（桥接.js 调用）
-  'QQ会话.js', 'QQ群聊.js', 'QQ能力.js', '社交档案.js', '社交档案库.js',   // 2026-11-20：QQ 私聊/群聊/媒体/聊天档案数据面（main.js 或 社交档案 require）
-  '功能台.js',     // 2026-11-18：功能台动作登记表（功能台面板读）
-  '用量.js',       // 2026-11-13：用量统计数据面（main.js require）
-  '工具清单.js',   // 2026-11-13：工具白名单元数据（渲染层取名字用）
+  'project-switch.js',   // 2026-11-11：程序开发「项目下拉」的数据面（main.js require；单测见 scripts\project-switch-selfcheck.mjs）
+  'project-search.js',   // 2026-11-24：程序开发「全局搜索」数据面（main.js require；另一会话建的源码，登记进目录契约）
+  'pet-settings.js',   // 2026-11-13：桌宠参数 + 审批策略 + 主动闸门（main.js require；工具\pet.mjs 也 require）
+  'pet-state.js',   // 2026-11-13：桌宠运行状态快照（桌宠面板读）
+  'pet-social-echo.js', // 2026-11-27：社交通道新消息 → 桌面气泡（main.js require；只回显不生成/不发送）
+  'bridge.js',       // 2026-11-13：SnowLuma 桥接进程（main.js require）
+  'social.js',       // 2026-11-13：社交通道消息流数据面（main.js require）
+  'social-reply.js',   // 2026-11-18：各通道回复策略与出站裁剪（wechat-channel.js require）
+  'wechat-channel.js',   // 2026-11-18：微信鲸鲸通道进程（main.js require）
+  'outbound-gate.js',   // 2026-11-18：出站内容安全闸门（微信通道 / 社交回复 require）
+  'qq-auto-inject.js', // 2026-11-19：QQ 按号注入 SnowLuma（bridge.js 调用）
+  'qq-session.js', 'qq-group.js', 'qq-capability.js', 'social-profile.js', 'social-profile-store.js',   // 2026-11-20：QQ 私聊/群聊/媒体/聊天档案数据面（main.js 或 社交档案 require）
+  'feature-console.js',     // 2026-11-18：功能台动作登记表（功能台面板读）
+  'usage.js',       // 2026-11-13：用量统计数据面（main.js require）
+  'tool-manifest.js',   // 2026-11-13：工具白名单元数据（渲染层取名字用）
   '架构索引.md',  // 2026-11-13：外壳架构索引（改 main.js / renderers.js 前先查；文档，不进备份清单）
   'package.json', 'package-lock.json', 'start.vbs', 'icon.ico', 'icon.png',
   'server.log', 'server.log.prev', '.gitignore', '项目信息.md', 'GUI改造私有记忆.md', '官方能力搬迁计划.md', '迁移手册.md',
   'pnpm-lock.yaml', 'pnpm-workspace.yaml',   // 本机包管理器残留（入库与否看 .gitignore，别当源码收进来）
-  '首启数据.js',   // 2026-11-21：首启建目录 / 种 skills / 写机器配置（main.js require）
-  '引擎引导.js',   // 2026-11-21：引擎下载 / 检测引导（功能台「引擎引导」）
-  '引擎源.json',   // 2026-11-21：引擎来源配置（引擎引导.js 读）
-  '社交状态.js',   // 2026-11-21：关系与情绪数据面（main.js require；home 运行时读 env）
-  '桌宠身体.js',   // 2026-11-20：桌宠身体 / 动画数据面
+  'first-run-data.js',   // 2026-11-21：首启建目录 / 种 skills / 写机器配置（main.js require）
+  'engine-bootstrap.js',   // 2026-11-21：引擎下载 / 检测引导（功能台「引擎引导」）
+  '引擎源.json',   // 2026-11-21：引擎来源配置（engine-bootstrap.js 读）
+  'social-state.js',   // 2026-11-21：关系与情绪数据面（main.js require；home 运行时读 env）
+  'pet-body.js',   // 2026-11-20：桌宠身体 / 动画数据面
   'installer.nsh', // 2026-11-21：NSIS 安装脚本（把引擎包拷进安装目录）
-  '场景能力.js',   // 2026-11-25：场景能力目录现算（面板「能力」按钮 + 工具\场景能力.mjs / 工位探针读）
-  '场景配置.js',   // 2026-11-25：各场景设置项白名单（渲染层设置卡读，写盘只写白名单字段）
-  '声音.js',       // 2026-11-25：全局唯一声音层（QQ / 微信 / 飞书共用 BreezeBlue，SAPI 只兜底）
-  '数据库.js',     // 2026-11-27：M2 数据层，唯一写入入口（校验 / 原子写 / 备份 / 改前自证）
-  '桌宠进程.js',   // 2026-11-27：dsh-pet 独立模式的进程面（壳拉起 + 读端口令牌 + 退出收干净）
-  '桌宠人格.js',   // 2026-11-27：工作台 persona / 关系 / 情绪 → dsh-pet 的 name + whisperPrompt（只改这两字段）
-  '桌宠形象.js',   // 2026-11-27：形象面板数据面（读 / 写 display、size、position、fixed、font，保留其它字段）
-  '桌宠对话.js',   // 2026-11-27：桌面「对话」输入框的本地桥（投人格主会话，回复回桌面气泡）
-  '桌宠行为.js',   // 2026-11-27：动作导演（空闲时按情绪 / 作息 / 状态给 dsh-pet 派动作，不抢工作状态）
-  '主会话.js',     // 2026-11-30：一个 agent 一条主会话的壳侧服务（新建/切换/归档对话，换绑走 scripts\主会话绑.mjs）
-  '会话管理.js',   // 2026-11-30：对话导出 / 永久删除数据面（引擎自带导出路由 + 四处落点；删前自动备份）
-  '定时任务.js',   // 2026-11-30：定时.json 的唯一写入口（列表/保存/删除/开关/历史）
-  '桌宠动作.js',   // 2026-11-30：桌宠动作名与语义别名表（桌宠行为 与 /pet/chat 共用）
-  '记忆代谢.js',   // 2026-11-30：记忆代谢数据面（面板 mem-decay 读）
-  '需求库.js',     // 2026-11-30：需求库数据面（需求面板读写）
-  '需求SQL.js',    // 2026-11-30：需求库 SQL 视图 / 查询
+  'scene-capability.js',   // 2026-11-25：场景能力目录现算（面板「能力」按钮 + 工具\scene-capability.mjs / 工位探针读）
+  'scene-config.js',   // 2026-11-25：各场景设置项白名单（渲染层设置卡读，写盘只写白名单字段）
+  'sound.js',       // 2026-11-25：全局唯一声音层（QQ / 微信 / 飞书共用 BreezeBlue，SAPI 只兜底）
+  'database.js',     // 2026-11-27：M2 数据层，唯一写入入口（校验 / 原子写 / 备份 / 改前自证）
+  'pet-process.js',   // 2026-11-27：dsh-pet 独立模式的进程面（壳拉起 + 读端口令牌 + 退出收干净）
+  'pet-persona.js',   // 2026-11-27：工作台 persona / 关系 / 情绪 → dsh-pet 的 name + whisperPrompt（只改这两字段）
+  'pet-appearance.js',   // 2026-11-27：形象面板数据面（读 / 写 display、size、position、fixed、font，保留其它字段）
+  'pet-dialog.js',   // 2026-11-27：桌面「对话」输入框的本地桥（投人格主会话，回复回桌面气泡）
+  'pet-behavior.js',   // 2026-11-27：动作导演（空闲时按情绪 / 作息 / 状态给 dsh-pet 派动作，不抢工作状态）
+  'main-session.js',     // 2026-11-30：一个 agent 一条主会话的壳侧服务（新建/切换/归档对话，换绑走 scripts\main-session-bind.mjs）
+  'session-manager.js',   // 2026-11-30：对话导出 / 永久删除数据面（引擎自带导出路由 + 四处落点；删前自动备份）
+  'cron-jobs.js',   // 2026-11-30：定时.json 的唯一写入口（列表/保存/删除/开关/历史）
+  'pet-actions.js',   // 2026-11-30：桌宠动作名与语义别名表（桌宠行为 与 /pet/chat 共用）
+  'memory-metabolism.js',   // 2026-11-30：记忆代谢数据面（面板 mem-decay 读）
+  'requirement-store.js',     // 2026-11-30：需求库数据面（需求面板读写）
+  'requirement-sql.js',    // 2026-11-30：需求库 SQL 视图 / 查询
 ];
 // 这些名字出现在 GUI 根目录 = 放错地方（技能/插件属于引擎侧，见 §18）
 const WRONG_PLACE_DIRS = ['skills', 'skill', 'plugins', 'plugin', 'extensions', 'extension',
@@ -498,14 +498,14 @@ const extraDirs = topEntries.filter((e) => e.dir && !ALLOWED_DIRS.includes(e.nam
 const extraFiles = topEntries.filter((e) => !e.dir && !ALLOWED_FILES.includes(e.name));
 if (!extraDirs.length && !extraFiles.length) ok('顶层条目都在契约清单内（' + ALLOWED_DIRS.length + ' 个目录 + ' + ALLOWED_FILES.length + ' 个文件）');
 for (const e of extraDirs) bad('顶层多了目录「' + e.name + '」→ 不属于契约（放哪：见本文件 ALLOWED_DIRS；确需保留就登记进去）');
-for (const e of extraFiles) bad('顶层多了文件「' + e.name + '」→ 不属于契约（放哪：见本文件 ALLOWED_FILES；源码文件还要加进 scripts/备份清单.mjs 的 FILES）');
+for (const e of extraFiles) bad('顶层多了文件「' + e.name + '」→ 不属于契约（放哪：见本文件 ALLOWED_FILES；源码文件还要加进 scripts/backup-manifest.mjs 的 FILES）');
 
 const wrongPlace = topEntries.filter((e) => e.dir && WRONG_PLACE_DIRS.includes(e.name.toLowerCase()));
 if (!wrongPlace.length) ok('GUI 根目录没有 skills/插件/extensions 这类"第二存放点"');
 for (const e of wrongPlace) bad('GUI 根目录出现「' + e.name + '」→ 技能放 .dsh/skills/、插件放 <工作台>\\引擎\\插件\\，别在 GUI 里另起一套');
 
 let junk = 0;
-// <file>.bak 有同名的正文件时是「设计内的备份」，不是垃圾：数据库.js 是唯一写盘入口，
+// <file>.bak 有同名的正文件时是「设计内的备份」，不是垃圾：database.js 是唯一写盘入口，
 //   它每次写都留一份 .bak（2026-11-27 起强制）。孤儿 .bak（原文件已没了）才算垃圾。
 const isDesignBackup = (dir, name) => /\.bak$/.test(name) && fs.existsSync(path.join(dir, name.replace(/\.bak$/, '')));
 for (const rel of ['', 'renderer', 'scripts', 'scenarios', 'data']) {
@@ -532,8 +532,8 @@ else warn('captures/ 有 ' + capCount + ' 个文件（诊断截图，可随时�
 
 // 备份清单必须覆盖所有顶层源码条目（否则"回滚后少文件/回滚不干净"）
 if (exists('scripts/backup-gui.mjs')) {
-  // 2026-11-19：清单搬到 scripts/备份清单.mjs（backup 与 restore 共用），优先读它
-  const bkListFile = exists('scripts/备份清单.mjs') ? 'scripts/备份清单.mjs' : 'scripts/backup-gui.mjs';
+  // 2026-11-19：清单搬到 scripts/backup-manifest.mjs（backup 与 restore 共用），优先读它
+  const bkListFile = exists('scripts/backup-manifest.mjs') ? 'scripts/backup-manifest.mjs' : 'scripts/backup-gui.mjs';
   const bk = read(bkListFile);
   const bkFiles = (bk.match(/const FILES = \[([\s\S]*?)\]/) || [, ''])[1];
   const bkDirs = (bk.match(/const DIRS = \[([\s\S]*?)\]/) || [, ''])[1];
@@ -552,7 +552,7 @@ if (exists('scripts/backup-gui.mjs')) {
       return !new RegExp("['\"]" + esc + "['\"]").test(listed);
     });
   if (!missing.length) ok('备份清单（' + bkListFile + '）覆盖了全部顶层源码条目');
-  else bad('这些顶层条目没进备份清单（回滚会漏）：' + missing.join(', ') + ' → 加进 scripts/备份清单.mjs 的 FILES/DIRS');
+  else bad('这些顶层条目没进备份清单（回滚会漏）：' + missing.join(', ') + ' → 加进 scripts/backup-manifest.mjs 的 FILES/DIRS');
 } else {
   bad('scripts/backup-gui.mjs 不存在 → 顶栏「快照」不可用，回滚安全网整体失效');
 }
