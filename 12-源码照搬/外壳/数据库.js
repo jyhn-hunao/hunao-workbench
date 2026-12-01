@@ -18,6 +18,11 @@
 //
 // 自证 opts（三选一，可叠加）：
 //   allowFields: ['pinTarget', 'repo']  两边 `JSON.parse` 后删掉这些字段名，其余必须语义等价
+//   allowPaths: ['ports.dsh', 'tasks.0.time']
+//                                       按点号路径放行（支持数组下标）：只删这些叶子，
+//                                       其余（含同名字段在别处的值）必须语义等价。
+//                                       设置面板改单个键走这个，别用 allowFields 图省事——
+//                                       同名键在别的子树里被改动就检不出来了（2026-12-01）。
 //   maxChangedLines: 1                  markdown：按行比，变了的行数不许超过 n
 //                                       （按 \r?\n 切，所以行尾 CRLF/LF 的差异不算改动）
 //   json: true                          只想确认「改写后仍是合法 JSON」，不比对内容
@@ -47,6 +52,39 @@ function stripFields(v, names) {
   for (const k of Object.keys(v)) {
     if (names.indexOf(k) >= 0) continue;
     out[k] = stripFields(v[k], names);
+  }
+  return out;
+}
+
+// 深拷贝并删掉指定路径的叶子（支持数组下标）：
+//   ['ports.dsh']            → 只删 ports.dsh
+//   ['tasks.0.time']         → 只删 tasks[0].time，tasks[1] 原样
+//   ['tasks']                → 整个 tasks（新增/删除任务这种整体变更用它）
+function stripPaths(v, paths) {
+  if (!paths || !paths.length) return v;
+  if (v === null || typeof v !== 'object') return v;
+  // 本层：整键放行的进 exact，还要往下走的进 sub
+  const exact = new Set();
+  const sub = new Map();
+  for (const p of paths) {
+    const s = String(p);
+    const i = s.indexOf('.');
+    if (i < 0) { exact.add(s); continue; }
+    const head = s.slice(0, i);
+    if (!sub.has(head)) sub.set(head, []);
+    sub.get(head).push(s.slice(i + 1));
+  }
+  if (Array.isArray(v)) {
+    return v.map(function (x, idx) {
+      const k = String(idx);
+      if (exact.has(k)) return x;
+      return sub.has(k) ? stripPaths(x, sub.get(k)) : x;
+    });
+  }
+  const out = {};
+  for (const k of Object.keys(v)) {
+    if (exact.has(k)) continue;
+    out[k] = sub.has(k) ? stripPaths(v[k], sub.get(k)) : v[k];
   }
   return out;
 }
@@ -81,19 +119,22 @@ function createDatabase(opts) {
     if (old == null) return { ok: true, fresh: true };          // 新建：没有旧内容可自证
 
     // JSON 结构自证
-    if (o.allowFields || o.json) {
+    if (o.allowFields || o.allowPaths || o.json) {
       let a, b;
       try { a = JSON.parse(old); }
       catch (e) { return { ok: false, err: '旧文件不是合法 JSON：' + file + ' · ' + ((e && e.message) || e) }; }
       try { b = JSON.parse(newText); }
       catch (e) { return { ok: false, err: '改写后 JSON 不合法（未写入）：' + ((e && e.message) || e) }; }
       const fields = o.allowFields || [];
-      const sa = stable(stripFields(a, fields));
-      const sb = stable(stripFields(b, fields));
-      if (sa !== sb) {
+      const paths = o.allowPaths || [];
+      let sa = a, sb = b;
+      if (fields.length) { sa = stripFields(sa, fields); sb = stripFields(sb, fields); }
+      if (paths.length) { sa = stripPaths(sa, paths); sb = stripPaths(sb, paths); }
+      if (stable(sa) !== stable(sb)) {
+        const allow = fields.concat(paths);
         return {
           ok: false,
-          err: '自证失败：除「' + (fields.join(' / ') || '（未声明可动字段）') + '」之外的结构被改了（未写入）'
+          err: '自证失败：除「' + (allow.join(' / ') || '（未声明可动字段）') + '」之外的结构被改了（未写入）'
         };
       }
     }
@@ -145,4 +186,4 @@ function createDatabase(opts) {
   return { readJson: readJson, check: check, write: write, writeChecked: write };
 }
 
-module.exports = { createDatabase: createDatabase, stable: stable, stripFields: stripFields };
+module.exports = { createDatabase: createDatabase, stable: stable, stripFields: stripFields, stripPaths: stripPaths };
