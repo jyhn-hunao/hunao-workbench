@@ -11,25 +11,17 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseProfile, pluginPaths, appendPatchBlock, removePatchBlock, copyPluginDir, installedState } from './plugin-common.mjs'
 
 const __HERE = path.dirname(fileURLToPath(import.meta.url))
 const DSH_HOME = process.env.DSH_HOME || process.env.DSH_CUSTOMER_HOME || path.join(__HERE, '..', '引擎数据', '.dsh')
 const SRC = path.join(__HERE, '..', '插件', '需求工具')
 const argv = process.argv.slice(2)
-const PROFILE_NAME = (() => {
-  const i = argv.indexOf('--profile')
-  return String((i >= 0 ? argv[i + 1] : '') || process.env.DSH_PROFILE || 'workbench')
-})()
-const PROFILE = path.join(DSH_HOME, 'profiles', PROFILE_NAME)
-const DEST = path.join(PROFILE, 'node_modules', 'dsh-requirements')
-const PATCH = path.join(PROFILE, 'cordis.patch.yml')
+const PROFILE_NAME = parseProfile(argv, 'workbench')
 const MARK = 'dsh-requirements'
 const ID = 'requirements-ledger'
+const { PROFILE, DEST, PATCH } = pluginPaths({ dshHome: DSH_HOME, profileName: PROFILE_NAME, mark: MARK })
 const DB = path.join(__HERE, '..', '外壳', 'data', '需求库.db')
-
-function patchText() {
-  return fs.existsSync(PATCH) ? fs.readFileSync(PATCH, 'utf8') : ''
-}
 
 function dbInfo() {
   try {
@@ -41,9 +33,7 @@ function dbInfo() {
 }
 
 function statusInfo() {
-  const installed = fs.existsSync(path.join(DEST, 'index.js'))
-  const text = patchText()
-  const registered = text.includes('name: "' + MARK + '"')
+  const { installed, registered } = installedState(DEST, PATCH, MARK)
   return { installed: installed, registered: registered, pluginPath: DEST, patch: PATCH, profile: PROFILE, db: dbInfo() }
 }
 
@@ -73,41 +63,22 @@ function patchBlock() {
 
 function ensurePatch() {
   if (!fs.existsSync(PATCH)) throw new Error('profile 里没有 cordis.patch.yml：' + PATCH + '（先确认 --profile 是否正确）')
-  const text = patchText()
-  if (text.includes('name: "' + MARK + '"')) return false
-  fs.writeFileSync(PATCH, text.replace(/\s*$/u, '\n') + patchBlock(), 'utf8')
+  if (installedState(DEST, PATCH, MARK).registered) return false
+  appendPatchBlock(PATCH, patchBlock())
   return true
-}
-
-function removePatch() {
-  const text = patchText()
-  if (!text.includes('name: "' + MARK + '"')) return false
-  const next = text.replace(/\r?\n# ---- 2026-11-30 需求工具[^\n]*\r?\n- insert:\r?\n    - id: requirements-ledger\r?\n      name: "dsh-requirements"\r?\n?/u, '\n')
-  fs.writeFileSync(PATCH, next, 'utf8')
-  return true
-}
-
-function copyPlugin() {
-  if (!fs.existsSync(path.join(SRC, 'index.js'))) throw new Error('插件源不存在：' + SRC)
-  fs.rmSync(DEST, { recursive: true, force: true })
-  fs.mkdirSync(DEST, { recursive: true })
-  for (const f of fs.readdirSync(SRC)) {
-    if (f === 'selfcheck.mjs') continue
-    fs.copyFileSync(path.join(SRC, f), path.join(DEST, f))
-  }
 }
 
 if (argv.includes('--check') || !argv.length) process.exit(status() ? 0 : 1)
 
 if (argv.includes('--off')) {
-  const removed = removePatch()
+  const removed = removePatchBlock(PATCH, MARK)
   console.log(removed ? '✓ 已从 patch 摘除（重启整壳后不再加载；插件文件保留）' : '· patch 里本来就没有 ' + MARK)
   process.exit(0)
 }
 
 if (argv.includes('--apply')) {
   try {
-    copyPlugin()
+    copyPluginDir(SRC, DEST)
     const added = ensurePatch()
     console.log('✓ 已装：' + DEST)
     console.log((added ? '✓ 已登记' : '· 已经登记过') + ' cordis.patch.yml（profile=' + PROFILE_NAME + '）')
