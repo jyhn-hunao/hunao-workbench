@@ -181,6 +181,15 @@ let oaState = { logs: null, sync: null };  // OA 跨段共享状态：真实日�
 //   而 182 行的 require 在模块加载期就要用 ⇒ ReferenceError: Cannot access before initialization。
 //   startup-smoke 抓到；常量不依赖任何状态，放这里不会再有顺序问题。
 const PET_UPSTREAM_TOOL = path.join(__dirname, '..', '工具', 'pet-upstream-monitor.mjs');
+const wm = require('./window-manager')({
+  fs, path, log, warnOnce, SHELL_DATA_DIR,
+  getMainWindow: function () { return mainWindow; },
+  listScenarios
+});
+const { detachWindows, layoutCache, WIN_LAYOUT_FILE, SCENE_ORDER_FILE, allWindows, broadcast, windowOfEvent,
+  sceneNameOf, detachedSceneIds, findSceneWindow, notifyWindowsChanged, rectOfWindow, noteWindowRect,
+  saveWinLayoutSoon, saveWinLayout, loadWinLayout, fitSavedBounds, isQuitRequested, setQuitRequested } = wm;
+
 const petBodySvc = require('./pet-body-service')({
   fs, path, spawn, log, warnOnce, broadcast, petSvc, openSceneWindow,
   BASE, DSH_HOME, SHELL_DATA_DIR, PACKAGED, PET_UPSTREAM_TOOL, app,
@@ -366,144 +375,7 @@ try {
 ipcMain.on('diag:log', (_e, m) => {
   try { log('[renderer] ' + String(m == null ? '' : m).slice(0, 400)); } catch (e) { warnOnce("main", e) }
 });
-// ==================== 多窗口（场景分离） ====================
-// 主窗口照旧（场景 = 标签页）；任意场景可「弹出」成独立窗口，一屏看一个场景。
-// 三条纪律（踩了就出鬼）：
-//   ① 窗口控制类 IPC 一律按 e.sender 找窗口 —— 否则分离窗口上的最小化/关闭会去动主窗口；
-//   ② 广播类事件（余额 / 启动进度 / 引擎就绪）发给全部窗口 —— 从前只发 mainWindow。
-const detachWindows = [];                        // 主窗口之外的场景窗口
-const WIN_LAYOUT_FILE = path.join(SHELL_DATA_DIR, 'windows.json');
-// 场景标签顺序（拖拽换位的结果）：**主进程是唯一权威**。
-// 为什么不让渲染层自己 localStorage：① 顺序要跨窗口一致（主窗口 / 独立场景窗口 / 将来任何消费方）；
-// ② file:// 下的 localStorage 可能被清掉或与分区绑定。渲染层只负责"拖完把新顺序报上来"，读一律读这里。
-const SCENE_ORDER_FILE = path.join(SHELL_DATA_DIR, 'scene-tab-order.json');
-const layoutCache = { main: null, detached: {} }; // sceneId -> 几何（关窗后仍记得，供下次启动恢复）
-let quitRequested = false;                       // 主窗口关闭 = 整个应用退出（分离窗口一起关，但布局要留下）
-
-function allWindows() {
-  const out = [];
-  if (mainWindow && !mainWindow.isDestroyed()) out.push(mainWindow);
-  for (const w of detachWindows) { if (w && !w.isDestroyed()) out.push(w); }
-  return out;
-}
-function broadcast(channel, payload) {
-  for (const w of allWindows()) {
-    try { w.webContents.send(channel, payload); } catch (e) { warnOnce("main", e) }
-  }
-}
-function windowOfEvent(e) {
-  try {
-    const w = BrowserWindow.fromWebContents(e && e.sender);
-    return (w && !w.isDestroyed()) ? w : null;
-  } catch (err) { return null; }
-}
-function sceneNameOf(id) {
-  try {
-    const hit = listScenarios().filter(function (s) { return s.id === id; })[0];
-    return (hit && hit.name) || String(id || '场景');
-  } catch (e) { return String(id || '场景'); }
-}
-function detachedSceneIds() {
-  const out = [];
-  for (const w of detachWindows) { if (w && !w.isDestroyed() && w.kunScene) out.push(w.kunScene); }
-  return out;
-}
-function findSceneWindow(sceneId) {
-  for (const w of detachWindows) {
-    if (w && !w.isDestroyed() && w.kunScene === sceneId) return w;
-  }
-  return null;
-}
-function notifyWindowsChanged() {
-  broadcast('windows:changed', { detached: detachedSceneIds() });
-}
-
-// 记录窗口几何（含所在屏幕）；关窗后仍留着，供下次启动恢复
-function rectOfWindow(win) {
-  try {
-    const max = win.isMaximized();
-    const b = (max && typeof win.getNormalBounds === 'function') ? win.getNormalBounds() : win.getBounds();
-    let displayId = '';
-    try { const d = screen.getDisplayMatching(b); if (d) displayId = String(d.id); } catch (e) { warnOnce("main", e) }
-    return { x: b.x, y: b.y, w: b.width, h: b.height, maximized: max, display: displayId };
-  } catch (e) { return null; }
-}
-function noteWindowRect(win) {
-  if (!win || win.isDestroyed()) return;
-  const r = rectOfWindow(win);
-  if (!r) return;
-  if (win === mainWindow) layoutCache.main = r;
-  else if (win.kunScene) layoutCache.detached[win.kunScene] = r;
-}
-let layoutSaveTimer = null;
-function saveWinLayoutSoon() {
-  if (layoutSaveTimer) clearTimeout(layoutSaveTimer);
-  layoutSaveTimer = setTimeout(function () { saveWinLayout(); }, 600);
-}
-function saveWinLayout() {
-  if (layoutSaveTimer) { clearTimeout(layoutSaveTimer); layoutSaveTimer = null; }
-  for (const w of allWindows()) noteWindowRect(w);
-  try {
-    fs.mkdirSync(path.dirname(WIN_LAYOUT_FILE), { recursive: true });
-    fs.writeFileSync(WIN_LAYOUT_FILE, JSON.stringify({
-      version: 1,
-      savedAt: new Date().toISOString(),
-      main: layoutCache.main || null,
-      detached: Object.keys(layoutCache.detached).map(function (sid) {
-        return Object.assign({ scene: sid }, layoutCache.detached[sid]);
-      })
-    }, null, 2));
-  } catch (e) { log('[win] 保存窗口布局失败: ' + ((e && e.message) || e)); }
-}
-function loadWinLayout() {
-  try {
-    const raw = JSON.parse(fs.readFileSync(WIN_LAYOUT_FILE, 'utf8'));
-    if (!raw || typeof raw !== 'object') return;
-    layoutCache.main = raw.main || null;
-    const map = {};
-    (Array.isArray(raw.detached) ? raw.detached : []).forEach(function (d) {
-      if (d && d.scene) map[String(d.scene)] = d;
-    });
-    layoutCache.detached = map;
-  } catch (e) { warnOnce("main", e) }
-}
-// 恢复前校验：副屏被拔 / 坐标跑到屏幕外 → 夹回工作区，避免"窗口开了但看不见"
-function fitSavedBounds(saved, defW, defH) {
-  const out = { bounds: null, maximized: false };
-  if (!saved || typeof saved.x !== 'number' || typeof saved.y !== 'number') return out;
-  const w = Math.max(680, Math.round(saved.w || defW));
-  const h = Math.max(460, Math.round(saved.h || defH));
-  out.maximized = !!saved.maximized;
-  let area = null;
-  try {
-    const displays = screen.getAllDisplays();
-    const same = displays.filter(function (d) { return String(d.id) === String(saved.display); })[0];
-    const inter = displays.filter(function (d) {
-      const a = d.workArea;
-      return saved.x < a.x + a.width && saved.x + w > a.x && saved.y < a.y + a.height && saved.y + h > a.y;
-    })[0];
-    if (same && inter && same.id === inter.id) area = same.workArea;
-    else if (inter) area = inter.workArea;
-    if (!area) {
-      const wa = screen.getPrimaryDisplay().workArea;
-      out.bounds = {
-        x: Math.round(wa.x + Math.max(0, (wa.width - Math.min(w, wa.width)) / 2)),
-        y: Math.round(wa.y + Math.max(0, (wa.height - Math.min(h, wa.height)) / 2)),
-        width: Math.min(w, wa.width),
-        height: Math.min(h, wa.height)
-      };
-      out.clamped = true;
-      return out;   // 副屏不在了 → 主屏居中
-    }
-  } catch (e) { return out; }
-  out.bounds = {
-    x: Math.round(Math.min(Math.max(saved.x, area.x), Math.max(area.x, area.x + area.width - w))),
-    y: Math.round(Math.min(Math.max(saved.y, area.y), Math.max(area.y, area.y + area.height - h))),
-    width: w,
-    height: h
-  };
-  return out;
-}
+// ---- 多窗口（场景分离）状态与工具 → window-manager.js（2026-12-01 搬出 138 行）----
 
 // ---- 全局兜底：任何未捕获异常都写日志 + 弹一次可见提示，绝不"静默打不开" ----
 // 目的：以前一旦启动流程里抛错，表现就是"点了没反应/窗口不出来"，很难查。
@@ -1140,19 +1012,19 @@ function createWindow(opts) {
   win.on('close', function () {
     // 关之前先把几何记下来：主窗口关闭时还要连带关闭分离窗口，那一刻它们的位置已经取不到了
     noteWindowRect(win);
-    if (isMain) { quitRequested = true; saveWinLayout(); }
+    if (isMain) { setQuitRequested(true); saveWinLayout(); }
   });
   win.on('closed', function () {
     if (isMain) {
       mainWindow = null;
-      quitRequested = true;
+      setQuitRequested(true);
       // 主窗口关闭 = 整个应用退出（用户选定的行为）：连带关掉分离窗口
       for (const w of detachWindows.slice()) { try { w.close(); } catch (e) { warnOnce("main", e) } }
     } else {
       const i = detachWindows.indexOf(win);
       if (i >= 0) detachWindows.splice(i, 1);
       // 用户主动关掉某个场景窗口 = 下次启动不再恢复它；整个应用退出时则保留布局
-      if (!quitRequested && win.kunScene) delete layoutCache.detached[win.kunScene];
+      if (!isQuitRequested() && win.kunScene) delete layoutCache.detached[win.kunScene];
       saveWinLayout();
       notifyWindowsChanged();
     }
@@ -3004,7 +2876,7 @@ if (!gotLock) {
     app.quit();
   });
   app.on('before-quit', function () {
-    quitRequested = true;      // 保留"下次恢复"的布局：整体退出 ≠ 用户关掉某个场景窗口
+    setQuitRequested(true);      // 保留"下次恢复"的布局：整体退出 ≠ 用户关掉某个场景窗口
     // 2026-11-14：退出后自动清缓存（拉起分离进程，等本进程退出 + 端口空后再删；超阈值才清）
     try { autoMaint.scheduleAutoCacheCleanup(); } catch (e) { warnOnce("auto-clean", e); }
     // 2026-10-24：正常退出 ⇒ 给保险哨子盖章（下次启动不会误判成"升级中途被关掉"）
