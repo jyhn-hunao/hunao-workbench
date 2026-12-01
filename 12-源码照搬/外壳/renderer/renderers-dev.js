@@ -380,9 +380,11 @@ var mountSessionRail = function (meta, acts, onPick) {
   var render = function () {
     if (naming) return;
     menu.innerHTML = '';
+    // 2026-12-01 用户要求：已归档的对话不列出来（要恢复去工作台设置页取消归档）
+    var shown = rows.filter(function (s) { return !s.archived; });
     var groups = [];
     var byKey = {};
-    rows.forEach(function (s) {
+    shown.forEach(function (s) {
       var key = String(s.dir || '') || '（无目录）';
       if (!byKey[key]) { byKey[key] = { dir: key, cwd: String(s.cwd || ''), items: [] }; groups.push(byKey[key]); }
       byKey[key].items.push(s);
@@ -415,7 +417,7 @@ var mountSessionRail = function (meta, acts, onPick) {
         menu.appendChild(it);
       });
     });
-    if (!rows.length) menu.appendChild(el('div', 'ai-project-empty', '这个场景还没有会话'));
+    if (!shown.length) menu.appendChild(el('div', 'ai-project-empty', '这个场景还没有会话'));
     var add = el('button', 'ai-project-item add');
     add.type = 'button';
     var al = el('span', 'ai-project-line');
