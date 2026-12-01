@@ -313,6 +313,8 @@ module.exports = function createSceneConfig(ctx) {
       const f = fields.find((x) => x.p === k);
       let v = p[k];
       if (f.t === 'bool') {
+        // 只收真布尔（2026-12-01）：!!'false' 是 true，传字符串会把开关静默打开
+        if (typeof v !== 'boolean') return { ok: false, error: '「' + f.label + '」只能是 true / false（收到 ' + JSON.stringify(v) + '）' };
         v = !!v;
       } else if (f.t === 'num') {
         if (v === '' || v === null || v === undefined) return { ok: false, error: '「' + f.label + '」不能为空' };
@@ -345,7 +347,13 @@ module.exports = function createSceneConfig(ctx) {
   // 机器配置.json 全仓有一百多处读点、三个受控写点（设置面板 / 首启种子 / 环境适配），
   // 只有把「允许动的字段」写死在这里，面板才不会顺手洗掉装机参数。
   function writeJson(file, data, allowPaths) {
-    const text = JSON.stringify(data, null, 2).replace(/\r?\n/g, '\r\n') + '\r\n';
+    // 1. 先学原文件的形状（缩进 / 换行）：写回去只该改值，不该整篇重排。
+    //    工具策略.json 是 1 空格缩进，原来固定 2 空格 —— 改一个数字就整文件 diff（2026-12-01）。
+    let old = '';
+    try { old = fs.readFileSync(file, 'utf8') || ''; } catch (e) { old = ''; }
+    const m = /\n([ \t]+)"/.exec(old.replace(/\r\n/g, '\n'));
+    const indent = m ? m[1] : '  ';
+    const text = JSON.stringify(data, null, indent).replace(/\r?\n/g, '\r\n') + '\r\n';
     try {
       fs.mkdirSync(path.dirname(file), { recursive: true });
     } catch (e) {

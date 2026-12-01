@@ -180,6 +180,38 @@ const timerData = JSON.parse(fs.readFileSync(timerFile, 'utf8'))
 check('删的就是第一条', Array.isArray(timerData.tasks) && timerData.tasks.length === 2 &&
   timerData.tasks.every((t) => t.id !== 'a'), timerData.tasks.map((t) => t.id).join(','))
 
+// 8. bool 只收真布尔：传字符串必须被拒（!!'false' 是 true，会把开关静默打开）
+const autoR = svc.read('memory', 'auto')
+const boolF = autoR && autoR.ok ? autoR.fields.find((f) => f.t === 'bool') : null
+if (boolF) {
+  const rb = svc.save('memory', 'auto', { [boolF.p]: 'false' })
+  check('bool 传字符串被拒', !!(rb && !rb.ok), rb && rb.error)
+} else bad('找不到 bool 字段可测')
+
+// 9. 缩进不漂：1 空格缩进的文件存完还得是 1 空格（原来固定 2 空格，改一个数就整文件 diff）
+const toolsFile = path.join(DATA, '工具策略.json')
+fs.writeFileSync(toolsFile, '{\r\n "maxRunning": 2\r\n}\r\n', 'utf8')
+const tp = svc.read('console', 'tools')
+const tPatch = tp && tp.ok ? patchOf(tp.fields) : {}
+const ts = Object.keys(tPatch).length ? svc.save('console', 'tools', tPatch) : null
+const toolLines = fs.readFileSync(toolsFile, 'utf8').split(/\r?\n/)
+const lead = (toolLines[1] || '').match(/^ +/)
+check('1 空格缩进没被改成 2 空格', !!(ts && ts.ok) && !!lead && lead[0].length === 1, lead && (lead[0].length + ' 空格'))
+
+// 10. open 项都有真入口：渲染层里那个函数得真的在，否则点了只弹「入口还没接上」
+const RENDER = path.join(SHELL, 'renderer')
+const renderSrc = fs.readdirSync(RENDER).filter((f) => f.endsWith('.js'))
+  .map((f) => fs.readFileSync(path.join(RENDER, f), 'utf8')).join('\n')
+const missingOpen = []
+for (const sid of scenes) {
+  for (const it of svc.list(sid)) {
+    if (it.kind !== 'open' || !it.open) continue
+    const re = new RegExp('(window\\.' + it.open + '\\s*=|function\\s+' + it.open + '\\b)')
+    if (!re.test(renderSrc)) missingOpen.push(it.open + '（' + it.title + '）')
+  }
+}
+check('open 入口都有函数', missingOpen.length === 0, missingOpen.join('、'))
+
 // 收尾
 try { fs.rmSync(TMP, { recursive: true, force: true }) } catch { /* 临时目录删不掉不影响结论 */ }
 
