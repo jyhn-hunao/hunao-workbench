@@ -10,9 +10,12 @@
         content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: file: http://127.0.0.1:31238; media-src 'self' data: blob: file:; frame-src 'self' file: http://127.0.0.1:3080 http://127.0.0.1:31238;">
   <title>DSH 引擎 · 胡闹的工作台</title>
   <!-- CodeMirror 5（2026-11-25 接入）：预览面板代码编辑/着色的成熟引擎，替换自写的全量重渲染着色层。
-       顺序：codemirror.css 必须在所有工作台样式之前；.CodeMirror 主题覆盖现在在 styles-dialogs.css（最后一份）。
+       2026-12-01 起 codemirror.css 也改成按需注入（见 renderers-view.js 的 ensureCodeMirror）：
+       ⚠ 顺序铁律不变 —— 它必须排在所有 styles-*.css **之前**（原来它是首屏第一份样式），
+       因为「加载顺序 = 覆盖关系」，.CodeMirror 的主题覆盖在最后一份 styles-dialogs.css 里。
+       ensureCodeMirror 是 insertBefore 到第一份 stylesheet 之前，不是 append —— 改它时别改成后面。
        2026-11-27：styles.css 按段拆成 styles-<组>.css，**加载顺序 = 覆盖关系**，清单见 样式分区.json。 -->
-  <link rel="stylesheet" href="vendor/codemirror/lib/codemirror.css" />
+
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="styles-chrome.css" />
   <link rel="stylesheet" href="styles-scene.css" />
@@ -145,29 +148,13 @@
   <!-- 场景图标登记表（2026-11-13 · 单处权威）：必须在 renderers.js / renderer.js 之前加载，
        两层都用它取图标（图标本体在 renderer\assets\icons\，由 scripts\图标库.mjs 抓取） -->
   <script id="scene-icons-script" src="scene-icons.js"></script>
-  <!-- CodeMirror 5（2026-11-25）：核心 + 语言模式。⚠ 模式之间有依赖，加载顺序不能乱：
-       xml/css/javascript/clike 是基础，htmlmixed 依赖前三者，php 依赖 clike/xml/javascript/css/htmlmixed。 -->
-  <script src="vendor/codemirror/lib/codemirror.js"></script>
-  <script src="vendor/codemirror/mode/xml/xml.js"></script>
-  <script src="vendor/codemirror/mode/css/css.js"></script>
-  <script src="vendor/codemirror/mode/javascript/javascript.js"></script>
-  <script src="vendor/codemirror/mode/clike/clike.js"></script>
-  <script src="vendor/codemirror/mode/htmlmixed/htmlmixed.js"></script>
-  <script src="vendor/codemirror/mode/php/php.js"></script>
-  <script src="vendor/codemirror/mode/python/python.js"></script>
-  <script src="vendor/codemirror/mode/sql/sql.js"></script>
-  <script src="vendor/codemirror/mode/shell/shell.js"></script>
-  <script src="vendor/codemirror/mode/powershell/powershell.js"></script>
-  <script src="vendor/codemirror/mode/yaml/yaml.js"></script>
-  <script src="vendor/codemirror/mode/properties/properties.js"></script>
-  <script src="vendor/codemirror/mode/toml/toml.js"></script>
-  <script src="vendor/codemirror/mode/lua/lua.js"></script>
-  <script src="vendor/codemirror/mode/r/r.js"></script>
-  <script src="vendor/codemirror/mode/go/go.js"></script>
-  <script src="vendor/codemirror/mode/rust/rust.js"></script>
-  <script src="vendor/codemirror/mode/ruby/ruby.js"></script>
-  <script src="vendor/codemirror/mode/dockerfile/dockerfile.js"></script>
-  <script src="vendor/codemirror/mode/markdown/markdown.js"></script>
+  <!-- CodeMirror 5 已改成按需加载（2026-12-01 性能体检 P0-1）：
+       首屏不再同步加载 392 KB 核心 + 21 个语言模式（合计 718 KB / 22 个文件）——
+       实测这一坨占首屏同步字节的 19.6%，而首屏场景（人格 3 块面板）根本不用编辑器。
+       现在由 renderers-view.js 的 ensureCodeMirror() 在**首次打开文本预览/编辑**时注入；
+       加载顺序与模式依赖（xml/css/javascript/clike 为基础，htmlmixed 依赖前三者，
+       php 依赖 clike/xml/javascript/css/htmlmixed）在那边的 CM_FILES 里维护，别在这里加回来。 -->
+
   <script id="renderers-script" src="renderers.js"></script>
   <!-- 渲染分区 memory（2026-11-27 从 renderers.js 拆出）：必须在 renderers.js **之后** —— 它往 renderers 对象上挂 type -->
   <script id="renderers-part-memory" src="renderers-memory.js"></script>
