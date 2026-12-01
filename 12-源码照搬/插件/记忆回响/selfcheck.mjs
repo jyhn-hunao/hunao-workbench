@@ -87,10 +87,41 @@ if (withEntries.length >= 2) {
   skipped('跨工位召回能命中', '只有一个工位有索引，构造不出跨工位场景')
 }
 
-// 6. 寒暄不进召回（'嗯' 去查记忆只会撞出噪声）
-const trivial = T.relatedMulti(dirs[0], '嗯', 3, { rel: [] })
-if (!trivial.length) ok('寒暄被挡')
-else bad('寒暄被挡', '「嗯」召回了 ' + trivial.length + ' 条')
+// 6. 寒暄不进召回（老会话里说「嗯」不该翻旧账）
+const trivial = T.relatedMulti(dirs[0], '嗯', 3, { rel: [] }, { first: false })
+if (!trivial.length) ok('寒暄被挡（老会话）')
+else bad('寒暄被挡（老会话）', '「嗯」召回了 ' + trivial.length + ' 条')
+
+// 6b. 新会话首轮：第一句就是「继续」也要能接上上次的活（2026-12-01）
+//     靠的是收工落的 记忆\会话\<年>\<月-日>.md，所以这条同时验了「摘要进索引」有没有通。
+const firstTurn = T.relatedMulti(dirs[0], '继续', 3, { rel: [] }, { first: true })
+const firstCross = firstTurn.filter((e) => e._scene && e._scene !== path.basename(dirs[0]))
+if (firstTurn.length && firstCross.length === firstTurn.length) {
+  ok('首轮短句能接上', firstCross.map((e) => '〔' + e._scene + '〕' + String(e.title || '').slice(0, 20)).join(' / '))
+} else {
+  bad('首轮短句能接上', '首轮「继续」捞到 ' + firstTurn.length + ' 条（其中跨工位 ' + firstCross.length + '）')
+}
+
+// 6c. `定论\` 是 沉淀 自动产的派生草案，日期再新也不代表「上次干了什么」，不许冒充
+const hasDraft = firstTurn.some((e) => String(e.kind) === '定论')
+if (!hasDraft) ok('首轮兜底不拿定论草案充数')
+else bad('首轮兜底不拿定论草案充数', firstTurn.filter((e) => String(e.kind) === '定论').map((e) => e.title).join(' / '))
+
+// 6d. 收工摘要真进了索引（有就验，没有标 skip —— 新装的机器还没收过工）
+const digestDirs = dirs.filter((d) => {
+  const rec = T.readIndexCached(path.join(d, '_索引.json'))
+  const list = rec && Array.isArray(rec.doc.entries) ? rec.doc.entries : []
+  return list.some((e) => /^记忆[\\/]会话[\\/]/.test(String(e.path || '')))
+})
+if (digestDirs.length) {
+  const d0 = digestDirs[0]
+  const rec = T.readIndexCached(path.join(d0, '_索引.json'))
+  const one = rec.doc.entries.find((e) => /^记忆[\\/]会话[\\/]/.test(String(e.path || '')))
+  if (String(one.date || '').length === 10) ok('收工摘要进索引且有日期', path.basename(d0) + ' → ' + one.date + ' ' + String(one.title || '').slice(0, 18))
+  else bad('收工摘要进索引且有日期', 'date 为空（frontmatter 没写进去？）')
+} else {
+  skipped('收工摘要进索引', '还没有工位收过工')
+}
 
 // 7. 无关词不跨工位（中文 2-gram 会从「聊天/气泡」切出「天气」，单词豁免只给英文就是为这个）
 const noise = T.relatedMulti(dirs[0], '今天天气怎么样', 3, { rel: [] })
