@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));   // 12-源码照搬\工具
 const ROOT = path.resolve(HERE, '..', '..');                 // 仓根
 const HOOK_SRC = path.join(ROOT, '.githooks', 'pre-push');
+const HOOK_PRE_COMMIT = path.join(ROOT, '.githooks', 'pre-commit');
 
 const argv = process.argv.slice(2);
 const apply = argv.includes('--apply');
@@ -49,6 +50,7 @@ function inspect() {
     gitDir: gd,
     hookSrc: HOOK_SRC,
     hasHookSrc: fs.existsSync(HOOK_SRC),
+    hasPreCommit: fs.existsSync(HOOK_PRE_COMMIT),
     hooksPath: String(cfg.stdout || '').trim(),
     nodeFile: gd ? path.join(gd, 'workbench-node.txt') : '',
     nodePath: gd && fs.existsSync(path.join(gd, 'workbench-node.txt'))
@@ -64,6 +66,7 @@ const need = (cond, good, err) => { if (cond) ok(good); else { bad(err); badCoun
 console.log('门禁现状（' + ROOT + '）');
 need(!!s.gitDir, 'git 目录：' + s.gitDir, '不在 git 仓里（找不到 .git）');
 need(s.hasHookSrc, '钩子脚本在：.githooks\\pre-push', '缺 .githooks\\pre-push（仓库文件丢了）');
+need(s.hasPreCommit, '钩子脚本在：.githooks\\pre-commit（提交前查暂存区）', '缺 .githooks\\pre-commit（仓库文件丢了）');
 need(!!s.nodePath, 'node 路径已记录：' + (s.nodePath || '（空）'), '没记录 node 路径（hook 里找不到 node）');
 need(s.nodePath && fs.existsSync(s.nodePath), '记录的 node 真的存在', '记录的 node 路径已失效：' + s.nodePath);
 need(s.hooksPath === '.githooks', 'core.hooksPath = .githooks', 'core.hooksPath 现在是「' + (s.hooksPath || '（未设置，走默认 .git/hooks）') + '」');
@@ -74,7 +77,7 @@ if (check && !apply) {
     console.log('结论：还没挂好（' + badCount + ' 项）。跑 --apply 一次装好。');
     process.exit(1);
   }
-  console.log('结论：门禁已挂好，push 前会跑三道。');
+  console.log('结论：门禁已挂好：提交前查暂存区（文件数 / 行数 / 同文件混入），push 前跑三道。');
   process.exit(0);
 }
 
@@ -82,6 +85,7 @@ if (check && !apply) {
 if (apply) {
   if (!s.gitDir) { console.error('✗ 不在 git 仓里，先 cd 到仓根'); process.exit(1); }
   if (!s.hasHookSrc) { console.error('✗ 缺 .githooks\\pre-push，没法装'); process.exit(1); }
+  if (!s.hasPreCommit) { console.error('✗ 缺 .githooks\\pre-commit，没法装'); process.exit(1); }
 
   fs.writeFileSync(path.join(s.gitDir, 'workbench-node.txt'), process.execPath + '\n', 'utf8');
   console.log('✓ 写入 node 路径：' + path.join(s.gitDir, 'workbench-node.txt'));

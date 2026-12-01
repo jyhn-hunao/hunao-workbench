@@ -1,0 +1,28 @@
+#!/bin/sh
+# pre-commit 门禁（2026-12-01）：只查暂存区，几毫秒。
+#   ① 文件数 > 12 / 改动行数 > 400 → 拦下（doc/提交准则.md 硬上限）；
+#   ② 同一文件还有未暂存改动 → 警告并列出（多半是另一个会话在写这个文件）。
+# 测试不在这里跑 —— 重的三道在 pre-push。
+#
+# node 路径同 pre-push：来自 .git/workbench-node.txt（工具\安装门禁.mjs --apply 写入，不进仓库）。
+
+GITDIR=$(git rev-parse --git-dir 2>/dev/null)
+NODEFILE="$GITDIR/workbench-node.txt"
+
+TOP=$(git rev-parse --show-toplevel 2>/dev/null)
+[ -n "$TOP" ] && cd "$TOP"
+
+if [ -z "$GITDIR" ] || [ ! -f "$NODEFILE" ]; then
+  echo "[提交闸门] 没挂上：找不到 node 路径记录 —— 本次不拦，但等于没查。"
+  echo "[提交闸门] 装一次：node 12-源码照搬/工具/安装门禁.mjs --apply"
+  exit 0
+fi
+
+NODE=$(cat "$NODEFILE")
+if [ ! -x "$NODE" ]; then
+  echo "[提交闸门] 记录的 node 已不存在：$NODE —— 本次不拦"
+  exit 0
+fi
+
+"$NODE" "12-源码照搬/工具/提交闸门.mjs"
+exit $?
