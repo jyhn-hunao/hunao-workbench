@@ -217,6 +217,7 @@ contextBridge.exposeInMainWorld('app', {
     settingsSave: (args) => ipcRenderer.invoke('wechat:settings-save', args || {}),
     syncBreeze: () => ipcRenderer.invoke('wechat:sync-breeze'),
     visionTest: () => ipcRenderer.invoke('wechat:vision-test'),
+    stickerStatus: () => ipcRenderer.invoke('wechat:sticker-status'),
     stickerGenerate: (args) => ipcRenderer.invoke('wechat:sticker-generate', args || {}),
     stickerSend: (args) => ipcRenderer.invoke('wechat:sticker-send', args || {}),
     momentsRead: (args) => ipcRenderer.invoke('wechat:moments-read', args || {}),

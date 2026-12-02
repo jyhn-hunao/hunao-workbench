@@ -53,6 +53,13 @@
         },
         {
           "kind": "call",
+          "label": "表情包",
+          "icon": "shapes",
+          "open": "openStickerSettings",
+          "title": "公共图库 / 千问生图 / 微信发送出口（所有通道共用，不再挂在微信设置里）"
+        },
+        {
+          "kind": "call",
           "label": "闸门",
           "icon": "radar",
           "open": "scene-cfg:social:safety",

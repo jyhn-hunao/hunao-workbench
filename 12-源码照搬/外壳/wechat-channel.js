@@ -2153,6 +2153,16 @@ class WechatService {
     };
   }
 
+  // 10.1 公共图库概览（2026-12-03）：界面要的根 / 张数 / 分类都来自 sticker-service，
+  // 不按微信内核缓存口径算（那只是同步副本，少算会误导成「图库没图」）。
+  stickerStatus() {
+    try {
+      return Object.assign({ ok: true }, stickerSvc.status());
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  }
+
   // 10.2 表情包（2026-12-02 公共化）：图库 + 生图都走 sticker-service，和通道无关；
   // 微信在这里只做「把公共图补进内核分类 → 排队发送」这一段通道适配。
   async stickerGenerate(args) {
@@ -2341,7 +2351,9 @@ class WechatService {
     const wc = readWhaleConfig(h.home);
     const sg = args && args.stickerGen && typeof args.stickerGen === 'object' ? args.stickerGen : null;
     let qwenChanged = false;
-    if (sg && (sg.apiKey !== undefined || sg.model !== undefined || sg.category !== undefined || sg.chat !== undefined)) {
+    // baseUrl / auto / autoMax 也是可改字段（2026-12-03 补）：只改这三项时也要落盘，不静默丢弃。
+    if (sg && (sg.apiKey !== undefined || sg.model !== undefined || sg.baseUrl !== undefined ||
+        sg.category !== undefined || sg.chat !== undefined || sg.auto !== undefined || sg.autoMax !== undefined)) {
       writeQwenImage(h.home, sg);
       qwenChanged = true;
     }
