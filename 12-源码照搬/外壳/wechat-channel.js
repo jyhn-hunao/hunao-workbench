@@ -3710,6 +3710,8 @@ class WechatService {
 
   async _reply(p, cfg) {
     const max = this._maxChars(cfg, p.chatType);
+    // 情绪自动漂移（2026-12-02）：只用对方原话认信号，跑在 moodPlan 之前，本轮语气就能跟上。
+    socialReply.inferMoodFromText(p.text);
     const moodPlan = socialReply.moodPlanFor({ maxChars: max, maxSentences: 2 }, {
       channel: 'wechat', chatType: p.chatType, chatId: p.chatId,
       senderId: p.senderId || '', senderName: p.senderName || ''

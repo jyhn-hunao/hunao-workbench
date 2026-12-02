@@ -835,6 +835,19 @@ function relationFragment(args) {
   }
 }
 
+// 情绪自动漂移（2026-12-02）：通道把对方原话传进来，按 social-state 的固定词表认一眼。
+// 失败就当没这个信号，绝不阻断回复。
+function inferMoodFromText(text) {
+  try {
+    return socialState && typeof socialState.inferMoodFromText === 'function'
+      ? socialState.inferMoodFromText(text)
+      : null;
+  } catch (e) {
+    if (process.env.DSH_DEBUG) console.warn('[social-reply] 情绪识别失败', e);
+    return null;
+  }
+}
+
 module.exports = {
   DEFAULT_POLICY,
   POLICY_FILE,
@@ -852,6 +865,7 @@ module.exports = {
   limitReplyText,
   stripEmoji,
   relationFragment,
+  inferMoodFromText,
   stickerCatalog,
   applyWechatWhale,
   readSessions,

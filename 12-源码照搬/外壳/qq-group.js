@@ -469,6 +469,8 @@ function createService(options) {
     const recent = records.slice(-20).map((r) => shownName(r) + '：' + String(r.text).slice(0, 240));
     const speakerName = shownName(rec);
     const policy = socialReply.policyFor('qq', 'group', groupId);
+    // 情绪自动漂移（2026-12-02）：只用这条群消息的原话认一次，同一句 10 分钟内不重复记。
+    socialReply.inferMoodFromText(rec && rec.text);
     const plan = moodPlan || socialReply.moodPlanFor({ maxChars: config.maxChars }, {
       channel: 'qq', chatType: 'group', chatId: groupId,
       senderId: (rec && rec.senderId) || '', senderName: speakerName

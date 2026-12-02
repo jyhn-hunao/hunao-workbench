@@ -106,7 +106,9 @@ const DEFAULT_CONFIG = {
     },
     mood: {
       halfLifeMin: 90,
-      visible: 15,
+      // 2026-12-02：15 太高——标准单次情绪 +3~8，一次最强 +8 也到不了 15，
+      // 结果情绪永远显示「平静」。降到 6：一次明确信号（±4~6）就能看见，弱信号仍被挡。
+      visible: 6,
       switchMargin: 0.6,
       positiveMax: 60,
       negativeMax: 70,
@@ -393,6 +395,19 @@ const MOOD_STANDARD_DELTA = {
   疲惫: -4,
   心虚: -3
 }
+
+// 情绪信号词表（2026-12-02）：情绪原先只有「模型自觉调 social_note」一条路，实测从没触发过，
+// 情绪永远是平静。这里按固定词表从对方原话认一眼：幅度小（±1~3）+ 每日 cap + 90 分钟半衰期，
+// 误判会自己散掉；标准写死在代码里，不让模型 / 面板自由发挥。
+const MOOD_SIGNALS = [
+  { mood: '得意', delta: 6, re: /(厉害|牛啊|牛呀|太强了|好棒|真棒|多亏你|幸亏你|你真好|你最好了)/ },
+  { mood: '开心', delta: 6, re: /(哈哈|笑死|太好笑|好玩|有趣|开心|高兴|太好了|妙啊)/ },
+  { mood: '委屈', delta: -6, re: /(滚开|滚蛋|闭嘴|烦死|别烦我|讨厌你|走开|不理你了|凶什么|至于吗|你变了)/ },
+  { mood: '烦躁', delta: -5, re: /(快点|赶紧|怎么还没|催你|急死|搞什么|又这样)/ },
+  { mood: '低落', delta: -4, re: /^(哦|嗯|行吧|随便|知道了|好吧|呵呵)[。.!！~～…]*$/ },
+  { mood: '疲惫', delta: -5, re: /(熬夜|通宵|好累|困死|撑不住|顶不住|累死)/ },
+  { mood: '心虚', delta: -3, re: /(我错了|对不起|抱歉|不好意思|是我不好)/ }
+]
 
 // 情绪白名单：label / 正负倾向 / 精神头；不允许模型自由造词。
 const MOOD_LABELS = {
@@ -943,13 +958,15 @@ function effectiveMood(mood, config, now) {
   const elapsed = since ? Math.max(0, (Number(now || Date.now()) - since) / 60000) : 0
   const base = clamp(m.baseIntensity, 0, 100)
   const intensity = base > 0 ? base * Math.pow(0.5, elapsed / half) : 0
-  const visible = intensity >= Number(curve.visible || 15)
+  // 阈值比较用「显示精度」的值：否则 6 分刚到线，衰减几毫秒就成 5.9999 又掉回平静。
+  const shownIntensity = Math.round(intensity * 10) / 10
+  const visible = shownIntensity >= Number(curve.visible || 15)
   const label = visible && MOOD_LABELS[m.label] ? m.label : '平静'
   const meta = MOOD_LABELS[label] || MOOD_LABELS['平静']
   const until = moodUntil({ baseIntensity: intensity, halfLife: half, label }, config, now)
   return {
     label,
-    intensity: Math.round(intensity * 10) / 10,
+    intensity: shownIntensity,
     baseIntensity: base,
     valence: visible ? Number(m.valence !== undefined ? m.valence : meta.valence) : 0,
     energy: visible ? Number(m.energy !== undefined ? m.energy : meta.energy) : meta.energy,
@@ -1608,6 +1625,30 @@ function createStore(opts) {
     return { ok: true, mood: eff, delta: applied }
   }
 
+  // 从对方原话认情绪信号（2026-12-02）：情绪原先只有模型自觉调 social_note 一条路，实测从没触发。
+  // 只吃纯原话（各通道传进来的是原文，不是拼好的 prompt），避免把规范文案里的词当信号；
+  // 同一句 10 分钟内只记一次，重试 / 多段拼 prompt 不会把幅度叠起来。
+  const inferSeen = new Map()
+  function inferMoodFromText(text) {
+    const t = String(text || '').trim()
+    if (!t || t.length > 300) return null
+    const now = nowFn()
+    const fp = t.slice(0, 80)
+    const last = inferSeen.get(fp)
+    if (last && now - last < 10 * 60 * 1000) return null
+    const hit = MOOD_SIGNALS.find((s) => s.re.test(t))
+    if (!hit) return null
+    inferSeen.set(fp, now)
+    if (inferSeen.size > 200) inferSeen.delete(inferSeen.keys().next().value)
+    const r = applyMood({
+      mood: hit.mood,
+      delta: hit.delta,
+      reason: '聊天信号：' + hit.mood + '｜' + t.slice(0, 40),
+      source: 'chat'
+    })
+    return r && r.ok ? { mood: hit.mood, delta: hit.delta } : null
+  }
+
   function setMood(args) {
     const a = args || {}
     const config = readRelations().config
@@ -2069,6 +2110,7 @@ function createStore(opts) {
     seedFromArchive,
     applyNote,
     applyMood,
+    inferMoodFromText,
     setMood,
     resetMood,
     groupBiasInfo,

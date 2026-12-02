@@ -836,6 +836,9 @@ export function apply(ctx, config) {
       if (turnKey && turns.has(turnKey)) return downstream
 
       const built = panelMode ? (() => {
+        // 情绪自动漂移（2026-12-02）：面板这里是纯用户原话，先认一眼再生成关系卡，
+        // 卡片里的「心情」就是刚更新过的状态。
+        try { socialStateCore().inferMoodFromText(incoming) } catch { /* 情绪识别失败不影响回复 */ }
         const rel = relationOnly(incoming)
         return { text: rel, relation: { people: rel ? 1 : 0, chars: rel.length, mood: '', stage: 'panel', error: '' } }
       })() : buildSocialCardWithMeta(entry, incoming)
