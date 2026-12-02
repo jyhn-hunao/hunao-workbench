@@ -2122,7 +2122,8 @@ class WechatService {
       rem.pending = rem.items.length;
     }
     // 2026-12-02：先把工作台图库补进内核分类，状态里的张数才是真实可用数。
-    syncWorkbenchStickers(h.home);
+    // 贴纸开关关着就别搬：和 _stickerCategories 同一口径，关了还在复制文件是白干。
+    if (view.native.stickers) syncWorkbenchStickers(h.home);
     return {
       ok: true,
       config: view,
