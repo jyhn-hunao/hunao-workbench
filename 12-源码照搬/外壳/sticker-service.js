@@ -73,7 +73,7 @@ function promptFor(label) {
 /**
  * 按情绪生成一套表情包，落进 data\stickers\<分类>。
  * @param {object} opts label / prompt / count / apiKey / baseUrl / model / category
- * @returns {Promise<{ok:true, category:string, files:string[]} | {ok:false, error:string, files?:string[]}>}
+ * @returns {Promise<{ok:true, generated:true, category:string, files:string[]} | {ok:false, error:string, files?:string[]}>}
  */
 async function generate(opts) {
   const o = opts || {};
@@ -96,11 +96,14 @@ async function generate(opts) {
   if (!r.ok) return { ok: false, error: r.error, files: r.files || [] };
   // 新图刚落盘，索引必须立刻失效，否则 30 秒内 list() 看不到它。
   petMemes.invalidate();
-  return { ok: true, category: category, files: r.files };
+  // generated 要给到界面：弹窗靠它区分「生成了」和「只是挑了图」，并决定生成后刷不刷新图库。
+  return { ok: true, generated: true, category: category, files: r.files };
 }
 
 /** 图库概览：给界面和工具看（总数 / 分类 / 示例 / 生图是否可用）。 */
 function status() {
+  // 界面上有「打开图库目录」按钮：根不存在时先建出来，否则 openPath 会失败（第一次打开弹窗必踩）。
+  try { ensureDir(ROOT); } catch (e) { /* 可静默：只影响界面的「打开」按钮，图库状态照常返回 */ }
   const entries = list();
   const cfg = qwenImage.readConfig();
   return {

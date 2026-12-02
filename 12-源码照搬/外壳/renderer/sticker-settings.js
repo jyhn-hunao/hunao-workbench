@@ -222,7 +222,9 @@
         + '「' + form.chat + '」？\n这会真的产生微信消息。')) return;
       setState('', mode === 'generate' ? '正在画四张表情…（通常几十秒）' : '正在从图库挑图…');
       Promise.resolve(api.stickerGenerate({
-        mode: mode, model: form.model, apiKey: form.apiKey || '', baseUrl: form.baseUrl, category: form.category, count: 4
+        // 发送只要一张：微信按分类发一张，挑多了只会显示成「挑了 4 张、只发 1 张」。
+        mode: mode, model: form.model, apiKey: form.apiKey || '', baseUrl: form.baseUrl,
+        category: form.category, count: sendAfter && mode === 'pool' ? 1 : 4
       })).then(function (r) {
         if (!r || r.ok === false) throw new Error((r && r.error) || '未知原因');
         setState('is-ok', (r.generated ? '已生成并入库：' : '已从图库挑好：')
