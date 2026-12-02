@@ -31,11 +31,12 @@
 
   // 1. 建弹窗：图库卡 + 千问卡 + 微信出口卡；保存只写 stickerGen
   function build(data, st) {
+    var DEF_CAT = '工作台', DEF_MODEL = 'qwen-image';
     var sg = (data.config && data.config.stickerGen) || {};
     var form = {
       apiKey: '', apiKeyConfigured: !!sg.apiKeyConfigured,
-      model: String(sg.model || 'qwen-image'), baseUrl: String(sg.baseUrl || ''),
-      category: String(sg.category || '工作台'), chat: String(sg.chat || ''),
+      model: String(sg.model || DEF_MODEL), baseUrl: String(sg.baseUrl || ''),
+      category: String(sg.category || DEF_CAT), chat: String(sg.chat || ''),
       auto: sg.auto !== false, autoMax: num(sg.autoMax, 8, 1, 30)
     };
     var baseForm = clone(form);
@@ -82,7 +83,6 @@
     });
     var addSec = kit.addSec, row = kit.row, switchRow = kit.switchRow;
 
-    function pathRow(label, value, hint) { return row(label, hint || '', mk('div', 'wxs-path', value || '—')); }
     function numberRow(label, hint, key, lo, hi, unit) {
       var input = mk('input', 'wxs-num');
       input.type = 'number'; input.min = String(lo); input.max = String(hi); input.step = '1';
@@ -101,18 +101,48 @@
       return { row: row(label, hint, wrap), input: input };
     }
 
-    // ---- 图库：只读概览，增删图在资源管理器里做 ----
+    // ---- 图库：只读概览 + 打开目录；生成后自动刷新，不会还显示旧张数 ----
     var libSec = addSec('lib', '图库', '两个根合起来算一份：工作台生成/导入的图优先，dsh-pet 内置池补足；QQ 和微信看到的是同一套。');
-    if (st) {
-      libSec.appendChild(pathRow('工作台图库', st.root || '（未返回）', '生成和导入的图都落这里，一个子目录一个分类。'));
-      libSec.appendChild(pathRow('dsh-pet 内置池', (st.dirs && st.dirs[1]) || '（未返回）', '随桌宠分发，带表情描述；不在这里改。'));
+    var libBody = mk('div', '');
+    libSec.appendChild(libBody);
+    function dirRow(label, dir, hint) {
+      var wrap = mk('div', 'wxs-key-wrap');
+      wrap.appendChild(mk('div', 'wxs-path', dir || '—'));
+      var b = mk('button', 'wxs-btn', '打开');
+      b.type = 'button';
+      b.title = '在资源管理器里打开这个目录';
+      b.addEventListener('click', function () {
+        if (!api || typeof api.openPath !== 'function') { toast('打开目录接口没接上：重启一次工作台', true); return; }
+        Promise.resolve(api.openPath(dir)).then(function (r) {
+          if (r && r.ok === false) toast('打不开：' + (r.error || dir), true);
+        }).catch(function (e) { toast('打不开：' + String((e && e.message) || e), true); });
+      });
+      wrap.appendChild(b);
+      return row(label, hint || '', wrap);
+    }
+    function renderLib() {
+      libBody.innerHTML = '';
+      if (!st) {
+        libBody.appendChild(mk('div', 'wxs-note is-bad', '图库概况没读到（旧版主进程或 preload）：重启一次工作台；生成和发送仍可用。'));
+        return;
+      }
+      libBody.appendChild(dirRow('工作台图库', st.root, '生成和导入的图都落这里，一个子目录一个分类；往里放图就能用。'));
+      libBody.appendChild(dirRow('dsh-pet 内置池', st.dirs && st.dirs[1], '随桌宠分发，带表情描述；不在这里改。'));
       var cats = Array.isArray(st.categories) ? st.categories : [];
-      libSec.appendChild(mk('div', 'wxs-note', cats.length
+      libBody.appendChild(mk('div', 'wxs-note', cats.length
         ? ('分类：' + cats.map(function (c) { return c.name + ' ' + (Number(c.count) || 0) + ' 张'; }).join(' · '))
         : '还没有分类：用下面的「生成一套」或把 PNG/JPG/GIF/WEBP 放进工作台图库即可。'));
-    } else {
-      libSec.appendChild(mk('div', 'wxs-note is-bad', '图库概况没读到（旧版主进程或 preload）：重启一次工作台；生成和发送仍可用。'));
     }
+    function refreshLib() {
+      if (!api || typeof api.stickerStatus !== 'function') return;
+      Promise.resolve(api.stickerStatus()).then(function (r) {
+        if (!r || r.ok === false) return;
+        st = r;
+        renderLib();
+        renderSummary();
+      }).catch(function (e) { console.warn('[sticker-settings] 刷新图库失败', e); });
+    }
+    renderLib();
 
     // ---- 千问：Key / 模型 / 地址 / 分类 / 按需补图 ----
     var genSec = addSec('gen', '千问生图', 'Key 配一次全通道共用；不填也能只用现成图，AI 生图会自动退成挑图。');
@@ -127,12 +157,12 @@
     genSec.appendChild(row('千问 API Key', '只用于生成表情，和聊天 Key 分开；旧 Key 不回显。', keyWrap));
 
     var modelSel = mk('select', 'wxs-select');
-    var models = [['qwen-image', 'qwen-image（推荐，角色一致）'],
+    var models = [[DEF_MODEL, 'qwen-image（推荐，角色一致）'],
       ['qwen-image-3.0-pro', 'qwen-image-3.0-pro（更精细）'], ['qwen-image-3.0', 'qwen-image-3.0']];
     if (form.model && models.every(function (x) { return x[0] !== form.model; })) models.push([form.model, form.model + '（当前配置）']);
     models.forEach(function (x) { var o = mk('option', '', x[1]); o.value = x[0]; modelSel.appendChild(o); });
     modelSel.value = form.model;
-    modelSel.addEventListener('change', function () { form.model = String(modelSel.value || 'qwen-image'); footError = ''; refreshDirty(); });
+    modelSel.addEventListener('change', function () { form.model = String(modelSel.value || DEF_MODEL); footError = ''; refreshDirty(); });
     genSec.appendChild(row('生成模型', '换模型只影响之后生成的图，已入库的不变。', modelSel));
 
     var baseInput = mk('input', 'wxs-in');
@@ -142,7 +172,7 @@
     genSec.appendChild(row('接口地址', '你的 Key 走哪个端点就填哪个；填错时生成会直接报接口错，不会静默退回。', baseInput));
 
     var catInput = mk('input', 'wxs-in');
-    catInput.type = 'text'; catInput.value = form.category; catInput.placeholder = '工作台';
+    catInput.type = 'text'; catInput.value = form.category; catInput.placeholder = DEF_CAT;
     catInput.addEventListener('input', function () { form.category = String(catInput.value || '').trim(); footError = ''; refreshDirty(); });
     genSec.appendChild(row('默认分类', '生成图进这个分类；斜杠、冒号等非法字符会被去掉。', catInput));
 
@@ -196,6 +226,7 @@
         if (!r || r.ok === false) throw new Error((r && r.error) || '未知原因');
         setState('is-ok', (r.generated ? '已生成并入库：' : '已从图库挑好：')
           + (r.files || []).length + ' 张 → 分类「' + (r.category || form.category) + '」');
+        if (r.generated) refreshLib();
         if (!sendAfter) return null;
         state.textContent += '；正在排队发送…';
         return api.stickerSend({ category: r.category || form.category, chat: form.chat });
@@ -223,6 +254,7 @@
         .then(function (r) {
           if (!r || r.ok === false) throw new Error((r && r.error) || '未知原因');
           setState('is-ok', '已生成并入库：分类「' + (r.category || emo) + '」');
+          refreshLib();
           toast('已补一张：' + (r.category || emo));
         }).catch(function (e) {
           setState('is-bad', '生成失败：' + String((e && e.message) || e));

@@ -620,7 +620,8 @@
     var stickerInfo = (data.nativeFiles && data.nativeFiles.stickers) || {};
     featSec.appendChild(pathRow('贴纸素材',
       (Number(stickerInfo.count) || 0) + ' 个（' + (stickerInfo.dir || 'data\\stickers') + '）',
-      Number(stickerInfo.count) ? '这是微信内核里的缓存副本；真正的公共图库在外壳 data\\stickers，增删图只改那边，同步时自动补齐。' : '当前 0 个：把 PNG/JPG/GIF/WEBP 放进外壳 data\\stickers 或直接用千问生成，缺口不静默。'));
+      (Number(stickerInfo.count) ? '这是微信内核里的缓存副本；' : '当前 0 个；')
+      + '真正的公共图库在社交「设置 → 表情包」里管（外壳 data\\stickers + dsh-pet 池），增删图只改那边，同步时自动补齐。'));
 
 
     var diarySw = switchRow('日记生成', '每天按鲸鲸原生时间生成一篇；生成不等于会发到微信。', function () { return form.native.diary; }, function (v) { form.native.diary = !!v; });

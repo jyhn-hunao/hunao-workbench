@@ -47,8 +47,9 @@ function pick(label, situation) {
 /**
  * 随机挑 n 张图（QQ / 微信共用的「从图库挑几张」）。
  * category 指定时只从该分类挑；不指定则全库挑。
- * 返回完整条目 [{name, file, category}] —— 一定要带 category，
- * 通道发送时按同一分类让内核取图，避免「挑的和发的不是一张」。
+ * 返回完整条目 [{name, file, category}] —— 一定要带 category：
+ * 微信内核只能按分类发（不能指定文件），同分类多张时由内核自己挑一张，
+ * 所以 file 只对能收文件的通道（QQ 群）有约束力，微信只保证「同一分类」。
  */
 function pickRandom(count, category) {
   const n = Math.max(1, Math.min(8, Number(count) || 4));
@@ -64,7 +65,7 @@ function pickRandom(count, category) {
 /** 生图提示词：固定模板 + 情绪词，保证风格一致、不写字。 */
 function promptFor(label) {
   const mood = String(label || '').replace(/[\\/:*?"<>|\r\n]/g, '').slice(0, 12) || '开心';
-  return '生成一张微信聊天表情包：' + mood + '。Q版蓝发小女仆角色，夸张可爱的面部表情，纯白背景，正方形构图，线条干净，高对比度，不要文字、不要水印、不要边框。';
+  return '生成一张聊天表情包：' + mood + '。Q版蓝发小女仆角色，夸张可爱的面部表情，纯白背景，正方形构图，线条干净，高对比度，不要文字、不要水印、不要边框。';
 }
 
 /**

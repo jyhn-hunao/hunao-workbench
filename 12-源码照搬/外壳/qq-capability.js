@@ -230,23 +230,6 @@ function createService(options) {
     return petMemes.examples(16).map((name) => ({ name: name }));
   }
 
-  function normalizeStickerName(value) {
-    return String(value || '').replace(/[\s\[\]【】「」『』]/g, '').slice(0, 20);
-  }
-
-  // 表情包解析（旧 pickSticker 导出，对外 API）：走公共图库的四级匹配，两个根都覆盖。
-  function pickSticker(label) {
-    const want = normalizeStickerName(label);
-    if (!want) return null;
-    const hit = petMemes.resolve(want);
-    return hit ? hit.file : null;
-  }
-
-  function stickerFileFor(label) {
-    const file = pickSticker(label);
-    return file ? { ok: true, file: file, label: normalizeStickerName(label) } : null;
-  }
-
   // 表情包解析（2026-12-02 接 dsh-pet 图库）：名称全等 → 名称包含 → 描述包含 → 情境重叠。
   // 都没命中返回 null，调用方退回纯文字；不随机凑图。
   async function ensureSticker(label, situation) {
@@ -737,7 +720,6 @@ function createService(options) {
     settingsSave: settingsSave,
     categories: stickerCategories,
     transcribeMessage: transcribeMessage,
-    pickSticker: stickerFileFor,
     ensureSticker: ensureSticker,
     stickerGenerate: stickerGenerate,
     synthesizeVoice: synthesizeVoice,
