@@ -401,11 +401,11 @@ const MOOD_STANDARD_DELTA = {
 // 误判会自己散掉；标准写死在代码里，不让模型 / 面板自由发挥。
 const MOOD_SIGNALS = [
   { mood: '得意', delta: 6, re: /(厉害|牛啊|牛呀|太强了|好棒|真棒|多亏你|幸亏你|你真好|你最好了)/ },
-  { mood: '开心', delta: 6, re: /(哈哈|笑死|太好笑|好玩|有趣|开心|高兴|太好了|妙啊)/ },
+  { mood: '开心', delta: 3, re: /(哈哈|笑死|太好笑|好玩|有趣|开心|高兴|太好了|妙啊)/ },
   { mood: '委屈', delta: -6, re: /(滚开|滚蛋|闭嘴|烦死|别烦我|讨厌你|走开|不理你了|凶什么|至于吗|你变了)/ },
-  { mood: '烦躁', delta: -5, re: /(快点|赶紧|怎么还没|催你|急死|搞什么|又这样)/ },
+  { mood: '烦躁', delta: -4, re: /(快点|赶紧|怎么还没|催你|急死|搞什么|又这样)/ },
   { mood: '低落', delta: -4, re: /^(哦|嗯|行吧|随便|知道了|好吧|呵呵)[。.!！~～…]*$/ },
-  { mood: '疲惫', delta: -5, re: /(熬夜|通宵|好累|困死|撑不住|顶不住|累死)/ },
+  { mood: '疲惫', delta: -3, re: /(熬夜|通宵|好累|困死|撑不住|顶不住|累死)/ },
   { mood: '心虚', delta: -3, re: /(我错了|对不起|抱歉|不好意思|是我不好)/ }
 ]
 
@@ -1630,7 +1630,8 @@ function createStore(opts) {
   // 同一句 10 分钟内只记一次，重试 / 多段拼 prompt 不会把幅度叠起来。
   const inferSeen = new Map()
   function inferMoodFromText(text) {
-    const t = String(text || '').trim()
+    // 面板侧 userText 会把多条 user 消息用 \n 拼起来：只看最后一行，避免翻旧账把几天前的话当信号。
+    const t = String(text || '').trim().split(/\r?\n/).pop().trim()
     if (!t || t.length > 300) return null
     const now = nowFn()
     const fp = t.slice(0, 80)

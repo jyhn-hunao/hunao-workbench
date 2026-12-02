@@ -192,8 +192,9 @@ function normalizeMood(mood) {
   const m = mood || {};
   const label = str(m.label, '平静');
   const intensity = Math.max(0, Math.min(100, num(m.intensity, 0)));
-  // 低强度不放大情绪：不到 8 分就按平静，避免“情绪标签还在但人已经没事了”继续演戏。
-  return { label: MOOD_LABELS.indexOf(label) >= 0 && intensity >= 8 ? label : '平静', intensity };
+  // 低强度不放大情绪：不到 6 分就按平静，避免“情绪标签还在但人已经没事了”继续演戏。
+  // 6 与 social-state 的 curves.mood.visible 对齐：面板显示什么情绪，桌宠就演什么。
+  return { label: MOOD_LABELS.indexOf(label) >= 0 && intensity >= 6 ? label : '平静', intensity };
 }
 
 function poolOf(mood, phase) {
