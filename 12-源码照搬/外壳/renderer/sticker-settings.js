@@ -202,12 +202,13 @@
       (Number(sg.autoPending || 0) ? '；进行中 ' + Number(sg.autoPending) + ' 张' : '') +
       (sg.lastAuto && sg.lastAuto.ok === false ? '；上次失败：' + String(sg.lastAuto.error || '').slice(0, 60) : '') + '。'));
 
-    // ---- 发送出口：只有微信私聊，发送前二次确认 ----
-    var outSec = addSec('out', '微信发送出口', '手动试发用；QQ 群那条链路由 QQ 能力自己挑图，不经过这里。');
+    // ---- 发送出口：不指定通道，按 QQ → 微信挑第一条通的（2026-12-02）----
+    // 原先只有微信一条，微信没登录 / 内核没起时试发永远失败；QQ 是本机闸门直连协议端，通不通一次就知道。
+    var outSec = addSec('out', '发送出口', '手动试发用：先走 QQ 私聊（直连协议端），不通再走微信（要鲸鲸内核在线）；哪条通就发哪条。');
     var chatInput = mk('input', 'wxs-in');
     chatInput.type = 'text'; chatInput.value = form.chat; chatInput.placeholder = '私聊昵称（例：静音胡闹）';
     chatInput.addEventListener('input', function () { form.chat = String(chatInput.value || '').trim(); footError = ''; refreshDirty(); });
-    outSec.appendChild(row('发送目标', '私聊显示名；不会发到群聊。', chatInput));
+    outSec.appendChild(row('微信发送目标', '只有走微信时才用；QQ 私聊自动发给桥接配置里的 ownerUin。', chatInput));
 
     var emoInput = mk('input', 'wxs-key');
     emoInput.type = 'text'; emoInput.placeholder = '例：惊讶 / 无语 / 得意';
@@ -220,21 +221,20 @@
     outSec.appendChild(row('按情绪补一张', '手动补图库缺口；生成后自动入同名分类。', emoWrap));
 
     var state = mk('div', 'wxs-note', '');
-    function ready(needChat, needKey, needSend) {
-      if (!api || typeof api.stickerGenerate !== 'function' || (needSend && typeof api.stickerSend !== 'function')) {
+    function ready(needKey, needAny) {
+      if (!api || typeof api.stickerGenerate !== 'function' || (needAny && typeof api.stickerSendAny !== 'function')) {
         toast('表情包接口没接上：重启一次工作台', true); return false;
       }
       if (needKey && !form.apiKey && !form.apiKeyConfigured) {
         toast('生成表情包要先填千问 API Key；不想配也可以点「从图库挑一张并发送」', true); return false;
       }
-      if (needChat && !form.chat) { toast('先填目标私聊昵称', true); return false; }
       return true;
     }
     function setState(cls, text) { state.className = 'wxs-note' + (cls ? ' ' + cls : ''); state.textContent = text; }
     function run(sendAfter, mode) {
-      if (!ready(sendAfter, mode === 'generate', sendAfter)) return;
-      if (sendAfter && !window.confirm((mode === 'generate' ? '生成一套表情，并挑一张发到私聊' : '从图库挑一张，发到私聊')
-        + '「' + form.chat + '」？\n这会真的产生微信消息。')) return;
+      if (!ready(mode === 'generate', sendAfter)) return;
+      if (sendAfter && !window.confirm((mode === 'generate' ? '生成一套表情，并挑一张发出去' : '从图库挑一张发出去')
+        + '（先试 QQ 私聊，不通再走微信' + (form.chat ? '「' + form.chat + '」' : '') + '）？\n这会真的产生聊天消息。')) return;
       setState('', mode === 'generate' ? '正在画四张表情…（通常几十秒）' : '正在从图库挑图…');
       Promise.resolve(api.stickerGenerate({
         // 发送只要一张：微信按分类发一张，挑多了只会显示成「挑了 4 张、只发 1 张」。
@@ -247,14 +247,22 @@
         if (r.generated) refreshLib();
         if (!sendAfter) return null;
         state.textContent += '；正在排队发送…';
-        return api.stickerSend({ category: r.category || form.category, chat: form.chat });
+        return api.stickerSendAny({
+          file: (r.files || [])[0] || '',
+          category: r.category || form.category,
+          chat: form.chat
+        });
       }).then(function (s) {
         if (!s) return;
+        var who = s.channel === 'qq' ? 'QQ 私聊' : (s.channel === 'wechat' ? '微信「' + (s.chat || form.chat) + '」' : '');
         if (s.ok === true) {
-          setState('is-ok', '已发送到「' + s.chat + '」：' + (s.status || '已确认'));
-          toast('表情已发送到「' + s.chat + '」');
+          setState('is-ok', '已从' + who + '发出：' + ((s.detail && s.detail.status) || '已确认'));
+          toast('表情已从' + who + '发出');
         } else {
-          setState('is-bad', '发送未确认：' + ((s && (s.status || s.error)) || '未知原因'));
+          var why = (s.tried || []).map(function (t) {
+            return (t.channel === 'qq' ? 'QQ' : t.channel === 'wechat' ? '微信' : t.channel) + '：' + (t.status || t.error || '失败');
+          }).join('；');
+          setState('is-bad', '哪条都没发出去 —— ' + (why || (s && s.error) || '未知原因'));
           toast(state.textContent, true, 10000);
         }
       }).catch(function (e) {
@@ -265,7 +273,7 @@
     emoBtn.addEventListener('click', function () {
       var emo = String(emoInput.value || '').trim();
       if (!emo) { toast('先填一个情绪名，例：惊讶', true); return; }
-      if (!ready(false, true, false)) return;
+      if (!ready(true, false)) return;
       emoBtn.disabled = true; emoBtn.textContent = '生成中…';
       setState('', '正在按「' + emo + '」生成一张…');
       Promise.resolve(api.stickerGenerate({ emotion: emo, category: emo, model: form.model, apiKey: form.apiKey || '', baseUrl: form.baseUrl, count: 1 }))

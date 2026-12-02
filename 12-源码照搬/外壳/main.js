@@ -1094,7 +1094,7 @@ require('./ipc/social')({
   qqChatService: qqChatService, qqMediaService: qqMediaService, qqGroupService: qqGroupService,
   chatArchiveService: chatArchiveService, bridgeService: bridgeService, outGateService: outGateService
 });
-require('./ipc/wechat')({ ipcMain, wechatService, qqMediaService });
+require('./ipc/wechat')({ ipcMain, wechatService, qqMediaService, outGateService });
 // ---- 程序开发 · 需求记录（2026-11-30）----
 // 独立 SQLite（外壳\data\需求库.db），只做个人需求台账，不接工作台记忆 / 每轮注入。
 // 服务懒打开：启动与「启动冒烟」都不会建库文件，第一次读写才落盘。

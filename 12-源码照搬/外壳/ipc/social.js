@@ -22,6 +22,7 @@ module.exports = function register(ctx) {
   const outGateService = ctx.outGateService
   const app = ctx.app
   const socialStateSvc = require('../social-state')   // 关系 + 情绪数据面（原先在 main.js 顶层 require）
+  const stickerSvc = require('../sticker-service')    // 表情公共层（试发按 QQ → 微信挑通的，出口在 main.js 注入）
 
   // 关系与情绪：面板是唯一人工入口；所有写操作都落 外壳\data\，并同步镜像给 DSH 插件。
   // 出错返回 { ok:false, error }，不 throw；面板用顶栏 toast 报，不静默。
@@ -138,5 +139,10 @@ module.exports = function register(ctx) {
     try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { warnOnce('outbound', e); }
     try { shell.openPath(dir); } catch (e) { warnOnce('outbound', e); }
     return { ok: true, dir: dir };
+  });
+  // 表情试发（2026-12-02）：不指定通道，按 QQ → 微信挑第一条通的；
+  // 全不通时把每条的原因一起返回，界面能说清是哪条卡住。
+  ipcMain.handle('sticker:send-any', function (e, args) {
+    return stickerSvc.sendStickerAny(args || {});
   });
 };

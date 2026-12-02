@@ -121,6 +121,40 @@ function status(opts) {
   };
 }
 
+// ---------- 试发（2026-12-02）----------
+// 图库是公共层，但「发出去」总要落到某条通道。这里不写死通道：出口由装配层注入
+// （main.js 给 QQ / 微信两个 sender），按「通的先发」走。
+// 顺序固定 QQ → 微信：QQ 是本机闸门直连协议端，一次请求就知道通不通（几百毫秒）；
+// 微信要过鲸鲸内核的表情队列并等确认（最长 60 秒），放后面，避免微信没登录时干等。
+// 哪条通就发哪条，全不通就把每条的原因一起交回去。
+let senders = {}
+
+function setSenders(map) {
+  senders = map && typeof map === 'object' ? map : {}
+  return Object.keys(senders)
+}
+
+async function sendStickerAny(args) {
+  const a = args || {}
+  const file = String(a.file || '').trim()
+  const category = a.category ? safeCategory(a.category) : ''
+  if (!file && !category) return { ok: false, error: '没给图：文件路径和分类都是空的' }
+  const tried = []
+  for (const name of ['qq', 'wechat']) {
+    const fn = typeof senders[name] === 'function' ? senders[name] : null
+    if (!fn) { tried.push({ channel: name, ok: false, error: '这条出口没接上' }); continue }
+    try {
+      const r = await fn({ file: file, category: category, chat: String(a.chat || '').trim() })
+      const ok = !!(r && r.ok)
+      tried.push({ channel: name, ok: ok, status: String((r && (r.status || r.error)) || (ok ? 'sent' : 'failed')) })
+      if (ok) return { ok: true, channel: name, tried: tried, detail: r }
+    } catch (e) {
+      tried.push({ channel: name, ok: false, error: String((e && e.message) || e) })
+    }
+  }
+  return { ok: false, error: 'QQ 和微信都没发出去', tried: tried }
+}
+
 module.exports = {
   ROOT,
   DEFAULT_CATEGORY,
@@ -129,5 +163,7 @@ module.exports = {
   pick,
   pickRandom,
   generate,
-  status
+  status,
+  setSenders,
+  sendStickerAny
 };

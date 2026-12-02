@@ -142,6 +142,9 @@ contextBridge.exposeInMainWorld('app', {
     draftGet: (key) => ipcRenderer.invoke('req:draft-get', String(key || '')),
     draftState: () => ipcRenderer.invoke('req:draft-state'),
     draftClear: (key) => ipcRenderer.invoke('req:draft-clear', String(key || '')),
+    draftList: () => ipcRenderer.invoke('req:draft-list'),
+    draftPurge: (args) => ipcRenderer.invoke('req:draft-purge', args || {}),
+    draftPurgeOrphans: (keepFolders) => ipcRenderer.invoke('req:draft-purge-orphans', Array.isArray(keepFolders) ? keepFolders : []),
     // UI 参考图（可选）：选图 / 拖进来 / 粘贴截图；按需求编号复制进 外壳\data\需求附件\<编号> 后返回带缩略图的条目
     pickImages: (folder) => ipcRenderer.invoke('req:pick-images', String(folder || '')),
     attachImages: (paths, folder) => ipcRenderer.invoke('req:attach-images', Array.isArray(paths) ? paths : [], String(folder || '')),
@@ -217,9 +220,11 @@ contextBridge.exposeInMainWorld('app', {
     settingsSave: (args) => ipcRenderer.invoke('wechat:settings-save', args || {}),
     syncBreeze: () => ipcRenderer.invoke('wechat:sync-breeze'),
     visionTest: () => ipcRenderer.invoke('wechat:vision-test'),
-    stickerStatus: (opts) => ipcRenderer.invoke('wechat:sticker-status', opts || {}),
+    stickerStatus: () => ipcRenderer.invoke('wechat:sticker-status'),
     stickerGenerate: (args) => ipcRenderer.invoke('wechat:sticker-generate', args || {}),
     stickerSend: (args) => ipcRenderer.invoke('wechat:sticker-send', args || {}),
+  // 试发（2026-12-02）：不指定通道，QQ → 微信挑第一条通的，返回 channel / tried
+  stickerSendAny: (args) => ipcRenderer.invoke('sticker:send-any', args || {}),
     momentsRead: (args) => ipcRenderer.invoke('wechat:moments-read', args || {}),
     momentsAction: (args) => ipcRenderer.invoke('wechat:moments-action', args || {}),
     momentsResult: (id) => ipcRenderer.invoke('wechat:moments-result', { id: id || '' }),
