@@ -73,43 +73,56 @@ function descriptions() {
   return out;
 }
 
-/** 扫目录 + 描述表，返回 [{name, file, desc}]；名字一律归到正常中文。 */
-function list() {
-  const dir = memesDir();
+/** 工作台自己的图库根（生成的 / 导入的图，按分类子目录放）。 */
+function workbenchRoot() {
+  return path.join(process.env.DSH_SHELL_DATA || path.join(__dirname, 'data'), 'stickers');
+}
+
+/** 扫一个平铺图片目录；reverse 把「乱码名」映射回正常名。 */
+function scanFlat(dir, descs, source, out, seen, stamp, reverse) {
   let stat = null;
-  try { stat = fs.statSync(dir); } catch (e) { return []; /* 可静默：图库目录不存在 = 没配图库，调用方本来就要退回纯文字 */ }
-  const key = dir + '|' + stat.mtimeMs;
-  if (cache.key === key && Date.now() - cache.at < TTL_MS) return cache.entries;
-
-  const descs = descriptions();
-  // 乱码名 → 正常名 的反查表，避免每张图都遍历描述表。
-  const reverse = new Map();
-  for (const name of Object.keys(descs)) reverse.set(garbledName(name), name);
-
+  try { stat = fs.statSync(dir); } catch (e) { return; /* 可静默：单个目录不存在就跳过，图库按其它根继续 */ }
+  stamp.push(dir + '|' + stat.mtimeMs);
   let files = [];
-  try { files = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return []; /* 可静默：目录刚好被删/无权限，按空图库处理；status 会显示 0 张 */ }
-  const out = [];
+  try { files = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; /* 可静默：单目录读失败按空处理，status 会显示少图 */ }
   for (const ent of files) {
     if (!ent || !ent.isFile() || !IMAGE_RE.test(ent.name)) continue;
     const base = ent.name.replace(IMAGE_RE, '');
-    const name = reverse.get(base) || base;
+    const name = (reverse && reverse.get(base)) || base;
+    if (seen.has(name)) continue;
+    seen.add(name);
     out.push({
       name: name,
       file: path.join(dir, ent.name),
-      desc: descs[name] || ''
+      desc: descs[name] || '',
+      source: source
     });
   }
-  out.sort((a, b) => a.name.localeCompare(b.name, 'zh'));
-  // 上游包里有同一张图存在两份（正常名 + 乱码名）的情况，归到同名后去重，避免提示词里出现重名。
+}
+
+/** 扫目录 + 描述表，返回 [{name, file, desc, source}]。
+ *  两个根：工作台自己 data\stickers\<分类>（生成的图，优先）+ dsh-pet assets\memes（内置池）。 */
+function list() {
+  if (cache.at && Date.now() - cache.at < TTL_MS) return cache.entries;
+  const out = [];
   const seen = new Set();
-  const unique = [];
-  for (const item of out) {
-    if (seen.has(item.name)) continue;
-    seen.add(item.name);
-    unique.push(item);
-  }
-  cache = { at: Date.now(), key: key, entries: unique };
-  return unique;
+  const stamp = [];
+
+  // 1. 工作台图库：分类子目录，用户自己生成/导入的优先占名。
+  const root = workbenchRoot();
+  let cats = [];
+  try { cats = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e && e.isDirectory()).map((e) => path.join(root, e.name)); } catch (e) { cats = []; /* 可静默：没生成过图就没有这个目录，正常状态 */ }
+  for (const dir of cats) scanFlat(dir, {}, 'workbench', out, seen, stamp, null);
+
+  // 2. dsh-pet 池：描述表 + 乱码名反查。
+  const descs = descriptions();
+  const reverse = new Map();
+  for (const name of Object.keys(descs)) reverse.set(garbledName(name), name);
+  scanFlat(memesDir(), descs, 'dsh-pet', out, seen, stamp, reverse);
+
+  out.sort((a, b) => a.name.localeCompare(b.name, 'zh'));
+  cache = { at: Date.now(), key: stamp.join('|'), entries: out };
+  return out;
 }
 
 /** 名称归一：去括号、空白、标点，便于「死掉了！」命中「死掉了」。 */
@@ -171,19 +184,36 @@ function examples(limit) {
   return picked.map((e) => e.name);
 }
 
-/** 分类摘要，给 qq-capability 的 status / 图库分类用。 */
+/** 分类摘要，给 qq-capability 的 status / 图库分类用（两个根各算一类）。 */
 function summary() {
   const entries = list();
+  const root = workbenchRoot();
+  const cats = [];
+  let made = 0;
+  try {
+    for (const ent of fs.readdirSync(root, { withFileTypes: true })) {
+      if (!ent || !ent.isDirectory()) continue;
+      const dir = path.join(root, ent.name);
+      let n = 0;
+      try { n = fs.readdirSync(dir).filter((f) => IMAGE_RE.test(f)).length; } catch (e) { n = 0; /* 可静默：单个分类读失败按 0 张算 */ }
+      if (n) { cats.push({ name: ent.name, count: n }); made += n; }
+    }
+  } catch (e) { /* 可静默：还没生成过图就没有这个目录，正常状态 */ }
+  const petCount = entries.filter((e) => e.source === 'dsh-pet').length;
+  if (petCount) cats.push({ name: 'dsh-pet', count: petCount });
   return {
-    dir: memesDir(),
+    dir: made ? root : memesDir(),
+    root: root,
+    petDir: memesDir(),
     total: entries.length,
-    categories: entries.length ? [{ name: 'dsh-pet', count: entries.length }] : []
+    categories: cats
   };
 }
 
 module.exports = {
   petRoot,
   memesDir,
+  workbenchRoot,
   list,
   resolve,
   examples,

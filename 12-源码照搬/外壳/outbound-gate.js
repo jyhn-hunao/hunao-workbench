@@ -1248,7 +1248,7 @@ function createService(opts) {
 
   // QQ 群媒体发送（2026-11-19）：语音、表情包和正文走同一条闸门。
   // 只允许工作台自己掌握的媒体：语音必须在 QQ能力\voice 下；图片必须是图库里的真实图片文件。
-  // 图库 2026-12-02 起 = dsh-pet 的 assets/memes（旧 pet3d 图库已随个性化形象移除）。
+  // 图库 2026-12-02 起 = 表情包公共层两个根：外壳 data\stickers（生成的 / 导入的）+ dsh-pet assets\memes。
   // 这是防止模型/调用方把任意本机文件当附件发出去，不是「媒体免检」。
   function mediaAllowed(file, kind) {
     const p = String(file || '').trim();
@@ -1258,7 +1258,11 @@ function createService(opts) {
     try { full = fs.realpathSync(p); } catch (e) { return ''; }
     const roots = [];
     if (kind === 'voice') roots.push(path.join(DATA_DIR, 'QQ能力', 'voice'));
-    if (kind === 'image') roots.push(petMemes.memesDir());
+    // 图片：表情包公共图库（data\stickers 生成的 + dsh-pet 池），两个根都放行。
+    if (kind === 'image') {
+      roots.push(path.join(DATA_DIR, 'stickers'));
+      roots.push(petMemes.memesDir());
+    }
     for (const root of roots) {
       let real = '';
       try { real = fs.realpathSync(root); } catch (e) { continue; }

@@ -1,0 +1,117 @@
+'use strict';
+// sticker-service.js（2026-12-02）—— 表情包公共层：图库 + 选图 + 生图
+//
+// 定位：表情包是「所有通道通用」的能力，不绑定某一个通道。谁要用谁调这一层：
+//   · 图库两个根（工作台自己生成/导入的优先，dsh-pet 内置池兜底）；
+//   · 生图统一走千问（qwen-image.js），落进 data\stickers\<分类>，生成完自动进图库；
+//   · 通道只负责把选中的文件发出去（QQ 走闸门、微信走内核表情队列、飞书明确不支持）。
+//
+// 目录：
+//   data\stickers\<分类>\*.png   可写：生成 / 导入的图
+//   桌宠\dsh-pet\assets\memes    只读：内置 27 张（带适用场景描述）
+
+const fs = require('fs');
+const path = require('path');
+const petMemes = require('./pet-memes');
+const qwenImage = require('./qwen-image');
+
+const DATA_DIR = process.env.DSH_SHELL_DATA || path.join(__dirname, 'data');
+const ROOT = path.join(DATA_DIR, 'stickers');
+const DEFAULT_CATEGORY = '工作台';
+
+/** 分类名只当目录名用：去路径分隔符与控制字符，空则回默认。 */
+function safeCategory(value) {
+  const s = String(value || '').replace(/[\\/:*?"<>|\r\n\x00-\x1f]/g, '').trim().slice(0, 20);
+  return s || DEFAULT_CATEGORY;
+}
+
+function categoryDir(category) {
+  return path.join(ROOT, safeCategory(category));
+}
+
+function ensureDir(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/** 图库全量（两个根合并，工作台自己的图优先占名）。 */
+function list() {
+  return petMemes.list();
+}
+
+/** 选图：名称全等 → 名称包含 → 描述包含 → 情境重叠；都没中返回 null。 */
+function pick(label, situation) {
+  return petMemes.resolve(label, situation);
+}
+
+/** 生图提示词：固定模板 + 情绪词，保证风格一致、不写字。 */
+function promptFor(label) {
+  const mood = String(label || '').replace(/[\\/:*?"<>|\r\n]/g, '').slice(0, 12) || '开心';
+  return '生成一张微信聊天表情包：' + mood + '。Q版蓝发小女仆角色，夸张可爱的面部表情，纯白背景，正方形构图，线条干净，高对比度，不要文字、不要水印、不要边框。';
+}
+
+/**
+ * 按情绪生成一套表情包，落进 data\stickers\<分类>。
+ * @param {object} opts label / prompt / count / apiKey / baseUrl / model / category
+ * @returns {Promise<{ok:true, category:string, files:string[]} | {ok:false, error:string, files?:string[]}>}
+ */
+async function generate(opts) {
+  const o = opts || {};
+  const category = safeCategory(o.category);
+  const dir = ensureDir(categoryDir(category));
+  const label = String(o.label || '').trim();
+  const prompt = String(o.prompt || '').trim() || promptFor(label);
+  const r = await qwenImage.generateStickers({
+    apiKey: o.apiKey,
+    baseUrl: o.baseUrl,
+    model: o.model,
+    prompt: prompt,
+    n: o.count || 4,
+    dir: dir,
+    prefix: label || category
+  });
+  if (!r.ok) return { ok: false, error: r.error, files: r.files || [] };
+  return { ok: true, category: category, files: r.files };
+}
+
+/** 复制一张图进某个分类（通道要求「目录里必须有一份」时用，比如微信内核）。 */
+function importFile(file, category, name) {
+  const src = String(file || '');
+  if (!src || !fs.existsSync(src)) return { ok: false, error: '源文件不存在' };
+  const dir = ensureDir(categoryDir(category));
+  const base = String(name || path.basename(src, path.extname(src)))
+    .replace(/[\\/:*?"<>|\r\n]/g, '')
+    .slice(0, 40) || 'sticker';
+  const dst = path.join(dir, base + path.extname(src));
+  try {
+    fs.copyFileSync(src, dst);
+  } catch (e) {
+    return { ok: false, error: '复制失败：' + String((e && e.message) || e) };
+  }
+  return { ok: true, file: dst, category: safeCategory(category) };
+}
+
+/** 图库概览：给界面和工具看（总数 / 分类 / 示例）。 */
+function status() {
+  const entries = list();
+  return {
+    root: ROOT,
+    dirs: [ROOT, petMemes.memesDir()],
+    total: entries.length,
+    categories: petMemes.summary().categories,
+    examples: entries.slice(0, 30).map((e) => ({ name: e.name, desc: e.desc, source: e.source }))
+  };
+}
+
+module.exports = {
+  ROOT,
+  DEFAULT_CATEGORY,
+  safeCategory,
+  categoryDir,
+  list,
+  pick,
+  generate,
+  importFile,
+  status,
+  promptFor
+};
