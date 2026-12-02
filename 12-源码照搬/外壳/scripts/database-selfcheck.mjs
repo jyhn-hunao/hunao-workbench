@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 
 // database.js 是外壳的 CJS 模块；ESM 侧统一走 createRequire（不依赖 cjs-module-lexer 的命名导出推断）
 const require = createRequire(import.meta.url);
-const { createDatabase } = require('../database.js');
+const { createDatabase, recoverDir } = require('../database.js');
 
 let pass = 0, fail = 0;
 const ok = (s) => { pass++; console.log('  ✓ ' + s); };
@@ -33,6 +33,14 @@ function memFsx(opts) {
     fx.rename = (a, b) => { if (!files.has(a)) throw new Error('rename 源不存在：' + a); files.set(b, files.get(a)); files.delete(a); log.push('rename:' + a + '->' + b); };
     fx.unlink = (p) => { files.delete(p); log.push('unlink:' + p); };
   }
+  // readDir：只列一层（恢复逻辑不递归）
+  fx.readDir = (dir) => {
+    const pre = String(dir).replace(/[\\/]+$/, '') + '/';
+    return [...files.keys()]
+      .filter((k) => k.indexOf(pre) === 0)
+      .map((k) => k.slice(pre.length))
+      .filter((n) => n && n.indexOf('/') < 0);
+  };
   return fx;
 }
 
@@ -99,6 +107,31 @@ const db3 = createDatabase({ fsx: fx3, onWarn: (m) => { warned = m; } });
 fx3.files.set('/s.json', scene0);
 const w3 = db3.write('/s.json', goodText, { allowFields: ['pinTarget', 'repo'] });
 is(w3.ok && !w3.atomic && /非原子写/.test(warned), '没有 rename 时退化为直写并明确告警（不静默）', '退化时没有告警');
+
+// 5) 崩溃恢复（2026-12-02 · P2-1）：write 在 unlink 之后、rename 之前崩掉会留下 .tmp-write
+//    且目标没了。恢复要按「谁更新」判：tmp 比 bak 新；目标在就别动 bak（那是唯一历史）。
+console.log('\n[5] 崩溃恢复：.tmp-write 优先、.bak 兜底、目标在就不碰');
+
+const fr = memFsx({ atomic: true });
+fr.files.set('/d/a.json.tmp-write', 'NEW');            // 目标不在：崩在 unlink 之后
+fr.files.set('/d/b.json', 'CUR');
+fr.files.set('/d/b.json.tmp-write', 'NEW-B');          // 目标在：写已落地，tmp 是垃圾
+fr.files.set('/d/c.json.bak', 'OLD-C');                // 目标不在，只剩 bak
+fr.files.set('/d/e.json', 'CUR-E');
+fr.files.set('/d/e.json.bak', 'OLD-E');                // 目标在：bak 不碰
+
+const rc = recoverDir(fr, '/d', () => { });
+is(fr.files.get('/d/a.json') === 'NEW' && !fr.files.has('/d/a.json.tmp-write'), '目标不在 → 用 .tmp-write 恢复（tmp 是完整新内容）', 'tmp 没恢复成目标');
+is(fr.files.get('/d/b.json') === 'CUR' && !fr.files.has('/d/b.json.tmp-write'), '目标在 → 删 .tmp-write，不覆盖已落地内容', '目标被 tmp 覆盖了或 tmp 没删');
+is(fr.files.get('/d/c.json') === 'OLD-C' && fr.files.has('/d/c.json.bak'), '.bak 兜底恢复且备份本身留着', 'bak 没兜底或把 bak 删了');
+is(fr.files.get('/d/e.json') === 'CUR-E' && fr.files.get('/d/e.json.bak') === 'OLD-E', '目标在 → .bak 一个字节不动', '目标在时 bak 被改了');
+is(rc.restored.length === 2 && rc.dropped.length === 1 && rc.failed.length === 0, '计数对：恢复 2 · 丢弃 1 · 失败 0', '恢复计数不对：' + JSON.stringify(rc));
+
+const fe = memFsx({ atomic: true });
+fe.rename = () => { throw new Error('磁盘只读'); };
+fe.files.set('/d/x.json.tmp-write', 'NEW');
+const rc2 = recoverDir(fe, '/d', () => { });
+is(rc2.failed.length === 1 && fe.files.has('/d/x.json.tmp-write'), '恢复失败不丢数据：tmp 留着并记 failed', '失败时把 tmp 弄丢了');
 
 console.log('\n结果：' + pass + ' 通过，' + fail + ' 失败');
 process.exit(fail ? 1 : 0);

@@ -206,4 +206,81 @@ function createDatabase(opts) {
   return { readJson: readJson, check: check, write: write, writeChecked: write };
 }
 
-module.exports = { createDatabase: createDatabase, stable: stable, stripFields: stripFields, stripPaths: stripPaths };
+// 4) 崩溃恢复（2026-12-02 · P2-1 扩展）：处理 write() 可能留下的两种残骸。
+//    write() 的顺序是「写 .tmp-write → unlink 目标 → rename」。unlink 之后、rename 之前崩掉，目标就没了。
+//      · 目标不在 + .tmp-write 在 → tmp 是写完的新内容（writeText 成功才会往下走），rename 恢复它
+//      · 目标在   + .tmp-write 在 → 写已经落地，tmp 是垃圾，删掉
+//      · 目标不在 + 只有 .bak     → 用 bak 复制回去（不恢复就是数据没了），bak 自己留着
+//      · 目标在   + .bak 在       → 不碰：bak 是唯一历史
+//    只扫一层、不递归：这些文件都平铺在 storages / data / scenarios 里。
+//    用 fsx 而不是 require('fs')：本文件零依赖，自检能用内存 fs 跑。
+function recoverDir(fsx, dir, onLog) {
+  const out = { restored: [], dropped: [], failed: [] };
+  const log = typeof onLog === 'function' ? onLog : function () { };
+  const names = (fsx && typeof fsx.readDir === 'function' ? fsx.readDir(dir) : null);
+  if (!names || !names.length) return out;
+  const join = function (d, n) { return String(d).replace(/[\\/]+$/, '') + '/' + n; };
+
+  // 1. .tmp-write 先处理：它比 .bak 新
+  const TMP = '.tmp-write';
+  for (const name of names) {
+    const s = String(name || '');
+    if (s.length <= TMP.length || s.indexOf(TMP) !== s.length - TMP.length) continue;
+    const tmp = join(dir, s);
+    const base = s.slice(0, s.length - TMP.length);
+    const target = join(dir, base);
+    try {
+      if (fsx.exists(target)) {
+        fsx.unlink(tmp);
+        out.dropped.push(s);
+      } else {
+        fsx.rename(tmp, target);
+        out.restored.push(s + ' → ' + base);
+        log('[db] 从 .tmp-write 恢复：' + target);
+      }
+    } catch (e) {
+      out.failed.push(s + '：' + ((e && e.message) || e));
+    }
+  }
+
+  // 2. .bak：只补「目标整个不见了」的那种
+  const BAK = '.bak';
+  for (const name of names) {
+    const s = String(name || '');
+    if (s.length <= BAK.length || s.indexOf(BAK) !== s.length - BAK.length) continue;
+    const bak = join(dir, s);
+    const base = s.slice(0, s.length - BAK.length);
+    const target = join(dir, base);
+    try {
+      if (fsx.exists(target)) continue;
+      const old = fsx.readText(bak);
+      if (old == null) { out.failed.push(s + '：读不出内容'); continue; }
+      fsx.writeText(target, old);
+      out.restored.push(s + ' → ' + base);
+      log('[db] 从 .bak 兜底恢复：' + target);
+    } catch (e) {
+      out.failed.push(s + '：' + ((e && e.message) || e));
+    }
+  }
+  return out;
+}
+
+// 5) 启动期入口：对一组目录逐个跑 recoverDir。
+//    一个目录出错不连累别的（每个单独 catch，交给 onWarn 记一次），返回每目录的结果。
+function recoverDirs(fsx, dirs, onLog, onWarn) {
+  const warn = typeof onWarn === 'function' ? onWarn : function () { };
+  return (Array.isArray(dirs) ? dirs : []).map(function (dir) {
+    try {
+      const rc = recoverDir(fsx, dir, onLog);
+      if (rc.restored.length) onLog && onLog('[db] 崩溃恢复（' + dir + '）：' + rc.restored.join(' · '));
+      if (rc.dropped.length) onLog && onLog('[db] 清掉已完成写入的 .tmp-write：' + rc.dropped.length + ' 个');
+      if (rc.failed.length) warn('db', new Error('崩溃恢复失败：' + rc.failed.join(' · ')));
+      return rc;
+    } catch (e) {
+      warn('db', e);
+      return null;
+    }
+  });
+}
+
+module.exports = { createDatabase: createDatabase, stable: stable, stripFields: stripFields, stripPaths: stripPaths, recoverDir: recoverDir, recoverDirs: recoverDirs };

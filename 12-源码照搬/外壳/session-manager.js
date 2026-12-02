@@ -7,7 +7,7 @@
 // 引擎没有「删会话」的 RPC（dsh-api-session-controller 只有 list / create / rename / fork / prompt…），
 //   所以永久删除只能动磁盘。一条会话散落在 4 处：
 //   ① 正文        <DSH_HOME>\sessions\<cwd 转的目录名>\<sessionId>\session.vN.jsonl[.zstd]
-//   ② 投影缓存    <DSH_HOME>\storages\session_projcache\sessions\<sessionId>.json     ← 壳的 sessAll() 第一真源
+//   ② 投影缓存    <DSH_HOME>\storages\session_projcache\sessions\<sessionId>.json     ← 壳读会话状态的来源（引擎写，壳只读不缓存）
 //   ③ 总表        <DSH_HOME>\storages\session_projcache.json → tables.sessions[<sessionId>]
 //   ④ 工作区      <DSH_HOME>\storages\workspace.json → global.archivedSessionIds / pinnedSessionIds / tables.workspaces[*].sessionIds
 //   ②③④ 都是 json：走 db.write（allowFields 自证 + .bak + 原子写）；① 是引擎自己的缓存目录，直接 rm。
@@ -119,7 +119,16 @@ function createService(ctx) {
     const mainRec = all.get(main.id) || null;
     const cwd = (mainRec && mainRec.cwd) || main.cwd;
     if (!cwd) return false;
-    const norm = (p) => String(p || '').replace(/[\\/]+/g, '/').replace(/\/$/, '').toLowerCase();
+    // 2026-12-02：先 resolve 再比。只做字符替换能对上 `D:\a\b\` 与 `d:/a/b`，
+    //   但对不上 `D:\a\.\b` 与 `D:\a\b` —— 归属判错就是「该删的删不掉 / 不该删的删了」。
+    //   符号链接不解析（引擎侧 cwd 是同一个字符串，真要分叉得先有实例）。
+    const norm = (p) => {
+      const s = String(p || '').trim();
+      if (!s) return '';
+      let abs = s;
+      try { abs = path.resolve(s); } catch (e) { /* 可静默：路径非法就按原串比，下一行直接返回，记日志也没人处理 */ }
+      return abs.replace(/[\\/]+/g, '/').replace(/\/$/, '').toLowerCase();
+    };
     return norm(hit.cwd) === norm(cwd);
   }
 

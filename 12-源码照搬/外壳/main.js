@@ -269,6 +269,7 @@ function warnOnce(tag, e) {
   WARN_IN = false;
 }
 rotateLog();
+require('./boot-recover')({ fsx: FSX, dshHome: DSH_HOME, shellDir: __dirname, scenariosDir: SCENARIOS_DIR, log: log, warnOnce: warnOnce });   // P2-1：先收拾 .tmp-write / .bak，再让任何人读数据
 
 // ---- 缓存体积巡检（只提示不删，7 天一次）→ cache-hint.js（2026-12-01 搬出 46 行）----
 const cacheHint = require('./cache-hint')({ fs, path, log, warnOnce, broadcast, SHELL_DATA_DIR, readJsonSafe, writeJsonSafe,
@@ -366,10 +367,8 @@ const engineLife = require('./engine-lifecycle')({
   runInstall: function (src, force) { return installEngineThenStart(src, force); },
   setDownloading: function (v) { setEngineDownloading(v); }
 });
-// 2026-12-02（审查包 P1-1）：engineIsForeign 不在这里解构 —— 它是启动后才翻 true 的活状态，
-//   按值解构拿到的是加载那一刻的 false（外部引擎复用永远走不到 /chat）。统一走下面的现取函数。
 const { sendBoot, startServer, killServer, resolveNodeExe, serverSpawnEnv, getLastBoot } = engineLife;
-const isEngineForeign = function () { return engineLife.engineIsForeign; };
+const isEngineForeign = function () { return engineLife.engineIsForeign; };   // P1-1：活状态，不能按值解构（原因见 engine-lifecycle.js 的 getter 注释）
 
 // ---- 场景标签顺序（读 / 写 / 应用）→ scene-tabs.js（2026-12-01 搬出 35 行）----
 const { readSceneTabOrder, saveSceneTabOrder, applySceneTabOrder } = require('./scene-tabs')({ fs, path, log, warnOnce, SCENE_ORDER_FILE });
