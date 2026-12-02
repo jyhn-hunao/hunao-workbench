@@ -354,21 +354,24 @@ function cmdSelfCheck() {
     return ok
   })
 
-  // 10. 情绪 38 → 90 分钟 ≈ 19 → 再 90 分钟 <10 回平静
+  // 10. 情绪 38 → 90 分钟 ≈ 19（可见）→ 再 90 分钟 9.5（仍可见）→ 再 90 分钟 4.75 回平静
+  //     可见线 2026-12-02 由 15 降到 6，两个半衰期后 9.5 仍在线上，回平静要三个半衰期。
   T('情绪半衰期 90 分钟', () => {
     st.setMood({ label: '烦躁', intensity: 38, cause: '被连着催' })
-    const a = st.effectiveMood(st.readMood(), st.readRelations().config, clock)
-    clock += 90 * 60000
-    const b = st.effectiveMood(st.readMood(), st.readRelations().config, clock)
-    clock += 90 * 60000
-    const c = st.effectiveMood(st.readMood(), st.readRelations().config, clock)
-    return a.intensity === 38 && Math.abs(b.intensity - 19) < 0.2 && c.intensity < 10 && c.visible === false
+    let t = clock
+    const a = st.effectiveMood(st.readMood(), st.readRelations().config, t)
+    t += 90 * 60000
+    const b = st.effectiveMood(st.readMood(), st.readRelations().config, t)
+    t += 90 * 60000
+    const c = st.effectiveMood(st.readMood(), st.readRelations().config, t)
+    t += 90 * 60000
+    const d = st.effectiveMood(st.readMood(), st.readRelations().config, t)
+    return a.intensity === 38 && Math.abs(b.intensity - 19) < 0.2 && c.visible === true && d.intensity < 5 && d.visible === false
   })
 
-  // 11. 情绪强度 8 → 卡里不出现情绪行
-  // 11. 心情行常驻（2026-11-27 改）：平静也说清「现在是平静」，但低于阈值不报标签与强度。
+  // 11. 情绪强度 4（低于可见线 6）→ 卡里不出现标签与强度
   T('情绪低于阈值不报标签强度', () => {
-    st.setMood({ label: '低落', intensity: 8 })
+    st.setMood({ label: '低落', intensity: 4 })
     const txt = st.relationFragment({ channel: 'qq', chatType: 'group', chatId: '100' })
     return txt.indexOf('心情：') >= 0 && txt.indexOf('低落（') < 0 && txt.indexOf('/100') < 0
   })
