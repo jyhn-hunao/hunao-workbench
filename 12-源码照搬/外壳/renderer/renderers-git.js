@@ -73,6 +73,8 @@ renderers.git = function (body, meta) {
   var cfgAll = { v: 1, repos: {} };
   var cfg = { lists: [], active: 'all', exclude: [], drafts: { all: '', default: '' } };
   var cfgLoaded = false;
+  var cfgRepoKey = '';                // 当前 cfg 读自哪个仓库（读成功才写这个键）：空 = 还没读回来，禁止回写
+  var repoEpoch = 0;                  // 仓库代次：切项目后，上一仓库还在飞的读取 / 保存结果一律作废
   var popMode = '', popBtn = null, scopeBtn = null;
   var cfgTimer = 0, cfgSaving = false, cfgAgain = false;
   var draftTimer = 0;
@@ -165,6 +167,21 @@ renderers.git = function (body, meta) {
     return (a && a.listsGet && a.listsSet) ? a : null;
   }
   function cleanName(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, 24); }
+  // 仓库路径当分桶键用：大小写 / 正反斜杠 / 末尾斜杠都认成同一个仓库。
+  //   2026-12-02 宿主：「切换项目后所有变更单都一样」——切仓库只改了 repo 变量，没重读该仓库那一桶配置；
+  //   顺带把路径写法统一，别让 D:\x 与 d:/x/ 各存一份变更单。
+  function repoKey(p) {
+    return String(p == null ? '' : p).replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+  }
+  // 在 cfgAll.repos 里找当前仓库的桶：JSON 里存的键可能是旧写法（大小写 / 斜杠不同），按归一后相等认
+  function cfgBoxFor(key) {
+    var k = repoKey(key);
+    if (!k) return null;
+    var repos = (cfgAll && cfgAll.repos && typeof cfgAll.repos === 'object' && !Array.isArray(cfgAll.repos)) ? cfgAll.repos : {};
+    var keys = Object.keys(repos);
+    for (var i = 0; i < keys.length; i++) if (repoKey(keys[i]) === k) return repos[keys[i]];
+    return null;
+  }
   function uid() { return 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function findIn(lists, id) {
     for (var i = 0; i < (lists || []).length; i++) if (lists[i].id === id) return lists[i];
@@ -321,15 +338,22 @@ renderers.git = function (body, meta) {
     return out;
   }
   async function loadCfg() {
+    var ep = repoEpoch;
     cfgLoaded = true;
+    cfgRepoKey = '';
     var a = cfgApi();
     cfg = { lists: [], active: 'all', exclude: [], drafts: { all: '', default: '' } };
-    if (!a) { draftMsg = ''; return; }    // 旧预加载：配置只在内存里，功能照用，重启即失
+    draftMsg = '';
+    if (!a) return;    // 旧预加载：配置只在内存里，功能照用，重启即失
     var r = null;
     try { r = await a.listsGet(); } catch (e) { wbWarn(e); }
-    if (r && r.ok && r.data && typeof r.data === 'object') cfgAll = r.data;
+    // 读配置的这几百毫秒里用户切了项目：这份结果属于旧仓库，直接丢，别拿它画新仓库
+    if (dead || ep !== repoEpoch) return;
+    if (!r || !r.ok) return;      // 没读回来：保持空配置但**不回写**，别拿空表把盘上的变更单盖掉
+    if (r.data && typeof r.data === 'object') cfgAll = r.data;
     if (!cfgAll.repos || typeof cfgAll.repos !== 'object' || Array.isArray(cfgAll.repos)) cfgAll.repos = {};
-    cfg = sanitizeCfg(cfgAll.repos[repo]);
+    cfg = sanitizeCfg(cfgBoxFor(repo));    // 只取当前仓库那一桶（切项目后必须重取，不能沿用上一仓库的）
+    cfgRepoKey = repoKey(repo);
     draftMsg = draftOf(cfg.active);
     if (data && data.ok) { pruneLists(data.changes); renderChanges(); }
   }
@@ -341,14 +365,20 @@ renderers.git = function (body, meta) {
     cfgTimer = 0;
     var a = cfgApi();
     if (!a) return;
+    // 配置还没读回来 / 读回来的是别的仓库 ⇒ 不回写：否则会用空表把盘上那一仓库的变更单盖掉
+    if (cfgRepoKey !== repoKey(repo)) return;
+    var ep = repoEpoch, key = repo;      // 先摁住「这份配置属于哪个仓库」：await 期间可能已经切了项目
     var one = { lists: cfg.lists, active: cfg.active, exclude: cfg.exclude, drafts: cfg.drafts };
     if (cfgSaving) { cfgAgain = true; return; }
     cfgSaving = true;
     var r = null;
-    try { r = await a.listsSet(repo, one); } catch (e) { r = { ok: false, err: String((e && e.message) || e) }; }
+    try { r = await a.listsSet(key, one); } catch (e) { r = { ok: false, err: String((e && e.message) || e) }; }
     cfgSaving = false;
     if (!r || !r.ok) { tip('✗ 变更单没存上：' + ((r && r.err) || '未知错误'), true); return; }
-    if (cfgAgain) { cfgAgain = false; flushCfg(); }
+    if (cfgAgain) {
+      cfgAgain = false;
+      if (ep === repoEpoch) flushCfg();   // 已经切了项目：这次迟到的补写属于旧仓库，丢掉（新仓库会自己重读）
+    }
   }
   // git 的 porcelain 状态码是两位（X = 暂存区，Y = 工作区），未跟踪是 "??"、忽略是 "!!"；
   // 面板一行只放得下一个字母，先归一，否则 14px 的窄格里会挤成 "??"（宿主：前面的问号是什么）。
@@ -1750,9 +1780,10 @@ renderers.git = function (body, meta) {
     var cur = (data && (data.current || data.branch)) || '';
     if (!viewRev || viewRev === cur) { logData = null; if (tab === 'log') renderLog(); return; }
     if (!a.log) { msg('这次启动的界面还没有按分支查历史的能力 ⇒ 重启一次工作台'); return; }
+    var ep = repoEpoch;
     var r = null;
     try { r = await a.log(repo, viewRev); } catch (e) { r = { ok: false, err: String((e && e.message) || e) }; }
-    if (dead) return;
+    if (dead || ep !== repoEpoch) return;
     logData = r && r.ok ? { ok: true, commits: r.commits || [] } : { ok: false, err: (r && r.err) || '读不到该分支历史', commits: [] };
     if (tab === 'log') renderLog();
   }
@@ -2520,9 +2551,10 @@ renderers.git = function (body, meta) {
   async function pullPanel() {
     var a = api();
     if (!a || !a.panel) return true;
+    var ep = repoEpoch;
     var r = null;
     try { r = await a.panel(repo); } catch (e) { wbWarn(e); return false; }
-    if (dead) return true;
+    if (dead || ep !== repoEpoch) return 'skip';   // 读到一半切了仓库：这一拍作废，别把旧仓库的改动画上去
     // 读的这 200~300ms 里用户可能已经开始提交、或者点进提交框/分支下拉 ⇒ 这一拍作废（不重画），
     // 但**不能消费指纹**：返回 'skip' 让 liveTick 下一拍再试；以前返回 true 会把指纹吃掉，
     // 用户一直在提交框里打字时，拉取/切分支后的新状态就再也刷不出来（宿主「拉完不更新」的一半原因）。
@@ -2602,9 +2634,10 @@ renderers.git = function (body, meta) {
       return;
     }
     if (!silent) chScroll.appendChild(el('div', 'g-empty', '读取中…'));
+    var ep = repoEpoch;
     var r = null;
     try { r = await a.panel(repo); } catch (e) { r = { ok: false, err: String((e && e.message) || e) }; }
-    if (dead) return;
+    if (dead || ep !== repoEpoch) return;    // 读完之前切了项目：这份是旧仓库的，丢掉
     data = r;
     chScroll.innerHTML = '';
     chDock.innerHTML = '';
@@ -2762,12 +2795,36 @@ renderers.git = function (body, meta) {
   var gitUid = String((meta && meta.id) || '');
   function setRepo(p) {
     var next = String(p || '').trim();
-    if (dead || !next || next === repo) return false;
+    if (dead || !next || repoKey(next) === repoKey(repo)) return false;
+    // 1. 旧仓库还没落盘的草稿 / 变更单 / 不提交规则先写回旧桶 —— 切完 repo 变量，cfg 就换成新仓库的了，
+    //    不先存就会把旧仓库的变更单带进新仓库（2026-12-02「切项目后所有变更单都一样」就是这么来的）
+    if (draftTimer) { clearTimeout(draftTimer); draftTimer = 0; }
+    stashDraft();
+    if (cfgTimer) { clearTimeout(cfgTimer); cfgTimer = 0; }
+    flushCfg();
+    // 2. 换仓库：新仓库的变更单 / 不提交 / 草稿 / 勾选 / 折叠 / 选中提交全部清掉，由 loadCfg 按它的桶重读
     repo = next;
+    repoEpoch += 1;
+    cfgLoaded = false;
+    cfgRepoKey = '';
+    cfgAll = { v: 1, repos: {} };
+    cfg = { lists: [], active: 'all', exclude: [], drafts: { all: '', default: '' } };
+    draftMsg = '';
+    picked = {};
+    collapsed = {};
+    sel = '';
+    detail = null;
+    detailSel = '';
+    detailSelHash = '';
+    pullConflict = null;
     viewRev = '';
     logData = null;
     data = null;
     gitStamp = '';
+    liveSig = '';
+    closeMenu();
+    closePop();
+    closeModal();
     load();
     return true;
   }
@@ -3143,7 +3200,7 @@ window.openPetSettings = function () {
     // 只借身体：渲染/动画/物理/气泡由它做；人格、路由、待批准、记忆仍归本场景。
     // 本仓个性化形象（Cubism / 预烘焙动作包）已于 2026-11-23 移除，桌面只用 dsh-pet 原生「蓝毛小女仆」。
     var bodyC = section('body', 9, '桌面身体（dsh-pet 0.4.9）',
-      '桌面形象由 dsh-pet 原生形象渲染；工作台默认把 main 当「胡闹的大肥鱼」的皮肤，dsh-pet 自己的多宠、仅网页/两者显示都保留，额外宠物在 dsh-pet 设置页管理。默认由外壳托管独立模式（不需要引擎装插件）；保存后自动重启身体。人格、路由、待批准、记忆仍归本场景。素材许可见 说明\\第三方素材署名.md');
+      '桌面形象由 dsh-pet 原生形象渲染；工作台默认把 main 当「胡闹的大肥鱼」的皮肤，dsh-pet 自己的多宠、仅工作台/两者显示都保留，额外宠物在 dsh-pet 设置页管理。默认由外壳托管独立模式（不需要引擎装插件）；保存后自动重启身体。人格、路由、待批准、记忆仍归本场景。素材许可见 说明\\第三方素材署名.md');
     navBtn('body', '桌面身体');
     var bCfg = s.body || {};
     var bOn = chk(bodyC, 'b-enable', '启用桌面身体（桌面常驻；不影响人格派发）', bCfg.enabled !== false);
@@ -3537,7 +3594,7 @@ window.openPetAppearance = function () {
     return n;
   }
   function displayText(v) {
-    return { desktop: '桌面小窗', web: '仅网页', both: '桌面 + 网页', none: '不显示' }[v] || String(v || '未设置');
+    return { desktop: '桌面小窗', web: '仅工作台', both: '桌面 + 工作台', none: '不显示' }[v] || String(v || '未设置');
   }
   function jsonText(v) {
     try { return JSON.stringify(v == null ? null : v); } catch (e) { return String(v); }
@@ -3626,7 +3683,7 @@ window.openPetAppearance = function () {
       dispWrap.appendChild(mk('div', 'psed-fl', '显示方式（display）'));
       var disp = document.createElement('select');
       disp.className = 'psed-input';
-      [['desktop', '桌面小窗'], ['web', '仅网页'], ['both', '桌面 + 网页'], ['none', '不显示']].forEach(function (x) {
+      [['desktop', '桌面小窗'], ['web', '仅工作台'], ['both', '桌面 + 工作台'], ['none', '不显示']].forEach(function (x) {
         var op = document.createElement('option');
         op.value = x[0]; op.textContent = x[1];
         if (pet.display === x[0]) op.selected = true;
