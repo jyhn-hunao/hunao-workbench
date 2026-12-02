@@ -99,24 +99,6 @@ async function generate(opts) {
   return { ok: true, category: category, files: r.files };
 }
 
-/** 复制一张图进某个分类（通道要求「目录里必须有一份」时用，比如微信内核）。 */
-function importFile(file, category, name) {
-  const src = String(file || '');
-  if (!src || !fs.existsSync(src)) return { ok: false, error: '源文件不存在' };
-  const dir = ensureDir(categoryDir(category));
-  const base = String(name || path.basename(src, path.extname(src)))
-    .replace(/[\\/:*?"<>|\r\n]/g, '')
-    .slice(0, 40) || 'sticker';
-  const dst = path.join(dir, base + path.extname(src));
-  try {
-    fs.copyFileSync(src, dst);
-  } catch (e) {
-    return { ok: false, error: '复制失败：' + String((e && e.message) || e) };
-  }
-  petMemes.invalidate();
-  return { ok: true, file: dst, category: safeCategory(category) };
-}
-
 /** 图库概览：给界面和工具看（总数 / 分类 / 示例 / 生图是否可用）。 */
 function status() {
   const entries = list();
@@ -139,6 +121,5 @@ module.exports = {
   pick,
   pickRandom,
   generate,
-  importFile,
   status
 };

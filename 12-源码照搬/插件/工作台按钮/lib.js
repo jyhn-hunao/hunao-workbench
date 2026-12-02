@@ -922,7 +922,7 @@ async function socialAction(action, args) {
           ok: picked.length > 0,
           fromPool: true,
           note: picked.length
-            ? '未配置千问 Key，已从图库挑；到「微信设置 → 表情包图库与发送」填一次 Key 就能生成新图'
+            ? '未配置千问 Key，已从图库挑；到社交工具条「表情包」里填一次 Key 就能生成新图'
             : '工作台图库是空的，也没配置千问 Key；先填 Key 或往 data\\stickers 放图',
           category: picked.length ? picked[0].category : '',
           files: picked.map((e) => e.file)

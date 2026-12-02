@@ -208,13 +208,11 @@ function summary() {
 }
 
 module.exports = {
-  petRoot,
   memesDir,
   workbenchRoot,
   invalidate,
   list,
   resolve,
   examples,
-  summary,
-  garbledName
+  summary
 };

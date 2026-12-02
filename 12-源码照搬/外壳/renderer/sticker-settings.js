@@ -188,7 +188,7 @@
       (sg.lastAuto && sg.lastAuto.ok === false ? '；上次失败：' + String(sg.lastAuto.error || '').slice(0, 60) : '') + '。'));
 
     // ---- 发送出口：只有微信私聊，发送前二次确认 ----
-    var outSec = addSec('out', '微信发送出口', '手动试图用；QQ 群那条链路由 QQ 能力自己挑图，不经过这里。');
+    var outSec = addSec('out', '微信发送出口', '手动试发用；QQ 群那条链路由 QQ 能力自己挑图，不经过这里。');
     var chatInput = mk('input', 'wxs-in');
     chatInput.type = 'text'; chatInput.value = form.chat; chatInput.placeholder = '私聊昵称（例：静音胡闹）';
     chatInput.addEventListener('input', function () { form.chat = String(chatInput.value || '').trim(); footError = ''; refreshDirty(); });
@@ -205,8 +205,8 @@
     outSec.appendChild(row('按情绪补一张', '手动补图库缺口；生成后自动入同名分类。', emoWrap));
 
     var state = mk('div', 'wxs-note', '');
-    function ready(needChat, needKey) {
-      if (!api || typeof api.stickerGenerate !== 'function' || typeof api.stickerSend !== 'function') {
+    function ready(needChat, needKey, needSend) {
+      if (!api || typeof api.stickerGenerate !== 'function' || (needSend && typeof api.stickerSend !== 'function')) {
         toast('表情包接口没接上：重启一次工作台', true); return false;
       }
       if (needKey && !form.apiKey && !form.apiKeyConfigured) {
@@ -217,7 +217,7 @@
     }
     function setState(cls, text) { state.className = 'wxs-note' + (cls ? ' ' + cls : ''); state.textContent = text; }
     function run(sendAfter, mode) {
-      if (!ready(sendAfter, mode === 'generate')) return;
+      if (!ready(sendAfter, mode === 'generate', sendAfter)) return;
       if (sendAfter && !window.confirm((mode === 'generate' ? '生成一套表情，并挑一张发到私聊' : '从图库挑一张，发到私聊')
         + '「' + form.chat + '」？\n这会真的产生微信消息。')) return;
       setState('', mode === 'generate' ? '正在画四张表情…（通常几十秒）' : '正在从图库挑图…');
@@ -248,7 +248,7 @@
     emoBtn.addEventListener('click', function () {
       var emo = String(emoInput.value || '').trim();
       if (!emo) { toast('先填一个情绪名，例：惊讶', true); return; }
-      if (!ready(false, true)) return;
+      if (!ready(false, true, false)) return;
       emoBtn.disabled = true; emoBtn.textContent = '生成中…';
       setState('', '正在按「' + emo + '」生成一张…');
       Promise.resolve(api.stickerGenerate({ emotion: emo, category: emo, model: form.model, apiKey: form.apiKey || '', baseUrl: form.baseUrl }))
@@ -362,7 +362,7 @@
       toast('表情包设置没接上：主进程/preload 还是旧的，重启一次工作台。', true);
       return Promise.resolve(false);
     }
-    if (document.querySelector('.wxs-mask')) return Promise.resolve(false);
+    if (document.querySelector('.wxs-mask')) { toast('先关掉当前打开的设置弹窗', true); return Promise.resolve(false); }
     var stP = typeof api.stickerStatus === 'function'
       ? Promise.resolve(api.stickerStatus()).catch(function () { return null; })
       : Promise.resolve(null);

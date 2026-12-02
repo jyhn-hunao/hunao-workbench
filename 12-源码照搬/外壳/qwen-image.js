@@ -280,10 +280,5 @@ async function generateStickers(opts) {
 module.exports = {
   generateStickers,
   readConfig,
-  CONFIG_FILE,
-  DEFAULT_BASE,
-  DEFAULT_MODEL,
-  DEFAULT_CATEGORY,
-  isCompat,
-  isMultimodal
+  CONFIG_FILE
 };
