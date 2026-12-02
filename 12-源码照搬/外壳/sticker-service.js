@@ -88,6 +88,8 @@ async function generate(opts) {
     prefix: label || category
   });
   if (!r.ok) return { ok: false, error: r.error, files: r.files || [] };
+  // 新图刚落盘，索引必须立刻失效，否则 30 秒内 list() 看不到它。
+  petMemes.invalidate();
   return { ok: true, category: category, files: r.files };
 }
 
@@ -105,6 +107,7 @@ function importFile(file, category, name) {
   } catch (e) {
     return { ok: false, error: '复制失败：' + String((e && e.message) || e) };
   }
+  petMemes.invalidate();
   return { ok: true, file: dst, category: safeCategory(category) };
 }
 

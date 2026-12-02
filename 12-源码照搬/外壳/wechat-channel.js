@@ -354,15 +354,22 @@ function writeWhaleConfig(home, cfg) {
 // 表情包公共图库镜像（2026-12-02）：内核 /api/stickers 只认自己 data\stickers 下的分类，
 // 所以把公共图库（data\stickers 生成的 + dsh-pet 池）按分类补进微信 home。
 // 只补缺，不删用户已有分类；dsh-pet 内置图统一进「工作台」分类，生成图保留原分类名。
-function syncWorkbenchStickers(home) {
-  if (!String(home || '').trim()) return { ok: false, copied: 0, total: 0, error: '微信 home 未配置' };
-  const root = path.join(String(home || ''), 'data', 'stickers');
+// 5 秒节流：社交卡每条消息都会问分类，逐条全量遍历没必要；生成/导入后传 force=true 立刻同步。
+let lastStickerSync = { at: 0, home: '' };
+function syncWorkbenchStickers(home, force) {
+  const h = String(home || '').trim();
+  if (!h) return { ok: false, copied: 0, total: 0, error: '微信 home 未配置' };
+  if (!force && lastStickerSync.home === h && Date.now() - lastStickerSync.at < 5000) {
+    return { ok: true, copied: 0, total: petMemes.list().length, skipped: true };
+  }
+  const root = path.join(h, 'data', 'stickers');
   const entries = petMemes.list();
   if (!entries.length) return { ok: false, copied: 0, total: 0, error: '工作台图库为空' };
   let copied = 0;
+  lastStickerSync = { at: Date.now(), home: h };
   for (const entry of entries) {
-    const cat = entry.source === 'workbench' ? path.basename(path.dirname(entry.file)) : '工作台';
-    const dir = path.join(root, cat);
+    // 分类一律取图库条目自带的 category（扫描时算过一次），这里不再按路径重推。
+    const dir = path.join(root, entry.category || '工作台');
     try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { continue; /* 可静默：单个分类建不出来就跳过，其它分类继续 */ }
     const dst = path.join(dir, entry.name + path.extname(entry.file));
     if (fs.existsSync(dst)) continue;
@@ -372,7 +379,8 @@ function syncWorkbenchStickers(home) {
 }
 
 // 贴纸开关打开但没有素材，是「开了也没用」的典型静默失败；设置页必须看见数量。
-function stickerStats(home) {  const dir = path.join(String(home || ''), 'data', 'stickers');
+function stickerStats(home) {
+  const dir = path.join(String(home || ''), 'data', 'stickers');
   let count = 0;
   let exists = false;
   const walk = (d, depth) => {
@@ -517,7 +525,7 @@ function readQwenImage(home) {
     apiKey: String(j.apiKey || ''),
     model: String(j.model || 'qwen-image'),
     baseUrl: String(j.baseUrl || 'https://dashscope.aliyuncs.com/api/v1/services/aigc/text2image/image-synthesis'),
-    category: String(j.category || '鲸鲸千问'),
+    category: String(j.category || '工作台'),
     chat: String(j.chat || '静音胡闹'),
     auto: j.auto !== false,
     autoMax: Math.max(1, Math.min(30, Number(j.autoMax) || 8)),
@@ -530,7 +538,7 @@ function writeQwenImage(home, patch) {
     apiKey: String((patch && patch.apiKey) || cur.apiKey || ''),
     model: String((patch && patch.model) || cur.model || 'qwen-image').slice(0, 80),
     baseUrl: String((patch && patch.baseUrl) || cur.baseUrl || '').slice(0, 300),
-    category: String((patch && patch.category) || cur.category || '鲸鲸千问').replace(/[\\/:*?"<>|]/g, '').slice(0, 20),
+    category: String((patch && patch.category) || cur.category || '工作台').replace(/[\\/:*?"<>|]/g, '').slice(0, 20),
     chat: String((patch && patch.chat) || cur.chat || '静音胡闹').replace(/[\r\n]/g, '').slice(0, 160),
     auto: patch && patch.auto !== undefined ? patch.auto !== false : cur.auto !== false,
     autoMax: Math.max(1, Math.min(30, Number((patch && patch.autoMax) !== undefined ? patch.autoMax : cur.autoMax) || 8)),
@@ -2172,8 +2180,8 @@ class WechatService {
         category: wantCategory || stickerSvc.DEFAULT_CATEGORY
       });
       if (!gen.ok) return { ok: false, error: gen.error, files: gen.files || [] };
-      // 微信内核只认自己目录：生成完补进去，stickerSend 才找得到
-      if (h.home) syncWorkbenchStickers(h.home);
+      // 微信内核只认自己目录：生成完立刻补进去（force 绕过 5 秒节流），stickerSend 才找得到
+      if (h.home) syncWorkbenchStickers(h.home, true);
       return { ok: true, category: gen.category, files: gen.files, generated: true };
     }
 
@@ -2196,7 +2204,9 @@ class WechatService {
     const h = this._home(cfg);
     if (!h.home) return { ok: false, error: h.error };
     const qwen = readQwenImage(h.home);
-    const category = String((args && args.category) || qwen.category || '').trim();
+    // 分类清洗必须和生成时同一套（sticker-service.safeCategory），否则目录名对不上。
+    const wantCat = String((args && args.category) || qwen.category || '').trim();
+    const category = wantCat ? stickerSvc.safeCategory(wantCat) : '';
     const chat = String((args && args.chat) || qwen.chat || '').trim();
     if (!category) return { ok: false, error: '表情分类名为空' };
     if (!chat) return { ok: false, error: '目标私聊为空' };

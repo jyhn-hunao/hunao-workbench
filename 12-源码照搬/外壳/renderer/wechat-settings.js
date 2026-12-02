@@ -127,7 +127,7 @@
         apiKey: '',
         apiKeyConfigured: bool(c && c.stickerGen && c.stickerGen.apiKeyConfigured, false),
         model: String((c && c.stickerGen && c.stickerGen.model) || 'qwen-image'),
-        category: String((c && c.stickerGen && c.stickerGen.category) || '鲸鲸千问'),
+        category: String((c && c.stickerGen && c.stickerGen.category) || '工作台'),
         chat: String((c && c.stickerGen && c.stickerGen.chat) || '静音胡闹'),
         auto: bool(c && c.stickerGen && c.stickerGen.auto, true),
         autoMax: num(c && c.stickerGen && c.stickerGen.autoMax, 8, 1, 30)
@@ -178,7 +178,7 @@
       stickerGen: {
         apiKey: String(f.stickerGen.apiKey || '').trim() || undefined,
         model: String(f.stickerGen.model || 'qwen-image'),
-        category: String(f.stickerGen.category || '鲸鲸千问'),
+        category: String(f.stickerGen.category || '工作台'),
         chat: String(f.stickerGen.chat || ''),
         auto: !!f.stickerGen.auto,
         autoMax: num(f.stickerGen.autoMax, 8, 1, 30)
@@ -1355,7 +1355,7 @@
       webSw.input.checked = !!form.native.websearch;
       stickerSw.input.checked = !!form.native.stickers;
       sgModel.value = String(form.stickerGen.model || 'qwen-image');
-      sgCat.value = String(form.stickerGen.category || '鲸鲸千问');
+      sgCat.value = String(form.stickerGen.category || '工作台');
       sgChat.value = String(form.stickerGen.chat || '静音胡闹');
       sgKey.value = '';
       diarySw.input.checked = !!form.native.diary;

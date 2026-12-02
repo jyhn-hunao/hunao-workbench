@@ -45,7 +45,13 @@ function dshHome() {
 
 const IMAGE_RE = /\.(?:png|jpg|jpeg|gif|webp)$/i;
 const TTL_MS = 30000;
-let cache = { at: 0, key: '', entries: [] };
+// 只缓存结果，不缓存目录指纹：生成 / 导入后由调用方 invalidate() 立刻失效。
+let cache = { at: 0, entries: [] };
+
+/** 生成 / 导入新图后必须调它，否则 30 秒内 list() 看不到新文件。 */
+function invalidate() {
+  cache = { at: 0, entries: [] };
+}
 
 /** 正常中文名 → 它被 GBK 解码后的乱码名；算不出就回原名。 */
 function garbledName(name) {
@@ -79,10 +85,8 @@ function workbenchRoot() {
 }
 
 /** 扫一个平铺图片目录；reverse 把「乱码名」映射回正常名；category 是发送时要用的分类名。 */
-function scanFlat(dir, descs, source, out, seen, stamp, reverse, category) {
-  let stat = null;
-  try { stat = fs.statSync(dir); } catch (e) { return; /* 可静默：单个目录不存在就跳过，图库按其它根继续 */ }
-  stamp.push(dir + '|' + stat.mtimeMs);
+function scanFlat(dir, descs, source, out, seen, reverse, category) {
+  try { fs.statSync(dir); } catch (e) { return; /* 可静默：单个目录不存在就跳过，图库按其它根继续 */ }
   let files = [];
   try { files = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; /* 可静默：单目录读失败按空处理，status 会显示少图 */ }
   for (const ent of files) {
@@ -107,22 +111,21 @@ function list() {
   if (cache.at && Date.now() - cache.at < TTL_MS) return cache.entries;
   const out = [];
   const seen = new Set();
-  const stamp = [];
 
   // 1. 工作台图库：分类子目录，用户自己生成/导入的优先占名。
   const root = workbenchRoot();
   let cats = [];
   try { cats = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e && e.isDirectory()).map((e) => path.join(root, e.name)); } catch (e) { cats = []; /* 可静默：没生成过图就没有这个目录，正常状态 */ }
-  for (const dir of cats) scanFlat(dir, {}, 'workbench', out, seen, stamp, null, path.basename(dir));
+  for (const dir of cats) scanFlat(dir, {}, 'workbench', out, seen, null, path.basename(dir));
 
   // 2. dsh-pet 池：描述表 + 乱码名反查；发送分类统一叫「工作台」。
   const descs = descriptions();
   const reverse = new Map();
   for (const name of Object.keys(descs)) reverse.set(garbledName(name), name);
-  scanFlat(memesDir(), descs, 'dsh-pet', out, seen, stamp, reverse, '工作台');
+  scanFlat(memesDir(), descs, 'dsh-pet', out, seen, reverse, '工作台');
 
   out.sort((a, b) => a.name.localeCompare(b.name, 'zh'));
-  cache = { at: Date.now(), key: stamp.join('|'), entries: out };
+  cache = { at: Date.now(), entries: out };
   return out;
 }
 
@@ -213,6 +216,7 @@ module.exports = {
   petRoot,
   memesDir,
   workbenchRoot,
+  invalidate,
   list,
   resolve,
   examples,
