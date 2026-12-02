@@ -2218,6 +2218,9 @@ class WechatService {
     if (!category) return { ok: false, error: '表情分类名为空' };
     if (!chat) return { ok: false, error: '目标私聊为空' };
     const base = 'http://127.0.0.1:' + this._kernelPort(cfg, h.home);
+    // 发送前强制同步一次：用户刚把图放进图库、或刚生成了新分类时，5 秒节流可能还没搬过去，
+    // 内核按分类找不到图就会发旧图 / 报错。这里是「按分类发」的唯一入口，force 一次成本很低。
+    try { syncWorkbenchStickers(h.home, true); } catch (e) { /* 可静默：同步失败仍尝试发送，内核那边会给出真实错误 */ }
     const test = await httpPostJson(base + '/api/stickers/test', {
       emotion: 'x:' + category,
       chat: chat

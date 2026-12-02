@@ -478,8 +478,9 @@ function createService(options) {
     // 随机接话现在允许带表情包（有图库且开关打开时）；语音由发送层按概率自动合成，
     // 不让模型写 [[voice]]，避免模型以为写个标记就会替它发声。
     const stickerOn = ms.config.stickers === true && Number(ms.config.stickerChance) > 0 && cats.length > 0;
-    // 把 QQ 媒体层的频率覆盖到通用策略里：界面上的 10% 就是模型看到的 10%，
-    // 不再出现「界面 10%、模型按默认 30% 写标记」的两套频率。
+    // 把 QQ 媒体层的频率覆盖到通用策略里，避免「界面写 10%、模型按默认 30% 写标记」两套口径。
+    // 注意：发送侧（下面 parsed.sticker 那一段）会按同一频率再抽一次，兜住模型多写的情况，
+    // 所以实际频率比界面值更稀（约等于两次相乘），不是界面 10% 就真发 10%。
     const effectivePolicy = JSON.parse(JSON.stringify(policy || {}));
     if (!effectivePolicy.global || typeof effectivePolicy.global !== 'object') effectivePolicy.global = {};
     if (!effectivePolicy.global.sticker || typeof effectivePolicy.global.sticker !== 'object') effectivePolicy.global.sticker = {};
