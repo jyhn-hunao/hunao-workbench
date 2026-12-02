@@ -48,6 +48,33 @@ const petMemes = require('./pet-memes');
 const stickerSvc = require('./sticker-service');
 const IMAGE_RE = /\.(?:png|jpg|jpeg|gif|webp)$/i;
 
+// 媒体白名单（2026-11-19，2026-12-02 移到模块级）：语音、表情包和正文走同一条闸门。
+// 只允许工作台自己掌握的媒体：语音必须在 QQ能力\voice 下；图片必须是图库里的真实图片文件。
+// 图库 2026-12-02 起 = 表情包公共层两个根：外壳 data\stickers（生成的 / 导入的）+ dsh-pet assets\memes。
+// 这是防止模型/调用方把任意本机文件当附件发出去，不是「媒体免检」。
+// 升成模块级是因为代理那一层（createProxy）也要用同一套判据：原来附件一律 block，
+// 结果工作台自己发图库图也被拦，界面还报「已确认」。
+function mediaAllowed(file, kind) {
+  const p = String(file || '').trim();
+  if (!p) return '';
+  if (kind === 'image' && !IMAGE_RE.test(p)) return '';
+  let full = '';
+  try { full = fs.realpathSync(p); } catch (e) { return ''; }
+  const roots = [];
+  if (kind === 'voice') roots.push(path.join(DATA_DIR, 'QQ能力', 'voice'));
+  // 图片：表情包公共图库（data\stickers 生成的 + dsh-pet 池），两个根都放行。
+  if (kind === 'image') {
+    roots.push(stickerSvc.ROOT);
+    roots.push(petMemes.memesDir());
+  }
+  for (const root of roots) {
+    let real = '';
+    try { real = fs.realpathSync(root); } catch (e) { continue; }
+    if (full === real || full.startsWith(real + path.sep)) return full;
+  }
+  return '';
+}
+
 // ---------- 1. 默认配置与归一化 ----------
 
 const ACTIONS = ['block', 'redact', 'pass'];
@@ -515,6 +542,21 @@ function collectMentions(value, out, depth) {
   if (Array.isArray(value.messages)) collectMentions(value.messages, out, (depth || 0) + 1);
 }
 
+// 附件段的类型 + 路径：代理做媒体白名单要路径，attachments 数组只存类型，两者别混。
+function collectMediaFiles(value, out, depth) {
+  if ((depth || 0) > 8) return;
+  if (Array.isArray(value)) { value.forEach(function (v) { collectMediaFiles(v, out, (depth || 0) + 1); }); return; }
+  if (!isObj(value)) return;
+  const t = String(value.type || '');
+  const d = isObj(value.data) ? value.data : {};
+  if (['image', 'record', 'video', 'file'].indexOf(t) >= 0) {
+    out.push({ type: t, file: String(d.file || d.path || '') });
+  }
+  if (d.content !== undefined) collectMediaFiles(d.content, out, (depth || 0) + 1);
+  if (Array.isArray(d.messages)) collectMediaFiles(d.messages, out, (depth || 0) + 1);
+  if (value.content !== undefined && t !== 'text') collectMediaFiles(value.content, out, (depth || 0) + 1);
+}
+
 function collectOneBot(payload, ctx) {
   const params = (payload && payload.params) || {};
   const action = String((payload && payload.action) || '');
@@ -531,6 +573,9 @@ function collectOneBot(payload, ctx) {
     if (typeof params.content === 'string') texts.push(params.content);
     if (typeof params.notice === 'string') texts.push(params.notice);
   }
+  const mediaFiles = [];
+  if (params.message !== undefined) collectMediaFiles(params.message, mediaFiles, 0);
+  if (params.messages !== undefined) collectMediaFiles(params.messages, mediaFiles, 0);
   const mentions = [];
   if (params.message !== undefined) collectMentions(params.message, mentions, 0);
   if (params.messages !== undefined) collectMentions(params.messages, mentions, 0);
@@ -538,6 +583,7 @@ function collectOneBot(payload, ctx) {
     action: action,
     texts: texts,
     attachments: attachments,
+    mediaFiles: mediaFiles,
     mentions: mentions,
     chatType: String(params.message_type || (params.group_id ? 'group' : 'private')),
     chatId: String(params.group_id || params.user_id || '')
@@ -696,9 +742,16 @@ function createProxy(opt) {
         } catch (e) { log('[gate] 发送后钩子异常: ' + ((e && e.message) || e)); }
       };
       if (c.attachments.length) {
-        const at = check('', { channel: 'qq', chatType: c.chatType, chatId: c.chatId, attachment: c.attachments[0] });
-        // 附件单独走「附件」类动作；check 返回 pass 才允许
-        if (at && at.verdict === 'block') { fail(res, 'ATTACHMENT', { type: c.attachments[0] }); return; }
+        // 附件不能一律 block：工作台自己的图库图 / 语音要能发出去（2026-12-02 修）。
+        // 先按媒体白名单判路径（只放行两个图库根 + 语音目录），不在白名单里的仍按「附件」类动作拦。
+        const mf = (c.mediaFiles || [])[0] || {};
+        const mfKind = mf.type === 'record' ? 'voice' : (mf.type === 'image' ? 'image' : '');
+        const inBox = mfKind ? mediaAllowed(mf.file, mfKind) : '';
+        if (!inBox) {
+          const at = check('', { channel: 'qq', chatType: c.chatType, chatId: c.chatId, attachment: c.attachments[0] });
+          // 附件单独走「附件」类动作；check 返回 pass 才允许
+          if (at && at.verdict === 'block') { fail(res, 'ATTACHMENT', { type: c.attachments[0] }); return; }
+        }
       }
       let blocked = '';
       let changed = false;
@@ -1248,30 +1301,7 @@ function createService(opts) {
     return sendQqGroupMessage(groupId, { text: text });
   }
 
-  // QQ 群媒体发送（2026-11-19）：语音、表情包和正文走同一条闸门。
-  // 只允许工作台自己掌握的媒体：语音必须在 QQ能力\voice 下；图片必须是图库里的真实图片文件。
-  // 图库 2026-12-02 起 = 表情包公共层两个根：外壳 data\stickers（生成的 / 导入的）+ dsh-pet assets\memes。
-  // 这是防止模型/调用方把任意本机文件当附件发出去，不是「媒体免检」。
-  function mediaAllowed(file, kind) {
-    const p = String(file || '').trim();
-    if (!p) return '';
-    if (kind === 'image' && !IMAGE_RE.test(p)) return '';
-    let full = '';
-    try { full = fs.realpathSync(p); } catch (e) { return ''; }
-    const roots = [];
-    if (kind === 'voice') roots.push(path.join(DATA_DIR, 'QQ能力', 'voice'));
-    // 图片：表情包公共图库（data\stickers 生成的 + dsh-pet 池），两个根都放行。
-    if (kind === 'image') {
-      roots.push(stickerSvc.ROOT);
-      roots.push(petMemes.memesDir());
-    }
-    for (const root of roots) {
-      let real = '';
-      try { real = fs.realpathSync(root); } catch (e) { continue; }
-      if (full === real || full.startsWith(real + path.sep)) return full;
-    }
-    return '';
-  }
+  // 媒体白名单在模块级 mediaAllowed（代理和 service 共用同一套判据）。
 
   async function sendQqGroupMessage(groupId, parts) {
     const p = parts && typeof parts === 'object' ? parts : {};
@@ -1309,6 +1339,8 @@ function createService(opts) {
       if (!mediaResult.ok) mediaError = mediaError || mediaResult.error;
       else messageId = messageId || mediaResult.messageId;
     }
+    // 只有媒体、媒体又没发出去 —— 不能报 ok（否则界面说「已确认」而对面什么都没收到）。
+    if (!finalText && mediaError) return { ok: false, error: mediaError, image: !!imageFile, voice: !!voiceFile };
     return {
       ok: true,
       messageId: messageId,
@@ -1449,6 +1481,8 @@ function createService(opts) {
       if (!mediaResult.ok) mediaError = mediaError || mediaResult.error;
       else messageId = messageId || mediaResult.messageId;
     }
+    // 只有媒体、媒体又没发出去 —— 不能报 ok（否则界面说「已确认」而对面什么都没收到）。
+    if (!finalText && mediaError) return { ok: false, error: mediaError, image: !!imageFile, voice: !!voiceFile };
     return {
       ok: true,
       messageId: messageId,

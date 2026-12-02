@@ -256,8 +256,9 @@
         if (!s) return;
         var who = s.channel === 'qq' ? 'QQ 私聊' : (s.channel === 'wechat' ? '微信「' + (s.chat || form.chat) + '」' : '');
         if (s.ok === true) {
-          setState('is-ok', '已从' + who + '发出：' + ((s.detail && s.detail.status) || '已确认'));
-          toast('表情已从' + who + '发出');
+          var warn = s.detail && s.detail.mediaError ? '（图没发出去：' + s.detail.mediaError + '）' : '';
+          setState(warn ? 'is-bad' : 'is-ok', '已从' + who + '发出：' + ((s.detail && s.detail.status) || '已确认') + warn);
+          toast('表情已从' + who + '发出' + warn, !!warn);
         } else {
           var why = (s.tried || []).map(function (t) {
             return (t.channel === 'qq' ? 'QQ' : t.channel === 'wechat' ? '微信' : t.channel) + '：' + (t.status || t.error || '失败');
