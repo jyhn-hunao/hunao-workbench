@@ -404,7 +404,7 @@ const MOOD_SIGNALS = [
   { mood: '开心', delta: 3, re: /(哈哈|笑死|太好笑|好玩|有趣|开心|高兴|太好了|妙啊)/ },
   { mood: '委屈', delta: -6, re: /(滚开|滚蛋|闭嘴|烦死|别烦我|讨厌你|走开|不理你了|凶什么|至于吗|你变了)/ },
   { mood: '烦躁', delta: -4, re: /(快点|赶紧|怎么还没|催你|急死|搞什么|又这样)/ },
-  { mood: '低落', delta: -4, re: /^(哦|嗯|行吧|随便|知道了|好吧|呵呵)[。.!！~～…]*$/ },
+  { mood: '低落', delta: -4, re: /^(哦+|嗯+|行吧|随便|知道了|好吧|呵呵)[。.!！~～…]*$/ },
   { mood: '疲惫', delta: -3, re: /(熬夜|通宵|好累|困死|撑不住|顶不住|累死)/ },
   { mood: '心虚', delta: -3, re: /(我错了|对不起|抱歉|不好意思|是我不好)/ }
 ]
@@ -1571,7 +1571,10 @@ function createStore(opts) {
     if (delta === 0 && labelWanted !== '平静') return { ok: false, error: '今天的情绪变化到上限了（config.curves.mood.dailyCap）' }
 
     const wantedMeta = labelWanted && labelWanted !== '平静' ? MOOD_LABELS[labelWanted] : null
-    const curValence = cur.label === '平静' ? 0 : Number((MOOD_LABELS[cur.label] || {}).valence || 0)
+    // 当前值的符号要按「存的那份」算，不能按显示态：强度没过可见线时 effectiveMood 会把 label 归「平静 / valence 0」，
+    // 符号丢掉后同向弱信号会互相抵消成 0（-4 再 -4 变 0），永远攒不到可见线。强度仍用衰减后的值，保证会回落。
+    const storedLabel = String((data.mood && data.mood.label) || '平静')
+    const curValence = storedLabel === '平静' ? 0 : Number((MOOD_LABELS[storedLabel] || {}).valence || 0)
     const curSigned = curValence >= 0 ? cur.intensity : -cur.intensity
     const eventSign = wantedMeta ? (wantedMeta.valence >= 0 ? 1 : -1) : (delta >= 0 ? 1 : -1)
     const eventMag = Math.abs(delta)
@@ -1627,7 +1630,7 @@ function createStore(opts) {
 
   // 从对方原话认情绪信号（2026-12-02）：情绪原先只有模型自觉调 social_note 一条路，实测从没触发。
   // 只吃纯原话（各通道传进来的是原文，不是拼好的 prompt），避免把规范文案里的词当信号；
-  // 同一句 10 分钟内只记一次，重试 / 多段拼 prompt 不会把幅度叠起来。
+  // 同一句 2 分钟内只记一次：够挡重试 / 多段拼 prompt 的重复，又不至于让连发两句「哦」永远不显形。
   const inferSeen = new Map()
   function inferMoodFromText(text) {
     // 面板侧 userText 会把多条 user 消息用 \n 拼起来：只看最后一行，避免翻旧账把几天前的话当信号。
@@ -1636,7 +1639,7 @@ function createStore(opts) {
     const now = nowFn()
     const fp = t.slice(0, 80)
     const last = inferSeen.get(fp)
-    if (last && now - last < 10 * 60 * 1000) return null
+    if (last && now - last < 2 * 60 * 1000) return null
     const hit = MOOD_SIGNALS.find((s) => s.re.test(t))
     if (!hit) return null
     inferSeen.set(fp, now)
