@@ -126,7 +126,7 @@
       stickerGen: {
         apiKey: '',
         apiKeyConfigured: bool(c && c.stickerGen && c.stickerGen.apiKeyConfigured, false),
-        model: String((c && c.stickerGen && c.stickerGen.model) || 'qwen-image-2.1-pro'),
+        model: String((c && c.stickerGen && c.stickerGen.model) || 'qwen-image'),
         category: String((c && c.stickerGen && c.stickerGen.category) || '鲸鲸千问'),
         chat: String((c && c.stickerGen && c.stickerGen.chat) || '静音胡闹'),
         auto: bool(c && c.stickerGen && c.stickerGen.auto, true),
@@ -177,7 +177,7 @@
       native: nativeOut,
       stickerGen: {
         apiKey: String(f.stickerGen.apiKey || '').trim() || undefined,
-        model: String(f.stickerGen.model || 'qwen-image-2.1-pro'),
+        model: String(f.stickerGen.model || 'qwen-image'),
         category: String(f.stickerGen.category || '鲸鲸千问'),
         chat: String(f.stickerGen.chat || ''),
         auto: !!f.stickerGen.auto,
@@ -661,18 +661,18 @@
     sgBox.appendChild(row('千问 API Key', '只用于生成表情，和 DeepSeek 聊天 Key 分开；留空不改，旧 Key 不回显。', sgKeyWrap));
 
     var sgModel = mk('select', 'wxs-select');
-    [['qwen-image-2.1-pro', 'qwen-image-2.1-pro（推荐，角色一致）'],
+    [['qwen-image', 'qwen-image（推荐，角色一致）'],
       ['qwen-image-3.0-pro', 'qwen-image-3.0-pro（更精细）'],
       ['qwen-image-3.0', 'qwen-image-3.0']].forEach(function (x) {
       var o = mk('option', '', x[1]); o.value = x[0]; sgModel.appendChild(o);
     });
-    sgModel.value = sg.model || 'qwen-image-2.1-pro';
+    sgModel.value = sg.model || 'qwen-image';
     sgModel.addEventListener('change', function () {
-      form.stickerGen.model = String(sgModel.value || 'qwen-image-2.1-pro');
+      form.stickerGen.model = String(sgModel.value || 'qwen-image');
       footError = '';
       refreshDirty();
     });
-    sgBox.appendChild(row('生成模型', '默认用 qwen-image-2.1-pro；换模型只影响生成质量，不影响已经入库的表情。', sgModel));
+    sgBox.appendChild(row('生成模型', '默认用 qwen-image；换模型只影响生成质量，不影响已经入库的表情。', sgModel));
 
     var sgCat = mk('input', 'wxs-in');
     sgCat.type = 'text';
@@ -767,9 +767,13 @@
       sgBar.appendChild(b);
       return b;
     }
-    function sgReady(needChat) {
+    function sgReady(needChat, needKey) {
       if (!api || typeof api.stickerGenerate !== 'function' || typeof api.stickerSend !== 'function') {
         toast('表情包接口没接上：重启一次工作台', true);
+        return false;
+      }
+      if (needKey && !form.stickerGen.apiKey && !form.stickerGen.apiKeyConfigured) {
+        toast('生成表情包要先填千问 API Key；不想配也可以点「从图库挑」', true);
         return false;
       }
       if (needChat && !String(form.stickerGen.chat || '').trim()) {
@@ -778,15 +782,17 @@
       }
       return true;
     }
-    function sgRun(sendAfter) {
-      if (!sgReady(sendAfter)) return;
-      if (sendAfter && !window.confirm('从图库挑一张，发到私聊「' + form.stickerGen.chat + '」？\n这会真的产生微信消息。')) return;
+    function sgRun(sendAfter, mode) {
+      if (!sgReady(sendAfter, mode === 'generate')) return;
+      if (sendAfter && !window.confirm((mode === 'generate' ? '生成一套表情，并挑一张发到私聊' : '从图库挑一张，发到私聊') + '「' + form.stickerGen.chat + '」？\n这会真的产生微信消息。')) return;
       sgState.className = 'wxs-note';
-      sgState.textContent = '正在从图库挑图…';
+      sgState.textContent = mode === 'generate' ? '正在画四张表情…（千问生图，通常几十秒）' : '正在从图库挑图…';
       Promise.resolve(api.stickerGenerate({
+        mode: mode,
         model: form.stickerGen.model,
         apiKey: form.stickerGen.apiKey || '',
-        category: form.stickerGen.category
+        category: form.stickerGen.category,
+        count: 4
       })).then(function (r) {
         if (!r || r.ok === false) {
           sgState.className = 'wxs-note is-bad';
@@ -795,7 +801,7 @@
           return null;
         }
         sgState.className = 'wxs-note is-ok';
-        sgState.textContent = '已从图库挑好：' + (r.files || []).length + ' 张 → 分类「' + (r.category || '工作台') + '」';
+        sgState.textContent = (r.generated ? '已生成并入库：' : '已从图库挑好：') + (r.files || []).length + ' 张 → 分类「' + (r.category || '工作台') + '」';
         if (!sendAfter) return null;
         sgState.textContent += '；正在排队发送…';
         return api.stickerSend({
@@ -819,11 +825,12 @@
         toast(sgState.textContent, true);
       });
     }
-    sgBtn('选一套（4 张）', function () { sgRun(false); });
-    sgBtn('选一张并发送', function () { sgRun(true); });
+    sgBtn('生成一套（4 张）', function () { sgRun(false, 'generate'); });
+    sgBtn('生成并发送一张', function () { sgRun(true, 'generate'); });
+    sgBtn('从图库挑一张并发送', function () { sgRun(true, 'pool'); });
     sgBox.appendChild(sgBar);
     sgBox.appendChild(sgState);
-    sgBox.appendChild(mk('div', 'wxs-note', '图库来自工作台（dsh-pet 池）；新增图放到 桌宠\\dsh-pet\\assets\\memes 即可，30 秒内自动进索引。'));
+    sgBox.appendChild(mk('div', 'wxs-note', '生成走千问生图（OpenAI 兼容或 DashScope 接口，按 baseUrl 自动选）；不填 Key 时只能从工作台图库（dsh-pet 池）挑现成的。新增固定图放到 桌宠\\dsh-pet\\assets\\memes 即可。'));
     featSec.appendChild(sgBox);
 
     var diarySw = switchRow('日记生成', '每天按鲸鲸原生时间生成一篇；生成不等于会发到微信。', function () { return form.native.diary; }, function (v) { form.native.diary = !!v; });
@@ -1347,7 +1354,7 @@
       linksSw.input.checked = !!form.native.links;
       webSw.input.checked = !!form.native.websearch;
       stickerSw.input.checked = !!form.native.stickers;
-      sgModel.value = String(form.stickerGen.model || 'qwen-image-2.1-pro');
+      sgModel.value = String(form.stickerGen.model || 'qwen-image');
       sgCat.value = String(form.stickerGen.category || '鲸鲸千问');
       sgChat.value = String(form.stickerGen.chat || '静音胡闹');
       sgKey.value = '';

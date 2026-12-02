@@ -29,6 +29,8 @@ const { pathToFileURL } = require('url');
 const socialReply = require('./social-reply');
 // 工作台图库（dsh-pet 池）：2026-12-02 起微信也能直接用这批图，不再只有原生分类。
 const petMemes = require('./pet-memes');
+// 千问生图：表情包「生成」链路（2026-12-02 恢复）。
+const qwenImage = require('./qwen-image');
 // 称呼层：关系档案里可以给某个人单独设「称呼 / 身份」，通道提示词优先用它，避免把微信原显示名直接叫出口。
 let socialState = null;
 try { socialState = require('./social-state'); } catch (e) { /* 关系层没装，通道照旧 */ }
@@ -347,6 +349,12 @@ function writeWhaleConfig(home, cfg) {
   writeText(path.join(home, 'config.json'), JSON.stringify(cfg, null, 2) + '\n');
 }
 
+// 表情包提示词：固定模板 + 情绪词，保证出图风格一致（Q 版、白底、正方形），不写文字省得糊。
+function stickerPrompt(label) {
+  const mood = cleanStickerLabel(label) || '开心';
+  return '生成一张微信聊天表情包：' + mood + '。Q版蓝发小女仆角色，夸张可爱的面部表情，纯白背景，正方形构图，线条干净，高对比度，不要文字、不要水印、不要边框。';
+}
+
 // 工作台图库镜像（2026-12-02）：内核 /api/stickers 只认自己 data\stickers 下的分类，
 // 所以把 dsh-pet 池按「工作台」分类补进去。只补缺，不删用户已有分类；文件名用正常中文名。
 function syncPetMemesStickers(home) {
@@ -504,8 +512,8 @@ function readQwenImage(home) {
     exists: fs.existsSync(file),
     apiKeyConfigured: !!String(j.apiKey || '').trim(),
     apiKey: String(j.apiKey || ''),
-    model: String(j.model || 'qwen-image-2.1-pro'),
-    baseUrl: String(j.baseUrl || 'https://maas.qianwenaiapi.com/api/v1/services/aigc/multimodal-generation/generation'),
+    model: String(j.model || 'qwen-image'),
+    baseUrl: String(j.baseUrl || 'https://dashscope.aliyuncs.com/api/v1/services/aigc/text2image/image-synthesis'),
     category: String(j.category || '鲸鲸千问'),
     chat: String(j.chat || '静音胡闹'),
     auto: j.auto !== false,
@@ -517,7 +525,7 @@ function writeQwenImage(home, patch) {
   const cur = readQwenImage(home);
   const next = {
     apiKey: String((patch && patch.apiKey) || cur.apiKey || ''),
-    model: String((patch && patch.model) || cur.model || 'qwen-image-2.1-pro').slice(0, 80),
+    model: String((patch && patch.model) || cur.model || 'qwen-image').slice(0, 80),
     baseUrl: String((patch && patch.baseUrl) || cur.baseUrl || '').slice(0, 300),
     category: String((patch && patch.category) || cur.category || '鲸鲸千问').replace(/[\\/:*?"<>|]/g, '').slice(0, 20),
     chat: String((patch && patch.chat) || cur.chat || '静音胡闹').replace(/[\r\n]/g, '').slice(0, 160),
@@ -2137,31 +2145,64 @@ class WechatService {
     };
   }
 
-  // 10.2 表情包（2026-12-02 恢复）：不再调外部生成模型烧图；
-  // 工作台图库（dsh-pet 池）同步进内核「工作台」分类，按需从里面挑图返回。
+  // 10.2 表情包（2026-12-02 恢复生成）：有千问 Key 就现画一套；没 Key 或 mode=pool 时从工作台图库挑。
+  // 生成走 qwen-image.js（OpenAI 兼容 / DashScope 异步两种协议按 baseUrl 自动选），落进内核「工作台」分类。
   async stickerGenerate(args) {
     const cfg = this.config();
     const h = this._home(cfg);
     if (!h.home) return { ok: false, error: h.error };
+    const a = args || {};
+    const qwen = readQwenImage(h.home);
+    // 分类：优先级 args.category（按情绪补一张时是情绪名）→ 默认「工作台」。
+    const category = cleanStickerLabel(a.category) || '工作台';
+    const dir = path.join(h.home, 'data', 'stickers', category);
+    const label = cleanStickerLabel(a.label || a.emotion || '');
+    const mode = String(a.mode || '').trim();
+    const apiKey = String(a.apiKey || qwen.apiKey || '').trim();
+
+    // 1. 生成模式：有 Key 且没被要求只挑图
+    if (mode !== 'pool' && apiKey) {
+      const prompt = String(a.prompt || '').trim() || stickerPrompt(label);
+      const gen = await qwenImage.generateStickers({
+        apiKey: apiKey,
+        baseUrl: String(a.baseUrl || qwen.baseUrl || ''),
+        model: String(a.model || qwen.model || ''),
+        prompt: prompt,
+        n: a.count || 4,
+        dir: dir,
+        prefix: label || '表情'
+      });
+      if (!gen.ok) return { ok: false, error: gen.error, files: gen.files || [] };
+      // 生成顺手发送：界面已经单独调 stickerSend，这里只在显式 send=true 时发。
+      if (a.send === true) {
+        const chat = String(a.chat || '').trim();
+        if (chat) {
+          const sent = await this.stickerSend({ category: category, chat: chat });
+          if (!sent || sent.ok !== true) return { ok: false, error: (sent && sent.error) || '排队发送失败', files: gen.files, category: category };
+          return { ok: true, category: category, files: gen.files, sent: sent };
+        }
+      }
+      return { ok: true, category: category, files: gen.files, generated: true };
+    }
+
+    // 2. 挑图模式：没配 Key，或调用方明确只要现成的
     const sync = syncPetMemesStickers(h.home);
     if (!sync.ok) return { ok: false, error: sync.error || '工作台图库不可用' };
-    const category = '工作台';
-    const dir = path.join(h.home, 'data', 'stickers', category);
     let all = [];
     try {
       all = fs.readdirSync(dir)
         .filter((n) => /\.(?:png|jpg|jpeg|gif|webp)$/i.test(n))
         .map((n) => path.join(dir, n));
     } catch (e) { all = []; /* 可静默：刚建目录读失败，下面按空库返回明确错误 */ }
-    if (!all.length) return { ok: false, error: '工作台图库里没有可用图片' };
-    const want = Math.max(1, Math.min(8, Number((args && args.count) || 4)));
+    if (!all.length) return { ok: false, error: '工作台图库里没有可用图片，也没有配置千问 Key' };
+    const want = Math.max(1, Math.min(8, Number(a.count || 4)));
     const pool = all.slice();
     const files = [];
     while (files.length < want && pool.length) {
       files.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
     }
-    // 只返回挑中的图；发送由界面「选一张并发送」再调 stickerSend，避免一次点击发两遍。
-    return { ok: true, category: category, files: files, total: all.length };
+    // 只返回挑中的图；发送由界面「发送」再调 stickerSend，避免一次点击发两遍。
+    return { ok: true, category: category, files: files, total: all.length, fromPool: true };
   }
 
   async stickerSend(args) {
