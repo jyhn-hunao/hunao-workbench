@@ -151,6 +151,10 @@ function toolDefs() {
       '人格场景的设置 / 形象 / 派发按钮：'
       + '\n· settings_get / settings_set 对应「人格」（persona / body / socialEcho / tools / routes / approval / channels / memory / quiet / speak / log）；'
       + '\n· appearance_get / appearance_set 对应「形象」（display / size / sizePercent / position / fixedEnabled / font / physics / 多宠等基础字段）；'
+      + '\n· body_move / body_throw / body_pose 对应「身体动作」：body_move（patch {x,y,mode,duration?}，x/y 是宠物中心归一化 0~1，mode=instant|spring|line，line 另需 duration 毫秒）、body_throw（patch {angle?,power?}）、body_pose（无参，读当前位置/朝向）；'
+      + '\n· body_status 读本体状态（在线 / 睡着 / 当前动作 / 工作状态 / 位置区域 + 一行 line）；要判断「身体开没开」先问它，不要拿截图代替；body_sleep / body_wake 直接睡下 / 叫醒；'
+      + '\n· body_anim / body_playback 对应「点播与回执」：body_anim（patch {name,wait?,waitMs?}，wait=true 时等播完）、body_playback（patch {playbackId,waitMs?}）；'
+      + '\n· body_lock / body_unlock / body_say / body_bubble_clear 对应「安静与说话」：body_lock（patch {ttl} 毫秒，拿占用锁）、body_unlock（patch {lockId}）、body_say（patch {text,duration?,anim?,speak?}）、body_bubble_clear（无参）；'
       + '\n· dispatch_list 对应「派发」列表；dispatch_approve / dispatch_ignore 要 confirm=true 且用户已明确点头。'
       + '\n保存人格 / 形象只落盘并尽力同步 dsh-pet；「重启桌面身体」仍由界面保存或用户明确要求触发。',
     parameters: {
@@ -159,8 +163,8 @@ function toolDefs() {
       properties: {
         action: {
           type: 'string',
-          enum: ['settings_get', 'settings_set', 'appearance_get', 'appearance_set', 'persona_sync', 'dispatch_list', 'dispatch_approve', 'dispatch_ignore'],
-          description: 'settings_get / settings_set / appearance_get / appearance_set / persona_sync / dispatch_*',
+          enum: ['settings_get', 'settings_set', 'appearance_get', 'appearance_set', 'body_status', 'body_sleep', 'body_wake', 'body_move', 'body_throw', 'body_pose', 'body_anim', 'body_playback', 'body_lock', 'body_unlock', 'body_say', 'body_bubble_clear', 'persona_sync', 'dispatch_list', 'dispatch_approve', 'dispatch_ignore'],
+          description: 'settings_get / settings_set / appearance_get / appearance_set / body_* / persona_sync / dispatch_*',
         },
         patch: { type: 'object', additionalProperties: true, description: 'settings_set / appearance_set 的字段对象' },
         id: { type: 'string', description: 'dispatch_approve / dispatch_ignore 的待批准 id' },

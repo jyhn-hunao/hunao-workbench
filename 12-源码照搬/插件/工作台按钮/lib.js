@@ -527,7 +527,61 @@ function petPersonaSvc() {
   return _petPersona
 }
 
-function petAction(action, args) {
+// 桌宠身体的薄客户端：只走壳托管的独立模式（standalone-runtime.json 由 dsh-pet 自己写出）。
+// 引擎插件模式没有本地 runtime 文件，直接回 null，让调用方明确报「身体没连上」。
+let _petBody = null
+let _petBodyKey = ''
+
+function petBodyClient() {
+  const body = (petSvc().getSettings() || {}).body || {}
+  const mode = str(body.mode, 'auto')
+  const base = str(body.base, '')
+  if (mode === 'engine' || (mode === 'auto' && base)) return null
+  const j = readJson(path.join(dshHome(), 'dsh-pet', 'standalone-runtime.json'), null)
+  if (!j || !j.port || !j.token) return null
+  const key = String(j.port) + ':' + String(j.token) + ':' + (str(body.pet, 'main') || 'main')
+  if (_petBody && _petBodyKey === key) return _petBody
+  _petBody = loadShell('pet-body.js').createClient({
+    base: 'http://127.0.0.1:' + j.port + '/dsh-pet-7340',
+    pet: str(body.pet, 'main') || 'main',
+    token: String(j.token),
+    mode: 'standalone',
+  })
+  _petBodyKey = key
+  return _petBody
+}
+
+async function petBodyAction(action, p, a) {
+  const client = petBodyClient()
+  if (!client) return { ok: false, error: '桌面身体没连上（独立模式未启动，或当前是引擎插件模式）' }
+  // 移动 / 抛掷 / 点播前先叫醒：睡着时 /anim 会被 resting 门禁拒掉，位移也会让睡姿错位。
+  const needsAwake = action === 'body_move' || action === 'body_throw' || action === 'body_anim'
+  if (needsAwake && client.isResting && client.isResting()) {
+    try { await client.wake() } catch { /* 叫醒失败仍继续，让底层返回真实原因 */ }
+  }
+  if (action === 'body_move') return client.position(p.x, p.y, p.mode, p.duration)
+  if (action === 'body_throw') return client.throwPet(p.angle, p.power)
+  if (action === 'body_pose') return client.pose()
+  if (action === 'body_status') return client.status()
+  if (action === 'body_sleep') return client.sleep()
+  if (action === 'body_wake') return client.wake()
+  if (action === 'body_playback') return client.playback(p.playbackId, p.waitMs)
+  if (action === 'body_lock') return client.lock(p.ttl)
+  if (action === 'body_unlock') return client.unlock(p.lockId)
+  if (action === 'body_bubble_clear') return client.clearBubble()
+  if (action === 'body_anim') {
+    const r = await client.anim(p.name)
+    if (!r || r.ok === false || !p.wait) return r
+    const done = await client.playback(r.playbackId, p.waitMs)
+    return Object.assign({}, r, { playback: done })
+  }
+  if (action === 'body_say') {
+    return client.say(p.text, { duration: p.duration, anim: p.anim, speak: p.speak })
+  }
+  return { ok: false, error: '未知身体动作：' + action }
+}
+
+async function petAction(action, args) {
   const a = args || {}
   try {
     if (action === 'settings_get') {
@@ -573,6 +627,10 @@ function petAction(action, args) {
       const r = petLookSvc().save({ dshHome: dshHome(), petId: str(body.pet, 'main'), patch: p })
       if (r && r.ok && r.changed) r.restartBody = '需要重启桌面身体（界面「形象」保存会自动重启；这里只落盘）'
       return r
+    }
+    if (action.indexOf('body_') === 0) {
+      const p = a.patch && typeof a.patch === 'object' && !Array.isArray(a.patch) ? a.patch : {}
+      return petBodyAction(action, p, a)
     }
     if (action === 'persona_sync') {
       const svc = petSvc()

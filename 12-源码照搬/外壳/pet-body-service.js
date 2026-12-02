@@ -64,6 +64,10 @@ module.exports = function register(ctx) {
     base: BASE,
     dshHome: DSH_HOME,
     log: log,
+    // 每轮投递前取一行本体状态：AI 不用猜「身体开没开」，也不用截图验证。
+    bodyStatus: function () {
+      return petBodyClient && typeof petBodyClient.status === 'function' ? petBodyClient.status() : null;
+    },
     onReply: function (r) {
       if (!r) return;
       // 主会话可能正在跑别的活：队列里还没轮到，输入框已经收了，先给她一句「在忙」，别让桌面看起来没反应
@@ -638,5 +642,6 @@ module.exports = function register(ctx) {
     getProcSvc: getProcSvc,
     getSocialEcho: getSocialEcho,
     getBehaviorDirector: getBehaviorDirector,
+    openTopbarPending: openTopbarPending,
   };
 };

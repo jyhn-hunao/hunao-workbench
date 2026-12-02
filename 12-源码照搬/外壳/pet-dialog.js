@@ -100,7 +100,17 @@ function create(opts) {
         const ev = L.readEvents(file);
         if (ev) before = Number((L.turnStats(ev) || {}).lastTurn) || 0;
       }
-      await L.promptSession(sessionId, t, await L.getCookie());
+      // 每轮带一行本体状态：AI 不用猜「身体开没开」，也不用截图验证。
+      let bodyLine = '';
+      try {
+        if (typeof o.bodyStatus === 'function') {
+          const bs = await o.bodyStatus();
+          if (bs && bs.line) bodyLine = String(bs.line) + '\n';
+        }
+      } catch (e) {
+        log('[pet-chat] 读身体状态失败：' + ((e && e.message) || e));
+      }
+      await L.promptSession(sessionId, bodyLine + t, await L.getCookie());
       log('[pet-chat] 已投递 ' + t.length + ' 字 → ' + sessionId + '（上一轮 ' + before + '）');
       // 后台等：输入框已经可以关，回复走桌面气泡
       waitReply(L, sessionId, before, timeoutMs).then(function (r) {

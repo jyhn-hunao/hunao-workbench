@@ -13,6 +13,11 @@
 //   POST /work-status  {state, task}    只接受 thinking/working/result/waiting/success/error
 //   DELETE /work-status                 清空外部槽回空闲
 //   POST /anim?pet=&surface=desktop {name}  显式点播一个具名动作（行为导演用）
+//   POST /position?pet=&surface=desktop {x,y,mode,duration?}  归一化中心坐标，mode=instant|spring|line
+//   POST /throw?pet=&surface=desktop {angle?,power?}          抛掷（复用渲染端 startThrow）
+//   GET  /pose?pet=                    桌面实况快照 {x,y,facing,updatedAt}
+//   GET  /playback/<id>?wait=&timeout= 动作播放回执（可挂起等待 ended/failed/cancelled）
+//   POST /bubble/clear?pet=&surface=desktop  收起当前说话气泡（幂等）
 //   POST /sleep?pet=&surface=desktop    睡下（返回 start/loop/end 三段动画名）
 //   POST /wake?pet=&surface=desktop     叫醒（幂等）
 //   POST /lock?pet=&surface=desktop     {ttl} → {ok,lockId,petId,expiresAt}
@@ -167,6 +172,138 @@ function createClient(opts) {
     };
   }
 
+  // 4.1.1 位置：x/y 是宠物中心的归一化坐标（0~1），mode 必填 instant / spring / line；
+  //       line 模式另需 duration（毫秒，0 = 立即到位）。越界由 dsh-pet 夹取，回实际生效值。
+  async function position(x, y, mode, duration) {
+    const m = String(mode || 'spring');
+    if (['instant', 'spring', 'line'].indexOf(m) < 0) return { ok: false, reason: 'bad-mode', message: 'mode 必须是 instant / spring / line' };
+    const nx = Number(x);
+    const ny = Number(y);
+    if (!Number.isFinite(nx) || !Number.isFinite(ny)) return { ok: false, reason: 'bad-request', message: 'x / y 必须是数字（归一化 0~1）' };
+    if (await probe(false) === false) return { ok: false, reason: 'not-available', error: lastError };
+    const body = { x: nx, y: ny, mode: m };
+    if (m === 'line') body.duration = Math.max(0, Number(duration) || 0);
+    const r = await request('POST', '/position?pet=' + encodeURIComponent(pet) + '&surface=desktop', body, 3000);
+    const ok = r.status === 200 && (!r.json || r.json.ok !== false);
+    return {
+      ok: ok,
+      x: r.json && Number.isFinite(Number(r.json.x)) ? Number(r.json.x) : null,
+      y: r.json && Number.isFinite(Number(r.json.y)) ? Number(r.json.y) : null,
+      reason: r.reason || r.error || ('HTTP ' + r.status),
+    };
+  }
+
+  // 4.1.2 抛掷：角度与力度都可选，缺省由 dsh-pet 的 decideThrow 给默认。
+  async function throwPet(angle, power) {
+    if (await probe(false) === false) return { ok: false, reason: 'not-available', error: lastError };
+    const body = {};
+    if (angle !== undefined) body.angle = Number(angle);
+    if (power !== undefined) body.power = Number(power);
+    const r = await request('POST', '/throw?pet=' + encodeURIComponent(pet) + '&surface=desktop', body, 3000);
+    return { ok: r.status === 200 && (!r.json || r.json.ok !== false), reason: r.reason || r.error || ('HTTP ' + r.status) };
+  }
+
+  // 4.1.3 实况：读桌面端上报的最近位置与朝向；桌面端没起来时 dsh-pet 回 pose-unavailable。
+  async function pose() {
+    const r = await request('GET', '/pose?pet=' + encodeURIComponent(pet), undefined, 2500);
+    const json = r.json || null;
+    const ok = r.status === 200 && !!json && json.ok !== false;
+    return {
+      ok: ok,
+      pose: ok ? { x: json.x, y: json.y, facing: json.facing, updatedAt: json.updatedAt } : null,
+      reason: r.reason || r.error || ('HTTP ' + r.status),
+    };
+  }
+
+  // 4.1.4 本体状态：把 /state + /pose + 探活拼成一行，给对话注入 / body_status 用。
+  //       位置只报九宫格区域，不报精确 x/y，避免待机走位让每轮文本都变。
+  function zoneOf(x, y) {
+    const h = x < 0.33 ? '左' : x > 0.67 ? '右' : '中';
+    const v = y < 0.33 ? '上' : y > 0.67 ? '下' : '中';
+    return v + h === '中中' ? '中间' : v + h;
+  }
+
+  async function status() {
+    const online = await probe(true);
+    if (online === false) {
+      return { ok: false, online: false, pet: pet, mode: String(o.mode || ''), reason: lastError || 'not-available', line: '【身体】桌面身体没开' };
+    }
+    const st = await request('GET', '/state', undefined, 2500);
+    const json = st.json || {};
+    const p = (json.pets && json.pets[pet]) || {};
+    const leaf = function (name) { return (p[name] && p[name].data) || null; };
+    const sleep = leaf('sleep');
+    const anim = leaf('anim');
+    const say = leaf('say');
+    const work = (json.sections && json.sections.workStatus && json.sections.workStatus.data) || null;
+    const ps = await pose();
+    const sleeping = !!(sleep && sleep.sleeping);
+    const animName = anim && anim.name ? String(anim.name) : '';
+    const sayText = say && say.text ? String(say.text) : '';
+    const workState = work && work.state ? String(work.state) : '';
+    const workTask = work && work.task ? String(work.task) : '';
+    const where = ps.ok && ps.pose ? zoneOf(Number(ps.pose.x), Number(ps.pose.y)) : '';
+    const line = '【身体】桌面身体在线' + (sleeping ? '，正在睡' : '，醒着')
+      + (where ? '，位置' + where : '')
+      + (animName ? '，动作「' + animName + '」' : '')
+      + (workState ? '，工作状态 ' + workState + (workTask ? '：' + workTask : '') : '')
+      + '。';
+    return {
+      ok: true, online: true, pet: pet, mode: String(o.mode || ''), sleeping: sleeping,
+      anim: animName, say: sayText,
+      work: work ? { state: workState, task: workTask } : null,
+      pose: ps.ok ? ps.pose : null,
+      line: line,
+    };
+  }
+
+  // 4.1.5 播放回执：等终态（ended / failed / cancelled），超时回当前状态且 matched=false。
+  //        dsh-pet 只允许 ?wait 与 ?timeout 成对出现，timeout 上限 10 秒。
+  async function playback(playbackId, waitMs) {
+    const id = String(playbackId || '').trim();
+    if (!id) return { ok: false, reason: 'empty-id' };
+    const ms = Math.min(10000, Math.max(0, Number(waitMs) || 8000));
+    const q = '/playback/' + encodeURIComponent(id)
+      + '?wait=' + encodeURIComponent('ended,failed,cancelled')
+      + '&timeout=' + encodeURIComponent(String(ms));
+    const r = await request('GET', q, undefined, ms + 1500);
+    const json = r.json || null;
+    const ok = r.status === 200 && !!json && json.ok !== false;
+    return {
+      ok: ok,
+      status: json && json.status ? String(json.status) : '',
+      matched: !!(json && json.matched),
+      reason: r.reason || r.error || ('HTTP ' + r.status),
+    };
+  }
+
+  // 4.1.6 独立锁与气泡：给「安静一会儿」这类控制用。say() 内部是短锁，这里给外部明确持有。
+  async function lock(ttl) {
+    const t = Math.max(1000, Math.min(10 * 60 * 1000, Number(ttl) || 30000));
+    const r = await request('POST', '/lock?pet=' + encodeURIComponent(pet) + '&surface=desktop', { ttl: t }, 3000);
+    const json = r.json || null;
+    const ok = r.status === 200 && !!json && json.ok !== false && !!json.lockId;
+    return {
+      ok: ok,
+      lockId: ok ? String(json.lockId) : '',
+      expiresAt: json && json.expiresAt ? json.expiresAt : null,
+      ttl: t,
+      reason: r.reason || r.error || ('HTTP ' + r.status),
+    };
+  }
+
+  async function unlock(lockId) {
+    const id = String(lockId || '').trim();
+    if (!id) return { ok: false, reason: 'empty-lock-id' };
+    const r = await request('POST', '/lock/release?pet=' + encodeURIComponent(pet), { lockId: id }, 2500);
+    return { ok: r.status === 200 && (!r.json || r.json.ok !== false), reason: r.reason || r.error || ('HTTP ' + r.status) };
+  }
+
+  async function clearBubble() {
+    const r = await request('POST', '/bubble/clear?pet=' + encodeURIComponent(pet) + '&surface=desktop', undefined, 2500);
+    return { ok: r.status === 200 && (!r.json || r.json.ok !== false), reason: r.reason || r.error || ('HTTP ' + r.status) };
+  }
+
   // 4.2 睡下 / 叫醒：让 dsh-pet 把自动来源摘掉，别让待机随机链和导演继续动。
   //     睡觉是宿主内存态，壳重启会醒；这里只做用户命令的转发，不保存第二份睡眠配置。
   async function sleep() {
@@ -319,6 +456,8 @@ function createClient(opts) {
 
   return {
     push: push, say: say, anim: anim, sleep: sleep, wake: wake, isResting: isResting, probe: probe, state: state,
+    position: position, throwPet: throwPet, pose: pose, playback: playback,
+    lock: lock, unlock: unlock, clearBubble: clearBubble, status: status,
     waitState: waitState,
     todos: todos, todoAdd: todoAdd, todoToggle: todoToggle, todoRemove: todoRemove,
     setMenuItems: setMenuItems, pollMenu: pollMenu,

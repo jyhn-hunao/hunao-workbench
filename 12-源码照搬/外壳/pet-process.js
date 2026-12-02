@@ -404,6 +404,8 @@ function createService(opts) {
         DSH_PET_WORKBENCH: '1',
         // 桌面「对话」输入框的提交地址：不传就退回 dsh-pet 自己的 /chat（独立 AI，未配置会失败）
         DSH_PET_CHAT_URL: wantChatUrl,
+        // 工作台待办桥：D 快捷键改开人格待办（真源 _待办.md），不再打开 dsh-pet 自己那份空列表
+        DSH_PET_TODO_URL: wantChatUrl ? String(wantChatUrl).replace(/\/pet\/chat$/, '/pet/todo') : '',
       });
       // 别把壳的 Electron 身份带进子进程：node 由 nodeExe 跑，除非退回 Electron 内置 Node
       delete env.ELECTRON_RUN_AS_NODE;

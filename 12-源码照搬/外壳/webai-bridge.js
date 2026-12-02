@@ -93,6 +93,20 @@ module.exports = function register(ctx) {
               }
               return reply(200, { ok: false, reason: (r && r.reason) || 'body-failed', message: '这个动作没播成：' + ((r && (r.reason || r.error)) || 'unknown') });
             }
+            // 动作受理后按真实回执提前释放保护窗口：播完 / 失败 / 取消都撤，别白静 30 秒。
+            // 不 await：回复先出去，回执在后台收（最长 15 秒，超时就保留原保护窗口）。
+            const playbackId = r && r.playbackId ? String(r.playbackId) : '';
+            const director = petBodySvc.getBehaviorDirector();
+            if (playbackId && director && typeof director.clearManualAction === 'function') {
+              petBodySvc.getBodyClient().playback(playbackId, 15000).then(function (done) {
+                if (done && done.matched) {
+                  director.clearManualAction(bodyIntent.anim);
+                  log('[pet-chat] 动作回执 ' + playbackId + ' → ' + done.status + '，保护窗口提前释放');
+                }
+              }).catch(function (e) {
+                log('[pet-chat] 动作回执查询失败：' + ((e && e.message) || e));
+              });
+            }
             return reply(200, { ok: true, action: bodyIntent.anim, label: bodyIntent.label });
           }
           const r = bodyCmd === 'rest' ? await petBodySvc.getBodyClient().sleep() : await petBodySvc.getBodyClient().wake();
@@ -284,6 +298,30 @@ module.exports = function register(ctx) {
       return;
     }
     if (u === '/pet/chat' && req.method === 'POST') { handlePetChat(req, res); return; }
+    // 工作台待办桥（2026-12-02）：dsh-pet 的 D 快捷键在工作台模式下不再打开它自己的空待办面板，
+    // 改为 POST 这里，由壳把主窗口的「人格待办」弹出来。真源是 场景记忆\胡闹的大肥鱼\_待办.md。
+    if (u === '/pet/todo' && req.method === 'OPTIONS') {
+      res.writeHead(204, {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'content-type',
+        'Access-Control-Max-Age': '600',
+      });
+      res.end();
+      return;
+    }
+    if (u === '/pet/todo' && req.method === 'POST') {
+      const r = petBodySvc && typeof petBodySvc.openTopbarPending === 'function'
+        ? petBodySvc.openTopbarPending()
+        : { ok: false, error: '主进程没提供 openTopbarPending' };
+      res.writeHead(r && r.ok ? 200 : 502, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Access-Control-Allow-Origin': '*',
+      });
+      res.end(JSON.stringify(r || { ok: true }));
+      return;
+    }
     if (u === '/webai/keys' && req.method === 'GET') { json(200, { keys: WEB_AI_KEYS }); return; }
     if (u === '/webai/state' && req.method === 'GET') {
       json(200, {
