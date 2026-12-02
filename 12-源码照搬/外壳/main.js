@@ -195,7 +195,7 @@ const { detachWindows, layoutCache, WIN_LAYOUT_FILE, SCENE_ORDER_FILE, allWindow
 
 const petBodySvc = require('./pet-body-service')({
   fs, path, spawn, log, warnOnce, broadcast, petSvc, openSceneWindow,
-  BASE, DSH_HOME, SHELL_DATA_DIR, PACKAGED, PET_UPSTREAM_TOOL, app,
+  BASE, DSH_HOME, SHELL_DATA_DIR, PACKAGED, PET_UPSTREAM_TOOL, app, petChatBridgeUrl, pendingApprovalCount, socialStateSvc,  // 后三个 2026-12-02 补传：搬出时漏在装配层（桌宠起不来 / 状态缺数）
   // resolveNodeExe 已搬进 engine-lifecycle（本行更早，按值传会 TDZ）⇒ 延迟取用
   resolveNodeExe: function () { return engineLife.resolveNodeExe.apply(null, arguments); },
   findSceneWindow, listScenarios,
@@ -270,52 +270,10 @@ function warnOnce(tag, e) {
 }
 rotateLog();
 
-// ---- 2026-11-14 · 缓存体积巡检（只提示，不自动删）----
-// 与 selfcheck.mjs 的阈值同源：外壳\data 超过 800 MB 就该清；清理必须退壳后跑 `clear-cache.mjs --apply`
-//   （在壳运行中硬删会让面板白屏 / 分区损坏）。
-// 7 天内只提示一次（data\cache-hint.json 记时间戳）——刚清过就别反复弹，也避免每次开机都刷一条。
-const CACHE_HINT_MB = 800;
-const CACHE_HINT_DAYS = 7;
-const CACHE_HINT_FILE = path.join(SHELL_DATA_DIR, 'cache-hint.json');
-let CACHE_HINT_SCHEDULED = false;
-
-// 异步走目录（10k 文件也别用同步 API 把主进程事件循环卡住）
-async function dirSizeAsync(root) {
-  let total = 0;
-  const stack = [root];
-  while (stack.length) {
-    const cur = stack.pop();
-    let entries = [];
-    try { entries = await fs.promises.readdir(cur, { withFileTypes: true }); } catch (e) { warnOnce("cache-hint", e); continue; }
-    const files = [];
-    for (const ent of entries) {
-      const p = path.join(cur, ent.name);
-      if (ent.isDirectory()) stack.push(p);
-      else if (ent.isFile()) files.push(p);
-    }
-    for (const f of files) {
-      try { const st = await fs.promises.stat(f); total += st.size; } catch (e) { warnOnce("cache-hint", e); /* 单文件读不到不影响总体（同位置只记一次） */ }
-    }
-  }
-  return total;
-}
-
-async function maybeHintCacheSize() {
-  try {
-    const threshold = autoMaint.autoMaintConfig().cacheClean.thresholdMb;
-    const mb = Math.round((await dirSizeAsync(SHELL_DATA_DIR)) / (1024 * 1024));
-    if (mb < threshold) return;
-    const last = readJsonSafe(CACHE_HINT_FILE, {}) || {};
-    if (typeof last.at === 'number' && Date.now() - last.at < CACHE_HINT_DAYS * 24 * 3600 * 1000) return;
-    writeJsonSafe(CACHE_HINT_FILE, { at: Date.now(), mb: mb });
-    log('[cache] 数据目录 ' + mb + ' MB（阈值 ' + threshold + ' MB）⇒ 建议退壳后跑 clear-cache.mjs --apply');
-    broadcast('topbar:toast', {
-      text: '数据目录已 ' + mb + ' MB（阈值 ' + threshold + ' MB）：退出工作台后跑 node 12-源码照搬\\外壳\\scripts\\clear-cache.mjs --apply 能回收大部分缓存',
-      bad: false,
-      ms: 12000,
-    });
-  } catch (e) { warnOnce("cache-hint", e); }
-}
+// ---- 缓存体积巡检（只提示不删，7 天一次）→ cache-hint.js（2026-12-01 搬出 46 行）----
+const cacheHint = require('./cache-hint')({ fs, path, log, warnOnce, broadcast, SHELL_DATA_DIR, readJsonSafe, writeJsonSafe,
+  getAutoMaint: function () { return autoMaint; } });
+const { maybeHintCacheSize, CACHE_HINT_MB, CACHE_HINT_FILE } = cacheHint;
 
 // ---- 2026-11-14 · 自动维护（用户不用记得手动跑）----
 // ---- 后台自动维护（总开关 / 巡检 / 整理 / 日记 / 周记 / 采集 / 自愈）→ auto-maintenance.js（2026-12-01 搬出 13 个入口）----
@@ -396,7 +354,7 @@ const engineLife = require('./engine-lifecycle')({
   fs, path, log, warnOnce, spawn, spawnSync, http, __dirname,
   HARNESS_DIR, SHELL_DATA_DIR, DSH_HOME, PACKAGED, DATA_HOME, MACHINE_FILE_EARLY, WORKSPACE_DIR,
   DSH_PORT, PNPM_CMD, NPM_BIN,
-  engineBoot, LOG_FILE, CACHE_HINT_SCHEDULED, maybeHintCacheSize,
+  engineBoot, LOG_FILE, maybeHintCacheSize,
   // topbarSvc 是后置 const（2000 行以后）⇒ 延迟取用
   getTopbarSvc: function () { return topbarSvc; },
   broadcast, autoMaint, probe, sleep, SITE_PORT, captureToken,
@@ -714,52 +672,9 @@ appwinSvc = require('./ipc/appwin')({
   getMainWindow: function () { return mainWindow; }, shellDir: __dirname
 });
 
-// ---- 派发巡检面板（总入口「胡闹的大肥鱼」· type=dispatch-board）----
-// 判据只有一份：调用 工具\watchdog.mjs，壳只负责起进程 + 把 JSON 摊给面板（不在这里复制一套判定，免得两处漂移）。
-// ⛔ 巡检只读；「补投回执」必须人点按钮（走 wait-receipt.mjs --once），不自动补、不改任何派发单。
-const DISPATCH_DIR = path.join(DSH_HOME, '派发');
-const DOG_TOOL = path.join(__dirname, '..', '工具', 'watchdog.mjs');
-const DOG_WAIT_TOOL = path.join(__dirname, '..', '工具', 'wait-receipt.mjs');
-const DISPATCH_STUCK_MIN = Math.max(3, Number(MACHINE.dispatchStuckMin) || 15);
-
-// 1. 起一次工具进程（看门狗 / 等回执共用）；失败把 stderr 原样带出，不吞
-function runToolSync(tool, args, timeoutMs) {
-  if (!fs.existsSync(tool)) return { ok: false, err: '缺工具：' + tool };
-  const nodeExe = resolveNodeExe();
-  const r = spawnSync(nodeExe || process.execPath, [tool, ...args], {
-    cwd: path.join(__dirname, '..'), encoding: 'utf8', windowsHide: true,
-    timeout: timeoutMs || 20000,
-    env: nodeExe ? process.env : Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: '1' })
-  });
-  if (r.error) return { ok: false, err: String(r.error.message || r.error) };
-  return { ok: true, code: r.status, out: String(r.stdout || '').trim(), err: String(r.stderr || '').trim() };
-}
-
-// 2. 面板拉一次：--all 让「已回执」也带回来，显示哪几条由面板决定。
-//    阈值走机器配置 dispatchStuckMin（默认 15 分；err = 2 倍），
-//    免得"顶栏弹了卡住、面板却还写着在跑"两套口径打架。
-// → ipc/dispatch.js（9 个通道已搬走）
-
-// 3. 补投回执：只对点中的那一单起 等回执 --once；失败把最后一行原因带回来
-// → ipc/dispatch.js（9 个通道已搬走）
-
-// 4. 打开单子：只认派发目录下的单号，别让面板传任意路径过来
-// → ipc/dispatch.js（9 个通道已搬走）
-
-// 5. 壳内派发（2026-11-25）：壳外脚本没有 DSH_TOKEN（token 只在壳内存、日志已脱敏），
-//    人格会话里 `dispatch.mjs` 必然「换不到 cookie」。所以人想手派时由壳起进程 ——
-//    env 里 process.env.DSH_TOKEN 是 captureToken 写进来的，子进程直接继承。
-//    from 用该场景的主会话（默认人格「胡闹的大肥鱼」），回执才会回到会说人话的那个会话。
-const DISPATCH_TOOL = path.join(__dirname, '..', '工具', 'dispatch.mjs');
-function sceneMainSession(sceneId) {
-  try {
-    const j = readJsonSafe(path.join(__dirname, 'scenarios', String(sceneId || 'pet') + '.json'), null);
-    const h = j && (j.panels || []).find(function (p) { return p.type === 'harness' && p.sessionId; });
-    return h ? String(h.sessionId) : '';
-  } catch (ex) { log('[dispatch] 读场景会话失败: ' + ((ex && ex.message) || ex)); return ''; }
-}
-
-  // 派发的 require 挪到 writeJsonSafe 之后（APPROVAL_FILE / PET_TOOL / TIMER_* / readJsonSafe 都在那之前才定义）
+// ---- 派发巡检工具层（路径常量 / 起工具进程 / 找场景主会话）→ dispatch-tools.js（2026-12-01 搬出 45 行）----
+const dispatchTools = require('./dispatch-tools')({ fs, path, log, spawnSync, __dirname, DSH_HOME, MACHINE, resolveNodeExe, readJsonSafe });
+const { DISPATCH_DIR, DOG_TOOL, DOG_WAIT_TOOL, DISPATCH_STUCK_MIN, DISPATCH_TOOL, runToolSync, sceneMainSession } = dispatchTools;
 // → ipc/dispatch.js（9 个通道已搬走）
 
 // ---- 待批准 / 定时触发（2026-11-14）----
@@ -1285,7 +1200,7 @@ const wechatService = wechatSvc.createService({
 // → ipc/wechat.js（20 个通道已搬走，含 sync-breeze 的说明注释；本段只留 service 创建）
 // 社交 / QQ / 通道 / 出站闸门的 IPC 已搬到 ipc/social.js（2026-11-27）；service 实例仍在这里创建，
 require('./ipc/social')({
-  ipcMain: ipcMain, path: path, fs: fs, shell: shell,
+  ipcMain: ipcMain, path: path, fs: fs, shell: shell, app: app,  // app 2026-12-02 补：socialViewFile 要走 app.getPath('userData')，漏传则 social:view-* 全失败
   DSH_HOME: DSH_HOME, SHELL_DATA_DIR: SHELL_DATA_DIR, warnOnce: warnOnce,
   socialService: socialService, socialReplySvc: socialReplySvc,
   qqChatService: qqChatService, qqMediaService: qqMediaService, qqGroupService: qqGroupService,
