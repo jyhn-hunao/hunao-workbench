@@ -3466,7 +3466,8 @@ class WechatService {
     if (p.voiceRequested) {
       context.push('\n[语音消息已转写] 对方发的是语音，本条按语音语境回复；语音回复由通道按设置合成，不要解释技术细节。');
     }
-    const categories = this._stickerCategories(cfg);
+    // 贴纸开关关着就不去碰内核目录：_stickerCategories 会顺带同步图，关了还同步是白搬文件。
+    const categories = nativeCfg.stickers ? this._stickerCategories(cfg) : [];
     const qwen = readQwenImage(this._home(cfg).home);
     const dynamicSticker = !!nativeCfg.stickers && qwen.auto && qwen.apiKeyConfigured;
     const socialPolicy = socialReply.policyFor('wechat', p.chatType, p.chatId);
@@ -3679,7 +3680,7 @@ class WechatService {
       chatType: p.chatType,
       chatId: p.chatId,
       capabilities: { sticker: !!nativeCfg.stickers },
-      categories: this._stickerCategories(cfg),
+      categories: nativeCfg.stickers ? this._stickerCategories(cfg) : [],
       dynamicSticker: dynamicSticker,
       moodPlan: moodPlan
     });

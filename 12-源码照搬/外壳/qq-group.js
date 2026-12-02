@@ -597,16 +597,26 @@ function createService(options) {
             imageFile = sticker.file;
             stickerLabel = sticker.label || parsed.sticker;
           } else {
-            appendLog('表情包没取到 group=' + groupId + ' label=' + parsed.sticker + '（本条只发文字）');
+            // 取不到就把提议清掉：否则纯表情回复会以「空消息」发给闸门，报错还没内容。
+            parsed.sticker = '';
+            appendLog('表情包没取到 group=' + groupId + ' label=' + stickerLabel + '（本条只发文字）');
           }
         } catch (e) {
+          parsed.sticker = '';
           appendLog('表情包失败 group=' + groupId + '：' + ((e && e.message) || e));
         }
+      }
+      // 表情被概率 / 心情 / 取图任一步挡掉后，正文也空就别再发：空消息打到闸门只会留一条失败日志。
+      if (!parsed.text && !imageFile) {
+        status.counts.skipped++;
+        status.lastReply = { at: Date.now(), groupId: groupId, ok: false, reason: 'sticker_dropped' };
+        appendLog('表情没发成且无正文 group=' + groupId);
+        return;
       }
       let voiceFile = '';
       let voiceProvider = '';
       const voiceChance = clamp(Number(ms.config.voiceReplyChance) * Number(moodPlan.voiceFactor || 1), 0, 1);
-      if (ms.config.voiceReply === true && ms.config.voiceReplyGroups === true && moodPlan.voiceAllowed !== false && voiceChance > 0) {
+      if (parsed.text && ms.config.voiceReply === true && ms.config.voiceReplyGroups === true && moodPlan.voiceAllowed !== false && voiceChance > 0) {
         const roll = Math.random();
         if (roll < voiceChance) {
           try {
