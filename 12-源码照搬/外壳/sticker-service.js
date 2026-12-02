@@ -53,7 +53,9 @@ function pick(label, situation) {
  */
 function pickRandom(count, category) {
   const n = Math.max(1, Math.min(8, Number(count) || 4));
-  const cat = String(category || '').trim();
+  // 分类名先过 safeCategory，和 generate 的落盘目录同一套清洗，否则「惊讶/」这类输入永远对不上。
+  const raw = String(category || '').trim();
+  const cat = raw ? safeCategory(raw) : '';
   const pool = (cat ? list().filter((e) => e.category === cat) : list()).slice();
   const out = [];
   while (out.length < n && pool.length) {

@@ -517,7 +517,7 @@ function readQwenImage(home) {
   const j = qwenImage.readConfig(extra);
   return {
     file: j.file || qwenImage.CONFIG_FILE,
-    exists: fs.existsSync(qwenImage.CONFIG_FILE),
+    exists: fs.existsSync(j.file || qwenImage.CONFIG_FILE),
     apiKeyConfigured: !!j.apiKey,
     apiKey: j.apiKey,
     model: j.model,
@@ -2153,7 +2153,7 @@ class WechatService {
     };
   }
 
-  // 10.1 公共图库概览（2026-12-03）：界面要的根 / 张数 / 分类都来自 sticker-service，
+  // 10.1 公共图库概览（2026-12-02）：界面要的根 / 张数 / 分类都来自 sticker-service，
   // 不按微信内核缓存口径算（那只是同步副本，少算会误导成「图库没图」）。
   stickerStatus() {
     try {

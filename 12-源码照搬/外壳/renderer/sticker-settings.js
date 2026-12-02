@@ -180,7 +180,8 @@
       '模型想用图库没有的情绪时，按当前对话生成一张并入库；本条先按已有图回，下一轮起可用。关闭后只用固定分类。',
       function () { return form.auto; }, function (v) { form.auto = !!v; });
     genSec.appendChild(autoSw.row);
-    genSec.appendChild(numberRow('每日按需生成上限', '防止意外消耗；达到上限后只发已有表情。固定四张套装不占额度。', 'autoMax', 1, 30, '张').row);
+    var autoMaxRow = numberRow('每日按需生成上限', '防止意外消耗；达到上限后只发已有表情。固定四张套装不占额度。', 'autoMax', 1, 30, '张');
+    genSec.appendChild(autoMaxRow.row);
     genSec.appendChild(mk('div', 'wxs-note',
       '今日已按需生成 ' + Number(sg.autoDoneToday || 0) + ' / ' + Number(form.autoMax) + ' 张' +
       (Number(sg.autoPending || 0) ? '；进行中 ' + Number(sg.autoPending) + ' 张' : '') +
@@ -221,7 +222,7 @@
         + '「' + form.chat + '」？\n这会真的产生微信消息。')) return;
       setState('', mode === 'generate' ? '正在画四张表情…（通常几十秒）' : '正在从图库挑图…');
       Promise.resolve(api.stickerGenerate({
-        mode: mode, model: form.model, apiKey: form.apiKey || '', category: form.category, count: 4
+        mode: mode, model: form.model, apiKey: form.apiKey || '', baseUrl: form.baseUrl, category: form.category, count: 4
       })).then(function (r) {
         if (!r || r.ok === false) throw new Error((r && r.error) || '未知原因');
         setState('is-ok', (r.generated ? '已生成并入库：' : '已从图库挑好：')
@@ -250,7 +251,7 @@
       if (!ready(false, true)) return;
       emoBtn.disabled = true; emoBtn.textContent = '生成中…';
       setState('', '正在按「' + emo + '」生成一张…');
-      Promise.resolve(api.stickerGenerate({ emotion: emo, category: emo, model: form.model, apiKey: form.apiKey || '' }))
+      Promise.resolve(api.stickerGenerate({ emotion: emo, category: emo, model: form.model, apiKey: form.apiKey || '', baseUrl: form.baseUrl }))
         .then(function (r) {
           if (!r || r.ok === false) throw new Error((r && r.error) || '未知原因');
           setState('is-ok', '已生成并入库：分类「' + (r.category || emo) + '」');
@@ -342,6 +343,7 @@
       keyInput.placeholder = form.apiKeyConfigured ? '已配置；留空不改' : '未配置（千问 sk-ws Key）';
       modelSel.value = form.model; baseInput.value = form.baseUrl; catInput.value = form.category;
       chatInput.value = form.chat; autoSw.input.checked = !!form.auto;
+      autoMaxRow.input.value = String(form.autoMax);
       emoInput.value = ''; footError = ''; refreshDirty();
     });
     closeBtn.addEventListener('click', close);

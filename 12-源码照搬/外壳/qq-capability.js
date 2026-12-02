@@ -224,7 +224,7 @@ function createService(options) {
 
   function stickerCategories() {
     // 2026-12-02：图库 = 表情包公共图库（data\stickers 生成的 + dsh-pet 池），空则退回纯文字。
-    // 分类名直接给图名（前 16 张够模型选），ensureSticker 对整库都支持。
+    // 给模型的是图名（前 16 张够选），ensureSticker 认整库任意一张。
     const shelf = petMemes.summary();
     if (!shelf.total) return [];
     return petMemes.examples(16).map((name) => ({ name: name }));
@@ -258,7 +258,10 @@ function createService(options) {
       });
     }
     const picked = stickerSvc.pickRandom(a.count || 4, a.category);
-    if (!picked.length) return { ok: false, error: '工作台图库为空，也没有配置千问 Key' };
+    if (!picked.length) {
+      const cat = String(a.category || '').trim();
+      return { ok: false, error: cat ? ('分类「' + cat + '」里没有图') : '工作台图库为空（两个根都没图）' };
+    }
     return {
       ok: true,
       category: picked[0].category,

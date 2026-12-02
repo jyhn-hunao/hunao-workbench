@@ -95,7 +95,7 @@ const MECHANISMS = {
     '要人点头的活走 待批准：confirm 级派发落成条目，人在人格场景工具条「派发台账」弹窗里批准 / 忽略',
     '右侧按钮也有 DSH 工具（插件\\工作台按钮，dsh-workbench-rail）：人格 / 形象 → workbench_pet；表达 / 关系 / 边界 / 档案 / 控制台 → workbench_social（档案批量查询仍用 chat_*）；定时 / 劲儿 / 能力 → workbench_scene；派发 → workbench_ops；新对话 → workbench_conversation。workbench_rail_map 会列出每个按钮对应的工具与缺口',
     '身体动作与本体状态也归 workbench_pet（2026-12-02）：body_status 读在线/睡眠/动作/位置区域、body_sleep/body_wake 直接睡下/叫醒、body_move（归一化 x/y + instant/spring/line）、body_throw、body_pose、body_anim（wait=true 等真实回执）、body_playback、body_lock/body_unlock（安静）、body_say、body_bubble_clear；/pet/chat 每轮在用户原话前注入 status().line，AI 不用截图猜「身体开没开」；直接走壳托管的 dsh-pet 独立模式（standalone-runtime.json），仍不碰它的 /chat /whisper /balance',
-    '能力对账：工具\\pet-capability-audit.mjs 扫 dsh-pet 全部路由 + 壳封装 + AI 动作，输出 39 条矩阵（已接 / 内部用 / 等价 / 不适用 / 待接）；dsh-pet 升级后先跑它，新增路由未登记会报缺口',
+    '能力对账：工具\\pet-capability-audit.mjs 扫 dsh-pet 全部路由 + 壳封装 + AI 动作，输出 42 条矩阵（已接 / 内部用 / 等价 / 不适用 / 待接）；dsh-pet 升级后先跑它，新增路由未登记会报缺口',
     '工作台模式下按 D 不再打开 dsh-pet 的空待办，改 POST 壳的 /pet/todo 打开人格待办（真源 _待办.md）；S 截图仍可截，但 /pet/chat 目前只收文字，图片发不出去'
   ],
   life: [
@@ -120,6 +120,7 @@ const MECHANISMS = {
     '情绪是快变量（半衰期回落），关系是慢变量（按人）；两者合并取严，谁也放宽不了谁；都不影响该不该回正事',
     '聊天档案库（2026-11-30）：通道消息按 chat-archive.db 落档，问「回我了吗 / 哪些聊天没回」用 chat_reply_status 查（聊天级 / 消息级，可按日期与通道过滤），不另落 JSON、不每轮预注入',
     '档案管理（2026-11-30）：「档案」面板「管理」页可导出 md/json、按范围删除（先备份到 社交档案\\备份 并记墓碑，同步不再灌回来）、按天数保留策略（设了天数每次同步自动清）',
+    '表情包是公共层（2026-12-02）：图库 + 千问生图在 外壳\\sticker-service.js，两个根（data\\stickers 生成/导入 + dsh-pet 内置池）合并索引、30 秒 TTL；QQ / 微信 / AI 工具都调它，通道只负责发；入口在社交工具条「表情包」（不挂微信设置），保存只提交 stickerGen；微信内核只认自己的目录，发送前 syncWorkbenchStickers 按分类补图，且只能按分类发（同分类内由内核挑一张）',
     '右侧按钮也有 DSH 工具（插件\\工作台按钮，dsh-workbench-rail）：出站 → order_get / order_set / order_probe；QQ → qq_get / qq_autoload_set / qq_routes_*；群聊 → qq_reply_*；微信 → wechat_*；边界 → outbound_*；档案 → archive_status / archive_set / archive_sync（批量查询仍用 chat_*）；控制台 → console_status；表达 / 关系 / 闸门 → workbench_social / workbench_scene；新对话 → workbench_conversation',
     '通道参数在 外壳\\data\\桥接.json，排障看 logs\\reply-router.jsonl'
   ],

@@ -188,24 +188,19 @@ function examples(limit) {
   return picked.map((e) => e.name);
 }
 
-/** 分类摘要，给 qq-capability 的 status / 图库分类用（两个根各算一类）。 */
+/** 分类摘要：按 list() 的 category 聚合（和 pickRandom 同一口径，池图归「工作台」，不再单列 dsh-pet 来源）。 */
 function summary() {
   const entries = list();
-  const root = workbenchRoot();
-  const cats = [];
-  try {
-    for (const ent of fs.readdirSync(root, { withFileTypes: true })) {
-      if (!ent || !ent.isDirectory()) continue;
-      const dir = path.join(root, ent.name);
-      let n = 0;
-      try { n = fs.readdirSync(dir).filter((f) => IMAGE_RE.test(f)).length; } catch (e) { n = 0; /* 可静默：单个分类读失败按 0 张算 */ }
-      if (n) cats.push({ name: ent.name, count: n });
-    }
-  } catch (e) { /* 可静默：还没生成过图就没有这个目录，正常状态 */ }
-  const petCount = entries.filter((e) => e.source === 'dsh-pet').length;
-  if (petCount) cats.push({ name: 'dsh-pet', count: petCount });
+  const map = new Map();
+  for (const e of entries) {
+    const k = e.category || '工作台';
+    map.set(k, (map.get(k) || 0) + 1);
+  }
+  const cats = Array.from(map.entries())
+    .map(([name, count]) => ({ name: name, count: count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh'));
   return {
-    root: root,
+    root: workbenchRoot(),
     petDir: memesDir(),
     total: entries.length,
     categories: cats
