@@ -1,6 +1,6 @@
 'use strict';
-// 表情包设置弹窗（2026-12-03）：图库 + 千问生图是公共层（外壳\sticker-service.js：
-//   外壳 data\stickers\<分类> + dsh-pet 内置池），不属于微信通道 —— 继续挂在「鲸鲸设置」里，
+// 表情包设置弹窗（2026-12-02）：图库 + 千问生图是公共层（外壳\sticker-service.js：
+//   外壳 data\stickers\<分类> + dsh-pet 内置池），不属于微信通道 —— 若挂在「鲸鲸设置」里，
 //   会让下一个接进来的通道以为只对微信生效。数据面：wechat:sticker-status（公共图库概览）/
 //   wechat:settings-get（千问配置）/ wechat:settings-save（只提交 stickerGen，不动微信任何开关）。
 //   发送只有微信私聊这一个手动出口；QQ 群的图由 QQ 能力自己带，不走这里。
