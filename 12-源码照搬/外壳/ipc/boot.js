@@ -23,7 +23,9 @@ module.exports = function register(ctx) {
   const BASE = ctx.BASE;
   const SITE_PORT = ctx.SITE_PORT;
   const HARNESS_DIR = ctx.HARNESS_DIR;
-  const engineIsForeign = ctx.engineIsForeign;
+  // 2026-12-02（审查包 P1-1）：改成函数现取。它是引擎启动后才翻转的活状态，
+  //   按值传进来的是加载那一刻的 false —— 外部引擎复用就永远走不到 /chat。
+  const isEngineForeign = ctx.engineIsForeign;
   const getHarnessToken = ctx.getHarnessToken;
 
   // ---- IPC：渲染层请求 token / 场景配置 ----
@@ -31,7 +33,7 @@ module.exports = function register(ctx) {
     // ★ 2026-09-26：引擎是**外部进程**时，手上的 token 可能是旧的（引擎一重启就失效 ⇒ 主界面白屏
     //   `dsh web authentication required`）。改用保命入口：由真正拉起引擎的那个工作台提供，
     //   每次请求都拿**当前** token 跳转 ⇒ 安装版/第二个壳也能稳定进主界面。
-    if (engineIsForeign) return 'http://127.0.0.1:' + SITE_PORT + '/chat';
+    if (isEngineForeign()) return 'http://127.0.0.1:' + SITE_PORT + '/chat';
     const token = getHarnessToken();
     return token ? (BASE + '/?token=' + token) : (BASE + '/');
   });
@@ -45,18 +47,18 @@ module.exports = function register(ctx) {
   const HARNESS_TOKEN_WAIT_MS = 3000;      // 单次询问最多等 3s（渲染层总共等 ~10s，会问 3 轮左右）
   let tokenWaitWarned = false;             // 只在第一次等不到时写日志，避免渲染层重试刷屏
   function waitHarnessToken(ms) {
-    if (engineIsForeign || getHarnessToken()) return Promise.resolve(true);
+    if (isEngineForeign() || getHarnessToken()) return Promise.resolve(true);
     return new Promise(function (resolve) {
       const t0 = Date.now();
       const timer = setInterval(function () {
-        if (engineIsForeign || getHarnessToken()) { clearInterval(timer); resolve(true); return; }
+        if (isEngineForeign() || getHarnessToken()) { clearInterval(timer); resolve(true); return; }
         if (Date.now() - t0 >= ms) { clearInterval(timer); resolve(false); }
       }, 100);
     });
   }
   ipcMain.handle('harness:ready', async () => {
     // 1. 外部引擎（走 /chat 保命入口）或 token 已到手 ⇒ 立刻放行
-    if (engineIsForeign || getHarnessToken()) return true;
+    if (isEngineForeign() || getHarnessToken()) return true;
     // 2. 端口通了但 token 行还没到 ⇒ 等一会儿，等不到返回 false 交给渲染层重试
     const ok = await waitHarnessToken(HARNESS_TOKEN_WAIT_MS);
     if (ok) { tokenWaitWarned = false; return true; }   // 等到了：下次再晚到还要能重新告警

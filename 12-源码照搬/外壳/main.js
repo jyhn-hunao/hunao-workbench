@@ -371,41 +371,8 @@ const engineLife = require('./engine-lifecycle')({
 const { sendBoot, startServer, killServer, resolveNodeExe, serverSpawnEnv, getLastBoot } = engineLife;
 const isEngineForeign = function () { return engineLife.engineIsForeign; };
 
-// ---- 场景标签顺序：读 / 写 / 应用（见 SCENE_ORDER_FILE 处的说明）----
-function readSceneTabOrder() {
-  try {
-    const j = JSON.parse(fs.readFileSync(SCENE_ORDER_FILE, 'utf8'));
-    if (j && Array.isArray(j.ids)) return j.ids.filter((x) => typeof x === 'string' && x);
-  } catch (e) { warnOnce("main", e) }
-  return [];
-}
-function saveSceneTabOrder(ids) {
-  const clean = [];
-  for (const raw of (Array.isArray(ids) ? ids : [])) {
-    if (typeof raw !== 'string') continue;
-    const id = raw.trim();
-    if (!id || clean.indexOf(id) >= 0) continue;   // 去空、去重
-    clean.push(id);
-    if (clean.length >= 200) break;                // 上限：坏数据也写不爆文件
-  }
-  try {
-    fs.mkdirSync(path.dirname(SCENE_ORDER_FILE), { recursive: true });
-    fs.writeFileSync(SCENE_ORDER_FILE, JSON.stringify({
-      version: 1, savedAt: new Date().toISOString(), ids: clean
-    }, null, 2));
-  } catch (e) { log('[tabs] 保存场景标签顺序失败: ' + ((e && e.message) || e)); }
-  return clean;
-}
-/** 按存下来的顺序排：已删掉的场景自动丢、新场景按 json 自然序追加在后面；标了 first 的场景固定在最前。 */
-function applySceneTabOrder(list) {
-  const saved = readSceneTabOrder();
-  if (!saved.length) return list;
-  const byId = {};
-  list.forEach((s) => { byId[s.id] = s; });
-  const ordered = saved.map((id) => byId[id]).filter(Boolean)
-    .concat(list.filter((s) => saved.indexOf(s.id) < 0));
-  return ordered.filter((s) => s.first).concat(ordered.filter((s) => !s.first));
-}
+// ---- 场景标签顺序（读 / 写 / 应用）→ scene-tabs.js（2026-12-01 搬出 35 行）----
+const { readSceneTabOrder, saveSceneTabOrder, applySceneTabOrder } = require('./scene-tabs')({ fs, path, log, warnOnce, SCENE_ORDER_FILE });
 
 // ---- 读取场景配置（scenarios/*.json）----
 function listScenarios() {
@@ -483,45 +450,8 @@ require('./external-links')({ app, shell, warnOnce });
 require('./ipc/boot')({ ipcMain, fs, path, log, app, __dirname, BASE, SITE_PORT, HARNESS_DIR, engineIsForeign: isEngineForeign,
   getHarnessToken: function () { return harnessToken; } });
 
-// ---- 内嵌 Harness 面板：布局注入只在渲染层（2026-12-01 收敛）----
-// 以前这里还有一份 HARNESS_CHAT_CSS / HARNESS_FIX_JS 副本（注释写着「改动必须两边同步」），
-// 结果主进程那份按老规矩压单列、藏侧栏，把渲染层放开的引擎左列又盖回去 —— 左侧会话列表「展开不了」。
-// 现在布局 CSS / 修复 JS 的唯一真源是 renderer\\renderers-dev.js（按面板 nativeSidebar 分流）；
-// 这条通道只留「截图 + 日志」，供排查「注入成功但界面没变」。
-const wvInjectState = new Map();   // webContentsId -> { capAt, hooked }
-ipcMain.handle('harness:wv:inject', (e, webContentsId, note) => {
-  const wc = webContents.fromId(Number(webContentsId));
-  if (!wc || wc.isDestroyed()) {
-    log('[wv:inject] webContents 不存在: ' + webContentsId);
-    return { ok: false, err: 'no-webcontents' };
-  }
-  const st = wvInjectState.get(Number(webContentsId)) || { capAt: 0, hooked: false };
-  wvInjectState.set(Number(webContentsId), st);
-  if (!st.hooked) {
-    st.hooked = true;
-    try { wc.once('destroyed', function () { wvInjectState.delete(Number(webContentsId)); }); } catch (ex) { warnOnce('main', ex) }
-  }
-  if (note) log('[wv:inject] ' + String(note).slice(0, 200));
-  // 顺手截一张面板实况图（覆盖保存）；限流 + 不可见不截
-  try {
-    const win = BrowserWindow.fromWebContents(wc);
-    const now = Date.now();
-    if ((!win || win.isVisible()) && now - st.capAt > 20000) {
-      st.capAt = now;
-      wc.capturePage().then(function (img) {
-        if (img && !img.isEmpty()) {
-          try {
-            const dir = path.join(__dirname, 'captures');
-            fs.mkdirSync(dir, { recursive: true });
-            fs.writeFileSync(path.join(dir, 'panel-latest.png'), img.toPNG());
-            log('[wv:inject] 截图已保存 panel-latest.png');
-          } catch (ex) { warnOnce('main', ex) }
-        }
-      }, function () { /* ignore */ });
-    }
-  } catch (ex) { warnOnce('main', ex) }
-  return { ok: true };
-});
+// ---- 内嵌 Harness 面板注入回执（截图 + 日志，布局不在这里）→ ipc/harness-wv.js（2026-12-01 搬出 39 行）----
+require('./ipc/harness-wv')({ fs, path, log, warnOnce, ipcMain, __dirname, webContents, BrowserWindow });
 // → ipc/scene.js（16 个通道已搬走）
 // ---- 程序开发 · 项目下拉（2026-11-11）----
 // 三个通道：列项目 / 切项目 / 接入新目录。写盘与判断全在 project-switch.js，这里只负责
@@ -560,9 +490,7 @@ require('./ipc/fs-panel')({ ipcMain, fs, path, dialog, warnOnce, windowOfEvent, 
 
 // 外链 / 探活 / 手机尺寸窗口 → ipc/host-tools.js（2026-12-01 搬出）
 
-// （2026-11-12 删除）个人站场景的本地文件浏览：site:files:local / site:open-file 两条 IPC 已移除。
-//   它们只服务 personal-site 的「本地文件」面板（浏览根 SITE_BROWSE_DIR、点击交给系统程序），
-//   面板删除后无调用方；同时移除的还有拖出功能 site:drag。
+// （2026-11-12 删除）个人站场景的本地文件浏览 site:files:local / site:open-file 已移除（面板与拖出一起删的）
 
 
 // ================= 自我复盘场景（独立命名空间 app.review，根＝<工作台>\自我复盘） =================

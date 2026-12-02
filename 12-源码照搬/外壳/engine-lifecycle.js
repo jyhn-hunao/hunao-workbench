@@ -36,7 +36,10 @@ module.exports = function register(ctx) {
   const SITE_PORT = ctx.SITE_PORT;
   const engineBoot = ctx.engineBoot;
   const LOG_FILE = ctx.LOG_FILE;
-  const CACHE_HINT_SCHEDULED = ctx.CACHE_HINT_SCHEDULED;
+  // 缓存体检「每进程只排一次」的闸：只有本模块用，状态就归本模块。
+  //   2026-12-02 前它是 main.js 的 let、按值传进来又被 const 接住 ⇒ 一赋值就抛
+  //   TypeError: Assignment to constant variable，引擎明明 ready 了整壳仍判启动失败。
+  let cacheHintScheduled = false;
   const getTopbarSvc = ctx.getTopbarSvc;
   const maybeHintCacheSize = ctx.maybeHintCacheSize;
   const broadcast = ctx.broadcast;
@@ -50,6 +53,11 @@ module.exports = function register(ctx) {
   const setServerProc = ctx.setServerProc;
   const runInstall = ctx.runInstall;
   const setDownloading = ctx.setDownloading;
+  // 引擎 token 的取法只认 `工具\engine-token.mjs`（DSH_TOKEN → .web-token 校验 port → 日志回退）。
+  //   2026-12-02（审查包 P2-5）：原来这里只拿正则翻 server.log，而日志从 2026-11-14 起就被脱敏成
+  //   `token=***` ⇒ 复用「自己曾经拉起过」的引擎时永远取不到 token，聊天和定时任务全哑。
+  //   不再重写一份：require 那个 .mjs（Node ≥22.12 原生支持 require(esm)），保持唯一真源。
+  const engineTokens = require('../工具/engine-token.mjs').engineTokens;
 
   // ---- 启动进度（渲染层加载页用）----
   let lastBoot = { stage: 'init', pct: 0, text: '准备中…', detail: '', ts: Date.now() };
@@ -260,13 +268,21 @@ module.exports = function register(ctx) {
     if (await probe()) {
       log('reuse: port already listening');
       engineIsForeign = true;
-      // 端口已在监听时，token 只能尝试从日志历史里找（仅当"我们自己曾拉起过它"时才对）
+      // 端口已在监听时，token 按 engine-token.mjs 的顺序取：env → .web-token（校验 port）→ 日志回退。
+      //   .web-token 是壳每次捕获都写一份的本机凭据；端口对不上就不用，免得串到另一个 DSH 实例。
       if (!getHarnessToken()) {
-        const hist = fs.existsSync(LOG_FILE) ? fs.readFileSync(LOG_FILE, 'utf8') : '';
-        const m = hist.match(/token=([A-Za-z0-9_\-]+)/);
-        if (m) {
-          setHarnessToken(m[1]);
-          process.env.DSH_TOKEN = m[1];
+        let cands = [];
+        try {
+          cands = engineTokens(LOG_FILE, DSH_PORT) || [];
+        } catch (e) {
+          log('[engine] 复用引擎时取 token 失败: ' + String((e && e.message) || e));
+        }
+        if (cands.length) {
+          setHarnessToken(cands[0]);
+          process.env.DSH_TOKEN = cands[0];
+          log('[engine] 复用引擎：已从 .web-token / 环境取到 token');
+        } else {
+          log('[engine] 复用引擎：没有可用的 token（.web-token 缺失或端口不符）⇒ 主界面走 /chat 保命入口');
         }
       }
       log('[engine] 复用外部引擎 ⇒ 主界面走保命入口 http://127.0.0.1:' + SITE_PORT + '/chat（token 每次实时转发，永远是最新的）');
@@ -368,8 +384,8 @@ module.exports = function register(ctx) {
           resetBootFail();
           markEngineGood();
           // 引擎就绪后异步巡检一次缓存体积（8s 后跑，不跟启动抢 IO、不自动删）
-          if (!CACHE_HINT_SCHEDULED) {
-            CACHE_HINT_SCHEDULED = true;
+          if (!cacheHintScheduled) {
+            cacheHintScheduled = true;
             setTimeout(function () { maybeHintCacheSize(); }, 8000);
           }
           // 面板会话自愈：等引擎把会话存储落盘后 2s 再扫，避免刚建就判定不存在
@@ -423,7 +439,11 @@ module.exports = function register(ctx) {
     startServer: startServer,
     killServer: killServer,
     resolveNodeExe: resolveNodeExe,
-    engineIsForeign: engineIsForeign,
+    // 2026-12-02（审查包 P1-1）：必须是 getter，不能是值拷贝。
+    //   startServer() 探到端口已有引擎时才会把它翻成 true；按值返回的话，
+    //   main.js 在加载那一刻就拿到了 false 并一直用下去 ——
+    //   外部引擎复用永远走不到 /chat（白屏），timer-tick 也以为"这是自家引擎"。
+    get engineIsForeign() { return engineIsForeign; },
     serverSpawnEnv: serverSpawnEnv,
     getLastBoot: getLastBoot
   };

@@ -12,6 +12,32 @@
 
 const { BrowserWindow } = require('electron');
 
+/**
+ * 导航白名单（纯函数，2026-12-02 · 审查包 P0-2）。
+ * 只放行两类：① 本机引擎同源（127.0.0.1 / localhost + BASE 的端口）；② rootDir 目录下的 file:// 页面。
+ * 为什么不能沿用字符串判断：`indexOf(BASE) === 0` 放过 `http://127.0.0.1:3083@evil.example/`，
+ *   `indexOf(ownDir) >= 0` 放过 `…/外壳-evil/index.html` —— 导航出去后 preload 仍注入，
+ *   外部页面直接拿到整套 `window.api`。这里解析 URL 后判 host / port / 目录前缀，fail-closed。
+ * 纯函数是为自检：`node -e` 能直接喂用例，不用起 Electron。
+ */
+function isAllowedNavigation(raw, basePort, rootDir, pathMod) {
+  let u;
+  try { u = new URL(String(raw)); } catch (e) { return false; }
+  if (u.protocol === 'http:' || u.protocol === 'https:') {
+    const port = u.port || (u.protocol === 'https:' ? '443' : '80');
+    return (u.hostname === '127.0.0.1' || u.hostname === 'localhost') && port === String(basePort);
+  }
+  if (u.protocol === 'file:') {
+    let p;
+    try { p = decodeURIComponent(u.pathname); } catch (e) { return false; }
+    // Windows 上 pathname 是 `/D:/…`：去掉前导斜杠再交给 path.resolve
+    const abs = pathMod.resolve(String(p).replace(/^\/([A-Za-z]:)/, '$1'));
+    const root = pathMod.resolve(rootDir) + pathMod.sep;
+    return (abs + pathMod.sep).toLowerCase().indexOf(root.toLowerCase()) === 0;
+  }
+  return false;
+}
+
 module.exports = function register(ctx) {
   const fs = ctx.fs;
   const path = ctx.path;
@@ -29,6 +55,13 @@ module.exports = function register(ctx) {
   const shell = ctx.shell;
   const BASE = ctx.BASE;
   const getAppT0 = ctx.getAppT0;
+
+  // 2026-12-02（审查包 P0-2）：导航白名单走模块级纯函数 isAllowedNavigation，这里只把端口与根目录备好。
+  //   老写法 `u.indexOf(BASE) === 0` 会放过 `http://127.0.0.1:3083@evil.example/`（host 是 evil.example）；
+  //   `isOwnFile` 用 `indexOf(ownDir) >= 0` 会放过 `file:///C:/x/外壳-evil/index.html`。
+  //   一旦导航出去，preload 仍然注入，外部页面能拿到整套 `window.api` —— 等于把 IPC 桥交出去。
+  const BASE_PORT = (function () { try { return String(new URL(BASE).port || '80') } catch (e) { return '0' } })();
+  function navAllowed(raw) { return isAllowedNavigation(raw, BASE_PORT, __dirname, path); }
 
   // ==================== 多窗口（场景分离） ====================
   // 主窗口照旧（场景 = 标签页）；任意场景可「弹出」成独立窗口，一屏看一个场景。
@@ -225,15 +258,12 @@ module.exports = function register(ctx) {
       return { action: 'deny' };
     });
     win.webContents.on('will-navigate', function (e, url) {
-      // 只允许：引擎地址(DSH_PORT) + GUI 自己目录下的 file:// 页面。
-      // 其余一律拦截 —— 这样"把文件拖到窗口上"不会把界面导航到那个文件（观感像闪退）。
+      // 只允许：本机引擎同源地址 + 外壳自己目录下的 file:// 页面（判据见 isAllowedNavigation）。
+      // 其余一律先拦、再决定要不要交给系统浏览器 —— 「把文件拖到窗口上」不该把界面导航走（观感像闪退）。
       // 注意：主进程主动 loadFile 不会触发 will-navigate，所以启动不受影响。
-      const u = String(url);
-      const ownDir = __dirname.replace(/\\/g, '/').toLowerCase();
-      const isOwnFile = u.indexOf('file://') === 0 && decodeURIComponent(u).toLowerCase().indexOf(ownDir) >= 0;
-      if (u.indexOf(BASE) !== 0 && !isOwnFile) {
+      if (!navAllowed(url)) {
         e.preventDefault();
-        if (/^https?:/i.test(url)) shell.openExternal(url);
+        if (/^https?:/i.test(String(url))) shell.openExternal(url);
       }
     });
     win.on('close', function () {
@@ -324,3 +354,6 @@ module.exports = function register(ctx) {
     setQuitRequested: setQuitRequested,
   };
 };
+
+// 自检入口：导航白名单是安全边界上的判据，允许 `node -e` 直接喂用例（见 test.mjs 的外发/导航闸门）
+module.exports._isAllowedNavigation = isAllowedNavigation;

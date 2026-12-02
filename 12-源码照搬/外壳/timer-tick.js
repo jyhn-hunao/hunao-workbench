@@ -29,7 +29,9 @@ module.exports = function register(ctx) {
   const FSX = ctx.FSX;
   const APPROVAL_FILE = ctx.APPROVAL_FILE;
   const TIMER_FILE = ctx.TIMER_FILE;
-  const engineIsForeign = ctx.engineIsForeign;
+  // 2026-12-02（审查包 P1-1）：这是函数，不是布尔。原来 `!engineIsForeign` 判的是函数对象本身
+  //   （永远 truthy）⇒ 外部引擎 + 没 token 时照样往下跑。改成每次现取。
+  const isEngineForeign = ctx.engineIsForeign;
   const getHarnessToken = ctx.getHarnessToken;
 
   // 定时任务的完成态（2026-11-24）：
@@ -81,7 +83,7 @@ module.exports = function register(ctx) {
   //    全部挡掉、却又被写成「已跑」）；但免打扰时段仍然尊重：静默时先不派、不写已跑，时段结束再补。
   function timerTick() {
     // 引擎没就绪时先不补：桌宠派发要连 DSH 会话，早跑只会失败并被当成「已跑」。等下一轮 30 秒。
-    if (!engineIsForeign && !getHarnessToken()) return;
+    if (!isEngineForeign() && !getHarnessToken()) return;
     const cfg = readJsonSafe(TIMER_FILE, { tasks: [] });
     const tasks = (cfg && cfg.tasks || []).filter((x) => x && x.enabled && timerPolicy.parseTime(x.time));
     if (!tasks.length) return;

@@ -411,6 +411,20 @@ function checkText(text, ctx, opts) {
     return { verdict: 'pass', text: String(text || ''), hits: [], rules: [], disabled: true };
   }
   let flat = normalizeText(text);
+  // 2026-12-02（审查包 P0-1）：附件必须在这里单独判，不能指望文本规则。
+  //   原来 handle() 是 `check('', { attachment })` —— text 空串 ⇒ detectAll 没有输入 ⇒ 必然 pass，
+  //   默认配置里写着的 `action.attachment: 'block'` 从来没生效过：发图 / 发文件 / 合并转发直接放行。
+  //   二进制打不了码，所以 redact 一律按 block 走；真要放行得显式把 action.attachment 配成 'pass'。
+  if (ctx && ctx.attachment) {
+    const actAtt = (cfg.action && cfg.action.attachment) || 'block';
+    if (actAtt !== 'pass') {
+      const hitsAtt = [{ code: 'ATTACHMENT', match: String(ctx.attachment) }];
+      if (cfg.mode === 'shadow') {
+        return { verdict: 'pass', text: String(text || ''), hits: hitsAtt, rules: ['ATTACHMENT'], shadow: true, would: 'block' };
+      }
+      return { verdict: 'block', text: String(text || ''), hits: hitsAtt, rules: ['ATTACHMENT'] };
+    }
+  }
   // 明确放行的短语：先摘掉再判，避免「用户自己写的白名单」被自己的规则拦
   cfg.allowPhrases.forEach(function (p) {
     flat = flat.replace(new RegExp(escapeRe(p), 'gi'), '〔放行〕');
