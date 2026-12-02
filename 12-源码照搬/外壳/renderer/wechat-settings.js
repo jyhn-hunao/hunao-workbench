@@ -830,7 +830,7 @@
     sgBtn('从图库挑一张并发送', function () { sgRun(true, 'pool'); });
     sgBox.appendChild(sgBar);
     sgBox.appendChild(sgState);
-    sgBox.appendChild(mk('div', 'wxs-note', '生成走千问生图（OpenAI 兼容或 DashScope 接口，按 baseUrl 自动选）；不填 Key 时只能从工作台图库（dsh-pet 池）挑现成的。新增固定图放到 桌宠\\dsh-pet\\assets\\memes 即可。'));
+    sgBox.appendChild(mk('div', 'wxs-note', '生成走千问生图（OpenAI 兼容 / 多模态同步 / DashScope 异步，按 baseUrl 自动选）；不填 Key 也能从公共图库挑（dsh-pet 池 + data\\stickers 里生成的图）。图库和 Key 都是全通道共用，这里只是微信的发送出口。'));
     featSec.appendChild(sgBox);
 
     var diarySw = switchRow('日记生成', '每天按鲸鲸原生时间生成一篇；生成不等于会发到微信。', function () { return form.native.diary; }, function (v) { form.native.diary = !!v; });

@@ -2157,7 +2157,7 @@ class WechatService {
     const qwen = h.home ? readQwenImage(h.home) : { apiKey: '', baseUrl: '', model: '' };
     const apiKey = String(a.apiKey || (qwen && qwen.apiKey) || '').trim();
     const label = cleanStickerLabel(a.label || a.emotion || '');
-    const category = cleanStickerLabel(a.category) || '工作台';
+    const wantCategory = cleanStickerLabel(a.category);
     const mode = String(a.mode || '').trim();
 
     // 1. 生成：公共生图服务，落 data\stickers\<分类>，所有通道之后都能用
@@ -2169,30 +2169,26 @@ class WechatService {
         apiKey: apiKey,
         baseUrl: a.baseUrl || (qwen && qwen.baseUrl) || '',
         model: a.model || (qwen && qwen.model) || '',
-        category: category
+        category: wantCategory || stickerSvc.DEFAULT_CATEGORY
       });
       if (!gen.ok) return { ok: false, error: gen.error, files: gen.files || [] };
       // 微信内核只认自己目录：生成完补进去，stickerSend 才找得到
       if (h.home) syncWorkbenchStickers(h.home);
-      if (a.send === true && a.chat) {
-        const sent = await this.stickerSend({ category: gen.category || category, chat: String(a.chat) });
-        if (!sent || sent.ok !== true) return { ok: false, error: (sent && sent.error) || '排队发送失败', files: gen.files, category: gen.category };
-        return { ok: true, category: gen.category, files: gen.files, sent: sent };
-      }
       return { ok: true, category: gen.category, files: gen.files, generated: true };
     }
 
-    // 2. 挑图：公共图库（生成图 + dsh-pet 池），不需要 Key
+    // 2. 挑图：公共图库（生成图 + dsh-pet 池），不需要 Key。
+    // 返回的 category 是图的真实分类，界面拿它调 stickerSend，内核才会从同一分类发。
     if (h.home) syncWorkbenchStickers(h.home);
-    const all = stickerSvc.list();
-    if (!all.length) return { ok: false, error: '工作台图库为空，也没有配置千问 Key' };
-    const want = Math.max(1, Math.min(8, Number(a.count || 4)));
-    const pool = all.slice();
-    const files = [];
-    while (files.length < want && pool.length) {
-      files.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0].file);
-    }
-    return { ok: true, category: category, files: files, total: all.length, fromPool: true };
+    const picked = stickerSvc.pickRandom(a.count || 4, wantCategory);
+    if (!picked.length) return { ok: false, error: '工作台图库为空，也没有配置千问 Key' };
+    return {
+      ok: true,
+      category: picked[0].category,
+      files: picked.map((e) => e.file),
+      total: stickerSvc.list().length,
+      fromPool: true
+    };
   }
 
   async stickerSend(args) {
@@ -3307,7 +3303,6 @@ class WechatService {
     const situation = ('对方说：' + String(p && p.text || '').slice(0, 180) +
       '；鲸鲸回复：' + String(replyText || '').slice(0, 180) +
       '。请按这个语境做出「' + label + '」的表情。').slice(0, 700);
-    const waitMs = Math.max(10000, Math.min(90000, Number(opts && opts.timeoutMs) || 30000));
     this.dynamicStickers.set(label, { at: Date.now() });
     this._appendLog('dynamic sticker start label=' + label + ' chat=' + shortHash(p && p.chatId) +
       ' wait=' + (opts && opts.wait ? '1' : '0'));
@@ -3317,8 +3312,9 @@ class WechatService {
           apiKey: qwen.apiKey,
           model: qwen.model,
           emotion: label,
-          situation: situation,
-          timeoutMs: waitMs
+          // 情绪即分类：生成落 data\stickers\<情绪>，发送时内核从同一分类取图，才是刚画的那张。
+          category: label,
+          prompt: situation
         });
         if (r && r.ok) {
           this.dynamicDay.count++;

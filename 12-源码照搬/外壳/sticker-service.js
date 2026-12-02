@@ -44,6 +44,23 @@ function pick(label, situation) {
   return petMemes.resolve(label, situation);
 }
 
+/**
+ * 随机挑 n 张图（QQ / 微信共用的「从图库挑几张」）。
+ * category 指定时只从该分类挑；不指定则全库挑。
+ * 返回完整条目 [{name, file, category}] —— 一定要带 category，
+ * 通道发送时按同一分类让内核取图，避免「挑的和发的不是一张」。
+ */
+function pickRandom(count, category) {
+  const n = Math.max(1, Math.min(8, Number(count) || 4));
+  const cat = String(category || '').trim();
+  const pool = (cat ? list().filter((e) => e.category === cat) : list()).slice();
+  const out = [];
+  while (out.length < n && pool.length) {
+    out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  }
+  return out;
+}
+
 /** 生图提示词：固定模板 + 情绪词，保证风格一致、不写字。 */
 function promptFor(label) {
   const mood = String(label || '').replace(/[\\/:*?"<>|\r\n]/g, '').slice(0, 12) || '开心';
@@ -107,11 +124,10 @@ module.exports = {
   ROOT,
   DEFAULT_CATEGORY,
   safeCategory,
-  categoryDir,
   list,
   pick,
+  pickRandom,
   generate,
   importFile,
-  status,
-  promptFor
+  status
 };

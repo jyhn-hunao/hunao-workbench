@@ -132,14 +132,6 @@ function fileMtime(file) {
   try { return fs.statSync(file).mtimeMs; } catch (e) { return 0; }
 }
 
-function listFiles(dir) {
-  try {
-    return fs.readdirSync(dir, { withFileTypes: true })
-      .filter((f) => f && f.isFile() && /\.(?:png|jpg|jpeg|gif|webp)$/i.test(f.name))
-      .map((f) => path.join(dir, f.name));
-  } catch (e) { return []; }
-}
-
 function createService(options) {
   const opt = options || {};
   const dshHome = String(opt.dshHome || process.env.DSH_HOME || '');
@@ -247,7 +239,7 @@ function createService(options) {
     // 分类名直接给图名（前 16 张够模型选），ensureSticker 对整库都支持。
     const shelf = petMemes.summary();
     if (!shelf.total) return [];
-    return petMemes.examples(16).map((name) => ({ name: name, dir: shelf.root }));
+    return petMemes.examples(16).map((name) => ({ name: name }));
   }
 
   function normalizeStickerName(value) {
@@ -281,7 +273,8 @@ function createService(options) {
     const a = args || {};
     const q = readQwenConfig();
     const apiKey = String(a.apiKey || q.apiKey || '').trim();
-    const category = String(a.category || '工作台').trim() || '工作台';
+    // 生成：不指定分类就落公共默认分类；挑图：不指定就从全库挑（空字符串 = 全库）。
+    const category = String(a.category || '').trim() || stickerSvc.DEFAULT_CATEGORY;
     if (a.mode !== 'pool' && apiKey) {
       return stickerSvc.generate({
         label: String(a.label || a.emotion || '').trim(),
@@ -293,15 +286,15 @@ function createService(options) {
         category: category
       });
     }
-    const all = stickerSvc.list();
-    if (!all.length) return { ok: false, error: '工作台图库为空，也没有配置千问 Key' };
-    const want = Math.max(1, Math.min(8, Number(a.count || 4)));
-    const pool = all.slice();
-    const files = [];
-    while (files.length < want && pool.length) {
-      files.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0].file);
-    }
-    return { ok: true, category: category, files: files, total: all.length, fromPool: true };
+    const picked = stickerSvc.pickRandom(a.count || 4, a.category);
+    if (!picked.length) return { ok: false, error: '工作台图库为空，也没有配置千问 Key' };
+    return {
+      ok: true,
+      category: picked[0].category,
+      files: picked.map((e) => e.file),
+      total: stickerSvc.list().length,
+      fromPool: true
+    };
   }
 
   function recordSegmentOf(message) {

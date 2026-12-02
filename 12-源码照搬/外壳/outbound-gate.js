@@ -42,8 +42,10 @@ const DSH_HOME = process.env.DSH_HOME || process.env.DSH_CUSTOMER_HOME || path.j
 // 情绪联动：QQ 普通 @ / 私聊的正文也按当前心情收一次；缺失时完全不改原行为。
 let socialReply = null;
 try { socialReply = require('./social-reply'); } catch (e) { /* 没有回复策略层，闸门保持原样 */ }
-// 表情包图库：媒体闸门按这份目录做白名单（2026-12-02 接 dsh-pet 池子）。
+// 表情包图库：媒体闸门按这份目录做白名单（2026-12-02 接 dsh-pet 池子 + 公共 data\stickers）。
 const petMemes = require('./pet-memes');
+// 公共图库根只认 sticker-service 一处，避免闸门和白名单各写一份路径。
+const stickerSvc = require('./sticker-service');
 const IMAGE_RE = /\.(?:png|jpg|jpeg|gif|webp)$/i;
 
 // ---------- 1. 默认配置与归一化 ----------
@@ -1260,7 +1262,7 @@ function createService(opts) {
     if (kind === 'voice') roots.push(path.join(DATA_DIR, 'QQ能力', 'voice'));
     // 图片：表情包公共图库（data\stickers 生成的 + dsh-pet 池），两个根都放行。
     if (kind === 'image') {
-      roots.push(path.join(DATA_DIR, 'stickers'));
+      roots.push(stickerSvc.ROOT);
       roots.push(petMemes.memesDir());
     }
     for (const root of roots) {

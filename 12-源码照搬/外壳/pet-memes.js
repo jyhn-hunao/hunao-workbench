@@ -78,8 +78,8 @@ function workbenchRoot() {
   return path.join(process.env.DSH_SHELL_DATA || path.join(__dirname, 'data'), 'stickers');
 }
 
-/** 扫一个平铺图片目录；reverse 把「乱码名」映射回正常名。 */
-function scanFlat(dir, descs, source, out, seen, stamp, reverse) {
+/** 扫一个平铺图片目录；reverse 把「乱码名」映射回正常名；category 是发送时要用的分类名。 */
+function scanFlat(dir, descs, source, out, seen, stamp, reverse, category) {
   let stat = null;
   try { stat = fs.statSync(dir); } catch (e) { return; /* 可静默：单个目录不存在就跳过，图库按其它根继续 */ }
   stamp.push(dir + '|' + stat.mtimeMs);
@@ -95,7 +95,8 @@ function scanFlat(dir, descs, source, out, seen, stamp, reverse) {
       name: name,
       file: path.join(dir, ent.name),
       desc: descs[name] || '',
-      source: source
+      source: source,
+      category: category
     });
   }
 }
@@ -112,13 +113,13 @@ function list() {
   const root = workbenchRoot();
   let cats = [];
   try { cats = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e && e.isDirectory()).map((e) => path.join(root, e.name)); } catch (e) { cats = []; /* 可静默：没生成过图就没有这个目录，正常状态 */ }
-  for (const dir of cats) scanFlat(dir, {}, 'workbench', out, seen, stamp, null);
+  for (const dir of cats) scanFlat(dir, {}, 'workbench', out, seen, stamp, null, path.basename(dir));
 
-  // 2. dsh-pet 池：描述表 + 乱码名反查。
+  // 2. dsh-pet 池：描述表 + 乱码名反查；发送分类统一叫「工作台」。
   const descs = descriptions();
   const reverse = new Map();
   for (const name of Object.keys(descs)) reverse.set(garbledName(name), name);
-  scanFlat(memesDir(), descs, 'dsh-pet', out, seen, stamp, reverse);
+  scanFlat(memesDir(), descs, 'dsh-pet', out, seen, stamp, reverse, '工作台');
 
   out.sort((a, b) => a.name.localeCompare(b.name, 'zh'));
   cache = { at: Date.now(), key: stamp.join('|'), entries: out };
@@ -189,20 +190,18 @@ function summary() {
   const entries = list();
   const root = workbenchRoot();
   const cats = [];
-  let made = 0;
   try {
     for (const ent of fs.readdirSync(root, { withFileTypes: true })) {
       if (!ent || !ent.isDirectory()) continue;
       const dir = path.join(root, ent.name);
       let n = 0;
       try { n = fs.readdirSync(dir).filter((f) => IMAGE_RE.test(f)).length; } catch (e) { n = 0; /* 可静默：单个分类读失败按 0 张算 */ }
-      if (n) { cats.push({ name: ent.name, count: n }); made += n; }
+      if (n) cats.push({ name: ent.name, count: n });
     }
   } catch (e) { /* 可静默：还没生成过图就没有这个目录，正常状态 */ }
   const petCount = entries.filter((e) => e.source === 'dsh-pet').length;
   if (petCount) cats.push({ name: 'dsh-pet', count: petCount });
   return {
-    dir: made ? root : memesDir(),
     root: root,
     petDir: memesDir(),
     total: entries.length,
