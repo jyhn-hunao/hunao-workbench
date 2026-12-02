@@ -61,6 +61,9 @@ const MAP = [
   { cap: '菜单项', route: 'menu/item', method: 'GET/POST', wrapped: ['menu/item'], ai: [], status: '内部用', note: 'syncPetMenu 写工作台 9 项菜单' },
   { cap: '菜单事件', route: 'menu/events', method: 'GET', wrapped: ['menu/events'], ai: [], status: '内部用', note: '壳长轮询菜单点击' },
   { cap: '菜单点击', route: 'menu/click', method: 'POST', wrapped: [], ai: [], status: '内部用', note: 'dsh-pet 内部处理菜单点击，壳不直接调' },
+  { cap: '浏览器唤起', route: 'focus-browser', method: 'POST', wrapped: [], ai: [], status: '不适用', note: 'web 模式点系统通知时叫浏览器窗口；工作台是独立桌面模式，没有浏览器宿主' },
+  { cap: '宿主窗口唤起', route: 'reveal', method: 'POST', wrapped: [], ai: [], status: '不适用', note: '把 DSH 宿主主窗口叫回前台；独立模式回 not-desktop，工作台主窗口由壳自己管' },
+  { cap: '记忆实现清单', route: 'memory/providers', method: 'GET', wrapped: [], ai: [], status: '不适用', note: 'dsh-pet 自己的长期记忆 provider 列表；工作台记忆在引擎侧，不用它的回忆' },
 ];
 
 function readText(file) {
