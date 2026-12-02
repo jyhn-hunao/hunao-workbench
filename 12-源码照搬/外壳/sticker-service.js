@@ -15,8 +15,8 @@ const path = require('path');
 const petMemes = require('./pet-memes');
 const qwenImage = require('./qwen-image');
 
-const DATA_DIR = process.env.DSH_SHELL_DATA || path.join(__dirname, 'data');
-const ROOT = path.join(DATA_DIR, 'stickers');
+// 图库根只认 pet-memes 一处算法（DSH_SHELL_DATA 或 外壳\data + stickers），别在这里再写一遍。
+const ROOT = petMemes.workbenchRoot();
 const DEFAULT_CATEGORY = '工作台';
 
 /** 分类名只当目录名用：去路径分隔符与控制字符，空则回默认。 */

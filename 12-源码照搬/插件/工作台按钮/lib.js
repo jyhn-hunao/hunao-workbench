@@ -899,7 +899,7 @@ async function socialAction(action, args) {
     }
     if (action === 'sticker_list') {
       const all = stickerSvc().list()
-      const lim = Math.max(1, Math.min(200, Number(a.count || a.limit || 40)))
+      const lim = Math.max(1, Math.min(200, Number(a.count) || 40))
       return {
         ok: true,
         total: all.length,
