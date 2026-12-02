@@ -883,20 +883,6 @@ function applySettings(args, cfg, wc) {
         shellChanged = true;
       }
     }
-    // 贴纸开关：界面上一直有，但保存白名单漏了这个字段——关了又弹回开。
-    // 注意取值优先级：界面读的是鲸鲸 features.stickers（settingsView 里 ft.stickers 优先），
-    // 壳侧 _reply 门控读 cfg.native.stickers，两处都要写，否则「界面关了、回复时还在发」。
-    if (hasKey(nIn, 'stickers')) {
-      const next = asBool(nIn.stickers, true);
-      if (!wc.features || typeof wc.features !== 'object') wc.features = {};
-      const cur = asBool(wc.features.stickers, asBool(cfg.native.stickers, true));
-      if (next !== cur) {
-        wc.features.stickers = next;
-        cfg.native = Object.assign({}, NATIVE_DEFAULTS, cfg.native || {}, { stickers: next });
-        changed.push('native.stickers');
-        whaleChanged = true;
-      }
-    }
   }
 
   // 回复长度是工作台自己的 cfg.maxChars；鲸鲸下一次 start 会按它同步 chat 两个上限。
