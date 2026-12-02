@@ -1109,6 +1109,9 @@ renderers.harness = (body, meta, head) => {
   let followTimer = null; // 会话带项目走：2s 一拍读「本分区当前会话」（只对写了 sessionProjectFollow 的面板开）
   let cssDone = false;    // 本页样式只插一次（换页 dom-ready 复位）
   let fixDone = false;    // 本页 fix/pin 脚本只装一次（之后只取轻量状态，不再每轮重投 25KB）
+  // 2026-12-02：重载去重必须放在 injectFix 外 —— 原来它是 injectFix 的局部变量，每 2.5 秒重进都归零，
+  //   同一个 needReloadAt 会被反复触发（日志里一次启动 4~5 条 `[pin] reload panel`，expected 与 stored 还相等）。
+  let lastPinReloadAt = 0;
   let disposed = false;   // 场景切换后停止一切注入
   let switchCleanup = null;   // 项目下拉的菜单挂在 body 上，场景重建时要摘掉
   let rail = null;            // 会话条（主 + 临时）
@@ -1390,6 +1393,9 @@ renderers.harness = (body, meta, head) => {
   // 仍然按面板分键存 —— 面板重建、场景里换了会话 id 时它还要用，换分区不影响这个键的用途。
   const PANEL_KEY = String((meta && meta.id) || (meta && meta.scenario) || 'ai').replace(/[^A-Za-z0-9_-]/g, '') || 'ai';
   const PIN_PANEL_JS = JSON.stringify(PANEL_KEY);
+  // 2026-12-02：程序开发面板（nativeSidebar）的会话由左侧列表决定（铁律 9），钉会话只负责
+  //   「首次/没有存储时落到 json 绑的那条」，一旦分区里已有当前会话就放手，绝不按 json 往回拉。
+  const PIN_NATIVE_JS = JSON.stringify(NATIVE_SIDE);
   // ★拖文件进对话窗口（2026-09-23 用户要求）：webview 内部页面收 drop，把文件路径插进输入框
   //   （只插入、不自动发送，用户手动回车）。幂等：window.__kunDropGen 装过一次就不再装；
   //   webview 内部真重载时 window 重置 ⇒ 按新页面重新装一遍。
@@ -1444,14 +1450,20 @@ renderers.harness = (body, meta, head) => {
     const OVR = (() => { try { return JSON.parse(sessionStorage.getItem('app_pin_override') || 'null'); } catch (e) { return null; } })();
     const TARGETS = (OVR && OVR.id) ? [String(OVR.title || '')].filter(Boolean) : ${PIN_TARGETS_JS};
     const SESSION_TITLE = (OVR && OVR.id) ? String(OVR.title || '') : ${PIN_SESSION_JS};
-    const SESSION_ID = (OVR && OVR.id) ? String(OVR.id) : ${PIN_SESSION_ID_JS};
+    const RAW_ID = (OVR && OVR.id) ? String(OVR.id) : ${PIN_SESSION_ID_JS};
+    // 2026-12-02：安装包首启的场景 json 会写占位符「__待填__」（等 create-session 回填），它不是引擎 id。
+    //   当成"没有 id"走标题兜底，绝不能把它写进 dsh.sessions.current（写进去面板就停在空白/新建页）。
+    const SESSION_ID = /^session-[0-9a-z-]+$/i.test(RAW_ID) ? RAW_ID : '';
     const PANEL = ${PIN_PANEL_JS};
+    const NATIVE_SIDE = ${PIN_NATIVE_JS};
     // ⚠ 侧栏真实 DOM 结构（依据引擎源码 packages/client/ui-workspace/src/client/rows/Rows.tsx）：
-    //   · 会话行  = div[role="treeitem"][aria-selected]  —— 没有 data-session-id 之类的 id 属性，
-    //     标题在一个 <span class*="title"> 里，行内还有状态点/相对时间/菜单按钮（所以整行 textContent
-    //     带着"3天前"这种尾巴，**不能拿整行文本做完全相等判断**）。
+    //   · 会话行  = div[role="treeitem"][aria-selected]，**带 data-row-key="session:<完整 id>"**
+    //     （Rows.tsx:657；2026-12-02 复核当前构建）。标题在 <span class*="title"> 里，行内还有
+    //     状态点/相对时间/菜单按钮（整行 textContent 带着"3天前"尾巴，不能整行做相等判断）。
     //   · 分组头  = div[role="treeitem"][aria-expanded]（项目/工作区分组，点了只展开分组、不换会话）。
-    //   因此：① 只认会话行，永不点分组头；② 只用"标题节点"的文本比对；③ 分组头只用来展开分组。
+    //   因此：① 有 sessionId 时**只用 data-row-key 精确认人**，不再按标题模糊匹配 ——
+    //     人格场景所有会话都以「胡闹的大肥鱼」开头（对话 / 私聊 / 群聊 / 记忆…），前缀匹配必然认错；
+    //   ② 只有没有 id 的老配置才退回标题匹配；③ 分组头只用来展开分组，永不点。
     // ⚠ 键里带上本面板"当前的钉会话配置"：改了场景（换会话 / 删掉绑定）就一定换键 ⇒
     //   旧记忆立刻失效。否则会出现"场景 json 里已经删了 id，面板还按记住的标题去点旧会话"的鬼绑定。
     const PIN_SIG = (SESSION_ID || SESSION_TITLE || (TARGETS || []).join('|') || 'none');
@@ -1482,6 +1494,32 @@ renderers.harness = (body, meta, head) => {
         localStorage.setItem(SEL_KEY, JSON.stringify(Object.assign({}, cur, { sessionId: String(id) })));
         return true;
       } catch (e) { return false; }
+    };
+    // ── 会话行身份（2026-12-02 修「重启后主会话换人」）──
+    //   引擎会话行自带 data-row-key="session:<完整 id>"；有 id 就按 id 认人，标题只用于显示。
+    //   旧的「按标题 / 候选名前缀认人」在人称场景里必然错：所有会话都叫「胡闹的大肥鱼 · …」。
+    const rowIdOf = (el) => {
+      try {
+        let n = el;
+        for (let i = 0; n && i < 5; i++, n = n.parentElement) {
+          const k = n.getAttribute && n.getAttribute('data-row-key');
+          if (k && String(k).indexOf('session:') === 0) return String(k).slice(8);
+        }
+      } catch (e) { wbWarn(e) }
+      return '';
+    };
+    const selectedRowId = () => {
+      try {
+        const r = document.querySelector('[role="treeitem"][data-row-key^="session:"][aria-selected="true"]');
+        return rowIdOf(r);
+      } catch (e) { return ''; }
+    };
+    const rowById = (id) => {
+      try {
+        const list = document.querySelectorAll('[role="treeitem"][data-row-key^="session:"]');
+        for (let i = 0; i < list.length; i++) if (rowIdOf(list[i]) === String(id)) return list[i];
+      } catch (e) { wbWarn(e) }
+      return null;
     };
     // 重载次数记在 sessionStorage（**跨 reload 存活**，localStorage 会被应用改写、不适合计数）
     const RELOAD_KEY = 'app_pin_reloads';
@@ -1599,16 +1637,29 @@ renderers.harness = (body, meta, head) => {
       } catch (e) { wbWarn(e) }
       return '读不到';
     };
-    // 目标清单（绑定标题 ＞ 指定标题 ＞ 候选名）—— 快路径与全扫描共用一份，避免各算一遍
+    // 目标清单（绑定标题 ＞ 指定标题 ＞ 候选名）—— 快路径与全扫描共用一份，避免各算一遍。
+    // 2026-12-02：有 sessionId 时**不许**再退回候选名前缀（人格场景所有会话都带同一个前缀）；
+    //   绑定标题也只在它等于场景里的完整标题时才作数 —— 旧版按前缀钉错过，可能把
+    //   「胡闹的大肥鱼 · 私聊 …」记成绑定，不能让它反过来劫持主会话。
     const wantList = () => {
       const bind = readBind();
       const want = [];
-      if (bind && bind.title) want.push({ n: norm(bind.title), by: '绑定标题:' + bind.title, exactOnly: true });
+      const bindOk = !!(bind && bind.title
+        && (!SESSION_ID || !SESSION_TITLE || norm(bind.title) === norm(SESSION_TITLE)));
+      if (bindOk) want.push({ n: norm(bind.title), by: '绑定标题:' + bind.title, exactOnly: true });
       if (SESSION_TITLE) want.push({ n: norm(SESSION_TITLE), by: '指定标题:' + SESSION_TITLE, exactOnly: true });
-      for (let ti = 0; ti < TARGETS.length; ti++) want.push({ n: norm(TARGETS[ti]), by: '候选名:' + TARGETS[ti], exactOnly: false });
+      if (!SESSION_ID) {
+        for (let ti = 0; ti < TARGETS.length; ti++) want.push({ n: norm(TARGETS[ti]), by: '候选名:' + TARGETS[ti], exactOnly: false });
+      }
       return want;
     };
     const findBest = (relaxed) => {
+      // 2026-12-02：有会话 id 就只按 data-row-key 找行 —— 不碰标题、不碰候选名，
+      //   否则会点到同前缀的别的会话（这是「重启后主会话换人」的直接原因之一）。
+      if (SESSION_ID) {
+        const byId = rowById(SESSION_ID);
+        return byId ? { el: byId, by: '会话 id' } : null;
+      }
       // ★2026-11-20 快路径★：会话行（[aria-selected]/[data-session-id]/treeitem）通常只有几十个，
       //   先在行里精确找；命中就直接返回，不再扫全文档（以前每次都把 div/span 全捞一遍，聊天长了就卡）。
       try {
@@ -1707,14 +1758,24 @@ renderers.harness = (body, meta, head) => {
       window.__pinDiagAt = Date.now();
       const tNow = norm(titleOf());
       const bindNow = readBind();
-      const looksPinned = !!tNow && (
-        (bindNow && bindNow.title && tNow === norm(bindNow.title)) ||
-        (SESSION_TITLE && tNow === norm(SESSION_TITLE)) ||
-        (TARGETS || []).some(function (x) { const n = norm(x); return n && tNow.indexOf(n) >= 0; })
-      );
-      const h = hit || (looksPinned ? null : (findBest(false) || findBest(true)));
       const hasFlowNow = (() => { try { return !!document.querySelector('[data-chat-flow],[data-phase]'); } catch (e) { return false; } })();
       const heroText = hasFlowNow ? '' : String((document.body && document.body.textContent) || '');
+      const welcomeNow = heroText.indexOf('探索未至之境') >= 0 || heroText.indexOf('选择一个工作区开始') >= 0;
+      // 有 sessionId 时"已钉住"只看 id；标题/候选名不再作数（人格场景所有会话同前缀，前缀匹配会误判）。
+      const looksPinned = SESSION_ID
+        ? (() => {
+            const sid = selectedRowId();
+            if (sid) return sid === String(SESSION_ID);
+            const s0 = (() => { try { return readSel(); } catch (e) { return null; } })();
+            return !!(s0 && s0.sessionId && String(s0.sessionId) === String(SESSION_ID)
+              && (hasFlowNow || !welcomeNow || (SESSION_TITLE && tNow === norm(SESSION_TITLE))));
+          })()
+        : (!!tNow && (
+            (bindNow && bindNow.title && tNow === norm(bindNow.title)) ||
+            (SESSION_TITLE && tNow === norm(SESSION_TITLE)) ||
+            (TARGETS || []).some(function (x) { const n = norm(x); return n && tNow.indexOf(n) >= 0; })
+          ));
+      const h = hit || (looksPinned ? null : (findBest(false) || findBest(true)));
       if (!looksPinned && Date.now() - (window.__pinCandsAt || 0) > 20000) {
         window.__pinCandsAt = Date.now();
         window.__pinCands = listCands();
@@ -1749,7 +1810,9 @@ renderers.harness = (body, meta, head) => {
         clicked: !!window.__pinClickedAt,
         clickedAt: window.__pinClickedAt || 0,
         // 2026-12-01：钉住过一次就放手（用户之后在引擎左侧列表自己切会话）
+        // 2026-12-02：只对 nativeSidebar 面板生效；普通 AI 面板恒 false（持续盯住）。
         free: !!pinDone,
+        nativeSide: NATIVE_SIDE,
         cands: window.__pinCands || []
       };
     };
@@ -1801,7 +1864,10 @@ renderers.harness = (body, meta, head) => {
       } catch (e) { forceStyle = null; }
     };
     const forceHide = () => { try { if (forceStyle) { forceStyle.remove(); } } catch (e) { wbWarn(e) } forceStyle = null; };
-    // 是否已经钉住：按"侧栏高亮行标题"判断（权威），命中绑定标题/指定标题/候选名都算到位
+    // 是否已经钉住：**有 sessionId 时只认 id**（选中行 data-row-key / 本分区存储），标题不再算数；
+    //   2026-12-02 修：旧逻辑把候选名当"包含"匹配，而人格场景所有会话都叫「胡闹的大肥鱼 · …」
+    //   ⇒ 面板停在私聊/群聊/旧对话上也会被当成"已钉住"，然后 pinDone 一锁，重启后看起来就像绑定自己换了。
+    //   没有 id 的老配置才退回标题：绑定标题 / 指定标题完全相等，候选名才允许包含。
     // 画面证据：标题对 ≠ 画面已打开。2026-09-19 探针实测（全新分区 + 只写当前会话键）：
     //   document.title 已经是目标会话名、存储里也指向目标，但**画面仍是「探索未至之境 / 选择一个工作区开始」**
     //   （路由停在 / 没进会话）⇒ 旧判据会认为"已钉住"从而**永不修复**。所以必须再要一条画面证据。
@@ -1814,6 +1880,19 @@ renderers.harness = (body, meta, head) => {
       } catch (e) { return false; }
     };
     const titlePinned = () => {
+      if (SESSION_ID) {
+        const sid = selectedRowId();
+        if (sid) return sid === String(SESSION_ID);
+        // 侧栏没渲染（隐藏 / 虚拟列表）时退回本分区存储；仍要求画面不是欢迎页
+        const stored = (() => { try { const s = readSel(); return (s && s.sessionId) ? String(s.sessionId) : ''; } catch (e) { return ''; } })();
+        if (stored && stored === String(SESSION_ID)) {
+          if (hasFlow() || !welcomeish()) return true;
+          // 0 轮空会话在引擎里就是 hero 页（「探索未至之境」）：存储对、标题也对 ⇒ 正常态，
+          //   不能再判"没钉上"去反复点行 / 重载。标题读不到时才交回下一轮。
+          return !!(SESSION_TITLE && norm(titleOf()) === norm(SESSION_TITLE));
+        }
+        return false;
+      }
       const t = norm(titleOf());
       if (!t) return false;
       let ok = false;
@@ -1845,11 +1924,22 @@ renderers.harness = (body, meta, head) => {
     let tries = 0;
     // 2026-12-01（原生侧栏放开）：钉上过一次就放手 —— 之后用户用左侧会话列表自己切，
     //   不能再被脚本拉回 json 绑的那条（只有页面重载 / 换绑会话才会重新钉）。
+    // 2026-12-02：这条「放手」只给 nativeSidebar 面板（程序开发）。普通 AI 面板的侧栏是藏起来的、
+    //   用户根本没处切；它一旦被引擎/脚本带到别的会话，必须继续盯住并纠回来。
     let pinDone = false;
     const clickItem = () => {
       if (pinDone) return;
       // 隐藏场景（缓存里没在看的 stage）不折腾：钉会话只对看得见的面板有意义
       if (window.__kunActive === false) return;
+      // 程序开发面板（nativeSidebar）：分区里已有当前会话就认它 —— 用户在左侧列表切到哪条就是哪条，
+      //   不再按场景 json 往回拉（铁律 9：会话带项目走；json 只是没存储时的初始值）。
+      if (NATIVE_SIDE) {
+        const s0 = (() => { try { return readSel(); } catch (e) { return null; } })();
+        if (s0 && s0.sessionId) {
+          if (!pinDone) { pinDone = true; refreshDiag(null); }
+          return;
+        }
+      }
       // 1. 用户正在本面板输入时不碰侧栏：下面的 doClick 是合成 pointerdown/mousedown/click
       //    （14486-14490），会把焦点从输入框挪走 —— 表现就是「打着字突然断」。2026-11-12 加。
       const ae = document.activeElement;
@@ -1869,14 +1959,13 @@ renderers.harness = (body, meta, head) => {
       //   下面这个存储值只用于状态小字；写键之前要跟它比一次（见 ⓪）。
       const storedNow = (() => { try { const s = readSel(); return (s && s.sessionId) ? String(s.sessionId) : ''; } catch (e) { return ''; } })();
       if (titlePinned()) {            // 已在这个会话上 → 不再点击、不再折腾侧栏
-        pinDone = true;               // 后续用户手动切换不再干预
-        // 到位后把"这次钉住的精确标题"记下来（DOM 里没有会话 id，标题就是钥匙）：
-        // 以后先按这条标题找，会话列表顺序/分组折叠变化都不会再找错。
+        if (NATIVE_SIDE) pinDone = true;   // 只有原生侧栏面板才放手；普通面板继续盯住
+        // 只在「当前标题 = 场景完整标题」时记绑定；有 id 时绝不把别的会话标题记成绑定
+        // （旧版前缀匹配把「胡闹的大肥鱼 · 私聊 …」记进来过，会反过来劫持主会话）。
         try {
           const b0 = readBind();
-          const exact = (window.__pinLastHitTitle || '').trim();
           const cur = (titleOf() || '').trim();
-          const remember = cur || exact;
+          const remember = (!SESSION_ID || (SESSION_TITLE && norm(cur) === norm(SESSION_TITLE))) ? cur : '';
           if (remember && (!b0 || b0.title !== remember)) saveBind(remember);
         } catch (e) { wbWarn(e) }
         clearReloads();               // 到位即清零本面板的重载预算（本分区只有本面板，清零不会让对侧无限刷）
@@ -1886,6 +1975,12 @@ renderers.harness = (body, meta, head) => {
         return;
       }
       if (Date.now() - last < 1500) return;
+      // ① 精确 id 点行（最稳）：引擎会话行带 data-row-key="session:<id>"，点到目标行就是应用自己的
+      //   导航，不需要改存储、不需要重载。2026-12-02 起不再按标题认人。
+      if (SESSION_ID) {
+        const idRow = rowById(SESSION_ID);
+        if (idRow) { doClick({ el: idRow, by: '会话 id' }); forceHide(); return; }
+      }
       // ⓪ 直达通道（写**本面板自己分区**的 dsh.sessions.current + reload 一次）★2026-09-19 三次定稿·重新启用★
       //   早先删掉它，是因为"两个面板共用 persist:harness、键只有一个值"⇒ 互抢 + 8 秒级对刷
       //   （用户实感「每隔一会跳一下刷新、一打字就断」）。
@@ -1916,7 +2011,13 @@ renderers.harness = (body, meta, head) => {
       };
       if (SESSION_ID) {
         const curSel = (() => { try { const s = readSel(); return (s && s.sessionId) ? String(s.sessionId) : ''; } catch (e) { return ''; } })();
-        if (curSel !== String(SESSION_ID) && readReloads() < RELOAD_MAX && (Date.now() - readReloadAt()) > reloadGap()) {
+        // 存储值不对 ⇒ 写目标 + 让宿主重载；存储值已对、但**选中行明确是别的会话**或画面明显是
+        // 另一条会话（有标题、不是欢迎页），才允许兜底重载 —— 避免「键对、画面还没渲染」时反复刷新。
+        const curRow = selectedRowId();
+        const onOtherRow = !!curRow && curRow !== String(SESSION_ID);
+        const drifted = curSel === String(SESSION_ID)
+          && (onOtherRow || (tries >= 8 && !!titleOf() && !welcomeish()));
+        if ((curSel !== String(SESSION_ID) || drifted) && readReloads() < RELOAD_MAX && (Date.now() - readReloadAt()) > reloadGap()) {
           bumpReloads();
           markReloadAt();
           if (writeSel(SESSION_ID)) {
@@ -2368,7 +2469,6 @@ renderers.harness = (body, meta, head) => {
     } catch (e) { wbWarn(e) }
     // 钉会话诊断：HARNESS_PIN_JS 每次注入都会刷新 window.__pinDiag，这里读回来显示在面板标题行
     let pinTxt = '钉会话: 检测中…';
-    let lastPinReloadAt = 0;
     try {
       const d = await wv.executeJavaScript('window.__pinDiag || null');
       if (d && d.targets) {
@@ -2378,6 +2478,9 @@ renderers.harness = (body, meta, head) => {
         if (d.needReloadAt && d.needReloadAt !== lastPinReloadAt) {
           lastPinReloadAt = d.needReloadAt;
           try { if (window.app && window.app.diagLog) window.app.diagLog('[pin] reload panel; expected=' + (d.sessionId || '') + ' stored=' + (d.stored || '')); } catch (e) { wbWarn(e) }
+          // 2026-12-02：读走就把 guest 侧信号清掉，避免下一次注入又把同一个时间戳当新请求；
+          //   去重变量在 panel 作用域（见上方 lastPinReloadAt 声明）。
+          try { await wv.executeJavaScript('window.__pinNeedHostReloadAt=0; "ok"'); } catch (e) { wbWarn(e) }
           try { wv.reload(); } catch (e) { wbWarn(e) }
         }
         const want = [String(d.sessionTitle || '')].filter(Boolean).concat(d.targets || []).join(' / ');
@@ -2385,12 +2488,15 @@ renderers.harness = (body, meta, head) => {
         // 面板当前显示的会话名（取自侧栏高亮行标题，权威）作为最终判据
         const live = String(d.title || '');
         const liveN = nz(live);
-        const okName = (!!d.sessionTitle && liveN === nz(d.sessionTitle)) ||
-          (d.targets || []).some(t => { const tn = nz(t); return tn && liveN.indexOf(tn) >= 0; });
-        const boundOk = !!(d.bound && d.bound.title && liveN === nz(d.bound.title));
-        const ok = boundOk || okName;
-        // 2026-11-12（P0 自检）：期望 sessionId 与面板实际用的（分区存储）不一致就明说，别静默显示别的会话
+        // 2026-12-02（修「重启后主会话换人」）：有 sessionId 时，标题命中不再单独算数 ——
+        //   人格场景所有会话都叫「胡闹的大肥鱼 · …」，前缀一致会把私聊/群聊/旧对话误报成"已钉"。
         const idOk = !d.sessionId || String(d.stored || '') === String(d.sessionId);
+        const okName = (!!d.sessionTitle && liveN === nz(d.sessionTitle)) ||
+          (!d.sessionId && (d.targets || []).some(t => { const tn = nz(t); return tn && liveN.indexOf(tn) >= 0; }));
+        const boundOk = !!(d.bound && d.bound.title && liveN === nz(d.bound.title)
+          && (!d.sessionTitle || nz(d.bound.title) === nz(d.sessionTitle)));
+        const ok = (boundOk || okName) && idOk;
+        // 2026-11-12（P0 自检）：期望 sessionId 与面板实际用的（分区存储）不一致就明说，别静默显示别的会话
         if (!idOk && d.sessionId) {
           try { if (window.app && window.app.diagLog) window.app.diagLog('[pin] mismatch expected=' + d.sessionId + ' stored=' + (d.stored || '') + ' partition=' + (wv.getAttribute('partition') || '') + ' lsKeys=' + ((d.lsKeys || []).join(','))); } catch (e) { wbWarn(e) }
         }
