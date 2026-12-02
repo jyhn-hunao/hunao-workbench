@@ -19,8 +19,58 @@ const path = require('path');
 
 const DEFAULT_BASE = 'https://dashscope.aliyuncs.com/api/v1/services/aigc/text2image/image-synthesis';
 const DEFAULT_MODEL = 'qwen-image';
+const DEFAULT_CATEGORY = '工作台';
 const POLL_MS = 2000;
 const MAX_WAIT_MS = 120000;
+
+// 千问配置是「表情包公共配置」：所有通道共用一份，落外壳 data\qwen-image.json。
+const DATA_DIR = process.env.DSH_SHELL_DATA || path.join(__dirname, 'data');
+const CONFIG_FILE = path.join(DATA_DIR, 'qwen-image.json');
+
+/** 历史位置：微信 home 下的旧配置（只读兜底，不写回去）。home 取壳自己的微信通道配置。 */
+function legacyConfigFiles(home) {
+  const out = [];
+  const h = String(home || '').trim();
+  if (h) out.push(path.join(h, 'data', 'qwen-image.json'));
+  if (!h) {
+    try {
+      const w = JSON.parse(fs.readFileSync(path.join(DATA_DIR, '微信通道.json'), 'utf8'));
+      if (w && w.whaleHome) out.push(path.join(String(w.whaleHome), 'data', 'qwen-image.json'));
+    } catch (e) { /* 可静默：没有微信通道配置就没有历史位置，按未配置处理 */ }
+  }
+  return out;
+}
+
+function normalizeConfig(raw) {
+  const j = raw && typeof raw === 'object' ? raw : {};
+  return {
+    apiKey: String(j.apiKey || '').trim(),
+    baseUrl: String(j.baseUrl || DEFAULT_BASE).trim().slice(0, 300),
+    model: String(j.model || DEFAULT_MODEL).trim().slice(0, 80),
+    category: String(j.category || DEFAULT_CATEGORY).replace(/[\\/:*?"<>|\r\n]/g, '').slice(0, 20) || DEFAULT_CATEGORY,
+    chat: String(j.chat || '').replace(/[\r\n]/g, '').slice(0, 160),
+    auto: j.auto !== false,
+    autoMax: Math.max(1, Math.min(30, Number(j.autoMax) || 8)),
+    updatedAt: Number(j.updatedAt || 0)
+  };
+}
+
+/**
+ * 读公共配置：先读 data\qwen-image.json，再读历史位置（微信 home）。
+ * 所有通道（QQ / 微信 / AI 工具）都从这一个入口拿 Key，别再各自解析一份。
+ */
+function readConfig(extraFiles) {
+  const files = [CONFIG_FILE].concat(Array.isArray(extraFiles) ? extraFiles : []).concat(legacyConfigFiles());
+  for (const file of files) {
+    try {
+      const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (raw && typeof raw === 'object' && (raw.apiKey || raw.baseUrl || raw.model)) {
+        return Object.assign(normalizeConfig(raw), { file: file });
+      }
+    } catch (e) { /* 可静默：单个候选不存在/坏掉就换下一个，全都没有按未配置处理 */ }
+  }
+  return Object.assign(normalizeConfig({}), { file: CONFIG_FILE });
+}
 
 function isCompat(baseUrl) {
   const u = String(baseUrl || '').toLowerCase();
@@ -227,4 +277,13 @@ async function generateStickers(opts) {
   return { ok: true, files: files };
 }
 
-module.exports = { generateStickers, DEFAULT_BASE, DEFAULT_MODEL, isCompat, isMultimodal };
+module.exports = {
+  generateStickers,
+  readConfig,
+  CONFIG_FILE,
+  DEFAULT_BASE,
+  DEFAULT_MODEL,
+  DEFAULT_CATEGORY,
+  isCompat,
+  isMultimodal
+};

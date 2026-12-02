@@ -24,6 +24,8 @@ const voiceSvc = require('./sound');
 const petMemes = require('./pet-memes');
 // 表情包公共层：图库 + 生图，和通道无关（2026-12-02）。
 const stickerSvc = require('./sticker-service');
+// 千问配置唯一读取器（公共配置 + 历史位置兜底）。
+const qwenImage = require('./qwen-image');
 // 情绪联动：语音概率也按当前心情收；缺失时退回原概率，不阻断发送。
 let socialReply = null;
 try { socialReply = require('./social-reply'); } catch (e) { /* 没有回复策略层，语音保持原行为 */ }
@@ -220,20 +222,6 @@ function createService(options) {
     return sapiCache;
   }
 
-  // 千问配置（表情包公共配置）：外壳 data\qwen-image.json，所有通道共用；对外只回显是否配了 Key。
-  function readQwenConfig() {
-    try {
-      const raw = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'qwen-image.json'), 'utf8'));
-      return {
-        apiKey: String((raw && raw.apiKey) || '').trim(),
-        baseUrl: String((raw && raw.baseUrl) || '').trim(),
-        model: String((raw && raw.model) || '').trim()
-      };
-    } catch (e) {
-      return { apiKey: '', baseUrl: '', model: '' }; // 没配过就是空，不算错误
-    }
-  }
-
   function stickerCategories() {
     // 2026-12-02：图库 = 表情包公共图库（data\stickers 生成的 + dsh-pet 池），空则退回纯文字。
     // 分类名直接给图名（前 16 张够模型选），ensureSticker 对整库都支持。
@@ -271,7 +259,7 @@ function createService(options) {
   // 有 Key 就现画一套落 data\stickers\<分类>；没 Key 或 mode=pool 从图库挑。
   async function stickerGenerate(args) {
     const a = args || {};
-    const q = readQwenConfig();
+    const q = qwenImage.readConfig();
     const apiKey = String(a.apiKey || q.apiKey || '').trim();
     // 生成：不指定分类就落公共默认分类；挑图：不指定就从全库挑（空字符串 = 全库）。
     const category = String(a.category || '').trim() || stickerSvc.DEFAULT_CATEGORY;
@@ -656,7 +644,7 @@ function createService(options) {
   function status() {
     const cats = stickerCategories();
     const shelf = petMemes.summary();
-    const qwen = readQwenConfig();
+    const qwen = qwenImage.readConfig();
     const asr = asrConfig();
     const sapi = sapiInfo(false);
     const breeze = breezeStatus();

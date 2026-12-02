@@ -31,6 +31,8 @@ const socialReply = require('./social-reply');
 const petMemes = require('./pet-memes');
 // 表情包公共层：图库 + 选图 + 生图，所有通道共用（2026-12-02）。
 const stickerSvc = require('./sticker-service');
+// 千问配置的唯一读取器（公共配置 + 历史位置兜底）。
+const qwenImage = require('./qwen-image');
 // 称呼层：关系档案里可以给某个人单独设「称呼 / 身份」，通道提示词优先用它，避免把微信原显示名直接叫出口。
 let socialState = null;
 try { socialState = require('./social-state'); } catch (e) { /* 关系层没装，通道照旧 */ }
@@ -485,15 +487,8 @@ function visionReady(home, wc) {
   return false;
 }
 
-// 千问表情包配置（2026-12-02 起是公共配置）：所有通道共用一份 Key，
-// 放外壳 data\qwen-image.json；旧的微信 home\data\qwen-image.json 仍兼容读，写一律写公共位置。
-function qwenImageFile(home) {
-  const shared = path.join(DATA_DIR, 'qwen-image.json');
-  if (fs.existsSync(shared)) return shared;
-  const legacy = home ? path.join(String(home || ''), 'data', 'qwen-image.json') : '';
-  if (legacy && fs.existsSync(legacy)) return legacy;
-  return shared;
-}
+// 千问表情包配置（2026-12-02 起是公共配置）：解析统一在 qwen-image.readConfig，
+// 这里不再单独算文件位置。
 // 人格真源仍在外壳\data\pet\设置.json：name 是场景定位，selfName 是她怎么自称。
 // 鲸鲸自带的 persona 只负责它原生日记/朋友圈/兜底模型，启动时同步成同一份，避免第二套性格。
 function readDesktopPersona() {
@@ -515,21 +510,23 @@ function cleanStickerLabel(value) {
   const label = String(value || '').replace(/[\\/:*?"<>|\[\]\r\n\x00-\x1f]/g, '').replace(/\s+/g, '').slice(0, 12);
   return label === '.' || label === '..' ? '' : label;
 }
+// 千问表情包配置（2026-12-02 起是公共配置）：解析只在 qwen-image.readConfig 一处；
+// 这里只补界面要的字段（是否已配置 / 文件位置）。
 function readQwenImage(home) {
-  const file = qwenImageFile(home);
-  const j = readJson(file) || {};
+  const extra = home ? [path.join(String(home || ''), 'data', 'qwen-image.json')] : [];
+  const j = qwenImage.readConfig(extra);
   return {
-    file: file,
-    exists: fs.existsSync(file),
-    apiKeyConfigured: !!String(j.apiKey || '').trim(),
-    apiKey: String(j.apiKey || ''),
-    model: String(j.model || 'qwen-image'),
-    baseUrl: String(j.baseUrl || 'https://dashscope.aliyuncs.com/api/v1/services/aigc/text2image/image-synthesis'),
-    category: String(j.category || '工作台'),
-    chat: String(j.chat || '静音胡闹'),
-    auto: j.auto !== false,
-    autoMax: Math.max(1, Math.min(30, Number(j.autoMax) || 8)),
-    updatedAt: Number(j.updatedAt || 0)
+    file: j.file || qwenImage.CONFIG_FILE,
+    exists: fs.existsSync(qwenImage.CONFIG_FILE),
+    apiKeyConfigured: !!j.apiKey,
+    apiKey: j.apiKey,
+    model: j.model,
+    baseUrl: j.baseUrl,
+    category: j.category,
+    chat: j.chat,
+    auto: j.auto,
+    autoMax: j.autoMax,
+    updatedAt: j.updatedAt
   };
 }
 function writeQwenImage(home, patch) {
@@ -539,7 +536,7 @@ function writeQwenImage(home, patch) {
     model: String((patch && patch.model) || cur.model || 'qwen-image').slice(0, 80),
     baseUrl: String((patch && patch.baseUrl) || cur.baseUrl || '').slice(0, 300),
     category: String((patch && patch.category) || cur.category || '工作台').replace(/[\\/:*?"<>|]/g, '').slice(0, 20),
-    chat: String((patch && patch.chat) || cur.chat || '静音胡闹').replace(/[\r\n]/g, '').slice(0, 160),
+    chat: String((patch && patch.chat) || cur.chat || '').replace(/[\r\n]/g, '').slice(0, 160),
     auto: patch && patch.auto !== undefined ? patch.auto !== false : cur.auto !== false,
     autoMax: Math.max(1, Math.min(30, Number((patch && patch.autoMax) !== undefined ? patch.autoMax : cur.autoMax) || 8)),
     updatedAt: Date.now()

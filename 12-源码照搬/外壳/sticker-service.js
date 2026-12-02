@@ -74,14 +74,17 @@ function promptFor(label) {
  */
 async function generate(opts) {
   const o = opts || {};
+  // Key / 地址 / 模型：调用方没传就从公共配置读一次，QQ / 微信 / AI 工具都不必自己解析配置。
+  const cfg = qwenImage.readConfig();
+  const apiKey = String(o.apiKey || cfg.apiKey || '').trim();
   const category = safeCategory(o.category);
   const dir = ensureDir(categoryDir(category));
   const label = String(o.label || '').trim();
   const prompt = String(o.prompt || '').trim() || promptFor(label);
   const r = await qwenImage.generateStickers({
-    apiKey: o.apiKey,
-    baseUrl: o.baseUrl,
-    model: o.model,
+    apiKey: apiKey,
+    baseUrl: o.baseUrl || cfg.baseUrl,
+    model: o.model || cfg.model,
     prompt: prompt,
     n: o.count || 4,
     dir: dir,
@@ -111,15 +114,17 @@ function importFile(file, category, name) {
   return { ok: true, file: dst, category: safeCategory(category) };
 }
 
-/** 图库概览：给界面和工具看（总数 / 分类 / 示例）。 */
+/** 图库概览：给界面和工具看（总数 / 分类 / 示例 / 生图是否可用）。 */
 function status() {
   const entries = list();
+  const cfg = qwenImage.readConfig();
   return {
     root: ROOT,
     dirs: [ROOT, petMemes.memesDir()],
     total: entries.length,
     categories: petMemes.summary().categories,
-    examples: entries.slice(0, 30).map((e) => ({ name: e.name, desc: e.desc, source: e.source }))
+    qwen: { configured: !!cfg.apiKey, model: cfg.model, category: cfg.category },
+    examples: entries.slice(0, 30).map((e) => ({ name: e.name, desc: e.desc, source: e.source, category: e.category }))
   };
 }
 
