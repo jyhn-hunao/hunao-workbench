@@ -1470,6 +1470,21 @@ function selfTest() {
     ok: red.verdict === 'redact' && String(red.text).indexOf('13812345678') < 0,
     rules: red.rules || [], text: red.text
   });
+  // 附件：二进制打不了码，默认必须拦。
+  //   2026-12-02（审查包 P0-1）补的自检 —— 原来这 27 条全是纯文本、ctx 里根本没有 attachment，
+  //   所以 `check('', { attachment })` 空转了多久都没人发现。这两条就是防它再空转回去。
+  const attBlock = checkText('', { channel: 'qq', attachment: 'image' }, { config: cfg, assets: TEST_ASSETS });
+  results.push({
+    name: '附件默认拦', want: 'block', got: attBlock.verdict,
+    ok: attBlock.verdict === 'block' && (attBlock.rules || []).indexOf('ATTACHMENT') >= 0,
+    rules: attBlock.rules || [], text: ''
+  });
+  const attPassCfg = normalizeConfig(deepMerge(cfg, { action: { attachment: 'pass' } }));
+  const attPass = checkText('', { channel: 'qq', attachment: 'image' }, { config: attPassCfg, assets: TEST_ASSETS });
+  results.push({
+    name: '附件显式放行', want: 'pass', got: attPass.verdict,
+    ok: attPass.verdict === 'pass', rules: attPass.rules || [], text: ''
+  });
   const failed = results.filter(function (r) { return !r.ok; });
   return { ok: failed.length === 0, total: results.length, failed: failed.length, results: results };
 }

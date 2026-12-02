@@ -74,10 +74,12 @@ function checkOutbound() {
   const cli = path.join(TOOLS, 'outbound-gate.mjs');
   const r = spawnSync(process.execPath, [cli, '--自检'], { encoding: 'utf8', timeout: 30000 });
   const out = String(r.stdout || '') + String(r.stderr || '');
-  if (r.error || r.status !== 0 || !/27\/27\s*通过/.test(out) || !/代理[\s\S]{0,40}?\d+\/\d+\s*通过/.test(out)) {
-    add('外发闸门自检', 'fail', '机制自检没过（规则 27 条 + 代理用例必须全过）', out.split(/\r?\n/).filter(Boolean).slice(0, 12));
+  // 总数不写死：闸门以后再加规则不该逼着改这里；只要求「分子等于分母」。
+  const ruleM = out.match(/规则自检[：:]\s*[✓√]?\s*(\d+)\/(\d+)\s*通过/);
+  if (r.error || r.status !== 0 || !ruleM || ruleM[1] !== ruleM[2] || !/代理[\s\S]{0,40}?\d+\/\d+\s*通过/.test(out)) {
+    add('外发闸门自检', 'fail', '机制自检没过（规则必须全过 + 代理用例必须全过）', out.split(/\r?\n/).filter(Boolean).slice(0, 12));
   } else {
-    add('外发闸门自检', 'ok', '规则 27/27 + 代理用例全过（IP/路径/密钥/账号都能拦，打码不残留）');
+    add('外发闸门自检', 'ok', '规则 ' + ruleM[1] + '/' + ruleM[2] + ' + 代理用例全过（IP/路径/密钥/账号/附件都能拦，打码不残留）');
   }
 
   // 直连发送端只许出现在闸门本体里：别的地方出现就是绕过（飞书硬编码也算：说明有通道没过闸）
@@ -106,6 +108,54 @@ function checkOutbound() {
   }
   if (hits.length) add('外发直连扫描', 'fail', '有 ' + hits.length + ' 处绕过闸门直连发送端', hits);
   else add('外发直连扫描', 'ok', '外壳 / 工具 / 插件 源码里没有绕过闸门的 OneBot / 飞书 / 微信直连');
+}
+
+// ── 1c. 形状断言：两条「看代码看不出来」的回归（2026-12-02 审查包 P0-2 / P1-1）──────────
+// ① P0-2 导航白名单：isAllowedNavigation 是可直接喂用例的纯函数；userinfo 绕过、相似前缀目录、
+//    本机别的端口都必须拦。老写法 `u.indexOf(BASE) === 0` 三条全放行。
+// ② P1-1 事实权威：engineIsForeign 必须是 getter，main.js 不许再按值解构。
+//    `const { engineIsForeign } = engineLife` 这行长得完全正常 —— node --check、no-undef、人工评审
+//    都挑不出来；startup-smoke 只验「单壳自起」，验不到「第二个壳复用外部引擎」（白屏 + 定时任务不跑）。
+function checkSafetyShape() {
+  // ① 导航白名单
+  let nav = null;
+  try { nav = req(path.join(SHELL, 'window-manager.js'))._isAllowedNavigation; } catch (e) { nav = null; }
+  if (typeof nav !== 'function') {
+    add('导航白名单', 'fail', 'window-manager 没导出 _isAllowedNavigation：will-navigate 的判据必须是能直接喂用例的纯函数');
+  } else {
+    const toFileUrl = (abs) => 'file:///' + abs.replace(/\\/g, '/');
+    const cases = [
+      ['http://127.0.0.1:3083/', '3083', true, '引擎首页'],
+      ['http://localhost:3083/scene', '3083', true, 'localhost 同端口'],
+      ['http://127.0.0.1:3083@evil.example/', '3083', false, 'userinfo 绕过（host 其实是 evil.example）'],
+      ['http://evil.example:3083/', '3083', false, '外部域名同端口'],
+      ['http://127.0.0.1:9999/', '3083', false, '本机别的端口'],
+      [toFileUrl(path.join(SHELL, 'index.html')), '3083', true, '外壳目录内的 file 页'],
+      [toFileUrl(path.join(SHELL + '-evil', 'index.html')), '3083', false, '相似前缀目录（外壳-evil）'],
+      ['javascript:alert(1)', '3083', false, 'javascript:'],
+      ['data:text/html,<b>x</b>', '3083', false, 'data:'],
+    ];
+    const bad = [];
+    for (const [url, port, want, label] of cases) {
+      const got = nav(url, port, SHELL, path) === true;
+      if (got !== want) bad.push((want ? '该放行被拦：' : '该拦却放行：') + label + ' → ' + url);
+    }
+    if (bad.length) add('导航白名单', 'fail', bad.length + '/' + cases.length + ' 例不对', bad);
+    else add('导航白名单', 'ok', cases.length + ' 例全过（含 userinfo 绕过与相似前缀目录）');
+  }
+
+  // ② P1-1 引擎外来标记
+  const lifeSrc = read(path.join(SHELL, 'engine-lifecycle.js'));
+  const mainSrc = read(path.join(SHELL, 'main.js'));
+  const bootSrc = read(path.join(SHELL, 'ipc', 'boot.js'));
+  const tickSrc = read(path.join(SHELL, 'timer-tick.js'));
+  const bad2 = [];
+  if (!/get\s+engineIsForeign\s*\(\s*\)/.test(lifeSrc)) bad2.push('engine-lifecycle.js 的返回对象上没有 get engineIsForeign()（会退化成加载那一刻的快照）');
+  if (/const\s*\{[^}]*\bengineIsForeign\b[^}]*\}\s*=\s*engineLife/.test(mainSrc)) bad2.push('main.js 又把 engineIsForeign 按值解构了（拿到的是加载那一刻的 false）');
+  if (/if\s*\(\s*engineIsForeign\s*\)/.test(bootSrc)) bad2.push('ipc/boot.js 把 engineIsForeign 当布尔用了（应为 isEngineForeign()）');
+  if (/!\s*engineIsForeign\s*&&/.test(tickSrc)) bad2.push('timer-tick.js 把 engineIsForeign 当布尔用了（应为 !isEngineForeign()）');
+  if (bad2.length) add('引擎外来标记', 'fail', 'engineIsForeign 退化回快照 ' + bad2.length + ' 处', bad2);
+  else add('引擎外来标记', 'ok', 'engine-lifecycle 是 getter · main.js 不解构 · boot / timer 都按函数调用');
 }
 
 // ── 2. 静默 catch 回归：已接日志的三个文件不许再出现"块里只有注释/空"的 catch ──────────
@@ -965,7 +1015,7 @@ let types = new Set();
 let count = 0;
 try {
   if (want('ports')) checkPorts();
-  if (want('outbound')) checkOutbound();
+  if (want('outbound')) { checkOutbound(); checkSafetyShape(); }
   if (want('catch')) checkCatch();
   if (want('ipc')) { checkIpc(); checkIpcCtxOrder(); }
   const sc = checkScenarios();
