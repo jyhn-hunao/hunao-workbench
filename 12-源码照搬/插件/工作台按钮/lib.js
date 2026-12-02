@@ -687,6 +687,13 @@ function gateSvc() {
   return _gate
 }
 
+// 表情包公共层（2026-12-02）：图库 + 选图 + 生图，所有通道通用。
+let _sticker = null
+function stickerSvc() {
+  if (!_sticker) _sticker = loadShell('sticker-service.js')
+  return _sticker
+}
+
 function bridgeSvc() {
   if (!_bridge) _bridge = loadShell('bridge.js')
   return _bridge
@@ -889,6 +896,33 @@ async function socialAction(action, args) {
     }
     if (action === 'archive_sync') {
       return await archiveSvc().syncOnce('manual')
+    }
+    if (action === 'sticker_list') {
+      const all = stickerSvc().list()
+      const lim = Math.max(1, Math.min(200, Number(a.count || a.limit || 40)))
+      return {
+        ok: true,
+        total: all.length,
+        data: all.slice(0, lim).map((e) => ({ name: e.name, desc: e.desc, source: e.source })),
+        dirs: stickerSvc().status().dirs
+      }
+    }
+    if (action === 'sticker_status') return Object.assign({ ok: true }, stickerSvc().status())
+    if (action === 'sticker_pick') {
+      const hit = stickerSvc().pick(a.label || a.emotion || '', a.situation || '')
+      if (!hit) return { ok: false, error: '图库里没有匹配的表情，可以换关键词或先生成一张' }
+      return { ok: true, name: hit.name, file: hit.file, desc: hit.desc, source: hit.source }
+    }
+    if (action === 'sticker_generate') {
+      return await stickerSvc().generate({
+        label: a.label || a.emotion || '',
+        prompt: a.prompt,
+        count: a.count || 4,
+        category: a.category,
+        apiKey: a.apiKey,
+        baseUrl: a.baseUrl,
+        model: a.model
+      })
     }
     if (action === 'order_probe') {
       return runNodeJson('工具/channel-send.mjs', ['探测', '--json'])

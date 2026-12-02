@@ -22,6 +22,8 @@ const { spawn, spawnSync } = require('child_process');
 const voiceSvc = require('./sound');
 // 表情包图库：直接复用 dsh-pet 的池子，不再维护第二套（2026-12-02）。
 const petMemes = require('./pet-memes');
+// 表情包公共层：图库 + 生图，和通道无关（2026-12-02）。
+const stickerSvc = require('./sticker-service');
 // 情绪联动：语音概率也按当前心情收；缺失时退回原概率，不阻断发送。
 let socialReply = null;
 try { socialReply = require('./social-reply'); } catch (e) { /* 没有回复策略层，语音保持原行为 */ }
@@ -226,35 +228,38 @@ function createService(options) {
     return sapiCache;
   }
 
+  // 千问配置（表情包公共配置）：外壳 data\qwen-image.json，所有通道共用；对外只回显是否配了 Key。
+  function readQwenConfig() {
+    try {
+      const raw = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'qwen-image.json'), 'utf8'));
+      return {
+        apiKey: String((raw && raw.apiKey) || '').trim(),
+        baseUrl: String((raw && raw.baseUrl) || '').trim(),
+        model: String((raw && raw.model) || '').trim()
+      };
+    } catch (e) {
+      return { apiKey: '', baseUrl: '', model: '' }; // 没配过就是空，不算错误
+    }
+  }
+
   function stickerCategories() {
-    // 2026-12-02：图库 = dsh-pet 的表情包池，目录不存在时返回空，调用方退回纯文字。
-    // 分类名直接给图名（前 16 张够模型选），ensureSticker 对整池都支持。
+    // 2026-12-02：图库 = 表情包公共图库（data\stickers 生成的 + dsh-pet 池），空则退回纯文字。
+    // 分类名直接给图名（前 16 张够模型选），ensureSticker 对整库都支持。
     const shelf = petMemes.summary();
     if (!shelf.total) return [];
-    return petMemes.examples(16).map((name) => ({ name: name, dir: shelf.dir }));
+    return petMemes.examples(16).map((name) => ({ name: name, dir: shelf.root }));
   }
 
   function normalizeStickerName(value) {
     return String(value || '').replace(/[\s\[\]【】「」『』]/g, '').slice(0, 20);
   }
 
-  // 表情包解析：分类名精确匹配 → 文件名包含。ensureSticker 走 pet-memes 的四级匹配，
-  // 这里保留给旧的 pickSticker 导出（对外 API）。
+  // 表情包解析（旧 pickSticker 导出，对外 API）：走公共图库的四级匹配，两个根都覆盖。
   function pickSticker(label) {
     const want = normalizeStickerName(label);
     if (!want) return null;
-    const cats = stickerCategories();
-    const exact = cats.find((c) => normalizeStickerName(c.name) === want);
-    if (exact) {
-      const files = listFiles(exact.dir);
-      if (files.length) return files[0];
-    }
-    for (const cat of cats) {
-      const files = listFiles(cat.dir);
-      const hit = files.find((f) => path.basename(f).includes(want));
-      if (hit) return hit;
-    }
-    return null;
+    const hit = petMemes.resolve(want);
+    return hit ? hit.file : null;
   }
 
   function stickerFileFor(label) {
@@ -268,6 +273,35 @@ function createService(options) {
     const hit = petMemes.resolve(label, situation);
     if (!hit) return null;
     return { ok: true, file: hit.file, label: hit.name };
+  }
+
+  // 表情包生图（2026-12-02 公共化）：走 sticker-service，和微信共用同一套图库与 Key。
+  // 有 Key 就现画一套落 data\stickers\<分类>；没 Key 或 mode=pool 从图库挑。
+  async function stickerGenerate(args) {
+    const a = args || {};
+    const q = readQwenConfig();
+    const apiKey = String(a.apiKey || q.apiKey || '').trim();
+    const category = String(a.category || '工作台').trim() || '工作台';
+    if (a.mode !== 'pool' && apiKey) {
+      return stickerSvc.generate({
+        label: String(a.label || a.emotion || '').trim(),
+        prompt: a.prompt,
+        count: a.count || 4,
+        apiKey: apiKey,
+        baseUrl: a.baseUrl || q.baseUrl,
+        model: a.model || q.model,
+        category: category
+      });
+    }
+    const all = stickerSvc.list();
+    if (!all.length) return { ok: false, error: '工作台图库为空，也没有配置千问 Key' };
+    const want = Math.max(1, Math.min(8, Number(a.count || 4)));
+    const pool = all.slice();
+    const files = [];
+    while (files.length < want && pool.length) {
+      files.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0].file);
+    }
+    return { ok: true, category: category, files: files, total: all.length, fromPool: true };
   }
 
   function recordSegmentOf(message) {
@@ -629,6 +663,7 @@ function createService(options) {
   function status() {
     const cats = stickerCategories();
     const shelf = petMemes.summary();
+    const qwen = readQwenConfig();
     const asr = asrConfig();
     const sapi = sapiInfo(false);
     const breeze = breezeStatus();
@@ -643,8 +678,8 @@ function createService(options) {
       ok: true,
       config: publicConfig,
       asr: { configured: !!asr.key, provider: asr.provider, deepseek: /api\.deepseek\.com/i.test(asr.baseUrl) },
-      qwen: { configured: false, model: '' },
-      stickers: { dir: shelf.dir, categories: cats, total: shelf.total, qqDir: '' },
+      qwen: { configured: !!qwen.apiKey, model: qwen.model, baseUrl: qwen.baseUrl },
+      stickers: { dir: shelf.root, petDir: shelf.petDir, categories: cats, total: shelf.total, qqDir: '' },
       tts: {
         provider: config.ttsProvider,
         available: config.ttsProvider === 'breeze' ? breeze.configured : !!sapi.available,
@@ -723,6 +758,7 @@ function createService(options) {
     transcribeMessage: transcribeMessage,
     pickSticker: stickerFileFor,
     ensureSticker: ensureSticker,
+    stickerGenerate: stickerGenerate,
     synthesizeVoice: synthesizeVoice,
     shouldVoiceDirect: shouldVoiceDirect,
     noteDirectVoice: noteDirectVoice,

@@ -194,6 +194,9 @@ function toolDefs() {
       + '\n· relation_get / relation_set / emotion_set / emotion_reset 对应「关系」；'
       + '\n· archive_status / archive_settings / archive_set / archive_sync 对应「档案」的设置与同步（批量查询仍用已有 chat_* 工具）；'
       + '\n· console_status 对应「控制台」：只返回地址 / 运行状态，不把控制台密码放进对话。'
+      + '\n· sticker_list / sticker_status / sticker_pick / sticker_generate 对应「表情包」：公共图库，所有通道通用；'
+      + '  list 列图库（图名 / 描述 / 来源）；status 看总数与分类；pick 按名称或情境选一张（只返回文件路径）；'
+      + '  generate 有千问 Key 时现画一套落 data\\stickers，没 Key 或 mode=pool 时从图库挑；'
       + '\n· overview 是以上配置的只读摘要。',
     parameters: {
       type: 'object',
@@ -201,11 +204,16 @@ function toolDefs() {
       properties: {
         action: {
           type: 'string',
-          enum: ['overview', 'order_get', 'order_set', 'order_probe', 'outbound_get', 'outbound_set', 'outbound_status', 'outbound_audit', 'reply_get', 'reply_set', 'relation_get', 'relation_set', 'emotion_set', 'emotion_reset', 'qq_get', 'qq_autoload_set', 'qq_routes_get', 'qq_routes_add', 'qq_routes_remove', 'qq_routes_ensure', 'qq_reply_get', 'qq_reply_set', 'wechat_get', 'wechat_set', 'archive_status', 'archive_settings', 'archive_set', 'archive_sync', 'console_status'],
+          enum: ['overview', 'order_get', 'order_set', 'order_probe', 'outbound_get', 'outbound_set', 'outbound_status', 'outbound_audit', 'reply_get', 'reply_set', 'relation_get', 'relation_set', 'emotion_set', 'emotion_reset', 'qq_get', 'qq_autoload_set', 'qq_routes_get', 'qq_routes_add', 'qq_routes_remove', 'qq_routes_ensure', 'qq_reply_get', 'qq_reply_set', 'wechat_get', 'wechat_set', 'archive_status', 'archive_settings', 'archive_set', 'archive_sync', 'console_status', 'sticker_list', 'sticker_status', 'sticker_pick', 'sticker_generate'],
           description: '见工具描述里的按钮映射',
         },
         patch: { type: 'object', additionalProperties: true, description: '各 set 动作的字段对象；qq_autoload_set 用 {mode,uin,probe}' },
         confirm: { type: 'boolean', description: '关闭安全闸门 / 关闭 QQ 自动接入等危险动作必须 true' },
+        label: { type: 'string', description: '表情包：情绪词或图名（sticker_pick / sticker_generate 用）' },
+        situation: { type: 'string', description: '表情包：当前情境一句话，sticker_pick 拿它做语义匹配' },
+        category: { type: 'string', description: '表情包：生成图落哪个分类（默认「工作台」）' },
+        count: { type: 'number', description: '表情包：生成或挑图张数（1-8）' },
+        prompt: { type: 'string', description: '表情包：自定义生图提示词（不传走固定模板）' },
       },
       required: ['action'],
     },

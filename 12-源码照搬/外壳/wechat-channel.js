@@ -29,8 +29,8 @@ const { pathToFileURL } = require('url');
 const socialReply = require('./social-reply');
 // 工作台图库（dsh-pet 池）：2026-12-02 起微信也能直接用这批图，不再只有原生分类。
 const petMemes = require('./pet-memes');
-// 千问生图：表情包「生成」链路（2026-12-02 恢复）。
-const qwenImage = require('./qwen-image');
+// 表情包公共层：图库 + 选图 + 生图，所有通道共用（2026-12-02）。
+const stickerSvc = require('./sticker-service');
 // 称呼层：关系档案里可以给某个人单独设「称呼 / 身份」，通道提示词优先用它，避免把微信原显示名直接叫出口。
 let socialState = null;
 try { socialState = require('./social-state'); } catch (e) { /* 关系层没装，通道照旧 */ }
@@ -349,23 +349,22 @@ function writeWhaleConfig(home, cfg) {
   writeText(path.join(home, 'config.json'), JSON.stringify(cfg, null, 2) + '\n');
 }
 
-// 表情包提示词：固定模板 + 情绪词，保证出图风格一致（Q 版、白底、正方形），不写文字省得糊。
-function stickerPrompt(label) {
-  const mood = cleanStickerLabel(label) || '开心';
-  return '生成一张微信聊天表情包：' + mood + '。Q版蓝发小女仆角色，夸张可爱的面部表情，纯白背景，正方形构图，线条干净，高对比度，不要文字、不要水印、不要边框。';
-}
+// 表情包提示词现在统一在 sticker-service.promptFor（公共层）；通道不再各写一份。
 
-// 工作台图库镜像（2026-12-02）：内核 /api/stickers 只认自己 data\stickers 下的分类，
-// 所以把 dsh-pet 池按「工作台」分类补进去。只补缺，不删用户已有分类；文件名用正常中文名。
-function syncPetMemesStickers(home) {
+// 表情包公共图库镜像（2026-12-02）：内核 /api/stickers 只认自己 data\stickers 下的分类，
+// 所以把公共图库（data\stickers 生成的 + dsh-pet 池）按分类补进微信 home。
+// 只补缺，不删用户已有分类；dsh-pet 内置图统一进「工作台」分类，生成图保留原分类名。
+function syncWorkbenchStickers(home) {
   if (!String(home || '').trim()) return { ok: false, copied: 0, total: 0, error: '微信 home 未配置' };
-  const target = path.join(String(home || ''), 'data', 'stickers', '工作台');
+  const root = path.join(String(home || ''), 'data', 'stickers');
   const entries = petMemes.list();
   if (!entries.length) return { ok: false, copied: 0, total: 0, error: '工作台图库为空' };
-  try { fs.mkdirSync(target, { recursive: true }); } catch (e) { return { ok: false, copied: 0, total: entries.length, error: e.message }; }
   let copied = 0;
   for (const entry of entries) {
-    const dst = path.join(target, entry.name + path.extname(entry.file));
+    const cat = entry.source === 'workbench' ? path.basename(path.dirname(entry.file)) : '工作台';
+    const dir = path.join(root, cat);
+    try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { continue; /* 可静默：单个分类建不出来就跳过，其它分类继续 */ }
+    const dst = path.join(dir, entry.name + path.extname(entry.file));
     if (fs.existsSync(dst)) continue;
     try { fs.copyFileSync(entry.file, dst); copied += 1; } catch (e) { /* 可静默：单张复制失败不影响其它图，status 的张数会少 */ }
   }
@@ -478,10 +477,14 @@ function visionReady(home, wc) {
   return false;
 }
 
-// 千问表情包配置只放鲸鲸 data 目录，不写进仓库，也不从设置接口回显 Key。
-// 同一套生成接口只认这个文件；私聊/群聊的发送仍走鲸鲸原生表情包队列。
+// 千问表情包配置（2026-12-02 起是公共配置）：所有通道共用一份 Key，
+// 放外壳 data\qwen-image.json；旧的微信 home\data\qwen-image.json 仍兼容读，写一律写公共位置。
 function qwenImageFile(home) {
-  return path.join(String(home || ''), 'data', 'qwen-image.json');
+  const shared = path.join(DATA_DIR, 'qwen-image.json');
+  if (fs.existsSync(shared)) return shared;
+  const legacy = home ? path.join(String(home || ''), 'data', 'qwen-image.json') : '';
+  if (legacy && fs.existsSync(legacy)) return legacy;
+  return shared;
 }
 // 人格真源仍在外壳\data\pet\设置.json：name 是场景定位，selfName 是她怎么自称。
 // 鲸鲸自带的 persona 只负责它原生日记/朋友圈/兜底模型，启动时同步成同一份，避免第二套性格。
@@ -533,7 +536,7 @@ function writeQwenImage(home, patch) {
     autoMax: Math.max(1, Math.min(30, Number((patch && patch.autoMax) !== undefined ? patch.autoMax : cur.autoMax) || 8)),
     updatedAt: Date.now()
   };
-  writeText(qwenImageFile(home), JSON.stringify(next, null, 2) + '\n');
+  writeText(path.join(DATA_DIR, 'qwen-image.json'), JSON.stringify(next, null, 2) + '\n');
   return next;
 }
 
@@ -2114,7 +2117,7 @@ class WechatService {
       rem.pending = rem.items.length;
     }
     // 2026-12-02：先把工作台图库补进内核分类，状态里的张数才是真实可用数。
-    syncPetMemesStickers(h.home);
+    syncWorkbenchStickers(h.home);
     return {
       ok: true,
       config: view,
@@ -2145,63 +2148,50 @@ class WechatService {
     };
   }
 
-  // 10.2 表情包（2026-12-02 恢复生成）：有千问 Key 就现画一套；没 Key 或 mode=pool 时从工作台图库挑。
-  // 生成走 qwen-image.js（OpenAI 兼容 / DashScope 异步两种协议按 baseUrl 自动选），落进内核「工作台」分类。
+  // 10.2 表情包（2026-12-02 公共化）：图库 + 生图都走 sticker-service，和通道无关；
+  // 微信在这里只做「把公共图补进内核分类 → 排队发送」这一段通道适配。
   async stickerGenerate(args) {
+    const a = args || {};
     const cfg = this.config();
     const h = this._home(cfg);
-    if (!h.home) return { ok: false, error: h.error };
-    const a = args || {};
-    const qwen = readQwenImage(h.home);
-    // 分类：优先级 args.category（按情绪补一张时是情绪名）→ 默认「工作台」。
-    const category = cleanStickerLabel(a.category) || '工作台';
-    const dir = path.join(h.home, 'data', 'stickers', category);
+    const qwen = h.home ? readQwenImage(h.home) : { apiKey: '', baseUrl: '', model: '' };
+    const apiKey = String(a.apiKey || (qwen && qwen.apiKey) || '').trim();
     const label = cleanStickerLabel(a.label || a.emotion || '');
+    const category = cleanStickerLabel(a.category) || '工作台';
     const mode = String(a.mode || '').trim();
-    const apiKey = String(a.apiKey || qwen.apiKey || '').trim();
 
-    // 1. 生成模式：有 Key 且没被要求只挑图
+    // 1. 生成：公共生图服务，落 data\stickers\<分类>，所有通道之后都能用
     if (mode !== 'pool' && apiKey) {
-      const prompt = String(a.prompt || '').trim() || stickerPrompt(label);
-      const gen = await qwenImage.generateStickers({
+      const gen = await stickerSvc.generate({
+        label: label,
+        prompt: a.prompt,
+        count: a.count || 4,
         apiKey: apiKey,
-        baseUrl: String(a.baseUrl || qwen.baseUrl || ''),
-        model: String(a.model || qwen.model || ''),
-        prompt: prompt,
-        n: a.count || 4,
-        dir: dir,
-        prefix: label || '表情'
+        baseUrl: a.baseUrl || (qwen && qwen.baseUrl) || '',
+        model: a.model || (qwen && qwen.model) || '',
+        category: category
       });
       if (!gen.ok) return { ok: false, error: gen.error, files: gen.files || [] };
-      // 生成顺手发送：界面已经单独调 stickerSend，这里只在显式 send=true 时发。
-      if (a.send === true) {
-        const chat = String(a.chat || '').trim();
-        if (chat) {
-          const sent = await this.stickerSend({ category: category, chat: chat });
-          if (!sent || sent.ok !== true) return { ok: false, error: (sent && sent.error) || '排队发送失败', files: gen.files, category: category };
-          return { ok: true, category: category, files: gen.files, sent: sent };
-        }
+      // 微信内核只认自己目录：生成完补进去，stickerSend 才找得到
+      if (h.home) syncWorkbenchStickers(h.home);
+      if (a.send === true && a.chat) {
+        const sent = await this.stickerSend({ category: gen.category || category, chat: String(a.chat) });
+        if (!sent || sent.ok !== true) return { ok: false, error: (sent && sent.error) || '排队发送失败', files: gen.files, category: gen.category };
+        return { ok: true, category: gen.category, files: gen.files, sent: sent };
       }
-      return { ok: true, category: category, files: gen.files, generated: true };
+      return { ok: true, category: gen.category, files: gen.files, generated: true };
     }
 
-    // 2. 挑图模式：没配 Key，或调用方明确只要现成的
-    const sync = syncPetMemesStickers(h.home);
-    if (!sync.ok) return { ok: false, error: sync.error || '工作台图库不可用' };
-    let all = [];
-    try {
-      all = fs.readdirSync(dir)
-        .filter((n) => /\.(?:png|jpg|jpeg|gif|webp)$/i.test(n))
-        .map((n) => path.join(dir, n));
-    } catch (e) { all = []; /* 可静默：刚建目录读失败，下面按空库返回明确错误 */ }
-    if (!all.length) return { ok: false, error: '工作台图库里没有可用图片，也没有配置千问 Key' };
+    // 2. 挑图：公共图库（生成图 + dsh-pet 池），不需要 Key
+    if (h.home) syncWorkbenchStickers(h.home);
+    const all = stickerSvc.list();
+    if (!all.length) return { ok: false, error: '工作台图库为空，也没有配置千问 Key' };
     const want = Math.max(1, Math.min(8, Number(a.count || 4)));
     const pool = all.slice();
     const files = [];
     while (files.length < want && pool.length) {
-      files.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+      files.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0].file);
     }
-    // 只返回挑中的图；发送由界面「发送」再调 stickerSend，避免一次点击发两遍。
     return { ok: true, category: category, files: files, total: all.length, fromPool: true };
   }
 
@@ -3283,7 +3273,7 @@ class WechatService {
       const h = this._home(cfg);
       if (!h || !h.home) return [];
       // 2026-12-02：把工作台图库补进内核分类，社交卡就能列出「工作台」这批图。
-      syncPetMemesStickers(h.home);
+      syncWorkbenchStickers(h.home);
       return socialReply.stickerCatalog(path.join(h.home, 'data', 'stickers'));
     } catch (e) {
       if (process.env.DSH_DEBUG) console.warn('[wechat] sticker catalog failed', e);

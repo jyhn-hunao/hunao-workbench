@@ -637,13 +637,13 @@
     var stickerInfo = (data.nativeFiles && data.nativeFiles.stickers) || {};
     featSec.appendChild(pathRow('贴纸素材',
       (Number(stickerInfo.count) || 0) + ' 个（' + (stickerInfo.dir || 'data\\stickers') + '）',
-      Number(stickerInfo.count) ? '素材已有；模型写 [[sticker:分类名]] 后由通道补图，工作台图库会自动同步到「工作台」分类。' : '当前 0 个：把 PNG/JPG/GIF/WEBP 放进这个目录，缺口不静默。'));
+      Number(stickerInfo.count) ? '这是微信内核里的缓存副本；真正的公共图库在外壳 data\\stickers，增删图只改那边，同步时自动补齐。' : '当前 0 个：把 PNG/JPG/GIF/WEBP 放进外壳 data\\stickers 或直接用千问生成，缺口不静默。'));
 
-    // ---- 表情包：图库来自工作台（dsh-pet 池），挑选与发送都走工作台通道 ----
+    // ---- 表情包：公共图库 + 千问生图，所有通道通用；这里只做「挑一张 / 生成并发送」的微信出口 ----
     var sg = form.stickerGen;
     var sgBox = mk('div', 'wxs-subsec');
     sgBox.appendChild(mk('div', 'wxs-subsec-title', '表情包图库与发送'));
-    sgBox.appendChild(mk('div', 'wxs-subsec-hint', '复用工作台图库（dsh-pet 表情包池）；点按钮从图库挑图，不再调外部生成模型。千问 Key 只用于按需动态生成，可留空。'));
+    sgBox.appendChild(mk('div', 'wxs-subsec-hint', '图库和生图是所有通道共用的：dsh-pet 内置池 + data\\stickers 里生成的图，QQ 和微信看到的是同一套。千问 Key 配一次全局共用，留空也能只用现成图。'));
 
     var sgKey = mk('input', 'wxs-in');
     sgKey.type = 'password';
