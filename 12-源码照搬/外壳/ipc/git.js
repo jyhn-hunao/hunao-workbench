@@ -763,6 +763,10 @@ module.exports = function register(ctx) {
   //   2026-11-17 宿主：「idea 里的 new changelist」+「指定某个区域的文件不参与提交」。
   //   落 外壳\data\git-变更单.json（本机运行数据，不入库，.gitignore 已挡 data/）；按仓库绝对路径分桶，切项目不串。
   const GIT_CFG_FILE = path.join(SHELL_DATA_DIR, 'git-变更单.json');
+  // 同一个仓库在 Windows 上可能写成 D:\x / d:/x / D:\x\ 三种样子：归一后认同一个桶，别让变更单分家
+  function repoKeyOf(p) {
+    return String(p == null ? '' : p).replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+  }
   async function readGitCfg() {
     try {
       const o = JSON.parse(await fs.promises.readFile(GIT_CFG_FILE, 'utf8'));
@@ -781,7 +785,10 @@ module.exports = function register(ctx) {
     // 读-改-写：只覆盖本仓库这一桶，另一个窗口管别的仓库时不会被我这边的旧快照冲掉
     const all = await readGitCfg();
     if (!all.repos || typeof all.repos !== 'object' || Array.isArray(all.repos)) all.repos = {};
-    all.repos[key] = one;
+    // 已有桶的路径写法不同（大小写 / 斜杠 / 末尾斜杠）就写回旧桶，不新开一份
+    const norm = repoKeyOf(key);
+    const prior = Object.keys(all.repos).filter((k) => repoKeyOf(k) === norm)[0];
+    all.repos[prior || key] = one;
     all.v = 1;
     let text = '';
     try { text = JSON.stringify(all, null, 2); } catch (e) { return { ok: false, err: '配置序列化失败：' + String((e && e.message) || e) }; }
