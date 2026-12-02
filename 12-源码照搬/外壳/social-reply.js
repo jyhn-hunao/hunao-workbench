@@ -277,7 +277,9 @@ function stickerCatalog(dir) {
 function categoriesText(categories) {
   return (categories || []).map((c) => {
     if (typeof c === 'string') return c;
-    return String(c.name || '') + '(' + Number(c.count || 0) + '张)';
+    const name = String(c.name || '');
+    const n = Number(c.count || 0);
+    return n > 0 ? name + '(' + n + '张)' : name;
   }).filter(Boolean).join('、');
 }
 
@@ -318,14 +320,10 @@ function promptFragment(args) {
   if (capOn(caps.sticker) && sticker.enabled !== false && sticker.chance > 0 && catText && plan.stickerAllowed !== false) {
     const pct = Math.round(Number(sticker.chance) * 100);
     const max = Math.max(1, Number(sticker.maxPerReply) || 1);
-    const builtin = ['开心', '傲娇', '炸毛'].filter((n) => categories.some((c) => normalizeStickerName(typeof c === 'string' ? c : c.name) === n));
-    const mood = builtin.length
-      ? '对方开心/分享好事/夸你 → 开心；撒娇/嘴硬/逗你 → 傲娇；损你/抬杠/惹你 → 炸毛；其它分类按名字理解。'
-      : '按分类名字理解情绪，不要硬套。';
-    lines.push('- 表情包可用：' + catText + '。' + mood);
+    lines.push('- 表情包可用：' + catText + '。按图名或它适用的场景选，不要硬套。');
     lines.push('- 表情包频率：普通闲聊约 ' + pct + '% 的回复可以带一张，每条最多 ' + max + ' 张；' +
       (sticker.seriousSuppress !== false ? '对方难过/求助/正事/严肃时不发；' : '') +
-      '只在正文最后单独写 [[sticker:分类名]]，程序会剥掉标记补图，不要自己发图片或解释标记。');
+      '想发就在正文最后单独写 [[sticker:图名]]（也可以写图名里的关键词），程序会剥掉标记补图，不要自己发图片或解释标记。');
     if (a.dynamicSticker) {
       lines.push('- 现有分类都不贴合时，可以写一个新的中文情绪名（2–6 个汉字，例：惊讶、无语、得意）；程序会按本轮对话生成一张并加入图库。不要写长句、英文、文件名；生成期间这一条可能先不带图。');
     }

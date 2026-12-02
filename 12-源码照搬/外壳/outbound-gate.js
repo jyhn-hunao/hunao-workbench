@@ -42,6 +42,9 @@ const DSH_HOME = process.env.DSH_HOME || process.env.DSH_CUSTOMER_HOME || path.j
 // 情绪联动：QQ 普通 @ / 私聊的正文也按当前心情收一次；缺失时完全不改原行为。
 let socialReply = null;
 try { socialReply = require('./social-reply'); } catch (e) { /* 没有回复策略层，闸门保持原样 */ }
+// 表情包图库：媒体闸门按这份目录做白名单（2026-12-02 接 dsh-pet 池子）。
+const petMemes = require('./pet-memes');
+const IMAGE_RE = /\.(?:png|jpg|jpeg|gif|webp)$/i;
 
 // ---------- 1. 默认配置与归一化 ----------
 
@@ -1244,15 +1247,18 @@ function createService(opts) {
   }
 
   // QQ 群媒体发送（2026-11-19）：语音、表情包和正文走同一条闸门。
-  // 只允许工作台自己生成的媒体：语音必须在 QQ能力\voice 下；表情包图库已随个性化形象移除（2026-11-23）。
+  // 只允许工作台自己掌握的媒体：语音必须在 QQ能力\voice 下；图片必须是图库里的真实图片文件。
+  // 图库 2026-12-02 起 = dsh-pet 的 assets/memes（旧 pet3d 图库已随个性化形象移除）。
   // 这是防止模型/调用方把任意本机文件当附件发出去，不是「媒体免检」。
   function mediaAllowed(file, kind) {
     const p = String(file || '').trim();
     if (!p) return '';
-    if (kind !== 'voice') return '';   // 表情包图库已移除，只放行语音媒体
+    if (kind === 'image' && !IMAGE_RE.test(p)) return '';
     let full = '';
     try { full = fs.realpathSync(p); } catch (e) { return ''; }
-    const roots = [path.join(DATA_DIR, 'QQ能力', 'voice')];
+    const roots = [];
+    if (kind === 'voice') roots.push(path.join(DATA_DIR, 'QQ能力', 'voice'));
+    if (kind === 'image') roots.push(petMemes.memesDir());
     for (const root of roots) {
       let real = '';
       try { real = fs.realpathSync(root); } catch (e) { continue; }

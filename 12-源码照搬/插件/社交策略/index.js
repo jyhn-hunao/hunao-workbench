@@ -292,11 +292,11 @@ function buildSocialCard(entry) {
     const max = Math.max(1, Number(sticker.maxPerReply) || 1)
     lines.push('- 表情包：普通闲聊约 ' + pct + '% 的回复可以带一张，每条最多 ' + max + ' 张；' +
       (sticker.seriousSuppress !== false ? '对方难过、求助、正事或严肃时不发；' : '') +
-      '按 QQ 通道自己的表情/图片工具发，不要写 [[sticker:...]] 或微信图库标记。')
+      '通道自带表情和工作台图库都可以用，没有先后：图库想发就写 [[sticker:图名或关键词]]，程序会剥掉标记补图，不要解释标记。')
   } else if (channel === 'feishu') {
     lines.push('- 飞书不支持图片表情包：不要写 [[sticker:...]]，用文字 / emoji 表达。')
   } else if (channel === 'wechat') {
-    lines.push('- 微信表情包由通道原生设置控制；不要自己补图片，不要解释 [[sticker:...]] 标记。')
+    lines.push('- 表情包：通道原生表情和图库都可以用，没有先后；图库要发就写 [[sticker:分类名]]，由通道补图，不要解释标记。')
   } else {
     lines.push('- 本通道未登记图片表情包能力：不要写 [[sticker:...]]，只用文字 / emoji。')
   }

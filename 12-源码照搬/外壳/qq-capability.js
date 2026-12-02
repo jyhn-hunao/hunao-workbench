@@ -8,7 +8,8 @@
 // 这层只做「能复用、能自检」的东西：
 //   · 语音转写：OneBot record → SILK/WAV → DeepSeek ASR（Key 复用微信通道配置）；
 //   · 语音合成：Windows SAPI 生成 WAV，交给 OneBot 发送 record 段（不依赖外部 TTS 服务）。
-//   （2026-11-23：千问表情包随个性化形象一并移除，图库/概念图不再维护。）
+//   · 表情包：2026-12-02 起接 dsh-pet 的表情包池（assets/memes，37 张带适用场景），
+//     不再维护独立图库；旧的 pet3d 图库已于 2026-11-23 移除。
 //
 // 配置落盘：外壳\data\QQ能力.json（本机配置，gitignored；不回显任何 Key）。
 // 日志：外壳\data\QQ能力\通道.log
@@ -19,6 +20,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
 const voiceSvc = require('./sound');
+// 表情包图库：直接复用 dsh-pet 的池子，不再维护第二套（2026-12-02）。
+const petMemes = require('./pet-memes');
 // 情绪联动：语音概率也按当前心情收；缺失时退回原概率，不阻断发送。
 let socialReply = null;
 try { socialReply = require('./social-reply'); } catch (e) { /* 没有回复策略层，语音保持原行为 */ }
@@ -224,8 +227,11 @@ function createService(options) {
   }
 
   function stickerCategories() {
-    // 2026-11-23：个性化形象（pet3d 表情包图库）已移除，QQ 不再有本仓表情包分类。
-    return [];
+    // 2026-12-02：图库 = dsh-pet 的表情包池，目录不存在时返回空，调用方退回纯文字。
+    // 分类名直接给图名（前 16 张够模型选），ensureSticker 对整池都支持。
+    const shelf = petMemes.summary();
+    if (!shelf.total) return [];
+    return petMemes.examples(16).map((name) => ({ name: name, dir: shelf.dir }));
   }
 
   function normalizeStickerName(value) {
@@ -255,9 +261,12 @@ function createService(options) {
     return file ? { ok: true, file: file, label: normalizeStickerName(label) } : null;
   }
 
+  // 表情包解析（2026-12-02 接 dsh-pet 图库）：名称全等 → 名称包含 → 描述包含 → 情境重叠。
+  // 都没命中返回 null，调用方退回纯文字；不随机凑图。
   async function ensureSticker(label, situation) {
-    // 2026-11-23：表情包图库与动态生成已随个性化形象移除；这里始终无图，调用方退回纯文字。
-    return null;
+    const hit = petMemes.resolve(label, situation);
+    if (!hit) return null;
+    return { ok: true, file: hit.file, label: hit.name };
   }
 
   function recordSegmentOf(message) {
@@ -618,6 +627,7 @@ function createService(options) {
 
   function status() {
     const cats = stickerCategories();
+    const shelf = petMemes.summary();
     const asr = asrConfig();
     const sapi = sapiInfo(false);
     const breeze = breezeStatus();
@@ -633,7 +643,7 @@ function createService(options) {
       config: publicConfig,
       asr: { configured: !!asr.key, provider: asr.provider, deepseek: /api\.deepseek\.com/i.test(asr.baseUrl) },
       qwen: { configured: false, model: '' },
-      stickers: { dir: '', categories: cats, total: 0, qqDir: '' },
+      stickers: { dir: shelf.dir, categories: cats, total: shelf.total, qqDir: '' },
       tts: {
         provider: config.ttsProvider,
         available: config.ttsProvider === 'breeze' ? breeze.configured : !!sapi.available,
