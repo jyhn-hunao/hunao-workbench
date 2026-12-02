@@ -903,7 +903,8 @@ async function socialAction(action, args) {
       return {
         ok: true,
         total: all.length,
-        data: all.slice(0, lim).map((e) => ({ name: e.name, desc: e.desc, source: e.source })),
+        // category 必须带上：AI 下一步要按分类挑图 / 指定分类生成，只有图名没法定位。
+        data: all.slice(0, lim).map((e) => ({ name: e.name, category: e.category, desc: e.desc, source: e.source })),
         dirs: stickerSvc().status().dirs
       }
     }

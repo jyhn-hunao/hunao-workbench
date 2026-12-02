@@ -3671,6 +3671,11 @@ class WechatService {
     t = t.replace(/^\s*[@＠][^\s，,。:：]+\s*/, '');
     t = t.replace(/\n{3,}/g, '\n\n').trim();
     if (!t) return '';
+    // 截断前先把表情包标记摘出来：按字符切会把 [[sticker:分类]] 切坏，
+    // 残片留在正文里发给用户，表情也丢了。标记统一拼回尾部，交给 filterReply 解析。
+    const stickerTags = [];
+    t = t.replace(/\[\[sticker:[^\]]+\]\]/gi, (m) => { stickerTags.push(m); return ''; }).trim();
+    if (!t) return stickerTags.join(' ');
     const chars = Array.from(t);
     if (chars.length > max) {
       const cut = chars.slice(0, Math.max(1, max - 1)).join('');
@@ -3681,6 +3686,7 @@ class WechatService {
       const body = idx >= Math.floor(max * 0.5) ? cut.slice(0, idx + 1) : cut;
       t = body.replace(/[\s，,、]+$/, '') + '…';
     }
+    if (stickerTags.length) t = (t ? t + ' ' : '') + stickerTags.join(' ');
     return t;
   }
 

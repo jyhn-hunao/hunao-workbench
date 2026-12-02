@@ -253,7 +253,7 @@
       if (!ready(false, true, false)) return;
       emoBtn.disabled = true; emoBtn.textContent = '生成中…';
       setState('', '正在按「' + emo + '」生成一张…');
-      Promise.resolve(api.stickerGenerate({ emotion: emo, category: emo, model: form.model, apiKey: form.apiKey || '', baseUrl: form.baseUrl }))
+      Promise.resolve(api.stickerGenerate({ emotion: emo, category: emo, model: form.model, apiKey: form.apiKey || '', baseUrl: form.baseUrl, count: 1 }))
         .then(function (r) {
           if (!r || r.ok === false) throw new Error((r && r.error) || '未知原因');
           setState('is-ok', '已生成并入库：分类「' + (r.category || emo) + '」');
