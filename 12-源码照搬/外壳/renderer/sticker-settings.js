@@ -280,6 +280,10 @@
         }).then(function () { emoBtn.disabled = false; emoBtn.textContent = '补一张'; });
     });
 
+    // 这个弹窗没有页签：三张卡平铺。wxs-sec 默认 display:none，必须自己点亮，
+    // 否则弹窗只剩标题和底部按钮（wechat-settings 是靠页签切 is-on 的，这里没有页签）。
+    ['lib', 'gen', 'out'].forEach(function (k) { if (secs[k]) secs[k].classList.add('is-on'); });
+
     var bar = mk('div', 'wxs-action-bar');
     function barBtn(label, fn) {
       var b = mk('button', 'wxs-btn', label);
