@@ -726,14 +726,8 @@
     sgMake.addEventListener('click', function () {
       var emo = String(sgEmotion.value || '').trim();
       if (!emo) { toast('先填一个情绪名，例：惊讶', true); return; }
-      if (!api || typeof api.stickerGenerate !== 'function') {
-        toast('表情包接口没接上：重启一次工作台', true);
-        return;
-      }
-      if (!form.stickerGen.apiKey && !form.stickerGen.apiKeyConfigured) {
-        toast('先填千问 API Key 并保存', true);
-        return;
-      }
+      // 接口 / Key 校验走同一个 sgReady，别在这里再写一遍。
+      if (!sgReady(false, true)) return;
       sgMake.disabled = true;
       sgMake.textContent = '生成中…';
       sgState.className = 'wxs-note';
