@@ -2187,6 +2187,9 @@ class WechatService {
     const mode = String(a.mode || '').trim();
 
     // 1. 生成：公共生图服务，落 data\stickers\<分类>，所有通道之后都能用
+    if (mode === 'generate' && !apiKey) {
+      return { ok: false, error: '没配千问 Key，生成不了；想直接用现成图就点「从图库挑一张并发送」' };
+    }
     if (mode !== 'pool' && apiKey) {
       const gen = await stickerSvc.generate({
         label: label,
@@ -2206,8 +2209,19 @@ class WechatService {
     // 2. 挑图：公共图库（生成图 + dsh-pet 池），不需要 Key。
     // 返回的 category 是图的真实分类，界面拿它调 stickerSend，内核才会从同一分类发。
     if (h.home) syncWorkbenchStickers(h.home);
-    const picked = stickerSvc.pickRandom(a.count || 4, wantCategory);
-    if (!picked.length) return { ok: false, error: '工作台图库为空，也没有配置千问 Key' };
+    let picked = stickerSvc.pickRandom(a.count || 4, wantCategory);
+    // 「分类里还没图」不等于「图库空」：挑图发送（mode=pool）时退回全库随机。
+    // 否则默认分类「鲸鲸千问」一张都没生成过时，用户点「从图库挑一张并发送」永远失败。
+    if (!picked.length && mode === 'pool' && stickerSvc.list().length) picked = stickerSvc.pickRandom(a.count || 4, '');
+    if (!picked.length) {
+      const all = stickerSvc.list().length;
+      return {
+        ok: false,
+        error: wantCategory
+          ? ('分类「' + wantCategory + '」里没有图（图库共 ' + all + ' 张，都在别的分类）——换一个分类，或先配千问 Key 生成')
+          : '工作台图库为空（两个根都没图），也没有配置千问 Key'
+      };
+    }
     return {
       ok: true,
       category: picked[0].category,
