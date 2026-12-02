@@ -153,7 +153,7 @@
     var rowSticker = mk('div', 'wxs-row');
     var sl = mk('div', 'wxs-lab-wrap');
     sl.appendChild(mk('div', 'wxs-lab', '表情包频率'));
-    sl.appendChild(mk('div', 'wxs-hint', '微信固定图库随个性化形象一并移除（2026-11-23），本仓不再维护表情包素材；QQ 用原生表情语法；飞书暂不支持贴纸包。'));
+    sl.appendChild(mk('div', 'wxs-hint', '通道自带表情和工作台图库都可以用，没有优先级；QQ 写 [[sticker:图名]]，微信写 [[sticker:分类名]]，飞书不支持图片表情包。'));
     rowSticker.appendChild(sl);
     var sc = mk('div', 'wxs-ctrl');
     var si = mk('input', 'wxs-num');

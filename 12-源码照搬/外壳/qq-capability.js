@@ -238,7 +238,8 @@ function createService(options) {
     return String(value || '').replace(/[\s\[\]【】「」『』]/g, '').slice(0, 20);
   }
 
-  // 表情包解析已随个性化形象移除（2026-11-23）：分类恒为空，下面只会返回 null。
+  // 表情包解析：分类名精确匹配 → 文件名包含。ensureSticker 走 pet-memes 的四级匹配，
+  // 这里保留给旧的 pickSticker 导出（对外 API）。
   function pickSticker(label) {
     const want = normalizeStickerName(label);
     if (!want) return null;

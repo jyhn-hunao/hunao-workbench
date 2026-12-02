@@ -637,13 +637,13 @@
     var stickerInfo = (data.nativeFiles && data.nativeFiles.stickers) || {};
     featSec.appendChild(pathRow('贴纸素材',
       (Number(stickerInfo.count) || 0) + ' 个（' + (stickerInfo.dir || 'data\\stickers') + '）',
-      Number(stickerInfo.count) ? '素材已有；DSH 写标记后由鲸鲸剥标记并补图。' : '当前 0 个：把 PNG/JPG/GIF/WEBP 放进这个目录，缺口不静默。'));
+      Number(stickerInfo.count) ? '素材已有；模型写 [[sticker:分类名]] 后由通道补图，工作台图库会自动同步到「工作台」分类。' : '当前 0 个：把 PNG/JPG/GIF/WEBP 放进这个目录，缺口不静默。'));
 
-    // ---- 千问表情包：生成和发送都走工作台通道 ----
+    // ---- 表情包：图库来自工作台（dsh-pet 池），挑选与发送都走工作台通道 ----
     var sg = form.stickerGen;
     var sgBox = mk('div', 'wxs-subsec');
-    sgBox.appendChild(mk('div', 'wxs-subsec-title', '表情包生成（已停用）'));
-    sgBox.appendChild(mk('div', 'wxs-subsec-hint', '个性化形象（pet3d 概念图 / 表情包图库）已于 2026-11-23 移除，表情包生成不再可用。'));
+    sgBox.appendChild(mk('div', 'wxs-subsec-title', '表情包图库与发送'));
+    sgBox.appendChild(mk('div', 'wxs-subsec-hint', '复用工作台图库（dsh-pet 表情包池）；点按钮从图库挑图，不再调外部生成模型。千问 Key 只用于按需动态生成，可留空。'));
 
     var sgKey = mk('input', 'wxs-in');
     sgKey.type = 'password';
@@ -767,26 +767,22 @@
       sgBar.appendChild(b);
       return b;
     }
-    function sgReady() {
+    function sgReady(needChat) {
       if (!api || typeof api.stickerGenerate !== 'function' || typeof api.stickerSend !== 'function') {
         toast('表情包接口没接上：重启一次工作台', true);
         return false;
       }
-      if (!form.stickerGen.apiKey && !form.stickerGen.apiKeyConfigured) {
-        toast('先填千问 API Key；也可以先点下面的「保存」', true);
-        return false;
-      }
-      if (!String(form.stickerGen.chat || '').trim()) {
+      if (needChat && !String(form.stickerGen.chat || '').trim()) {
         toast('先填目标私聊昵称', true);
         return false;
       }
       return true;
     }
     function sgRun(sendAfter) {
-      if (!sgReady()) return;
-      if (sendAfter && !window.confirm('生成一套表情，并挑一张发到私聊「' + form.stickerGen.chat + '」？\n这会真的产生微信消息。')) return;
+      if (!sgReady(sendAfter)) return;
+      if (sendAfter && !window.confirm('从图库挑一张，发到私聊「' + form.stickerGen.chat + '」？\n这会真的产生微信消息。')) return;
       sgState.className = 'wxs-note';
-      sgState.textContent = '正在生成四张表情…（千问图像接口，通常几十秒）';
+      sgState.textContent = '正在从图库挑图…';
       Promise.resolve(api.stickerGenerate({
         model: form.stickerGen.model,
         apiKey: form.stickerGen.apiKey || '',
@@ -799,7 +795,7 @@
           return null;
         }
         sgState.className = 'wxs-note is-ok';
-        sgState.textContent = '已生成并入库：' + (r.files || []).length + ' 张 → 分类「' + (r.category || form.stickerGen.category) + '」';
+        sgState.textContent = '已从图库挑好：' + (r.files || []).length + ' 张 → 分类「' + (r.category || '工作台') + '」';
         if (!sendAfter) return null;
         sgState.textContent += '；正在排队发送…';
         return api.stickerSend({
@@ -823,11 +819,11 @@
         toast(sgState.textContent, true);
       });
     }
-    sgBtn('生成一套（4 张）', function () { sgRun(false); });
-    sgBtn('生成并发送一张', function () { sgRun(true); });
+    sgBtn('选一套（4 张）', function () { sgRun(false); });
+    sgBtn('选一张并发送', function () { sgRun(true); });
     sgBox.appendChild(sgBar);
     sgBox.appendChild(sgState);
-    sgBox.appendChild(mk('div', 'wxs-note', '个性化形象已移除，生成接口已停用。'));
+    sgBox.appendChild(mk('div', 'wxs-note', '图库来自工作台（dsh-pet 池）；新增图放到 桌宠\\dsh-pet\\assets\\memes 即可，30 秒内自动进索引。'));
     featSec.appendChild(sgBox);
 
     var diarySw = switchRow('日记生成', '每天按鲸鲸原生时间生成一篇；生成不等于会发到微信。', function () { return form.native.diary; }, function (v) { form.native.diary = !!v; });

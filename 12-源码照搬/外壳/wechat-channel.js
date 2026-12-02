@@ -27,6 +27,8 @@ const crypto = require('crypto');
 const { spawn, spawnSync, execFileSync } = require('child_process');
 const { pathToFileURL } = require('url');
 const socialReply = require('./social-reply');
+// 工作台图库（dsh-pet 池）：2026-12-02 起微信也能直接用这批图，不再只有原生分类。
+const petMemes = require('./pet-memes');
 // 称呼层：关系档案里可以给某个人单独设「称呼 / 身份」，通道提示词优先用它，避免把微信原显示名直接叫出口。
 let socialState = null;
 try { socialState = require('./social-state'); } catch (e) { /* 关系层没装，通道照旧 */ }
@@ -345,9 +347,25 @@ function writeWhaleConfig(home, cfg) {
   writeText(path.join(home, 'config.json'), JSON.stringify(cfg, null, 2) + '\n');
 }
 
+// 工作台图库镜像（2026-12-02）：内核 /api/stickers 只认自己 data\stickers 下的分类，
+// 所以把 dsh-pet 池按「工作台」分类补进去。只补缺，不删用户已有分类；文件名用正常中文名。
+function syncPetMemesStickers(home) {
+  if (!String(home || '').trim()) return { ok: false, copied: 0, total: 0, error: '微信 home 未配置' };
+  const target = path.join(String(home || ''), 'data', 'stickers', '工作台');
+  const entries = petMemes.list();
+  if (!entries.length) return { ok: false, copied: 0, total: 0, error: '工作台图库为空' };
+  try { fs.mkdirSync(target, { recursive: true }); } catch (e) { return { ok: false, copied: 0, total: entries.length, error: e.message }; }
+  let copied = 0;
+  for (const entry of entries) {
+    const dst = path.join(target, entry.name + path.extname(entry.file));
+    if (fs.existsSync(dst)) continue;
+    try { fs.copyFileSync(entry.file, dst); copied += 1; } catch (e) { /* 可静默：单张复制失败不影响其它图，status 的张数会少 */ }
+  }
+  return { ok: true, copied: copied, total: entries.length };
+}
+
 // 贴纸开关打开但没有素材，是「开了也没用」的典型静默失败；设置页必须看见数量。
-function stickerStats(home) {
-  const dir = path.join(String(home || ''), 'data', 'stickers');
+function stickerStats(home) {  const dir = path.join(String(home || ''), 'data', 'stickers');
   let count = 0;
   let exists = false;
   const walk = (d, depth) => {
@@ -2087,6 +2105,8 @@ class WechatService {
         }));
       rem.pending = rem.items.length;
     }
+    // 2026-12-02：先把工作台图库补进内核分类，状态里的张数才是真实可用数。
+    syncPetMemesStickers(h.home);
     return {
       ok: true,
       config: view,
@@ -2117,9 +2137,31 @@ class WechatService {
     };
   }
 
-  // 10.2 千问表情包：2026-11-23 起随个性化形象移除（pet3d 概念图 / 表情包生成工具已删除）。
+  // 10.2 表情包（2026-12-02 恢复）：不再调外部生成模型烧图；
+  // 工作台图库（dsh-pet 池）同步进内核「工作台」分类，按需从里面挑图返回。
   async stickerGenerate(args) {
-    return { ok: false, error: '个性化形象已移除（2026-11-23），表情包生成不再可用' };
+    const cfg = this.config();
+    const h = this._home(cfg);
+    if (!h.home) return { ok: false, error: h.error };
+    const sync = syncPetMemesStickers(h.home);
+    if (!sync.ok) return { ok: false, error: sync.error || '工作台图库不可用' };
+    const category = '工作台';
+    const dir = path.join(h.home, 'data', 'stickers', category);
+    let all = [];
+    try {
+      all = fs.readdirSync(dir)
+        .filter((n) => /\.(?:png|jpg|jpeg|gif|webp)$/i.test(n))
+        .map((n) => path.join(dir, n));
+    } catch (e) { all = []; /* 可静默：刚建目录读失败，下面按空库返回明确错误 */ }
+    if (!all.length) return { ok: false, error: '工作台图库里没有可用图片' };
+    const want = Math.max(1, Math.min(8, Number((args && args.count) || 4)));
+    const pool = all.slice();
+    const files = [];
+    while (files.length < want && pool.length) {
+      files.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    }
+    // 只返回挑中的图；发送由界面「选一张并发送」再调 stickerSend，避免一次点击发两遍。
+    return { ok: true, category: category, files: files, total: all.length };
   }
 
   async stickerSend(args) {
@@ -3198,7 +3240,10 @@ class WechatService {
   _stickerCategories(cfg) {
     try {
       const h = this._home(cfg);
-      return h && h.home ? socialReply.stickerCatalog(path.join(h.home, 'data', 'stickers')) : [];
+      if (!h || !h.home) return [];
+      // 2026-12-02：把工作台图库补进内核分类，社交卡就能列出「工作台」这批图。
+      syncPetMemesStickers(h.home);
+      return socialReply.stickerCatalog(path.join(h.home, 'data', 'stickers'));
     } catch (e) {
       if (process.env.DSH_DEBUG) console.warn('[wechat] sticker catalog failed', e);
       return [];
