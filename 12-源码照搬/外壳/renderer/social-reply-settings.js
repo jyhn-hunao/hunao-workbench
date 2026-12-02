@@ -101,7 +101,7 @@
     var head = mk('div', 'wxs-head');
     var hw = mk('div', 'wxs-hw');
     hw.appendChild(mk('div', 'wxs-title', '回复风格 · 通用社交'));
-    hw.appendChild(mk('div', 'wxs-sub', '微信 / QQ / 飞书共用这一套 emoji、表情包频率与群接话；口吻归人格场景「设置 → 人格 → 说话」，通道只负责传输和原生能力。'));
+    hw.appendChild(mk('div', 'wxs-sub', '微信 / 飞书共用这一套 emoji、表情包频率与群接话；QQ 群的贴纸频率在「群聊」里单独设，那边的值覆盖这里的；口吻归人格场景「设置 → 人格 → 说话」，通道只负责传输和原生能力。'));
     head.appendChild(hw);
     var x = mk('button', 'wxs-x', '✕');
     x.type = 'button';
@@ -153,7 +153,7 @@
     var rowSticker = mk('div', 'wxs-row');
     var sl = mk('div', 'wxs-lab-wrap');
     sl.appendChild(mk('div', 'wxs-lab', '表情包频率'));
-    sl.appendChild(mk('div', 'wxs-hint', '通道自带表情和工作台图库都可以用，没有优先级；QQ 写 [[sticker:图名]]，微信写 [[sticker:分类名]]，飞书不支持图片表情包。'));
+    sl.appendChild(mk('div', 'wxs-hint', '通道自带表情和工作台图库都可以用，没有优先级；QQ 写 [[sticker:图名]]，微信写 [[sticker:分类名]]，飞书不支持图片表情包。QQ 群的实际频率以「群聊」里设的为准，这里只作为其它通道的基准。'));
     rowSticker.appendChild(sl);
     var sc = mk('div', 'wxs-ctrl');
     var si = mk('input', 'wxs-num');

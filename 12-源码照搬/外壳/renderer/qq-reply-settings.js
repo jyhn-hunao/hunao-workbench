@@ -190,7 +190,7 @@
     var head = mk('div', 'wxs-head');
     var hw = mk('div', 'wxs-hw');
     hw.appendChild(mk('div', 'wxs-title', 'QQ 群聊与语音'));
-    hw.appendChild(mk('div', 'wxs-sub', '只改 QQ 收到消息后怎么回：群旁听、随机接话、语音、表情包和语音合成。回复频率在「胡闹的大肥鱼 → 设置 → 表达」；接哪个号 / 哪个聊天进哪条会话在「设置 → QQ」。'));
+    hw.appendChild(mk('div', 'wxs-sub', '只改 QQ 收到消息后怎么回：群旁听、随机接话、语音、表情包和语音合成。贴纸频率以这里为准（压过「表达」里的通用基准）；接哪个号 / 哪个聊天进哪条会话在「设置 → QQ」。'));
     head.appendChild(hw);
     var x = mk('button', 'wxs-x', '✕');
     x.type = 'button';
@@ -265,6 +265,17 @@
     secVoice.appendChild(numRow('私聊语音概率', '私聊回复补语音的比例。', form.media.voiceReplyPrivateChancePct, 0, 100, 0.1, '%', function (v) { form.media.voiceReplyPrivateChancePct = num(v, 100, 0, 100, 0.1); }).row);
     secVoice.appendChild(numRow('语音字数上限', '超过就截断，避免一条语音太长。', form.media.voiceMaxChars, 10, 180, 1, '字', function (v) { form.media.voiceMaxChars = num(v, 80, 10, 180); }).row);
     secVoice.appendChild(switchRow('群旁听语音转写', '开：群里语音先转成文字再进旁听上下文；关：只留 [语音] 占位。', form.media.voiceListen, function (v) { form.media.voiceListen = v; }).row);
+
+    // 表情包：图库和生成都在社交工具条「表情包」里管，这里只管 QQ 群发不发、发多勤。
+    // 之前这三个字段只在初始化和保存里回写、界面没有控件：等于「关不掉、调不了」，默认 30% 一直生效。
+    var subStk = mk('div', 'wxs-subsec');
+    subStk.appendChild(mk('div', 'wxs-subsec-title', '表情包'));
+    subStk.appendChild(mk('div', 'wxs-subsec-hint', '只影响 QQ 群的随机接话与 @ 回复；图库、生图、微信发送都在社交工具条「表情包」里。关掉后模型写了 [[sticker:...]] 也一律不发。'));
+    subStk.appendChild(switchRow('群表情包', '关：只发文字，不发图。', form.media.stickers, function (v) { form.media.stickers = v; renderSum(); }).row);
+    subStk.appendChild(numRow('贴纸概率', '模型提议后再按这个概率抽一次；和「表达」里的通用基准相乘，实际更稀。', form.media.stickerChancePct, 0, 100, 0.1, '%', function (v) { form.media.stickerChancePct = num(v, 30, 0, 100, 0.1); }).row);
+    subStk.appendChild(numRow('单条最多', '一条回复最多带几张。', form.media.stickerMaxPerReply, 1, 2, 1, '张', function (v) { form.media.stickerMaxPerReply = num(v, 1, 1, 2); }).row);
+    subStk.appendChild(switchRow('图库没有时按情绪生成', '要千问 Key；生成一张入库，本条先按已有图回。', form.media.stickerDynamic, function (v) { form.media.stickerDynamic = v; }).row);
+    secVoice.appendChild(subStk);
 
     var subTts = mk('div', 'wxs-subsec');
     subTts.appendChild(mk('div', 'wxs-subsec-title', '语音合成服务'));
