@@ -121,7 +121,7 @@ const MECHANISMS = {
     '聊天档案库（2026-11-30）：通道消息按 chat-archive.db 落档，问「回我了吗 / 哪些聊天没回」用 chat_reply_status 查（聊天级 / 消息级，可按日期与通道过滤），不另落 JSON、不每轮预注入',
     '档案管理（2026-11-30）：「档案」面板「管理」页可导出 md/json、按范围删除（先备份到 社交档案\\备份 并记墓碑，同步不再灌回来）、按天数保留策略（设了天数每次同步自动清）',
     '表情包是公共层（2026-12-02）：图库 + 千问生图在 外壳\\sticker-service.js，两个根（data\\stickers 生成/导入 + dsh-pet 内置池）合并索引、30 秒 TTL；QQ / 微信 / AI 工具都调它，通道只负责发；入口在社交工具条「表情包」（不挂微信设置），保存只提交 stickerGen；微信内核只认自己的目录，发送前 syncWorkbenchStickers 按分类补图，且只能按分类发（同分类内由内核挑一张）',
-    '右侧按钮也有 DSH 工具（插件\\工作台按钮，dsh-workbench-rail）：出站 → order_get / order_set / order_probe；QQ → qq_get / qq_autoload_set / qq_routes_*；群聊 → qq_reply_*；微信 → wechat_*；边界 → outbound_*；档案 → archive_status / archive_set / archive_sync（批量查询仍用 chat_*）；控制台 → console_status；表达 / 关系 / 闸门 → workbench_social / workbench_scene；新对话 → workbench_conversation',
+    '右侧按钮也有 DSH 工具（插件\\工作台按钮，dsh-workbench-rail）：出站 → order_get / order_set / order_probe；QQ → qq_get / qq_autoload_set / qq_routes_*；群聊 → qq_reply_*；微信 → wechat_*；边界 → outbound_*；档案 → archive_status / archive_set / archive_sync（批量查询仍用 chat_*）；控制台 → console_status；表达 / 关系 / 闸门 / 表情包（sticker_list / sticker_status / sticker_pick / sticker_generate）→ workbench_social / workbench_scene；新对话 → workbench_conversation',
     '通道参数在 外壳\\data\\桥接.json，排障看 logs\\reply-router.jsonl'
   ],
   memory: [
