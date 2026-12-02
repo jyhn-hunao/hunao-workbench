@@ -4,10 +4,12 @@
 // 为什么要这一层：微信表情包原来的千问生成在 2026-11-23 随个性化形象一起删了，
 // 现在只恢复「按需画一张表情包」，不做通用绘图台。
 //
-// 两种协议按 baseUrl 自动选，不要求用户懂：
+// 三种协议按 baseUrl 自动选，不要求用户懂：
 //   1. OpenAI 兼容（baseUrl 含 compatible-mode 或 /images/generations）：
 //      POST {baseUrl} {model,prompt,n,size} → data[].url / b64_json，同步返回。
-//   2. DashScope 异步（默认）：POST {baseUrl} + X-DashScope-Async → task_id，
+//   2. DashScope 多模态同步（baseUrl 含 multimodal-generation）：qwen-image / qwen-image-2.x 走这条，
+//      POST {model,input:{messages:[{role,content:[{text}]}]},parameters:{size,n}} → output.choices[].message.content[].image。
+//   3. DashScope 异步（其余，默认）：POST {baseUrl} + X-DashScope-Async → task_id，
 //      轮询 {origin}/api/v1/tasks/{id} 直到 SUCCEEDED，取 output.results[].url。
 //
 // 只返回本地文件路径；下载失败、任务失败、超时都返回明确 error，不静默吞。
@@ -23,6 +25,11 @@ const MAX_WAIT_MS = 120000;
 function isCompat(baseUrl) {
   const u = String(baseUrl || '').toLowerCase();
   return u.includes('compatible-mode') || u.includes('/images/generations');
+}
+
+// qwen-image 原生走多模态生成接口；这个接口是同步的，带 X-DashScope-Async 会被 403。
+function isMultimodal(baseUrl) {
+  return String(baseUrl || '').toLowerCase().includes('multimodal-generation');
 }
 
 function originOf(baseUrl) {
@@ -77,6 +84,46 @@ async function generateCompat(opts) {
     else if (item && item.b64_json) out.push({ b64: String(item.b64_json) });
   }
   if (!out.length) throw new Error('生图接口返回里没有 url / b64_json');
+  return out;
+}
+
+/** DashScope 多模态生成（同步）：qwen-image / qwen-image-2.x，一次可出 n 张。 */
+async function generateMultimodal(opts) {
+  const body = {
+    model: opts.model,
+    input: { messages: [{ role: 'user', content: [{ text: opts.prompt }] }] },
+    parameters: {
+      size: String(opts.size || '1328*1328').replace('x', '*'),
+      n: Math.max(1, Math.min(4, Number(opts.n) || 1)),
+      prompt_extend: true,
+      watermark: false
+    }
+  };
+  const r = await fetch(opts.baseUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + opts.apiKey },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(180000)
+  });
+  const text = await r.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch (e) { /* 可静默：非 JSON 时下面按原始文本报错 */ }
+  if (!r.ok) throw new Error('生图接口 HTTP ' + r.status + '：' + errText(json, text.slice(0, 160)));
+  const choices = (json && json.output && Array.isArray(json.output.choices)) ? json.output.choices : [];
+  const out = [];
+  for (const c of choices) {
+    const msg = (c && c.message) || {};
+    const parts = Array.isArray(msg.content) ? msg.content : [];
+    for (const part of parts) {
+      if (part && part.image) out.push({ url: String(part.image) });
+      else if (part && part.url) out.push({ url: String(part.url) });
+    }
+    if (msg.image) out.push({ url: String(msg.image) });
+  }
+  if (!out.length) {
+    const reason = json && json.output && json.output.message ? json.output.message : text.slice(0, 200);
+    throw new Error('生图接口没有返回图片：' + String(reason || ''));
+  }
   return out;
 }
 
@@ -153,9 +200,9 @@ async function generateStickers(opts) {
 
   let items = [];
   try {
-    items = isCompat(baseUrl)
-      ? await generateCompat({ apiKey, baseUrl, model, prompt, n, size: o.size })
-      : await generateAsync({ apiKey, baseUrl, model, prompt, n, size: o.size });
+    if (isCompat(baseUrl)) items = await generateCompat({ apiKey, baseUrl, model, prompt, n, size: o.size });
+    else if (isMultimodal(baseUrl)) items = await generateMultimodal({ apiKey, baseUrl, model, prompt, n, size: o.size });
+    else items = await generateAsync({ apiKey, baseUrl, model, prompt, n, size: o.size });
   } catch (e) { /* 可静默：异常已转成 error 文本返回，调用方会显示原因 */
     return { ok: false, error: String((e && e.message) || e) };
   }
@@ -180,4 +227,4 @@ async function generateStickers(opts) {
   return { ok: true, files: files };
 }
 
-module.exports = { generateStickers, DEFAULT_BASE, DEFAULT_MODEL, isCompat };
+module.exports = { generateStickers, DEFAULT_BASE, DEFAULT_MODEL, isCompat, isMultimodal };
