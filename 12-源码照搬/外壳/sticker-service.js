@@ -101,9 +101,14 @@ async function generate(opts) {
 }
 
 /** 图库概览：给界面和工具看（总数 / 分类 / 示例 / 生图是否可用）。 */
-function status() {
+function status(opts) {
   // 界面上有「打开图库目录」按钮：根不存在时先建出来，否则 openPath 会失败（第一次打开弹窗必踩）。
   try { ensureDir(ROOT); } catch (e) { /* 可静默：只影响界面的「打开」按钮，图库状态照常返回 */ }
+  // fresh：用户刚往目录里放了图、或点了「刷新图库」——必须绕开 pet-memes 的 30 秒扫描缓存，
+  // 否则刚放进去的图看不见，会被当成「放了没用」。
+  if (opts && opts.fresh) {
+    try { petMemes.invalidate(); } catch (e) { /* 可静默：缓存失效失败只是慢 30 秒，不影响本次返回 */ }
+  }
   const entries = list();
   const cfg = qwenImage.readConfig();
   return {

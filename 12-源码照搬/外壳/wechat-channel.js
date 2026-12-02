@@ -2170,9 +2170,9 @@ class WechatService {
 
   // 10.1 公共图库概览（2026-12-02）：界面要的根 / 张数 / 分类都来自 sticker-service，
   // 不按微信内核缓存口径算（那只是同步副本，少算会误导成「图库没图」）。
-  stickerStatus() {
+  stickerStatus(args) {
     try {
-      return Object.assign({ ok: true }, stickerSvc.status());
+      return Object.assign({ ok: true }, stickerSvc.status({ fresh: !!(args && args.fresh) }));
     } catch (e) {
       return { ok: false, error: String((e && e.message) || e) };
     }
@@ -3380,7 +3380,15 @@ class WechatService {
         this.dynamicStickers.delete(label);
       }
     })();
-    if (opts && opts.wait) return task;
+    if (opts && opts.wait) {
+      // 注释承诺「超时就回文字」，但之前直接 return task —— 生成慢时整条回复会一直卡到
+      // 生成结束。这里给 wait 加一道超时：超时按失败返回，任务本身继续跑、finally 照常清理。
+      const waitMs = clamp(Number(opts.timeoutMs) || 30000, 3000, 60000);
+      return Promise.race([
+        task,
+        sleep(waitMs).then(() => ({ ok: false, label: label, error: 'timeout' }))
+      ]);
+    }
     task.catch(() => {});
     return { ok: true, label: label, started: true };
   }

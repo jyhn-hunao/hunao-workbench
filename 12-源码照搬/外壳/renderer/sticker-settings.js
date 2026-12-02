@@ -104,6 +104,13 @@
     // ---- 图库：只读概览 + 打开目录；生成后自动刷新，不会还显示旧张数 ----
     var libSec = addSec('lib', '图库', '两个根合起来算一份：工作台生成/导入的图优先，dsh-pet 内置池补足；QQ 和微信看到的是同一套。');
     var libBody = mk('div', '');
+    // 刷新按钮：pet-memes 有 30 秒扫描缓存，刚往目录里放完图必须能立刻重扫，否则会以为没放进去。
+    var libBar = mk('div', 'wxs-key-wrap');
+    var libFresh = mk('button', 'wxs-btn', '刷新图库');
+    libFresh.type = 'button';
+    libFresh.title = '重新扫一遍两个根，刚放进目录的图立刻出现在下面';
+    libBar.appendChild(libFresh);
+    libSec.appendChild(libBar);
     libSec.appendChild(libBody);
     function dirRow(label, dir, hint) {
       var wrap = mk('div', 'wxs-key-wrap');
@@ -134,14 +141,22 @@
         : '还没有分类：用下面的「生成一套」或把 PNG/JPG/GIF/WEBP 放进工作台图库即可。'));
     }
     function refreshLib() {
-      if (!api || typeof api.stickerStatus !== 'function') return;
-      Promise.resolve(api.stickerStatus()).then(function (r) {
-        if (!r || r.ok === false) return;
+      if (!api || typeof api.stickerStatus !== 'function') return Promise.resolve(null);
+      return Promise.resolve(api.stickerStatus({ fresh: true })).then(function (r) {
+        if (!r || r.ok === false) return null;
         st = r;
         renderLib();
         renderSummary();
-      }).catch(function (e) { console.warn('[sticker-settings] 刷新图库失败', e); });
+        return r;
+      }).catch(function (e) { console.warn('[sticker-settings] 刷新图库失败', e); return null; });
     }
+    libFresh.addEventListener('click', function () {
+      libFresh.disabled = true;
+      Promise.resolve(refreshLib()).then(function () {
+        libFresh.disabled = false;
+        toast('图库已重新扫描');
+      });
+    });
     renderLib();
 
     // ---- 千问：Key / 模型 / 地址 / 分类 / 按需补图 ----
@@ -366,7 +381,7 @@
     }
     if (document.querySelector('.wxs-mask')) { toast('先关掉当前打开的设置弹窗', true); return Promise.resolve(false); }
     var stP = typeof api.stickerStatus === 'function'
-      ? Promise.resolve(api.stickerStatus()).catch(function () { return null; })
+      ? Promise.resolve(api.stickerStatus({ fresh: true })).catch(function () { return null; })
       : Promise.resolve(null);
     return Promise.all([Promise.resolve(api.settingsGet()), stP]).then(function (rs) {
       var r = rs[0];
