@@ -108,8 +108,7 @@ function status() {
     dirs: [ROOT, petMemes.memesDir()],
     total: entries.length,
     categories: petMemes.summary().categories,
-    qwen: { configured: !!cfg.apiKey, model: cfg.model, category: cfg.category },
-    examples: entries.slice(0, 30).map((e) => ({ name: e.name, desc: e.desc, source: e.source, category: e.category }))
+    qwen: { configured: !!cfg.apiKey, model: cfg.model, category: cfg.category }
   };
 }
 

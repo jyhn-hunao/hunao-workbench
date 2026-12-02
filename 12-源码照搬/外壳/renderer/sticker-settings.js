@@ -275,7 +275,7 @@
     barBtn('从图库挑一张并发送', function () { run(true, 'pool'); });
     outSec.appendChild(bar);
     outSec.appendChild(state);
-    outSec.appendChild(mk('div', 'wxs-note', '生成走千问生图（按 baseUrl 自动选协议）；不填 Key 也能从公共图库挑。图库和 Key 都是全通道共用。'));
+    outSec.appendChild(mk('div', 'wxs-note', '生成走千问生图（按 baseUrl 自动选协议）；不填 Key 也能从公共图库挑。图库和 Key 都是全通道共用；微信只能按分类发一张，同一分类有多张时由内核自己挑，选不了具体文件。'));
 
     // ---- 底部：保存只提交 stickerGen ----
     var foot = mk('div', 'wxs-foot');

@@ -3146,8 +3146,10 @@ class WechatService {
     try {
       const r = await task;
       if (r && typeof r.text === 'string' && r.text.trim()) {
-        const outId = 'out:' + payload.chatId + ':' + now + ':' + crypto.createHash('sha1').update(r.text).digest('hex').slice(0, 12);
-        this._archiveWechat(payload, 'out', r.text, outId);
+        // 档案存「人真正看到的内容」：[[sticker:分类]] 是给内核的发送协议，不写进聊天档案。
+        const outText = r.text.replace(/\[\[sticker:[^\]]*\]\]/gi, '').trim();
+        const outId = 'out:' + payload.chatId + ':' + now + ':' + crypto.createHash('sha1').update(outText).digest('hex').slice(0, 12);
+        this._archiveWechat(payload, 'out', outText, outId);
       }
       return jsonReply(res, 200, Object.assign({ ok: true }, r));
     } catch (e) {
@@ -3683,7 +3685,9 @@ class WechatService {
     });
     text = filtered.text;
     const pendingName = dynamicSticker && Array.isArray(filtered.pending) ? filtered.pending[0] : '';
-    if (!text && !pendingName) {
+    // 只发表情、不写正文也是合法回复：stickers 非空就不能按「空回复」跳过。
+    const hasStaticSticker = !!(filtered.stickers && filtered.stickers.length);
+    if (!text && !pendingName && !hasStaticSticker) {
       this.counts.skipped++;
       this._appendLog('reply empty chat=' + shortHash(p.chatId) + ' type=' + p.chatType +
         ' session=' + String(r.sessionId || '') + ' timeout=' + !!r.timeout +
@@ -3730,6 +3734,8 @@ class WechatService {
     }
     // 闸门替换的固定话术 / 打码正文也要按同一张情绪表收一次，避免 block 后突然变长。
     text = socialReply.limitReplyText(text, moodPlan);
+    // 纯表情回复：正文为空时用标记撑起发送协议，否则内核只收到空串、图也不会发。
+    if (!text && finalStickers.length) text = '[[sticker:' + finalStickers[0] + ']]';
     if (!text) {
       this.counts.skipped++;
       this._appendLog('reply empty chat=' + shortHash(p.chatId) + ' type=' + p.chatType +
@@ -3755,7 +3761,7 @@ class WechatService {
         channel: 'wechat',
         chatType: p.chatType,
         chatId: p.chatId,
-        text: text,
+        text: text.replace(/\[\[sticker:[^\]]*\]\]/gi, '').trim(),
         stickers: gated && gated.verdict === 'block' ? [] : finalStickers,
         pending: gated && gated.verdict === 'block' ? [] : pending,
         dropped: filtered.dropped,
