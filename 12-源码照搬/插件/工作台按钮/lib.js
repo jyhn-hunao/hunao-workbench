@@ -915,14 +915,16 @@ async function socialAction(action, args) {
     }
     if (action === 'sticker_generate') {
       // 没配 Key 不报死：直接退成「从图库挑」，并把怎么补 Key 说清楚（AI 一次调用总能拿到图）。
+      // mode=pool 是「有 Key 也只想用现成图」：工具描述承诺了这条，别只认没 Key。
+      const mode = String(a.mode || '').trim();
       const conf = stickerSvc().status().qwen || {}
-      if (!conf.configured) {
+      if (mode === 'pool' || !conf.configured) {
         const picked = stickerSvc().pickRandom(a.count || 4, a.category)
         return {
           ok: picked.length > 0,
           fromPool: true,
           note: picked.length
-            ? '未配置千问 Key，已从图库挑；到社交工具条「表情包」里填一次 Key 就能生成新图'
+            ? (conf.configured ? '按 mode=pool 只从图库挑；要新画一张就去掉 mode' : '未配置千问 Key，已从图库挑；到社交工具条「表情包」里填一次 Key 就能生成新图')
             : '工作台图库是空的，也没配置千问 Key；先填 Key 或往 data\\stickers 放图',
           category: picked.length ? picked[0].category : '',
           files: picked.map((e) => e.file)

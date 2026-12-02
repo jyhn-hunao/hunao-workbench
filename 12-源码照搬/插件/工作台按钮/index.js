@@ -212,6 +212,7 @@ function toolDefs() {
         label: { type: 'string', description: '表情包：情绪词或图名（sticker_pick / sticker_generate 用）' },
         situation: { type: 'string', description: '表情包：当前情境一句话，sticker_pick 拿它做语义匹配' },
         category: { type: 'string', description: '表情包：生成图落哪个分类（默认「工作台」）' },
+        mode: { type: 'string', enum: ['generate', 'pool'], description: '表情包：generate=有 Key 时现画；pool=不从生成、只从图库挑（没 Key 时自动退成 pool）' },
         count: { type: 'number', description: '表情包：生成或挑图张数（1-8）' },
         prompt: { type: 'string', description: '表情包：自定义生图提示词（不传走固定模板）' },
       },
