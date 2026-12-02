@@ -2350,16 +2350,24 @@ class WechatService {
   async saveSettings(args) {
     const cfg = this.config();
     const h = this._home(cfg);
-    if (!h.home) return { ok: false, error: h.error };
-    const wc = readWhaleConfig(h.home);
     const sg = args && args.stickerGen && typeof args.stickerGen === 'object' ? args.stickerGen : null;
     let qwenChanged = false;
-    // baseUrl / auto / autoMax 也是可改字段（2026-12-03 补）：只改这三项时也要落盘，不静默丢弃。
+    // baseUrl / auto / autoMax 也是可改字段（2026-12-02 补）：只改这三项时也要落盘，不静默丢弃。
     if (sg && (sg.apiKey !== undefined || sg.model !== undefined || sg.baseUrl !== undefined ||
         sg.category !== undefined || sg.chat !== undefined || sg.auto !== undefined || sg.autoMax !== undefined)) {
       writeQwenImage(h.home, sg);
       qwenChanged = true;
     }
+    // 表情包配置是公共的（落工作台 data\qwen-image.json，不依赖微信 home）：
+    // 微信还没配好时也得能存 Key，否则「公共能力」被一个通道的配置挡住。
+    if (!h.home) {
+      if (qwenChanged) {
+        return { ok: true, saved: true, changed: ['stickerGen'], restartRequired: false,
+          message: '微信通道还没配置（whaleHome 为空）：表情包设置已存到公共配置，配好微信后自动生效。' };
+      }
+      return { ok: false, error: h.error };
+    }
+    const wc = readWhaleConfig(h.home);
     const applied = applySettings(args || {}, cfg, wc);
     if (!applied.changed.length && !qwenChanged) {
       return { ok: true, saved: false, changed: [], restartRequired: false, message: '没有需要保存的修改' };
