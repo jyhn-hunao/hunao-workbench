@@ -37,7 +37,7 @@ function defaultDshHome() {
 // 情绪联动表：每个标签对回复表达的影响，全部可观测；2026-11-24 起由 DEFAULT_MOOD_EFFECTS 固定。
 // maxChars / maxSentences 为 0 表示不额外限制；系数 1 表示不改变原通道概率。
 const DEFAULT_MOOD_EFFECTS = {
-  平静: { maxChars: 60, maxSentences: 2, emojiFactor: 1, stickerFactor: 1, voiceFactor: 1, groupFactor: 1 },
+  平静: { maxChars: 0, maxSentences: 0, emojiFactor: 1, stickerFactor: 1, voiceFactor: 1, groupFactor: 1 },
   开心: { maxChars: 70, maxSentences: 2, emojiFactor: 1.2, stickerFactor: 1, voiceFactor: 1.1, groupFactor: 1.1 },
   兴奋: { maxChars: 70, maxSentences: 2, emojiFactor: 1.3, stickerFactor: 1, voiceFactor: 1.2, groupFactor: 1.2 },
   得意: { maxChars: 65, maxSentences: 2, emojiFactor: 1.1, stickerFactor: 1, voiceFactor: 1.1, groupFactor: 1.1 },
