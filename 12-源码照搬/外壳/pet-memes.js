@@ -84,7 +84,32 @@ function workbenchRoot() {
   return path.join(process.env.DSH_SHELL_DATA || path.join(__dirname, 'data'), 'stickers');
 }
 
-/** 扫一个平铺图片目录；reverse 把「乱码名」映射回正常名；category 是发送时要用的分类名。 */
+// 高频情绪 → 池图名称（2026-12-02 用户拍板：8 个高频情绪单独建分类，其余留「工作台」兜底）。
+// 起因：微信内核只能按分类名发图、不能指定文件，27 张全塞「工作台」等于随机抽一张，
+// 想发「无语」可能抽到「得意」。一张图只归一个分类，同步到内核时目录才不会重复。
+// 新增池图时：要精确语义就往这里补一行，不补就落在「工作台」。
+const POOL_MOOD = {
+  无语: ['哦鲸鲸'],
+  开心: ['可爱', 'Ciallo'],
+  生气: ['要不直接骂他', '电死你'],
+  吐槽: ['大烧货', '先养着吧', '哪来的电脑病毒'],
+  累瘫: ['死掉了', '深度睡眠'],
+  委屈: ['假如给我三天多模态', '黎曼猜想没证明喵'],
+  得意: ['厉害了我的鲸'],
+  无奈: ['压力一只大肥鱼']
+};
+const MOOD_OF = (() => {
+  const m = new Map();
+  for (const mood of Object.keys(POOL_MOOD)) for (const name of POOL_MOOD[mood]) m.set(name, mood);
+  return m;
+})();
+
+/** 池图分类：命中情绪表用情绪名，其余回「工作台」。 */
+function categoryOfPool(name) {
+  return MOOD_OF.get(name) || '工作台';
+}
+
+/** 扫一个平铺图片目录；reverse 把「乱码名」映射回正常名；category 是发送时要用的分类名（可传函数按图算）。 */
 function scanFlat(dir, descs, source, out, seen, reverse, category) {
   try { fs.statSync(dir); } catch (e) { return; /* 可静默：单个目录不存在就跳过，图库按其它根继续 */ }
   let files = [];
@@ -100,7 +125,7 @@ function scanFlat(dir, descs, source, out, seen, reverse, category) {
       file: path.join(dir, ent.name),
       desc: descs[name] || '',
       source: source,
-      category: category
+      category: typeof category === 'function' ? category(name) : category
     });
   }
 }
@@ -118,11 +143,11 @@ function list() {
   try { cats = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e && e.isDirectory()).map((e) => path.join(root, e.name)); } catch (e) { cats = []; /* 可静默：没生成过图就没有这个目录，正常状态 */ }
   for (const dir of cats) scanFlat(dir, {}, 'workbench', out, seen, null, path.basename(dir));
 
-  // 2. dsh-pet 池：描述表 + 乱码名反查；发送分类统一叫「工作台」。
+  // 2. dsh-pet 池：描述表 + 乱码名反查；分类按情绪表算（无语 / 开心 / … ），其余「工作台」兜底。
   const descs = descriptions();
   const reverse = new Map();
   for (const name of Object.keys(descs)) reverse.set(garbledName(name), name);
-  scanFlat(memesDir(), descs, 'dsh-pet', out, seen, reverse, '工作台');
+  scanFlat(memesDir(), descs, 'dsh-pet', out, seen, reverse, categoryOfPool);
 
   out.sort((a, b) => a.name.localeCompare(b.name, 'zh'));
   cache = { at: Date.now(), entries: out };
@@ -188,7 +213,7 @@ function examples(limit) {
   return picked.map((e) => e.name);
 }
 
-/** 分类摘要：按 list() 的 category 聚合（和 pickRandom 同一口径，池图归「工作台」，不再单列 dsh-pet 来源）。 */
+/** 分类摘要：按 list() 的 category 聚合（和 pickRandom 同一口径；池图按情绪表分类，未命中归「工作台」）。 */
 function summary() {
   const entries = list();
   const map = new Map();

@@ -1387,6 +1387,79 @@ function createService(opts) {
     return { ok: true, messageId: String((j.data && j.data.message_id) || '') };
   }
 
+  // 私聊版：群和私聊只有 action / id 字段不同，别复制第三份发送逻辑。
+  async function postQqPrivateAction(url, qq, userId, message) {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + String(qq.token || ''),
+        'x-wb-voice-skip': '1'
+      },
+      body: JSON.stringify({
+        action: 'send_private_msg',
+        params: { user_id: Number(userId), message: message }
+      }),
+      signal: AbortSignal.timeout(12000)
+    });
+    const raw = await r.text();
+    let j = null;
+    try { j = JSON.parse(raw); } catch (e) { /* 可静默：解析失败下面按原文报错，不吞结果 */ }
+    if (!r.ok) return { ok: false, error: 'OneBot HTTP ' + r.status + '：' + raw.slice(0, 120) };
+    if (!j || Number(j.retcode) !== 0) {
+      return { ok: false, error: 'OneBot send_private_msg 返回 retcode ' + (j && j.retcode) + '：' + raw.slice(0, 120) };
+    }
+    return { ok: true, messageId: String((j.data && j.data.message_id) || '') };
+  }
+
+  // QQ 私聊媒体（2026-12-02 用户拍板）：和群发对称 —— 先正文、再媒体，路径都过 mediaAllowed，
+  // 两步都直连协议端；第二步失败作为 mediaError 返回，不静默吞。表情包 / 语音都走这条。
+  async function sendQqPrivateMessage(userId, parts) {
+    const p = parts && typeof parts === 'object' ? parts : {};
+    const body = String(p.text || '');
+    const ctx = { channel: 'qq', chatType: 'private', chatId: String(userId || '') };
+    const g = check(body, ctx);
+    if (g.verdict === 'block') {
+      return { ok: false, blocked: true, rules: (g.rules || []).slice(0, 8), fallback: String(g.fallback || '') };
+    }
+    const finalText = g.verdict === 'redact' ? String(g.text || body) : body;
+    const imageFile = mediaAllowed(p.imageFile, 'image');
+    const voiceFile = mediaAllowed(p.voiceFile, 'voice');
+    const mediaErrors = [];
+    if (p.imageFile && !imageFile) mediaErrors.push('表情包路径不在工作台图库内');
+    if (p.voiceFile && !voiceFile) mediaErrors.push('语音路径不在工作台语音目录内');
+    if (!finalText && !imageFile && !voiceFile) return { ok: false, error: '空消息，不发送' };
+    const qq = readJson(QQ_CONFIG_FILE) || {};
+    const url = String(qq.onebotHttp || '').trim();
+    if (!url) return { ok: false, error: 'QQ 协议端地址为空（qq-bridge.config.json onebotHttp）' };
+
+    let messageId = '';
+    if (finalText) {
+      const textResult = await postQqPrivateAction(url, qq, userId, [{ type: 'text', data: { text: finalText } }]);
+      if (!textResult.ok) return textResult;
+      messageId = textResult.messageId;
+    }
+    let mediaError = mediaErrors.join('；');
+    if (imageFile || voiceFile) {
+      const segments = [];
+      // 私聊图片不带 sub_type（群聊的 sub_type=1 是群相册语义，私聊用不到）。
+      if (imageFile) segments.push({ type: 'image', data: { file: imageFile } });
+      if (voiceFile) segments.push({ type: 'record', data: { file: voiceFile } });
+      const mediaResult = await postQqPrivateAction(url, qq, userId, segments);
+      if (!mediaResult.ok) mediaError = mediaError || mediaResult.error;
+      else messageId = messageId || mediaResult.messageId;
+    }
+    return {
+      ok: true,
+      messageId: messageId,
+      text: finalText,
+      verdict: g.verdict,
+      image: !!imageFile,
+      voice: !!voiceFile,
+      mediaError: mediaError
+    };
+  }
+
   async function stop() {
     await stopProxy();
   }
@@ -1399,6 +1472,7 @@ function createService(opts) {
     sendQqGroupText: sendQqGroupText,
     sendQqGroupMessage: sendQqGroupMessage,
     sendQqPrivateText: sendQqPrivateText,
+    sendQqPrivateMessage: sendQqPrivateMessage,
     getSettings: getSettings,
     saveSettings: saveSettings,
     refreshAssets: refreshAssets,

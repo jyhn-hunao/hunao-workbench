@@ -321,9 +321,17 @@ function promptFragment(args) {
     const pct = Math.round(Number(sticker.chance) * 100);
     const max = Math.max(1, Number(sticker.maxPerReply) || 1);
     lines.push('- 表情包可用：' + catText + '。按图名或它适用的场景选，不要硬套。');
-    lines.push('- 表情包频率：普通闲聊约 ' + pct + '% 的回复可以带一张，每条最多 ' + max + ' 张；' +
-      (sticker.seriousSuppress !== false ? '对方难过/求助/正事/严肃时不发；' : '') +
-      '想发就在正文最后单独写 [[sticker:图名]]（也可以写图名里的关键词），程序会剥掉标记补图，不要自己发图片或解释标记。');
+    if (a.stickerSoft === true) {
+      // 通道会在发送前按界面概率自己抽一次（QQ 群就是这样）：提示词只做软引导、不写百分比，
+      // 否则「提示词按 30% 写 × 发送侧再按 30% 抽」叠乘，界面写 30% 实际不到一成。
+      lines.push('- 表情包频率：想发就带一张，不要每句都带，每条最多 ' + max + ' 张；' +
+        (sticker.seriousSuppress !== false ? '对方难过/求助/正事/严肃时不发；' : '') +
+        '想发就在正文最后单独写 [[sticker:图名]]（也可以写图名里的关键词），程序会剥掉标记补图，不要自己发图片或解释标记。');
+    } else {
+      lines.push('- 表情包频率：普通闲聊约 ' + pct + '% 的回复可以带一张，每条最多 ' + max + ' 张；' +
+        (sticker.seriousSuppress !== false ? '对方难过/求助/正事/严肃时不发；' : '') +
+        '想发就在正文最后单独写 [[sticker:图名]]（也可以写图名里的关键词），程序会剥掉标记补图，不要自己发图片或解释标记。');
+    }
     if (a.dynamicSticker) {
       lines.push('- 现有分类都不贴合时，可以写一个新的中文情绪名（2–6 个汉字，例：惊讶、无语、得意）；程序会按本轮对话生成一张并加入图库。不要写长句、英文、文件名；生成期间这一条可能先不带图。');
     }

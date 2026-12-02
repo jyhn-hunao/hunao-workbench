@@ -377,6 +377,16 @@ function syncWorkbenchStickers(home, force) {
     if (fs.existsSync(dst)) continue;
     try { fs.copyFileSync(entry.file, dst); copied += 1; } catch (e) { /* 可静默：单张复制失败不影响其它图，status 的张数会少 */ }
   }
+  // 池图从「工作台」归到情绪分类后，把「工作台」里的旧副本删掉：不删的话内核还能从
+  // 「工作台」随机抽到它们，情绪分类等于白做。只删与图库条目同名的副本（都是本函数自己
+  // 复制进去的缓存），不动用户手动放进内核目录的图。
+  for (const entry of entries) {
+    const cat = entry.category || '工作台';
+    if (cat === '工作台') continue;
+    const stale = path.join(root, '工作台', entry.name + path.extname(entry.file));
+    if (!fs.existsSync(stale)) continue;
+    try { fs.unlinkSync(stale); } catch (e) { /* 可静默：删不掉只是「工作台」多一张旧图，下次同步再试 */ }
+  }
   return { ok: true, copied: copied, total: entries.length };
 }
 

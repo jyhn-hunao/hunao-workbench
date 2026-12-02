@@ -12,10 +12,10 @@
 //
 // 用法：
 //   node 12-源码照搬\工具\channel-send.mjs 探测 [--json]      每条通道能不能用、为什么
-//   node 12-源码照搬\工具\channel-send.mjs 发 --说 "…" [--dry]   按优先级发一条（--通道 微信 可指定）
+//   node 12-源码照搬\工具\channel-send.mjs 发 --说 "…" [--dry] [--图 <图库文件>]  按优先级发一条（--通道 微信 可指定；--图 只走 QQ）
 //   node 12-源码照搬\工具\channel-send.mjs 状态              最近一次发了什么、落在哪条
 // 退出码：0 已发出（或 dry/探测正常）· 1 全都不通 · 2 参数不成立
-// @功能台 {"name":"她往外说话","group":"社交","freq":"daily","plain":"按微信→QQ→飞书→其它 的顺序探测并发出；--dry 只打印会走哪条","why":"主动找主人时不能只写面板；通道要按优先级自动降级，且能看见落在了哪","label":"通道发送","timeout":120000}
+// @功能台 {"name":"她往外说话","group":"社交","freq":"daily","plain":"按微信→QQ→飞书→其它 的顺序探测并发出；--dry 只打印会走哪条；--图 <图库文件> 带一张图（只走 QQ）","why":"主动找主人时不能只写面板；通道要按优先级自动降级，且能看见落在了哪","label":"通道发送","timeout":120000}
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -149,17 +149,24 @@ async function probeQQ() {
     return { key: 'qq', ok: true, why: '协议端在线 · 小号 ' + j.data.user_id + '（' + (j.data.nickname || '') + '）', to };
   } catch (e) { return { key: 'qq', ok: false, why: 'OneBot 连不上：' + ((e && e.message) || e) }; }
 }
-async function sendQQ(text) {
+async function sendQQ(text, imageFile) {
   const p = await probeQQ();
   if (!p.ok) return { ok: false, error: p.why };
   try {
     const svc = gate.createService({ log: function () {} });
-    const r = await svc.sendQqPrivateText(Number(p.to), text);
+    // 带图走 sendQqPrivateMessage（先正文再媒体；路径由闸门 mediaAllowed 只放行图库内文件）
+    const r = imageFile
+      ? await svc.sendQqPrivateMessage(Number(p.to), { text: text, imageFile: imageFile })
+      : await svc.sendQqPrivateText(Number(p.to), text);
     if (!r || !r.ok) {
       const why = (r && (r.error || ('被安全闸门拦下（' + ((r.rules || []).join(' / ') || '规则') + '）'))) || '发送失败';
       return { ok: false, error: why };
     }
-    return { ok: true, detail: '→ QQ ' + p.to + (r.verdict === 'redact' ? '（已打码）' : '') };
+    return {
+      ok: true,
+      detail: '→ QQ ' + p.to + (r.verdict === 'redact' ? '（已打码）' : '')
+        + (imageFile ? (r.image ? '（带图）' : '（图没发出去：' + (r.mediaError || '未知') + '）') : '')
+    };
   } catch (e) { return { ok: false, error: (e && e.message) || String(e) }; }
 }
 
@@ -206,18 +213,21 @@ function appendLog(row) {
 }
 
 // 6. 发：按 order 挑第一个通的；发失败顺位往下（这就是「微信不通转 QQ」）
+//    带图（--图）只有 QQ 出口支持；微信带图走「表情包」面板的贴纸链，这里不重复造，跳过并说明。
 async function send(text, opts) {
   const cfg = config();
   const only = String((opts && opts.only) || '').trim();
+  const image = String((opts && opts.image) || '').trim();
   const list = only ? cfg.order.filter((k) => LABEL[k] === only || k === only) : cfg.order;
   if (!list.length) return { ok: false, error: '没有这个通道：' + only };
   const tried = [];
   for (const k of list) {
     const p = await PROBES[k]();
     if (!p.ok) { tried.push({ key: k, label: LABEL[k], skipped: p.why }); continue; }
+    if (image && k !== 'qq') { tried.push({ key: k, label: LABEL[k], skipped: '这条出口暂不支持带图（--图 只走 QQ）' }); continue; }
     let r;
     if (k === 'wechat') r = await sendWechat(text, cfg);
-    else if (k === 'qq') r = await sendQQ(text);
+    else if (k === 'qq') r = await sendQQ(text, image);
     else if (k === 'other') r = sendOther(text);
     else r = { ok: false, error: '飞书出口未接' };
     if (r.ok) {
@@ -239,7 +249,8 @@ async function cmdProbe() {
 
 async function cmdSend() {
   const text = String(val('--说', '')).trim();
-  if (!text) { say('✗ 缺 --说 "要说的话"'); return 2; }
+  const image = String(val('--图', '')).trim();
+  if (!text && !image) { say('✗ 缺 --说 "要说的话"（带图再加 --图 <图库里的文件>）'); return 2; }
   const only = String(val('--通道', ''));
   const cfg = config();
   if (!cfg.enabled) { say('✗ 通道发送全局关着（通道优先级.json enabled=false）'); return 1; }
@@ -255,7 +266,7 @@ async function cmdSend() {
     return 0;
   }
 
-  const r = await send(text, { only });
+  const r = await send(text, { only, image });
   writeJson(LAST_FILE, { at: stamp(), ok: !!r.ok, channel: r.channel || '', label: r.label || '', detail: r.detail || '', error: r.error || '', tried: r.tried || [] });
   appendLog({ at: stamp(), ok: !!r.ok, channel: r.channel || '', label: r.label || '', text: text.slice(0, 120), error: r.error || '' });
   if (!r.ok) {
@@ -278,7 +289,7 @@ function cmdLast() {
 
 const table = { 探测: cmdProbe, 发: cmdSend, 状态: cmdLast };
 if (!table[cmd]) {
-  say('用法：node 工具\\channel-send.mjs 探测 [--json] ｜ 发 --说 "…" [--通道 微信] [--dry] ｜ 状态');
+  say('用法：node 工具\\channel-send.mjs 探测 [--json] ｜ 发 --说 "…" [--通道 微信] [--图 <图库文件>] [--dry] ｜ 状态');
   process.exit(2);
 }
 Promise.resolve(table[cmd]()).then((c) => process.exit(c)).catch((e) => { say('✗ ' + ((e && e.message) || e)); process.exit(1); });

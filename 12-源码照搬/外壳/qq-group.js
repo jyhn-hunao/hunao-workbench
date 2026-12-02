@@ -479,8 +479,8 @@ function createService(options) {
     // 不让模型写 [[voice]]，避免模型以为写个标记就会替它发声。
     const stickerOn = ms.config.stickers === true && Number(ms.config.stickerChance) > 0 && cats.length > 0;
     // 把 QQ 媒体层的频率覆盖到通用策略里，避免「界面写 10%、模型按默认 30% 写标记」两套口径。
-    // 注意：发送侧（下面 parsed.sticker 那一段）会按同一频率再抽一次，兜住模型多写的情况，
-    // 所以实际频率比界面值更稀（约等于两次相乘），不是界面 10% 就真发 10%。
+    // 2026-12-02 用户拍板：只筛一次 —— 提示词只做软引导（stickerSoft，不写百分比），
+    // 发送侧按界面值抽一次，实际频率约等于界面值，不再是「提示词 × 发送侧」两次相乘。
     const effectivePolicy = JSON.parse(JSON.stringify(policy || {}));
     if (!effectivePolicy.global || typeof effectivePolicy.global !== 'object') effectivePolicy.global = {};
     if (!effectivePolicy.global.sticker || typeof effectivePolicy.global.sticker !== 'object') effectivePolicy.global.sticker = {};
@@ -495,6 +495,7 @@ function createService(options) {
       capabilities: { sticker: stickerOn && plan.stickerAllowed !== false, voice: plan.voiceAllowed !== false, image: false },
       categories: cats,
       dynamicSticker: stickerOn && ms.config.stickerDynamic === true,
+      stickerSoft: true,
       moodPlan: plan,
       maxChars: plan.maxChars || config.maxChars,
       senderId: rec.senderId || '',
