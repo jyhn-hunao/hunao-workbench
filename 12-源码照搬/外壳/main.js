@@ -366,7 +366,10 @@ const engineLife = require('./engine-lifecycle')({
   runInstall: function (src, force) { return installEngineThenStart(src, force); },
   setDownloading: function (v) { setEngineDownloading(v); }
 });
-const { sendBoot, startServer, killServer, resolveNodeExe, engineIsForeign, serverSpawnEnv, getLastBoot } = engineLife;
+// 2026-12-02（审查包 P1-1）：engineIsForeign 不在这里解构 —— 它是启动后才翻 true 的活状态，
+//   按值解构拿到的是加载那一刻的 false（外部引擎复用永远走不到 /chat）。统一走下面的现取函数。
+const { sendBoot, startServer, killServer, resolveNodeExe, serverSpawnEnv, getLastBoot } = engineLife;
+const isEngineForeign = function () { return engineLife.engineIsForeign; };
 
 // ---- 场景标签顺序：读 / 写 / 应用（见 SCENE_ORDER_FILE 处的说明）----
 function readSceneTabOrder() {
@@ -461,50 +464,8 @@ function readMachineConfig() {
 }
 const MACHINE = readMachineConfig();
 
-function startSiteServer() {
-  if (siteServer) return;
-  siteServer = http.createServer(function (req, res) {
-    const u = decodeURIComponent((req.url || '/').split('?')[0]);
-    // 保命入口：http://127.0.0.1:31238/chat → 用**当前** token 跳到引擎对话页。
-    // 为什么需要：引擎每次启动都会随机生成新 token（见引擎源码 packages/client/connection/README.md），
-    // 所以「带 token 的收藏网址」一重启就 401。这个固定入口只要工作台在跑就总能进对话。
-    if (u === '/chat' || u === '/chat/') {
-      const t = harnessToken;
-      if (t) {
-        res.writeHead(302, { Location: BASE + '/?token=' + t, 'Cache-Control': 'no-store' });
-        res.end('redirecting to chat...');
-      } else {
-        // 引擎还没起来 / 还没抓到 token：给一个会自动重试的提示页，而不是 401 白屏
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-        res.end('<!doctype html><meta charset="utf-8"><title>等待引擎…</title>' +
-          '<body style="background:#0b0d12;color:#e6e8ee;font:14px/1.8 system-ui;padding:40px">' +
-          '<h2>引擎还没就绪</h2><p>工作台正在启动 Harness 引擎（或还没拿到本次启动令牌）。</p>' +
-          '<p>这个页面<b>不再自动刷新</b>；看到引擎起来后，点下面按钮重新检查。</p>' +
-          '<p><a href="" style="display:inline-block;padding:9px 18px;border:1px solid #3b82f6;border-radius:8px;color:#93c5fd;text-decoration:none">🔄 重新检查</a></p>' +
-          '<p style="color:#64748b;font-size:12px">2026-11-01 起改为手动重试</p></body>');
-      }
-      return;
-    }
-    // 其它路径一律 404：个人站官网预览与 /__community/ 社区站预览已于 2026-11-12 删除；
-    // 桌宠 Live2D 面板（/petlive2d/*）于 2026-11-23 移除。
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end('not found');
-  });
-  // ★ 2026-09-26：同一台机上可能同时跑着两个壳（dev 工作台 + 安装版）⇒ 31238 只能被一个占住。
-  //   占不到的那个**安静退让**（原来会抛未捕获的 EADDRINUSE 刷日志），保命入口/官网预览由占住的那个提供；
-  //   它自己取主界面地址时走 http://127.0.0.1:31238/chat（见下方 harness:url）⇒ 照样能进官方主界面。
-  // ★ 2026-09-26：同一台机上可能同时跑着两个壳（dev 工作台 + 安装版）⇒ 31238 只能被一个占住。
-  //   占不到的那个**安静退让**（原来会抛未捕获的 EADDRINUSE 刷日志），保命入口由占住的那个提供；
-  //   它自己取主界面地址时走 http://127.0.0.1:31238/chat（见下方 harness:url）⇒ 照样能进官方主界面。
-  siteServer.on('error', function (e) {
-    log('[site] 端口 ' + SITE_PORT + ' 没占上（' + ((e && e.code) || e) + '）⇒ 本实例让给已在跑的那个壳；'
-      + '保命入口继续由它提供，主界面仍走 http://127.0.0.1:' + SITE_PORT + '/chat');
-    siteServer = null;
-  });
-  siteServer.listen(SITE_PORT, '127.0.0.1', function () {
-    log('[site] 保命入口服务已启动: http://127.0.0.1:' + SITE_PORT + '（/chat）');
-  });
-}
+// ---- 保命入口服务（127.0.0.1:SITE_PORT/chat 现场换 token 再跳）→ site-server.js（2026-12-01 搬出 44 行）----
+const { startSiteServer } = require('./site-server')({ http, log, BASE, SITE_PORT, getHarnessToken: function () { return harnessToken; } });
 
 // （2026-11-12 删除）个人站场景的 collectSiteContext / buildSiteSystem 已随场景一并移除：
 //   两者原先只服务 personal-site 面板（前者给面板填标题/自媒体账号，后者拼个人站 AI 的系统提示），
@@ -519,7 +480,7 @@ function startSiteServer() {
 require('./external-links')({ app, shell, warnOnce });
 
 // ---- 启动期四条通道（harness:url / site:base / harness:ready / app:version）→ ipc/boot.js（2026-12-01 搬出 59 行）----
-require('./ipc/boot')({ ipcMain, fs, path, log, app, __dirname, BASE, SITE_PORT, HARNESS_DIR, engineIsForeign,
+require('./ipc/boot')({ ipcMain, fs, path, log, app, __dirname, BASE, SITE_PORT, HARNESS_DIR, engineIsForeign: isEngineForeign,
   getHarnessToken: function () { return harnessToken; } });
 
 // ---- 内嵌 Harness 面板：布局注入只在渲染层（2026-12-01 收敛）----
@@ -724,7 +685,7 @@ function writeJsonSafe(file, data) {
 // ---- 定时任务 tick（收尸 / 判定 / 起进程 / 收结果，30 秒一拍）→ timer-tick.js（2026-12-01 搬出 124 行）----
 const { timerTick } = require('./timer-tick')({ fs, path, spawn, log, warnOnce, timerSvc, timerPolicy,
   TIMER_STATE, TIMER_FILE, PET_TOOL, petSvc, readJsonSafe, writeJsonSafe, resolveNodeExe, FSX, APPROVAL_FILE,
-  engineIsForeign: function () { return engineIsForeign; },
+  engineIsForeign: isEngineForeign,
   getHarnessToken: function () { return harnessToken; } });
 
 // （2026-11-12 删除）个人站的「拖出去」功能：siteIcon / site:drag 已随本地文件面板一并移除。
@@ -1268,49 +1229,11 @@ setInterval(() => { engineUpdate.updateAutoCheck(false).catch(() => {}); }, 6 * 
   });
 
 
-// ===== 2026-10-24（宿主）：「升级中途不小心关闭 ⇒ 自动回滚到上次正常」 =====
-// 每次启动先落一枚"这次开过、还没正常退出"的哨（clean:false）；正常退出时改写成 clean:true。
-// 下次启动若发现上次 clean:false（崩溃 / 被强关 / 升级中途关掉），60 秒后探一次引擎：
-//   · 引擎起来了  → 什么都不做；
-//   · 引擎没起来 且 有"正常点" → 自动 engine-snapshot.mjs --restore --yes，并给界面推一条 toast。
-// ⛔ 只回「启动配置」，不碰源码/构建产物（源码坏了要走 git，这个工具做不到，也不该自动做）。
-const GUARD_FILE = path.join(SHELL_DATA_DIR, 'start-guard.json');
-function readGuard() { try { return JSON.parse(fs.readFileSync(GUARD_FILE, 'utf8')); } catch (e) { return null; } }
-function writeGuard(obj) { try { fs.writeFileSync(GUARD_FILE, JSON.stringify(obj, null, 2) + '\n', 'utf8'); } catch (e) { warnOnce("main", e) } }
-function engineLastGood() {
-  try {
-    const m = JSON.parse(fs.readFileSync(path.join(SHELL_DATA_DIR, 'engine-good', 'meta.json'), 'utf8'));
-    return (m && m.savedAt) ? m : null;
-  } catch (e) { return null; }
-}
-async function guardCheckAfterBoot() {
-  const prev = readGuard();
-  writeGuard({ clean: false, at: Date.now(), pid: process.pid, appVersion: app.getVersion(), note: '开机登记' });
-  if (!prev || prev.clean !== false) return;                 // 上次是正常退出
-  if (!autoMaint.autoMaintConfig().rollback.enabled) { log('[guard] 自动回滚已关，跳过'); return; }
-  const good = engineLastGood();
-  log('[guard] 上次没正常退出（' + (prev.at ? new Date(prev.at).toLocaleString() : '?') + '）⇒ 60 秒后查引擎');
-  await sleep(60000);
-  let up = false;
-  try { up = await probe(); } catch (e) { up = false; }
-  if (up) { log('[guard] 引擎正常，不做回退'); writeGuard({ clean: false, at: Date.now(), pid: process.pid, note: '引擎正常' }); return; }
-  if (!good) { log('[guard] 引擎没起来，但还没有"正常点"，无法自动回退'); return; }
-  const tool = path.join(TOPBAR_ROOT, '工具', 'engine-snapshot.mjs');
-  let ok = false;
-  try {
-    const r = topbarSvc.topbarRun(tool, ['--restore', '--yes'], 120000);
-    ok = !!(r && r.ok);
-    log('[guard] 自动回退引擎配置 ' + (ok ? '成功' : '失败') + '：' + String((r && r.out) || '').slice(0, 200));
-  } catch (e) { log('[guard] 自动回退异常：' + ((e && e.message) || e)); }
-  writeGuard({ clean: false, at: Date.now(), pid: process.pid, autoRolledBack: { at: Date.now(), ok, to: good.savedAt } });
-  try {
-    broadcast('topbar:toast', {
-      text: ok ? ('上次没正常退出、引擎也没起来 ⇒ 已自动回到 ' + good.savedAt + ' 的配置，请重启一次工作台')
-               : '上次没正常退出、引擎也没起来，自动回退没成功 —— 看 server.log 或手动「引擎回退」',
-      bad: !ok, ms: 20000
-    });
-  } catch (e2) { warnOnce("main", e2) }
-}
+// ---- 启动回滚哨（上次没正常退出 ⇒ 60 秒后探引擎，没起来就回滚启动配置）→ start-guard.js（2026-12-01 搬出 44 行）----
+const startGuard = require('./start-guard')({ fs, path, log, warnOnce, spawnSync, __dirname, SHELL_DATA_DIR, resolveNodeExe,
+  app, sleep, probe, broadcast, TOPBAR_ROOT, getAutoMaint: function () { return autoMaint; },
+  getTopbarSvc: function () { return topbarSvc; } });
+const { readGuard, writeGuard, guardCheckAfterBoot, GUARD_FILE } = startGuard;
 
 // ---- 工具清单 → ipc/plugins.js（2026-12-01 搬出）----
 
@@ -1557,7 +1480,7 @@ if (!gotLock) {
       });
     } catch (e) { warnOnce('timer-resume', e); }
     // 判据留痕：这一行说明「端口先通、token 后到」，渲染层会等它（见 harness:ready 的 3s 有界等待）
-    if (!engineIsForeign && !harnessToken) log('[boot] token 行尚未到达（端口先通）⇒ 渲染层会等待并重试');
+    if (!isEngineForeign() && !harnessToken) log('[boot] token 行尚未到达（端口先通）⇒ 渲染层会等待并重试');
     // 通知渲染层：Harness 已就绪（所有窗口的 webview 都可以加载了）
     try {
       broadcast('harness:ready');
