@@ -152,9 +152,9 @@
     }
     libFresh.addEventListener('click', function () {
       libFresh.disabled = true;
-      Promise.resolve(refreshLib()).then(function () {
+      Promise.resolve(refreshLib()).then(function (r) {
         libFresh.disabled = false;
-        toast('图库已重新扫描');
+        toast(r ? '图库已重新扫描' : '刷新失败：图库概况没读到', !r);
       });
     });
     renderLib();

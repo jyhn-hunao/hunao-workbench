@@ -109,13 +109,14 @@ function status(opts) {
   if (opts && opts.fresh) {
     try { petMemes.invalidate(); } catch (e) { /* 可静默：缓存失效失败只是慢 30 秒，不影响本次返回 */ }
   }
-  const entries = list();
+  // summary() 一次给出 root / petDir / total / categories —— 别再 list() 一遍又 summary() 一遍。
+  const sum = petMemes.summary();
   const cfg = qwenImage.readConfig();
   return {
-    root: ROOT,
-    dirs: [ROOT, petMemes.memesDir()],
-    total: entries.length,
-    categories: petMemes.summary().categories,
+    root: sum.root,
+    dirs: [sum.root, sum.petDir],
+    total: sum.total,
+    categories: sum.categories,
     qwen: { configured: !!cfg.apiKey, model: cfg.model, category: cfg.category }
   };
 }
