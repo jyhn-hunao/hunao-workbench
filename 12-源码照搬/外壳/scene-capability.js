@@ -93,7 +93,10 @@ const MECHANISMS = {
     '定时任务（每天 / 每周：写日记、周记、生物钟）在 外壳\\data\\pet\\定时.json，timerTick 每 30 秒扫一次；同一任务每天最多成功一次，关机后开机补一次',
     '定时任务可管理（2026-11-30）：「派发台账」弹窗的定时段能新增 / 修改 / 删除 / 开关 / 立即执行 / 看历史（`dispatch:timerSave/timerRemove/timerToggle/timerRun/timerHistory`，数据面 外壳\\cron-jobs.js，写前自证 + .bak）；「立即执行」不算今天的定时，到点仍会照常跑',
     '要人点头的活走 待批准：confirm 级派发落成条目，人在人格场景工具条「派发台账」弹窗里批准 / 忽略',
-    '右侧按钮也有 DSH 工具（插件\\工作台按钮，dsh-workbench-rail）：人格 / 形象 → workbench_pet；表达 / 关系 / 边界 / 档案 / 控制台 → workbench_social（档案批量查询仍用 chat_*）；定时 / 劲儿 / 能力 → workbench_scene；派发 → workbench_ops；新对话 → workbench_conversation。workbench_rail_map 会列出每个按钮对应的工具与缺口'
+    '右侧按钮也有 DSH 工具（插件\\工作台按钮，dsh-workbench-rail）：人格 / 形象 → workbench_pet；表达 / 关系 / 边界 / 档案 / 控制台 → workbench_social（档案批量查询仍用 chat_*）；定时 / 劲儿 / 能力 → workbench_scene；派发 → workbench_ops；新对话 → workbench_conversation。workbench_rail_map 会列出每个按钮对应的工具与缺口',
+    '身体动作与本体状态也归 workbench_pet（2026-12-02）：body_status 读在线/睡眠/动作/位置区域、body_sleep/body_wake 直接睡下/叫醒、body_move（归一化 x/y + instant/spring/line）、body_throw、body_pose、body_anim（wait=true 等真实回执）、body_playback、body_lock/body_unlock（安静）、body_say、body_bubble_clear；/pet/chat 每轮在用户原话前注入 status().line，AI 不用截图猜「身体开没开」；直接走壳托管的 dsh-pet 独立模式（standalone-runtime.json），仍不碰它的 /chat /whisper /balance',
+    '能力对账：工具\\pet-capability-audit.mjs 扫 dsh-pet 全部路由 + 壳封装 + AI 动作，输出 39 条矩阵（已接 / 内部用 / 等价 / 不适用 / 待接）；dsh-pet 升级后先跑它，新增路由未登记会报缺口',
+    '工作台模式下按 D 不再打开 dsh-pet 的空待办，改 POST 壳的 /pet/todo 打开人格待办（真源 _待办.md）；S 截图仍可截，但 /pet/chat 目前只收文字，图片发不出去'
   ],
   life: [
     '刷内容每天最多 2 次、每轮深读额度由配置定（劲儿不够自动停）',
