@@ -3310,9 +3310,6 @@ class WechatService {
       return miss('busy');
     }
 
-    const situation = ('对方说：' + String(p && p.text || '').slice(0, 180) +
-      '；鲸鲸回复：' + String(replyText || '').slice(0, 180) +
-      '。请按这个语境做出「' + label + '」的表情。').slice(0, 700);
     this.dynamicStickers.set(label, { at: Date.now() });
     this._appendLog('dynamic sticker start label=' + label + ' chat=' + shortHash(p && p.chatId) +
       ' wait=' + (opts && opts.wait ? '1' : '0'));
@@ -3323,8 +3320,8 @@ class WechatService {
           model: qwen.model,
           emotion: label,
           // 情绪即分类：生成落 data\stickers\<情绪>，发送时内核从同一分类取图，才是刚画的那张。
-          category: label,
-          prompt: situation
+          // 提示词不传 situation：自动补图也要走固定风格模板，否则出图风格会漂。
+          category: label
         });
         if (r && r.ok) {
           this.dynamicDay.count++;
