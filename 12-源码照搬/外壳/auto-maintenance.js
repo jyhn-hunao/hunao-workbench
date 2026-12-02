@@ -77,9 +77,13 @@ module.exports = function register(ctx) {
       if (!fs.existsSync(AUTO_MAINT_FILE)) {
         fs.mkdirSync(path.dirname(AUTO_MAINT_FILE), { recursive: true });
         fs.writeFileSync(AUTO_MAINT_FILE, JSON.stringify(def, null, 2) + '\r\n', 'utf8');
-        return def;
+        // ⛔ 这里不能 return def：def 只有 5 项配置，没有 kickAll / spawnTool，
+        //   一 early return 就把 autoMaint 变成残缺对象（pet-body / 桌面身体定时器直接炸）。
+        //   统一往下走，由末尾那一个 return 组装完整接口。
+        src = def;
+      } else {
+        src = JSON.parse(fs.readFileSync(AUTO_MAINT_FILE, 'utf8')) || {};
       }
-      src = JSON.parse(fs.readFileSync(AUTO_MAINT_FILE, 'utf8')) || {};
     } catch (e) {
       log('[auto] 自动维护.json 解析失败 ⇒ 本轮全部关闭：' + ((e && e.message) || e));
       try {
@@ -88,9 +92,18 @@ module.exports = function register(ctx) {
           bad: true, ms: 20000,
         });
       } catch (e2) { warnOnce('auto-maint', e2); }
-      return off;
+      src = off;
     }
-    // 系统从休眠恢复时补查一轮：8 个调度器各自的 kick 都是「清掉等待中的定时器、立刻重判一次」。
+    return {
+    tidy: { enabled: enabled(src.tidy, true), everyDays: num(src.tidy && src.tidy.everyDays, def.tidy.everyDays, 1, 30) },
+    inspect: { enabled: enabled(src.inspect, true), everyHours: num(src.inspect && src.inspect.everyHours, def.inspect.everyHours, 1, 168) },
+    cacheClean: { enabled: enabled(src.cacheClean, true), thresholdMb: num(src.cacheClean && src.cacheClean.thresholdMb, def.cacheClean.thresholdMb, 100, 10000) },
+    stagingClean: { enabled: enabled(src.stagingClean, true) },
+    rollback: { enabled: enabled(src.rollback, true) },
+  };
+  }
+
+  // 系统从休眠恢复时补查一轮：8 个调度器各自的 kick 都是「清掉等待中的定时器、立刻重判一次」。
   // 这里不把 kick 变量直接导出——let 导出是值快照，之后赋值更新不到外面。
   function kickAll() {
     [autoInspectKick, autoTidyKick, autoCaptureKick, autoChannelMemKick,
@@ -98,16 +111,6 @@ module.exports = function register(ctx) {
       if (typeof k !== 'function') return;
       try { k(); } catch (e) { log('[auto] 唤醒补查失败：' + ((e && e.message) || e)); }
     });
-  }
-
-  return {
-    kickAll: kickAll,
-    spawnTool: spawnTool,      tidy: { enabled: enabled(src.tidy, true), everyDays: num(src.tidy && src.tidy.everyDays, def.tidy.everyDays, 1, 30) },
-      inspect: { enabled: enabled(src.inspect, true), everyHours: num(src.inspect && src.inspect.everyHours, def.inspect.everyHours, 1, 168) },
-      cacheClean: { enabled: enabled(src.cacheClean, true), thresholdMb: num(src.cacheClean && src.cacheClean.thresholdMb, def.cacheClean.thresholdMb, 100, 10000) },
-      stagingClean: { enabled: enabled(src.stagingClean, true) },
-      rollback: { enabled: enabled(src.rollback, true) },
-    };
   }
 
 
@@ -836,6 +839,8 @@ module.exports = function register(ctx) {
   }
 
   return {
+    kickAll: kickAll,
+    spawnTool: spawnTool,
     cleanOrphanStaging: cleanOrphanStaging,
     healSessionBindings: healSessionBindings,
     healSessionTitles: healSessionTitles,
