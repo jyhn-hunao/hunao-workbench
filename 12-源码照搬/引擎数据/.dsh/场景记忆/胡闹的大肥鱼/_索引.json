@@ -2,8 +2,26 @@
   "version": 2,
   "scene": "胡闹的大肥鱼",
   "profile": "persona",
-  "generatedAt": "2026-12-01T08:42:23.395Z",
+  "generatedAt": "2026-12-02T02:23:49.228Z",
   "entries": [
+    {
+      "path": "对话\\2026-12-02-面板.md",
+      "kind": "对话",
+      "title": "2026-12-02 · 面板对话",
+      "displayTitle": "2026-12-02 · 面板对话",
+      "summary": "去屏幕右下角呆着 **我：** 位置存好了，右下角，离边 24/48 那点距离，不压住任务栏",
+      "date": "2026-12-02",
+      "tags": [],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 512,
+      "archived": false,
+      "source": "面板",
+      "person": "",
+      "channel": "面板"
+    },
     {
       "path": "对话\\2026-12-01-面板.md",
       "kind": "对话",
