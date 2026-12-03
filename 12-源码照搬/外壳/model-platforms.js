@@ -21,14 +21,14 @@ const PLATFORMS = [
   },
   {
     id: 'qwen',
-    name: '千问（阿里云百炼）',
+    name: '千问 AI 平台',
     short: '千问',
-    consoleUrl: 'https://bailian.console.aliyun.com/',
-    rechargeUrl: 'https://billing.console.aliyun.com/',
-    keyUrl: 'https://bailian.console.aliyun.com/?tab=model#/api-key',
-    apiBase: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    consoleUrl: 'https://platform.qianwenai.com/home/billing/overview',
+    rechargeUrl: 'https://platform.qianwenai.com/home/billing/overview',
+    keyUrl: 'https://platform.qianwenai.com/home/api-keys',
+    apiBase: 'https://maas.qianwenaiapi.com/compatible-mode/v1',
     keyEnv: 'DASHSCOPE_API_KEY',
-    chatProvider: /qwen|dashscope|bailian|tongyi/i,
+    chatProvider: /qwen|dashscope|bailian|tongyi|qianwen|qianwenaiapi|maas/i,
     builtin: false
   },
   {

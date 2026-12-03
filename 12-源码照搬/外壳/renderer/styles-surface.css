@@ -72,6 +72,11 @@ html[data-theme] .tbs-pill {
   background: var(--bg-elevated-2);
   box-shadow: 0 0 0 1px var(--line-2);
 }
+html[data-theme] .balance-chip.open,
+html[data-theme] .balance-chip.open:hover {
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent);
+}
 /* 浅色主题里 519 / 3787 两条老规则特异性更高（会拉回蓝色渐变选中态与旧悬停影），这里统一回同一套语言 */
 html[data-theme="light"] .tab.active {
   background: var(--bg-elevated-2);
