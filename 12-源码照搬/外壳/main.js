@@ -949,7 +949,7 @@ require('./ipc/plugins')({ ipcMain, fs, path, warnOnce, PLUGINS_DIR, DSH_DATA_DI
 require('./ipc/skills')({ ipcMain, fs, path, os, shell, DSH_HOME, shellDir: __dirname, runToolSync, warnOnce, log });
 
 // ---- 设置 / 外观 / 模型提供方 → ipc/prefs.js（2026-12-01 搬出 4 个通道）----
-require('./ipc/prefs')({ ipcMain, path, fs, shell, warnOnce, windowOfEvent, DSH_DATA_DIR, SETTINGS_PATH });
+require('./ipc/prefs')({ ipcMain, path, fs, shell, warnOnce, windowOfEvent, DSH_HOME, DSH_DATA_DIR, SETTINGS_PATH });
 
 // ---- 余额实时显示 → ipc/balance.js（2026-12-01 搬出 3 个通道）----
 const balanceSvc = require('./ipc/balance')({ ipcMain, path, fs, http, shell, warnOnce, broadcast, BASE, DSH_HOME, DSH_DATA_DIR });

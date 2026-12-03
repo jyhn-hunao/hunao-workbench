@@ -660,7 +660,10 @@ contextBridge.exposeInMainWorld('app', {
     list: () => ipcRenderer.invoke('plugins:list')
   },
   models: {
-    list: () => ipcRenderer.invoke('models:list')
+    list: () => ipcRenderer.invoke('models:list'),
+    // 模型平台控制台（2026-12-03）：充值 / 余额 / API 接入的元数据与系统浏览器兜底
+    consoles: () => ipcRenderer.invoke('models:consoles'),
+    openConsole: (id, which) => ipcRenderer.invoke('models:open-console', id, which || 'console')
   },
   // 顶栏状态区（2026-10-16 新增，只给 renderer\topbar-status.js 用；老宿主没这组 IPC 时那边自动不显示）
   topbar: {
