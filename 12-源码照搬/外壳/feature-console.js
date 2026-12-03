@@ -26,6 +26,7 @@ const MEM_DIR = path.join(DSH, '场景记忆');
 const GROUPS = [
   { id: 'switch', title: '插件开关', plain: '省 token / 守卫 / 记忆回响：装没装、什么模式、一条命令切（改完重启整壳生效）' },
   { id: 'memory', title: '记忆维护', plain: '近期记忆 / 人格记忆 / 通道记忆 / 场景记忆体检与收工 —— 原来全在命令行' },
+  { id: 'data', title: '数据与迁移', plain: '个性化包：换机器搬人格 / 记忆 / 技能 / 表情包（项目记忆不搬）；安装包与记忆包各管一段' },
   { id: 'auto', title: '自动维护', plain: '自动换会话 / 记忆整理 / 巡检 / 退出清缓存 / 孤儿 staging / 崩溃回滚：开关、阈值、上次与下次' },
   { id: 'guard', title: '自检与发布', plain: '发布前红线、各层自检、引擎升级后接线核对（只读，跑完看输出）' },
   { id: 'pet', title: '桌宠', plain: '桌面身体、形象 / 动作素材上游更新（只读，跑完看输出）' },
@@ -295,6 +296,53 @@ const BASE_FEATURES = [
         id: 'restore', label: '恢复（先自动快照当前）', danger: 'destructive',
         inputs: [{ key: 'pack', label: '包目录', kind: 'dir', required: true }],
         args: (v) => ['恢复', '--包', v.pack],
+      },
+    ],
+  },
+  {
+    id: 'profile-export', group: 'data', name: '个性化包 · 导出（换机搬人格与记忆）',
+    plain: '把人格设置、场景记忆（不含项目记忆）、关系情绪、记忆机制配置、界面个性化、技能、规范、表情包打成一个 .tar.gz；换机导入后还是原来那个她。',
+    why: '安装包装程序、记忆包连项目记忆一起搬；换机器后项目不同，需要一份只带通用部分的包。',
+    script: '工具\\profile-bundle.mjs', timeout: 300000,
+    actions: [
+      { id: 'export', label: '导出一份', danger: 'write', args: () => ['导出'] },
+    ],
+  },
+  {
+    id: 'profile-import', group: 'data', name: '个性化包 · 导入（先快照再落盘）',
+    plain: '选一个 .tar.gz：先核对，再按「合并 / 覆盖」落盘；覆盖前自动快照当前数据，恢复后提示重启整壳。',
+    why: '换机导入的唯一入口；默认合并只补缺，不会把新机器已有设置冲掉。',
+    script: '工具\\profile-bundle.mjs', timeout: 300000,
+    actions: [
+      {
+        id: 'list', label: '看包内容（只读）',
+        inputs: [{
+          key: 'pack', label: '包（.tar.gz 或解开的目录）', kind: 'file', required: true,
+          pick: { title: '选择个性化包（.tar.gz）', buttonLabel: '用这个包', filters: [{ name: '个性化包', extensions: ['gz', 'tgz'] }] },
+        }],
+        args: (v) => ['列表', '--包', v.pack],
+      },
+      {
+        id: 'verify', label: '核对包与本机差异（只读）',
+        inputs: [{
+          key: 'pack', label: '包（.tar.gz 或解开的目录）', kind: 'file', required: true,
+          pick: { title: '选择个性化包（.tar.gz）', buttonLabel: '用这个包', filters: [{ name: '个性化包', extensions: ['gz', 'tgz'] }] },
+        }],
+        args: (v) => ['核对', '--包', v.pack],
+      },
+      {
+        id: 'restore', label: '导入（先自动快照当前）', danger: 'destructive',
+        inputs: [
+          {
+            key: 'pack', label: '包（.tar.gz 或解开的目录）', kind: 'file', required: true,
+            pick: { title: '选择个性化包（.tar.gz）', buttonLabel: '用这个包', filters: [{ name: '个性化包', extensions: ['gz', 'tgz'] }] },
+          },
+          {
+            key: 'mode', label: '落盘方式', kind: 'select',
+            options: [{ v: '合并', t: '合并（只补缺，本机已有不动）' }, { v: '覆盖', t: '覆盖（先快照，再替换）' }],
+          },
+        ],
+        args: (v) => ['恢复', '--包', v.pack, '--模式', v.mode || '合并'],
       },
     ],
   },

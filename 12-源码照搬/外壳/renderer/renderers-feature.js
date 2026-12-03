@@ -443,7 +443,7 @@ renderers['feature-board'] = (body, meta, head) => {
         pick.addEventListener('click', () => {
           const api = (window.app && (s.kind === 'file' ? window.app.pickFile : window.app.pickFolder));
           if (!api) { say('这个宿主没有选择器（要重启一次工作台）', true, 6000); return; }
-          Promise.resolve(api()).then((p) => { if (p) input.value = p; }).catch((e) => wbWarn(e, 'feature.pick'));
+          Promise.resolve(api(s.pick || undefined)).then((p) => { if (p) input.value = p; }).catch((e) => wbWarn(e, 'feature.pick'));
         });
         holder.appendChild(pick);
       }

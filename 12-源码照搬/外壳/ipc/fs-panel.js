@@ -90,14 +90,17 @@ module.exports = function register(ctx) {
   });
   // ---- 宿主通用能力：选具体文件（2026-09-23 第十一轮加，参考素材节点的「路径」用）----
   // 与 pick-folder 对称：openFile，返回选中的文件绝对路径，取消返回 null。
-  ipcMain.handle('kun:pick-file', async (e) => {
+  // 2026-12-03：允许调用方传标题 / 按钮文案 / 扩展名过滤（个性化包导入复用同一个系统框，别显示成"选择素材文件"）。
+  ipcMain.handle('kun:pick-file', async (e, opts) => {
     const win = windowOfEvent(e) || getMainWindow();
     if (!win) return null;
+    const o = opts || {};
     try {
       const r = await dialog.showOpenDialog(win, {
-        title: '选择素材文件',
-        buttonLabel: '选这个文件',
-        properties: ['openFile']
+        title: String(o.title || '选择素材文件'),
+        buttonLabel: String(o.buttonLabel || '选这个文件'),
+        properties: ['openFile'],
+        filters: Array.isArray(o.filters) && o.filters.length ? o.filters : undefined
       });
       if (r.canceled || !r.filePaths || !r.filePaths.length) return null;
       return r.filePaths[0];

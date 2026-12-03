@@ -406,7 +406,7 @@ contextBridge.exposeInMainWorld('app', {
   //   pickFile：选具体文件（参考素材的路径）；setAlwaysOnTop：独立窗口置顶开关。
   filePath: (file) => { try { return webUtils.getPathForFile(file); } catch (e) { return ''; } },
   pickFolder: (opts) => ipcRenderer.invoke('kun:pick-folder', opts || {}),
-  pickFile: () => ipcRenderer.invoke('kun:pick-file'),
+  pickFile: (opts) => ipcRenderer.invoke('kun:pick-file', opts || {}),
   setAlwaysOnTop: (on) => ipcRenderer.invoke('kun:set-always-on-top', !!on),
   // ---- 宿主通用能力：探测本机端口在不在（流程画布「ComfyUI 控制台 / 工作台」节点的状态点）----
   // 同样：缺这个命名空间 = 主进程还是旧的，要重启一次 GUI 才有（面板里会降级成"要重启一次 GUI"）。
