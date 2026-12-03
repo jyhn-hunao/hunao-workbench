@@ -83,6 +83,43 @@ module.exports = function register(ctx) {
     for (const w of detachWindows) { if (w && !w.isDestroyed()) out.push(w); }
     return out;
   }
+
+  // 仅工作台：壳是「工作台窗口是否在前台」的唯一判定方；dsh-pet helper 每 400ms 读这个文件。
+  //   任一工作台窗口聚焦且未最小化 = true；全部失焦 800ms 后 false（避免桌宠自己抢焦点时闪没）；
+  //   最小化 / 隐藏 / 关闭立即重算。文件在 DSH_HOME\dsh-pet 下，和 dsh-pet 的配置同根。
+  const WORKBENCH_VIS_FILE = ctx.DSH_HOME ? path.join(ctx.DSH_HOME, 'dsh-pet', 'workbench-visibility.json') : '';
+  let workbenchVis = null;
+  let workbenchVisTimer = null;
+  function writeWorkbenchVis(visible) {
+    if (!WORKBENCH_VIS_FILE) return;
+    const next = !!visible;
+    if (next === workbenchVis) return;
+    try {
+      fs.mkdirSync(path.dirname(WORKBENCH_VIS_FILE), { recursive: true });
+      fs.writeFileSync(WORKBENCH_VIS_FILE, JSON.stringify({ visible: next, at: Date.now() }) + '\n', 'utf8');
+      workbenchVis = next;
+    } catch (e) { warnOnce('window-manager', e); }
+  }
+  function workbenchHasFocus() {
+    return allWindows().some(function (w) {
+      try {
+        return !w.isDestroyed() && typeof w.isMinimized === 'function' && !w.isMinimized() &&
+          typeof w.isFocused === 'function' && w.isFocused();
+      } catch (e) { return false; }
+    });
+  }
+  function refreshWorkbenchVis(delay) {
+    if (workbenchVisTimer) { clearTimeout(workbenchVisTimer); workbenchVisTimer = null; }
+    // 失焦事件触发时 Electron 的 isFocused() 可能还停在 true（焦点转移有延迟），
+    // 所以带 delay 的调用必须先挂定时器，等延迟结束再判；不能先判一次 true 就把定时器跳过。
+    if (delay > 0) {
+      workbenchVisTimer = setTimeout(function () { workbenchVisTimer = null; refreshWorkbenchVis(0); }, delay);
+      return;
+    }
+    if (workbenchHasFocus()) { writeWorkbenchVis(true); return; }
+    writeWorkbenchVis(false);
+  }
+
   function broadcast(channel, payload) {
     for (const w of allWindows()) {
       try { w.webContents.send(channel, payload); } catch (e) { warnOnce("main", e) }
@@ -244,12 +281,19 @@ module.exports = function register(ctx) {
     win.kunScene = isMain ? '' : scene;
     // 网页版 AI 桥的派发目标：记住"最后被聚焦的窗口"——分离窗口也是一整套壳（自带 preload+渲染器+桥），
     // 任务千万不能广播（旧版本桥会抢单，界面里看到的却一直是新代码，极难排查）。
-    win.on('focus', function () { setFocusedWin(win); });
+    win.on('focus', function () { setFocusedWin(win); refreshWorkbenchVis(0); });
+    win.on('blur', function () { refreshWorkbenchVis(800); });
+    win.on('minimize', function () { refreshWorkbenchVis(0); });
+    win.on('restore', function () { setTimeout(function () { refreshWorkbenchVis(0); }, 50); });
+    win.on('show', function () { setTimeout(function () { refreshWorkbenchVis(0); }, 50); });
+    win.on('hide', function () { refreshWorkbenchVis(0); });
     if (isMain) setFocusedWin(win);
     win.setMenuBarVisibility(false);
     win.once('ready-to-show', function () {
       win.show();
       if (fit.maximized) { try { win.maximize(); } catch (e) { warnOnce("main", e) } }
+      // 首次显示后按真实焦点写一次：show() 在 Windows 上通常会把焦点给窗口，但别假设一定发生。
+      setTimeout(function () { refreshWorkbenchVis(0); }, 120);
       if (isMain) log('[boot] 窗口可见耗时 ' + (Date.now() - getAppT0()) + 'ms');
       else log('[win] 场景窗口已打开: ' + scene + (fit.clamped ? '（原屏幕已不在，已夹回主屏）' : ''));
     });
@@ -285,6 +329,7 @@ module.exports = function register(ctx) {
         saveWinLayout();
         notifyWindowsChanged();
       }
+      refreshWorkbenchVis(0);
     });
     // 窗口移动 / 缩放：工业软件内置窗与外挂面板要跟着 GUI 走
     win.on('move', function () { scheduleAppwFollow(win); noteWindowRect(win); saveWinLayoutSoon(); });

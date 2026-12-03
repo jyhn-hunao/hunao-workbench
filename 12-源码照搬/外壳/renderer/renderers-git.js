@@ -3202,7 +3202,7 @@ window.openPetSettings = function () {
     // 只借身体：渲染/动画/物理/气泡由它做；人格、路由、待批准、记忆仍归本场景。
     // 本仓个性化形象（Cubism / 预烘焙动作包）已于 2026-11-23 移除，桌面只用 dsh-pet 原生「蓝毛小女仆」。
     var bodyC = section('body', 9, '桌面身体（dsh-pet 0.4.9）',
-      '桌面形象由 dsh-pet 原生形象渲染；工作台默认把 main 当「胡闹的大肥鱼」的皮肤，dsh-pet 自己的多宠保留；显示位置工作台只给「桌面小窗 / 不显示」（没有 DSH 网页宿主；旧配置里的 web 不会出桌面小窗，选「桌面小窗」保存即可恢复）。额外宠物在 dsh-pet 设置页管理。默认由外壳托管独立模式（不需要引擎装插件）；保存后自动重启身体。人格、路由、待批准、记忆仍归本场景。素材许可见 说明\\第三方素材署名.md');
+      '桌面形象由 dsh-pet 原生形象渲染；工作台默认把 main 当「胡闹的大肥鱼」的皮肤，dsh-pet 自己的多宠保留；显示位置有「仅工作台 / 桌面小窗 / 不显示」三档（仅工作台 = 只在本工作台窗口聚焦时出现）。右键选了「都不」后，本段两个按钮可恢复，形象弹窗里也能改。额外宠物在 dsh-pet 设置页管理。默认由外壳托管独立模式（不需要引擎装插件）；保存后自动重启身体。人格、路由、待批准、记忆仍归本场景。素材许可见 说明\\第三方素材署名.md');
     navBtn('body', '桌面身体');
     var bCfg = s.body || {};
     var bOn = chk(bodyC, 'b-enable', '启用桌面身体（桌面常驻；不影响人格派发）', bCfg.enabled !== false);
@@ -3239,6 +3239,35 @@ window.openPetSettings = function () {
     bPet.placeholder = 'main';
     bPetWrap.appendChild(bPet);
     bodyC.appendChild(bPetWrap);
+
+    // 恢复入口：右键「显示位置 → 都不」后桌宠和右键菜单一起消失，必须有一块不依赖桌宠的界面能拉回来。
+    // 数据面复用 pet:appearance-set（只改 display，写前留 .before-appearance，改完自动重启身体）。
+    var bShowWrap = mk('div', 'psed-field');
+    bShowWrap.appendChild(mk('div', 'psed-fl', '桌宠显示（右键选了「都不」后在这里恢复；上面「启用桌面身体」要勾着）'));
+    var bShowRow = mk('div', 'psed-row');
+    function restoreDisplayBtn(display, label, doneText, alreadyText) {
+      var btn = mk('button', 'psed-add', label);
+      btn.type = 'button';
+      btn.title = display === 'web'
+        ? '只在本工作台窗口聚焦时显示；切到别的应用约 0.8 秒后隐藏，最小化 / 关闭立即隐藏'
+        : '任何应用在前台都显示桌面小窗';
+      btn.addEventListener('click', function () {
+        if (typeof api.appearanceSet !== 'function') { toast('主进程 / preload 还是旧的，重启一次工作台', true); return; }
+        btn.disabled = true;
+        Promise.resolve(api.appearanceSet({ display: display })).then(function (r) {
+          btn.disabled = false;
+          r = r || {};
+          if (r.ok === false) { toast('切换失败：' + (r.error || '未知原因'), true); return; }
+          toast(r.changed ? (doneText + (r.restarted ? '，身体已重启' : '')) : alreadyText);
+        }).catch(function (e) { btn.disabled = false; toast('切换失败：' + String((e && e.message) || e), true); });
+      });
+      return btn;
+    }
+    bShowRow.appendChild(restoreDisplayBtn('desktop', '显示桌面小窗', '已恢复桌面小窗', '当前已经是桌面小窗'));
+    bShowRow.appendChild(restoreDisplayBtn('web', '仅工作台显示', '已切到仅工作台', '当前已经是仅工作台'));
+    bShowWrap.appendChild(bShowRow);
+    bShowWrap.appendChild(mk('div', 'psed-note', '「仅工作台」= 只在工作台窗口聚焦时出现；切到别的应用约 0.8 秒后隐藏，最小化 / 关闭立即隐藏。'));
+    bodyC.appendChild(bShowWrap);
 
     // 人格 / 关系同步：工作台是唯一人格源，dsh-pet 只接 name + whisperPrompt；
     // 关系档位 / 熟悉 / 好感 / 情绪是内部状态，写进同一份 prompt，不要求 dsh-pet 自己存关系。
@@ -3596,8 +3625,8 @@ window.openPetAppearance = function () {
     return n;
   }
   function displayText(v) {
-    // 工作台没有 DSH 网页宿主：历史配置里的 web 不会出桌面小窗（选了就消失），必须如实报；both 仍含桌面窗。
-    if (v === 'web') return '不显示（历史配置 web）';
+    // 工作台把 web 复用为「仅工作台」：工作台窗口聚焦时显示，切到别的应用 / 最小化自动隐藏。
+    if (v === 'web') return '仅工作台（不在前台时隐藏）';
     if (v === 'both') return '桌面小窗（历史配置 both）';
     return { desktop: '桌面小窗', none: '不显示' }[v] || String(v || '未设置');
   }
@@ -3688,7 +3717,7 @@ window.openPetAppearance = function () {
       dispWrap.appendChild(mk('div', 'psed-fl', '显示方式（display）'));
       var disp = document.createElement('select');
       disp.className = 'psed-input';
-      [['desktop', '桌面小窗'], ['none', '不显示']].forEach(function (x) {
+      [['web', '仅工作台（不在前台时隐藏）'], ['desktop', '桌面小窗（任何应用前台都显示）'], ['none', '不显示']].forEach(function (x) {
         var op = document.createElement('option');
         op.value = x[0]; op.textContent = x[1];
         if (pet.display === x[0]) op.selected = true;

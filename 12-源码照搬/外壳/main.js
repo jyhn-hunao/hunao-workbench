@@ -182,7 +182,7 @@ let oaState = { logs: null, sync: null };  // OA 跨段共享状态：真实日�
 //   startup-smoke 抓到；常量不依赖任何状态，放这里不会再有顺序问题。
 const PET_UPSTREAM_TOOL = path.join(__dirname, '..', '工具', 'pet-upstream-monitor.mjs');
 const wm = require('./window-manager')({
-  fs, path, log, warnOnce, SHELL_DATA_DIR,
+  fs, path, log, warnOnce, SHELL_DATA_DIR, DSH_HOME,
   getMainWindow: function () { return mainWindow; },
   setMainWindow: function (w) { mainWindow = w; },
   scheduleAppwFollow, shell, BASE, listScenarios,

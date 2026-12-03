@@ -113,29 +113,38 @@ function revertMenuClick(text) {
 }
 
 /**
- * 「显示位置」子菜单：工作台独立模式没有网页宿主，只留「仅桌面 / 都不」。
+ * 「显示位置」子菜单：工作台没有网页宿主，web 复用为「仅工作台」，只过滤 both。
  * 独立成一段、只认 S.displayMenuBranch() 调用点：不管上游菜单其它部分怎么改，这段都能单独生效。
  */
 function patchDisplayMenu(text) {
   const marker = 'workbench-display-filter';
-  // fork 构建产物已经有同一段过滤（inline IIFE），或本补丁已打过：都不再重复插。
-  const already =
-    text.includes('// ' + marker) ||
-    /children:\s*\(branch\.children \|\| \[\]\)\.filter\(\(leaf\) => leaf\.display === 'desktop'/.test(text);
-  if (already) return { changed: false, text, note: '显示位置已只留仅桌面 / 都不' };
+  const newFilter = /children:\s*\(branch\.children \|\| \[\]\)\.filter\(\(leaf\) => leaf\.display !== 'both'\)/;
+  const oldFilter = /children:\s*\(branch\.children \|\| \[\]\)\.filter\(\(leaf\) => leaf\.display === 'desktop' \|\| leaf\.display === 'none'\)/;
+  // fork 构建产物已经是新过滤（inline IIFE）或本补丁已打过：都不再重复插。
+  if (newFilter.test(text)) {
+    return { changed: false, text, note: '显示位置已保留仅工作台 / 仅桌面 / 都不' };
+  }
+  // 旧补丁只留桌面 / 都不：就地迁到新过滤，不重复插块。
+  if (oldFilter.test(text)) {
+    return {
+      changed: true,
+      text: text.replace(oldFilter, "children: (branch.children || []).filter((leaf) => leaf.display !== 'both')"),
+      note: '显示位置已迁到仅工作台 / 仅桌面 / 都不',
+    };
+  }
   let changed = false;
   if (!text.includes('// ' + marker)) {
     const anchor = 'Object.assign(PetSprite.prototype, {';
     const i = text.indexOf(anchor);
     if (i < 0) return { changed: false, text, error: 'menu.js 找不到 PetSprite 原型装配行，无法插入显示位置过滤' };
     const block = [
-      '// ' + marker + '：工作台没有网页宿主，display=web 会让桌面窗口直接消失；菜单只留「仅桌面 / 都不」。',
+      '// ' + marker + '：工作台没有网页宿主；web 复用为「仅工作台」，只过滤 both。',
       'function displayBranchForHost() {',
       '  const branch = S.displayMenuBranch();',
       '  const host = window.dshPetHost;',
       '  if (!host || !host.workbench) return branch;',
       '  return Object.assign({}, branch, {',
-      "    children: branch.children.filter((item) => item.display === 'desktop' || item.display === 'none'),",
+      "    children: branch.children.filter((item) => item.display !== 'both'),",
       '  });',
       '}',
       '',
@@ -149,7 +158,7 @@ function patchDisplayMenu(text) {
   } else if (!text.includes('displayBranchForHost(),')) {
     return { changed, text, error: 'menu.js 找不到 S.displayMenuBranch() 调用点' };
   }
-  return { changed, text, note: '显示位置只留仅桌面 / 都不' };
+  return { changed, text, note: '显示位置保留仅工作台 / 仅桌面 / 都不' };
 }
 
 function patchMenu(text) {
@@ -180,15 +189,27 @@ function patchMenu(text) {
   return { changed, text, note: notes.length ? notes.join('；') : '菜单补丁已是最新' };
 }
 
-/** input：工作台模式忽略 1 / 3 键——web / both 会让桌面窗口直接消失。 */
+/** input：工作台模式忽略 3 键——both 会让窗口在非工作台时也常驻；1 键 = 仅工作台可用。 */
 function patchInput(text) {
   const marker = 'workbench-display-hotkey';
+  const oldGuard = "      if (window.dshPetHost && window.dshPetHost.workbench && (display === 'web' || display === 'both')) return;";
+  const newGuard = "      if (window.dshPetHost && window.dshPetHost.workbench && display === 'both') return;";
+  if (text.includes(oldGuard)) {
+    return {
+      changed: true,
+      text: text.replace(oldGuard, newGuard).replace(
+        '// ' + marker + '：工作台没有网页宿主，1 / 3 键切到 web / both 会让窗口消失，直接忽略。',
+        '// ' + marker + '：工作台没有网页宿主；1 = 仅工作台（web 哨兵）可用，3 = both 会让窗口在非工作台时也常驻，直接忽略。'
+      ),
+      note: '显示位置快捷键已迁到只忽略 3',
+    };
+  }
   if (text.includes('// ' + marker)) return { changed: false, text, note: '显示位置快捷键已打补丁' };
   const anchor = '      this.setPetDisplay(display);';
   if (!text.includes(anchor)) return { changed: false, text, error: 'input.js 找不到 setPetDisplay(display) 调用点' };
   const neu = [
-    '      // ' + marker + '：工作台没有网页宿主，1 / 3 键切到 web / both 会让窗口消失，直接忽略。',
-    "      if (window.dshPetHost && window.dshPetHost.workbench && (display === 'web' || display === 'both')) return;",
+    '      // ' + marker + '：工作台没有网页宿主；1 = 仅工作台（web 哨兵）可用，3 = both 会让窗口在非工作台时也常驻，直接忽略。',
+    newGuard,
     anchor,
   ].join(eolOf(text));
   return { changed: true, text: text.replace(anchor, neu), note: '显示位置快捷键已加工作台保护' };
