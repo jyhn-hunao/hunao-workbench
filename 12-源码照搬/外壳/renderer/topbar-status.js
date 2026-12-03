@@ -823,6 +823,71 @@
     box.appendChild(el('div', 'tbs-pop-hint', UPD.at ? ('读于 ' + new Date(UPD.at).toLocaleTimeString('zh-CN', { hour12: false })) : ''));
   }
 
+  // 2026-12-03：个性化包（换机器搬人格 / 记忆 / 技能 / 表情包，项目记忆不搬）。
+  //   UI 只做「选包 → 确认 → 调功能台」，落盘逻辑全在 工具\profile-bundle.mjs（一处真源，别在这里重写）。
+  var MIG = { busy: '', err: '', last: '' };
+
+  function migHead() {
+    if (MIG.busy) return MIG.busy + '…';
+    if (MIG.err) return '⚠ ' + MIG.err;
+    if (MIG.last) return '上次：' + MIG.last.split('\\').pop();
+    return '换机器：人格 / 记忆 / 技能 / 表情包带走（项目记忆不搬）';
+  }
+
+  function migRun(cardId, actionId, inputs, label) {
+    if (MIG.busy) { toast('正在' + MIG.busy + '，等它回来再点', true, 6000); return Promise.resolve(null); }
+    if (!K.feature || typeof K.feature.run !== 'function') { toast('当前宿主没有功能台桥，重启整壳再试', true, 8000); return Promise.resolve(null); }
+    MIG.busy = label; MIG.err = ''; repaint('more', buildMore);
+    return Promise.resolve(K.feature.run(cardId, actionId, inputs || {})).then(function (r) {
+      MIG.busy = '';
+      if (!r || !r.ok) {
+        MIG.err = (r && (r.msg || r.reason || r.error)) || '没跑成';
+        toast(label + '没成：' + MIG.err, true, 10000);
+      } else {
+        var m = String(r.out || '').match(/([A-Za-z]:\\[^\n（]+?\.tar\.gz)/);
+        MIG.last = m ? m[1] : (label + '完成');
+        toast('✓ ' + label + '完成' + (m ? '\n' + m[1] : ''), false, 8000);
+      }
+      repaint('more', buildMore);
+      return r;
+    }, function (e) {
+      MIG.busy = ''; MIG.err = String((e && e.message) || e); toast(label + '没成：' + MIG.err, true, 10000); repaint('more', buildMore); return null;
+    });
+  }
+
+  function migPick(mode) {
+    if (!K.pickFile) { toast('当前宿主没有选文件桥，重启整壳再试', true, 8000); return; }
+    Promise.resolve(K.pickFile({
+      title: '选择个性化包（.tar.gz）', buttonLabel: '用这个包',
+      filters: [{ name: '个性化包', extensions: ['gz', 'tgz'] }]
+    })).then(function (f) {
+      if (!f) return null;
+      if (mode === '覆盖' && !window.confirm('覆盖导入：先自动快照本机当前数据，再用包里的内容替换。\n\n继续？')) return null;
+      return migRun('profile-import', 'restore', { pack: f, mode: mode }, mode === '覆盖' ? '覆盖导入' : '合并导入');
+    });
+  }
+
+  function buildMigrate(box) {
+    var w = el('div', 'tbs-acc');
+    w.appendChild(el('div', 'tbs-pop-hint', '一个 .tar.gz 带走：人格设置 / 场景记忆（不含项目记忆）/ 关系情绪 / 记忆机制 / 界面个性化 / 技能 / 规范 / 表情包。密钥与项目记忆不搬。'));
+    var mk = function (label, title, cls, fn) {
+      var line = el('div');
+      line.style.marginTop = '6px';
+      var b = el('button', 'tbs-btn' + (cls ? ' ' + cls : ''), label);
+      b.type = 'button'; b.title = title;
+      b.addEventListener('click', fn);
+      line.appendChild(b);
+      w.appendChild(line);
+    };
+    mk(MIG.busy === '导出' ? '导出中…' : '导出个性化包', '打包到 12-源码照搬\\发布\\个性化包\\（换机前 / 定期备份人格与记忆）', '', function () { migRun('profile-export', 'export', {}, '导出'); });
+    mk('导入（合并）', '选一个 .tar.gz：只补本机没有的，已有设置不动（最安全，换机首选）', '', function () { migPick('合并'); });
+    mk('导入（覆盖）', '选一个 .tar.gz：先自动快照当前数据，再用包里内容替换（会二次确认）', 'danger', function () { migPick('覆盖'); });
+    if (MIG.last) w.appendChild(el('div', 'tbs-pop-hint', '上次：' + MIG.last));
+    if (MIG.err) w.appendChild(el('div', 'tbs-pop-hint', '⚠ ' + MIG.err));
+    w.appendChild(el('div', 'tbs-pop-hint', '导入完重启整壳生效；恢复时自动跑一次场景记忆结构闸。'));
+    box.appendChild(w);
+  }
+
   var MORE = { open: '' };
   var mPill = el('button', 'tbs-pill');
   mPill.type = 'button';
@@ -904,6 +969,10 @@
 
 
 
+
+    // 2026-12-03：数据与迁移（整台工作台搬走：人格 / 记忆 / 技能 / 表情包；项目记忆与密钥不跟）
+    accHead(box, 'migrate', '📦', '数据与迁移', migHead(), null);
+    if (MORE.open === 'migrate') buildMigrate(box);
 
     // 2 今天的体检
     // 2 体检（2026-10-16 晚 按 dg-dsh 派单完善：① 头部合成一行 ② 每类带条目数徽标 ③ 点某类展开明细 ④ 底部一行）
