@@ -8,7 +8,7 @@
  *   - 记忆包（memory-bundle.mjs）解决「同机全量兜底」，**含项目记忆**
  *   - 个性化包（本工具）解决「换机还是原来那个她」，**不含项目记忆**（换机后项目不同，搬过去是幽灵数据）
  *
- * 带：场景记忆（去项目记忆 / 去项目登记 / 去索引与会话映射）、人格设置、桌宠身体与独立记忆、
+ * 带：场景记忆（去项目记忆 / 去项目登记 / 去索引与会话映射）、人格设置、桌宠身体（只外观物理动作，不含它自带的记忆与人格投影）、
  *     关系情绪与社交回复口径、记忆机制配置（含自动维护）、界面与通道偏好、安全闸门（去本机代理段）、
  *     技能与技能进化经验、规范、AGENTS.md、表情包、聊天档案（按会话合并）；生图配置脱敏（去 apiKey）。
  * 不带：项目记忆、需求库、引擎会话、通道账号、密钥与本机审批授权、日志、机器配置、派生索引。
@@ -52,9 +52,11 @@ const GROUPS = [
   // 人格本体：persona / body / speak / quiet / routes / approval 都在这一个 json 里
   { id: 'pet', label: '人格与场景设置', base: path.join(DATA, 'pet'), prefix: '设置/pet',
     only: ['设置.json', '定时.json', '劲儿.json', '自主记忆.json', '自主记忆游标.json'] },
-  // 桌宠身体：外观 / 物理 / 动画权重 / 字体 / 内置人格 prompt + 自定义动作 + 它的独立记忆
+  // 桌宠身体：只带外观 / 物理 / 动画权重 / 字体 / 语音这些身体参数与自定义动作。
+  // ⛔ memory.json / todos.json 是 dsh-pet 独立模式自带的那套人格与待办，工作台模式下记忆归场景记忆，不带。
+  // ⛔ main-config.jsonc 的 whisperPrompt 是工作台人格投影（pet-persona.js 写），单走特殊处理剔掉。
   { id: 'pet-body', label: '桌宠身体', base: path.join(DSH, 'dsh-pet'), prefix: '桌宠',
-    skip: (rel) => /^(logs\.txt|standalone-runtime\.json|上游监控\.json)$/.test(rel) || /\.before-appearance$/.test(rel) || /^voice-cache\//.test(rel) },
+    skip: (rel) => /^(logs\.txt|standalone-runtime\.json|上游监控\.json|main-config\.jsonc|memory\.json|todos\.json)$/.test(rel) || /\.before-appearance$/.test(rel) || /^voice-cache\//.test(rel) },
   // 社交会话.json 不带：key 是本机 sessionId，通道身份已在 数据/聊天档案.db 的 chats 里
   { id: 'social', label: '关系与情绪', base: DATA, prefix: '设置', only: ['社交关系.json', '社交情绪.json', '社交回复.json'] },
   { id: 'memory-config', label: '记忆机制配置', base: DATA, prefix: '设置', only: ['记忆代谢.json', '记忆整理.json', '自动维护.json'] },
@@ -76,6 +78,8 @@ const EXCLUDED = [
   '密钥与授权（.credentials.yaml；生图配置已剔除 apiKey；安全资产.json 是本机审批指纹，带过去等于继承授权）',
   '工作数据（需求库.db / 需求附件 / 历史 / 主会话备份）',
   '运行态（logs / crash-* / 自动维护.log / 定时-已跑.json / 开口-立刻.json / 待批准.json / 巡检.json / 通道游标.json）',
+  '桌宠独立那套（dsh-pet\\memory.json / todos.json）—— 是 dsh-pet 自带记忆与待办，工作台模式下人格与记忆都归工作台（pet\\设置.json + 场景记忆 + 聊天档案）',
+  '桌宠人格投影（main-config.jsonc 的 whisperPrompt）—— 重启整壳时 pet-persona 会按本机人格重写',
   '引擎派生（profiles / storages / llm-deepseek 缓存 / 语音缓存；恢复时 memory-echo --apply 会重装 profiles）',
   '机器配置（机器配置.json：路径 / 端口 / 引擎形态 / 项目登记）',
 ]
@@ -161,6 +165,21 @@ function cmdExport() {
       } catch { missing.push('安全闸门（读不动，跳过）') }
     }
 
+    // 桌宠主配置：只带身体（size / physics / animationWeights / font / voice / clickSound…）。
+    // whisperPrompt 是工作台人格的投影，带了会和恢复后的 pet\设置.json 形成两份人格；重启整壳时 pet-persona 会按本机人格重写。
+    const petCfg = path.join(DSH, 'dsh-pet', 'main-config.jsonc')
+    if (exists(petCfg)) {
+      try {
+        const c = JSON.parse(fs.readFileSync(petCfg, 'utf8'))
+        for (const p of (c.pets || [])) delete p.whisperPrompt
+        const t = path.join(pkg, '桌宠', 'main-config.jsonc')
+        fs.mkdirSync(path.dirname(t), { recursive: true })
+        fs.writeFileSync(t, JSON.stringify(c, null, 2) + '\n', 'utf8')
+        entries.push({ p: '桌宠/main-config.jsonc', sha256: sha256(t), size: fs.statSync(t).size, class: 'pet-body', redacted: 'whisperPrompt' })
+        counts['pet-body'] = (counts['pet-body'] || 0) + 1
+      } catch { missing.push('桌宠主配置（读不动，跳过）') }
+    }
+
     // 聊天档案：VACUUM INTO 出快照（直接拷 .db 会丢 -wal 里未落盘的消息，实测 0.94 MB 在 wal）
     if (exists(ARCHIVE)) {
       try {
@@ -227,7 +246,7 @@ ${missing.length ? '\n没有内容、已跳过：' + missing.join('、') + '\n' 
 ## 里面是什么
 - \`场景记忆\\\`：人格卡、各场景 §〇 交接、决策/坑/通知、日记、近期、定稿、_共享记忆（只带内容，不带索引/会话映射）
 - \`设置\\pet\\\`：persona / routes / 审批 / 定时 / 劲儿 / 自主记忆 + 学习游标
-- \`桌宠\\\`：外观 / 物理 / 字体 / 语音 / 内嵌人格 prompt + 自定义动作 + 它的独立记忆与待办
+- \`桌宠\\\`：外观 / 物理 / 动画权重 / 字体 / 语音 + 自定义动作（人格 prompt 不打包，重启整壳时按本机人格重写）
 - \`设置\\\`：社交关系 / 社交情绪 / 社交回复 / 记忆代谢 / 记忆整理 / 自动维护 / 场景顺序 / 工具策略 / 通道优先级 / 自动换会话 / 功能台偏好 / 安全闸门（去本机代理段）/ 生图配置（去 apiKey）
 - \`技能\\\`、\`技能进化\\\`（开关 + 待复盘）、\`规范\\\`、\`AGENTS.md\`
 - \`素材\\表情包\\\`
@@ -438,6 +457,7 @@ function cmdRestore() {
     console.log('  1. 重启整壳（人格卡 / routes / 关系都是启动时读）')
     console.log('  2. 检查 设置\\pet\\定时.json 里带路径的任务（复盘目录等是本机路径）')
     console.log('  3. 密钥不随包搬：生图 / 模型 key 在本机自己配')
+    console.log('  4. 桌宠人格 prompt 不打包：重启整壳时 pet-persona 会按本机人格重写（恢复后就对了）')
     return 0
   } finally { cleanup() }
 }
