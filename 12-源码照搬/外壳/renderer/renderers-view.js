@@ -197,8 +197,7 @@ renderers.view = (body, meta, head) => {
     body.classList.add('view-head-mode');            // 空状态行由 CSS :empty 收掉（不白占一行）
     acts.classList.add('view-head-acts');
     nameEl.classList.add('view-head-name');
-    // ⚠ 必须插在**标题之后、副标题之前**：.panel-sub 是 flex:1 1 100% 独占一排，
-    //   排在它后面的东西会被顶到第三排（自我复盘的窗口二踩过，见工作台项目信息 §23.5）。
+    // 插在**标题之后**：标题 → 当前文件名 → 按键（2026-12-02 起标题行不再有 .panel-sub 副标题）
     const titleEl = head.querySelector('.panel-title');
     if (titleEl) { head.insertBefore(nameEl, titleEl.nextSibling); head.insertBefore(acts, nameEl.nextSibling); }
     else { head.appendChild(nameEl); head.appendChild(acts); }

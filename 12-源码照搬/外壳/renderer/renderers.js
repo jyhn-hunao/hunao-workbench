@@ -547,10 +547,12 @@ function expandPanel(wrap, btn) {
   setPanelExpand(wrap, { v: true, h: !!(st && st.axes && st.axes.h) }, btn, st ? st.btnX : null);
 }
 
-function panelHead(title, sub) {
+// 2026-12-02（用户）：面板标题只起**区域标识**作用 —— 标题行不再渲染任何文字说明。
+//   场景 json 里的 `sub` 仍是数据，但这里一律不读（别再往标题行拼功能说明 / 用法 / 操作提示）；
+//   文件名、路径、连接状态这类「数据」由各渲染器自己挂，也不受这里影响。
+function panelHead(title) {
   const head = el('div', 'panel-head');
   head.appendChild(el('span', 'panel-title', title));
-  if (sub) head.appendChild(el('span', 'panel-sub', sub));
   return head;
 }
 
@@ -564,7 +566,7 @@ function makePanel(meta, idx) {
   wrap.style.gridColumn = (meta.col ? meta.col + ' / span ' : 'span ') + (meta.w || 2);
   wrap.style.gridRow = (meta.row ? meta.row + ' / span ' : 'span ') + (meta.h || 2);
   wrap.dataset.panelId = meta.id;
-  const head = panelHead(meta.title, meta.sub || '');
+  const head = panelHead(meta.title);
   // 面板序号徽标（方便用户指定要修改哪个窗口）——两位补零，配合 .panel-badge 科技感样式
   //   窄功能条（meta.noBadge）不显示序号，避免 1 列宽时把标题挤换行。
   if (meta.noBadge !== true) {

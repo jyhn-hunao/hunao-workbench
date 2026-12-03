@@ -731,7 +731,7 @@ html[data-theme="light"] .pc-rank-row:hover { background: rgba(15,23,42,.05); }
 .pc-drive-card.sel { border-color: rgba(61,220,132,.55); background: linear-gradient(180deg, rgba(61,220,132,.07), rgba(61,220,132,.015)); }
 .pc-drive-badge { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: rgba(61,220,132,.16); color: #3ddc84; }
 .pc-sel-tag { font-size: 11.5px; font-weight: 600; color: #3ddc84; margin-right: 8px; }
-.pc-panel-head-sub { color: var(--text-dim); margin-left: 8px; }
+/* 2026-12-02（用户）：标题行不再有说明文字 ⇒ .pc-panel-head-sub 规则已删，别再写回来 */
 .pc-mini-btn {
   font: inherit; font-size: 11px; padding: 1px 8px; margin-right: 4px; border-radius: 999px; cursor: pointer;
   border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.04); color: inherit;

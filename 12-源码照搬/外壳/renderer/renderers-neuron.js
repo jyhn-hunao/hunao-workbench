@@ -19,8 +19,6 @@ renderers.neuron = (body, meta, head) => {
   const P = (window.app && window.app.paths) || {};
   const MEM_ROOT = P.memRoot || '';
   const ROOT = MEM_ROOT + '\\_共享记忆';
-  const HEADSUB = head ? head.querySelector('.panel-sub') : null;
-  const BASE_SUB = HEADSUB ? HEADSUB.textContent : '';
   const META_DIR = MEM_ROOT;
   const SKILL_DIR = P.skillDir || '<工作台>\\引擎数据\\.dsh\\skills';
   // 技能清单**不硬编码**（2026-10-27 审计①：硬编码 23 漏了 memory / douyin）——运行时列技能目录，这份只当兜底
@@ -188,9 +186,6 @@ renderers.neuron = (body, meta, head) => {
   body.appendChild(legend);
   body.appendChild(crumb);
   body.appendChild(tabs);
-  if (head) {
-    head.appendChild(el('span', 'stat-refresh', '共享记忆 · 只读'));
-  }
 
   // ---------- 状态 ----------
   let nodes = [];        // {id,label,kind,group,path,size,x,y,z,r,deg,hover}
@@ -227,21 +222,22 @@ renderers.neuron = (body, meta, head) => {
       return (typeof r === 'string') ? r : ((r && (r.text || r.content)) || '');
     }).catch(function () { return ''; });
   }
-  // 自动记忆健康：失败就把顶栏副标题临时改成红字（状态成功时恢复原文）。
-  // 不新增按钮、不弹窗；用户不打开命令行也能看到「上次采集挂了」。
+  // 自动记忆健康：2026-12-02（用户）标题行不再放副标题 ⇒ 失败改用顶栏通知，同一条错误只提示一次；
+  //   不新增按钮、不弹窗，用户不打开命令行也能看到「上次采集挂了」。
+  var lastAutoErr = '';
   function paintAutoHealth() {
-    if (!HEADSUB || !P.dataDir) return;
+    if (!P.dataDir) return;
     readText(P.dataDir + '\\pet\\自主记忆.json').then(function (txt) {
       if (!txt) return;
       var st = null;
       try { st = JSON.parse(txt); } catch (e) { return; }
-      if (st && st.error) {
-        HEADSUB.textContent = '自动记忆失败：' + String(st.error).slice(0, 46) + ' · ' + BASE_SUB;
-        HEADSUB.style.color = 'var(--err)';
-      } else {
-        HEADSUB.textContent = BASE_SUB;
-        HEADSUB.style.color = '';
-      }
+      var err = st && st.error ? String(st.error) : '';
+      if (!err) { lastAutoErr = ''; return; }
+      if (err === lastAutoErr) return;
+      lastAutoErr = err;
+      try {
+        if (typeof window.__tbsToast === 'function') window.__tbsToast('自动记忆失败：' + err.slice(0, 60), true, 8000);
+      } catch (e) { wbWarn(e) }
     }).catch(function (e) { wbWarn(e); });
   }
   function statSize(p) {

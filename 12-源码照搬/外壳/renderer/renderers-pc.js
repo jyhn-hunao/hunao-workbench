@@ -196,7 +196,6 @@ function pcRenderTopLarge(wrap) {
     const d = r.data || {};
     const sel = PC_SEL.drive;
     const items = sel ? ((d.byDrive || {})[sel] || []) : (d.items || []);
-    const when = d.scannedAt ? new Date(d.scannedAt).toLocaleString('zh-CN', { hour12: false }).slice(5) : '?';
     const head = el('div', 'pc-panel-head');
     if (sel) {
       head.appendChild(el('span', 'pc-sel-tag', sel + ' 单盘排行'));
@@ -207,7 +206,6 @@ function pcRenderTopLarge(wrap) {
     } else {
       head.appendChild(el('span', null, '全盘排行'));
     }
-    head.appendChild(el('span', 'pc-panel-head-sub', '上次扫描 ' + when + ' · 用时 ' + (d.tookSec || '?') + 's'));
     wrap.appendChild(head);
     if (!items.length) {
       return pcEmpty(wrap, sel ? (sel + ' 上没有超过 ' + (d.minGb || 0.5) + ' GB 的目录。') : '扫描结果里没有超过 ' + (d.minGb || 0.5) + ' GB 的目录。');
