@@ -52,6 +52,18 @@
         "to": "种子数据/.dsh/skills"
       },
       {
+        "from": "../引擎数据/.dsh/standards",
+        "to": "种子数据/.dsh/standards",
+        "filter": [
+          "**/*",
+          "!**/*.bak"
+        ]
+      },
+      {
+        "from": "../引擎数据/.dsh/AGENTS.md",
+        "to": "种子数据/.dsh/AGENTS.md"
+      },
+      {
         "from": "../种子数据/profile-web-cordis.patch.yml",
         "to": "种子数据/.dsh/profiles/web/cordis.patch.yml"
       },
