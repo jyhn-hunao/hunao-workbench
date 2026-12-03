@@ -7,11 +7,11 @@
 - 记忆索引：`memory\MEMORY_INDEX.md`（分类见各目录 README）
 - 项目规则：`AGENTS.md`（默认不入库）；提交：见项目 `AGENTS.md` / `doc\提交准则.md`
 - 最近 5 条：
-  - `memory/function_realize/2026-11-25-态势大屏改版：删漏斗与就绪、右下三卡、云南-3D-地图.md` · 态势大屏改版：删漏斗与就绪、右下三卡、云南 3D 地图 · 2026-11-25
-  - `memory/pitfalls/2026-11-25-大屏-3D-地图-0-值边界发黑且颜色被误读为告警.md` · 大屏 3D 地图 0 值边界发黑且颜色被误读为告警 · 2026-11-25
-  - `memory/decisions/2026-11-24-前端浏览器基线必须兼容搜狗旧-Chromium.md` · 前端浏览器基线必须兼容搜狗旧 Chromium · 2026-11-24
-  - `memory/pitfalls/2026-11-24-搜狗旧-Chromium-不认-inset-导致大屏圆环压到左上角.md` · 搜狗旧 Chromium 不认 inset 导致大屏圆环压到左上角 · 2026-11-24
-  - `memory/function_realize/2026-11-23-态势大屏顶栏改为原型-viz-header-三列版式.md` · 态势大屏顶栏改为原型 viz-header 三列版式 · 2026-11-23
+  - `memory/function_realize/2026-12-02-大屏云南地图改-2D-并去掉-echarts-gl.md` · 2026-12-02-大屏云南地图改 2D 并去掉 echarts-gl · 2026-12-02
+  - `memory/function_realize/2026-12-02-检修申请单票面导入(2003XML).md` · 2026-12-02-检修申请单票面导入(2003XML) · 2026-12-02
+  - `memory/pitfalls/2026-12-02-大屏云南地图-map3D-靠-echarts-gl-注册，去掉后地图空白.md` · 大屏云南地图 map3D 靠 echarts-gl 注册，去掉后地图空白 · 2026-12-02
+  - `memory/pitfalls/2026-12-02-日历单一-mark-二选一，重大标记被无窗红框整片顶掉.md` · 日历单一 mark 二选一，重大标记被无窗红框整片顶掉 · 2026-12-02
+  - `memory/decisions/2026-12-01-大屏左栏日历改日条后省下的高度全给约束日历.md` · 大屏左栏日历改日条后省下的高度全给约束日历 · 2026-12-01
 - 召回：`node "D:\codeData\myself\luanyujia-workbench\12-源码照搬\工具\memory.mjs" recall --project "D:\codeData\workData\workCode\mlw" "<关键词>"`
 <!-- AUTO:END -->
 
