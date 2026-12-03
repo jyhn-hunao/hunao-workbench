@@ -43,14 +43,14 @@ const MAP = [
   { cap: '叫醒', route: 'wake', method: 'POST', wrapped: ['wake'], ai: ['body_wake'], status: '已接', note: '「起来吧」；body_wake 直接叫醒' },
   { cap: '原生对话', route: 'chat', method: 'POST', wrapped: [], ai: [], status: '等价', note: '工作台 /pet/chat 投人格主会话；不借 dsh-pet 第二套大脑' },
   { cap: '对话记忆', route: 'chat/memory', method: 'GET', wrapped: [], ai: [], status: '不适用', note: 'dsh-pet 自己的对话记忆；工作台记忆在引擎侧' },
-  { cap: '对话图片', route: 'attachment', method: 'GET', wrapped: [], ai: [], status: '待接', note: '图片链路未通：/pet/chat 拒图，promptSession 只传文本' },
+  { cap: '对话图片', route: 'attachment', method: 'GET', wrapped: [], ai: [], status: '不适用', note: '工作台桌宠输入框只投文字到人格主会话；图片走 AI 面板附件，不用 dsh-pet 原生附件路由' },
   { cap: '待办', route: 'todos', method: 'GET/POST/DELETE', wrapped: [], ai: [], status: '等价', note: '人格待办真源是 场景记忆\\胡闹的大肥鱼\\_待办.md；D 键已改开人格待办' },
   { cap: '语音清单', route: 'voice/voices', method: 'GET', wrapped: [], ai: [], status: '内部用', note: '壳从 /config 的 voice 字段读，不单独调 /voice/voices' },
   { cap: '语音合成', route: 'voice/speak', method: 'POST', wrapped: [], ai: [], status: '等价', note: 'say 的 speak=true 由 /broadcast 带语音；不单独调 /voice/speak' },
   { cap: '语音识别', route: 'voice/hear', method: 'POST', wrapped: [], ai: [], status: '内部用', note: 'dsh-pet 输入框 M 键直连；是否可用取决于独立模式有没有配 ASR' },
   { cap: '语音供应商', route: 'voice/hear-providers', method: 'GET', wrapped: [], ai: [], status: '不适用', note: '输入框自己的语音供应商清单；工作台不接管 dsh-pet 的耳朵' },
   { cap: '头像', route: 'pet-avatar', method: 'POST', wrapped: [], ai: [], status: '不适用', note: '源码明确拒绝 root=main；工作台默认主宠就是 main' },
-  { cap: '角色参考图', route: 'character', method: 'GET', wrapped: [], ai: [], status: '待接', note: '按素材根回一张角色图；图片链路通了再接 body_character' },
+  { cap: '角色参考图', route: 'character', method: 'GET', wrapped: [], ai: [], status: '不适用', note: '角色图供 dsh-pet 原生身体显示；工作台桌面身体用 3D 模型，不读这张图' },
   { cap: '素材', route: 'assets/*', method: 'GET', wrapped: [], ai: [], status: '内部用', note: '形象面板与渲染端读图片/字体/声音' },
   { cap: '配置读写', route: 'config', method: 'GET/PUT', wrapped: ['config'], ai: ['settings_get', 'settings_set', 'appearance_get', 'appearance_set'], status: '已接', note: '设置 / 形象面板的真源；写前留 .bak' },
   { cap: '配置元信息', route: 'config/meta', method: 'GET', wrapped: ['config'], ai: ['settings_get'], status: '已接', note: '设置面板读版本/路径等元信息' },
@@ -182,7 +182,9 @@ if (JSON_OUT) {
   for (const p of problems) console.log('✗ ' + p);
   const pending = rows.filter((r) => r.status === '待接');
   for (const r of pending) console.log('… 待接：/' + r.route + ' — ' + r.note);
-  console.log(problems.length ? '\n结论：✗ ' + problems.length + ' 个缺口' : '\n结论：✓ 已有能力全部对上（待接项见上）');
+  console.log(problems.length
+    ? '\n结论：✗ ' + problems.length + ' 个缺口'
+    : (pending.length ? '\n结论：✓ 已有能力全部对上（待接 ' + pending.length + ' 项见上）' : '\n结论：✓ 已有能力全部对上（无待接）'));
 }
 
 process.exit(problems.length || (STRICT && rows.some((r) => r.status === '待接')) ? 1 : 0);

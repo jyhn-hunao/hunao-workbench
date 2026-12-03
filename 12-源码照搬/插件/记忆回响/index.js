@@ -32,26 +32,30 @@ function isPersona(scene) {
  *  又会让「刷视频」的工位动不动说「这个属 M 级，先给方案」——注入串味。 */
 export const DEV_SCENES = new Set(['程序开发', 'code-dev', '工作台定制', 'console'])
 
-function dshHome() {
-  const fromEnv = process.env.DSH_HOME || process.env.DSH_CUSTOMER_HOME || ''
+// 共享契约包（2026-12-03）：路径 / JSON / 版本只此一份，插件不再自己拼 dshHome/shellData。
+function sharedDir() {
+  const fromEnv = String(process.env.WORKBENCH_SHARED_DIR || '').trim()
   if (fromEnv) return fromEnv
-  // 兜底：插件装在 <DSH_HOME>/profiles/<profile>/node_modules/dsh-memory-recall ⇒ 向上四级就是 DSH_HOME
-  try { return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..') } catch { return '' }
+  const here = path.dirname(fileURLToPath(import.meta.url))
+  const candidates = [
+    path.resolve(here, '..', '..', '共享', 'contracts'),
+    path.resolve(here, '..', '..', '..', '..', '..', '..', '共享', 'contracts'),
+  ]
+  for (const p of candidates) {
+    try { if (fs.existsSync(path.join(p, 'index.js'))) return p } catch { /* 继续找下一条 */ }
+  }
+  return candidates[0]
 }
-
-function memRoot() {
-  // 记忆根以壳给的入参为准（fork 下 main.js 注入 WORKBENCH_MEMORY_ROOT；bundled 没这个 env 时回落）。
-  // ⚠ 别写死 DSH_HOME/场景记忆：测试 home / 安装版的记忆目录可能不在引擎 home 下面，
-  //   一旦对不上就是「插件挂载了、日志有、但每轮什么都不注入」——最难看的那种空。
-  return process.env.WORKBENCH_MEMORY_ROOT || path.join(dshHome(), '场景记忆')
-}
+const C = createRequire(import.meta.url)(path.join(sharedDir(), 'index.js'))
+function dshHome() { return C.paths.dshHome() }
+function memRoot() { return C.paths.memoryRoot() }
 
 // 记忆代谢（2026-11-27）：插件与外壳同机，直接 require 外壳\memory-metabolism.js —— 公式只写一处。
 // 取不到就退回「不做代谢」（注入行为与加它之前一致），绝不阻断对话。
 let DECAY_CORE = null
 let DECAY_TRIED = false
 function shellDirOf() {
-  try { return dshHome() ? path.resolve(dshHome(), '..', '..', '外壳') : '' } catch { return '' }
+  try { return C.paths.shellDir() } catch { return '' }
 }
 function decayOf() {
   if (DECAY_TRIED) return DECAY_CORE
@@ -86,9 +90,9 @@ function noteInject(hit, mode, bytes, err, extra) {
   } catch { /* 记录写不进不影响注入 */ }
 }
 
-// DSH_HOME = <workbench>/12-源码照搬/引擎数据/.dsh ⇒ ../../外壳/scenarios
+// DSH_HOME = <workbench>/12-源码照搬/引擎数据/.dsh ⇒ 外壳/scenarios
 function scenariosDir() {
-  return path.join(dshHome(), '..', '..', '外壳', 'scenarios')
+  return path.join(C.paths.shellDir(), 'scenarios')
 }
 
 let mapCache = { at: 0, data: null, forcedAt: 0 }
@@ -259,7 +263,7 @@ function projectIndexStale(mem, idxMtime) {
 function projectIndex(project) {
   const file = path.join(project.mem, '_索引.json')
   // 与 scenariosDir() 同一套约定：DSH_HOME/../../ 即 12-源码照搬（开发布局）
-  const tool = path.join(dshHome(), '..', '..', '工具', 'memory.mjs')
+  const tool = path.join(C.paths.projectRoot(), '工具', 'memory.mjs')
   const rebuild = () => {
     try {
       spawnSync(process.execPath || 'node', [tool, 'index', '--project', String(project.root || '')], { timeout: 20000, windowsHide: true, stdio: 'ignore' })
@@ -854,7 +858,7 @@ function relatedMulti(sceneDir, query, limit, out, opts) {
   try { selfMtime = fs.statSync(selfIdxFile).mtimeMs } catch { /* 没有索引，下面尝试重建 */ }
   if (!selfMtime || sceneIndexStale(sceneDir, selfMtime)) {
     try {
-      const tool = path.join(dshHome(), '..', '..', '工具', 'scene-memory.mjs')
+      const tool = path.join(C.paths.projectRoot(), '工具', 'scene-memory.mjs')
       spawnSync(process.execPath || 'node', [tool, '索引', '--场景', path.basename(sceneDir)], { timeout: 20000, windowsHide: true, stdio: 'ignore' })
     } catch { /* 自愈失败退回旧索引，绝不阻断对话 */ }
   }
@@ -965,7 +969,7 @@ function related(sceneDir, query, limit = 3, out, opts) {
   try { idxMtime = fs.statSync(idxFile).mtimeMs } catch { /* 没有索引，下面尝试重建 */ }
   if (!idxMtime || sceneIndexStale(sceneDir, idxMtime)) {
     try {
-      const tool = path.join(dshHome(), '..', '..', '工具', 'scene-memory.mjs')
+      const tool = path.join(C.paths.projectRoot(), '工具', 'scene-memory.mjs')
       spawnSync(process.execPath || 'node', [tool, '索引', '--场景', path.basename(sceneDir)], { timeout: 20000, windowsHide: true, stdio: 'ignore' })
     } catch { /* 自愈失败退回旧索引，绝不阻断对话 */ }
   }
@@ -1050,9 +1054,9 @@ function reviewInjected(text, items) {
 
 /** 设置弹窗的当前值：设置.json 覆盖 设置.默认.json（与 pet-settings.js 同一套口径，插件不另存） */
 function petSettingsOf() {
-  const shell = path.resolve(dshHome(), '..', '..', '外壳')
+  const shell = C.paths.shellDir()
   const rd = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')) || {} } catch { return {} } }
-  return { def: rd(path.join(shell, 'pet', '设置.默认.json')), cur: rd(path.join(shell, 'data', 'pet', '设置.json')) }
+  return { def: rd(path.join(shell, 'pet', '设置.默认.json')), cur: rd(C.paths.petData('设置.json')) }
 }
 
 /** 主动度 → 人话（设置里存 low / normal / high，模型看要能直接照做） */
@@ -1140,7 +1144,7 @@ function fitText(text, maxChars = 4000) {
  *  别让「手有什么」整块静默消失。 */
 function capIndex(shell) {
   try {
-    const j = JSON.parse(fs.readFileSync(path.join(shell, 'data', '场景能力.json'), 'utf8'))
+    const j = JSON.parse(fs.readFileSync(C.paths.sceneAbility(), 'utf8'))
     if (j && (j.scenes || []).length) return j.scenes
   } catch (e) { /* 落 md 兜底 */ }
   try {
@@ -1176,7 +1180,7 @@ function onceLine(s) {
 
 function handsBlock(query) {
   try {
-    const shell = path.resolve(dshHome(), '..', '..', '外壳')
+    const shell = C.paths.shellDir()
     const scenes = capIndex(shell)
     if (!scenes || !scenes.length) return ''
     const q = String(query || '')

@@ -132,6 +132,7 @@ const PLUGINS = [
   { pkg: 'dsh-social-policy', label: '社交策略' },
   { pkg: 'dsh-chat-archive', label: '聊天档案' },
   { pkg: 'dsh-reply-router', label: '回信路由' },
+  { pkg: 'dsh-self-talk', label: '自动开口/任务总线' },
 ]
 
 // 7. 逐点核对

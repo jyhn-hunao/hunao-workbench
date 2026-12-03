@@ -17,6 +17,21 @@ import { fileURLToPath } from 'node:url'
 export const name = 'social-policy'
 
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url))
+
+// 共享契约包（2026-12-03）：路径 / JSON / 版本只此一份。
+function sharedDir() {
+  const fromEnv = String(process.env.WORKBENCH_SHARED_DIR || '').trim()
+  if (fromEnv) return fromEnv
+  const candidates = [
+    path.resolve(PLUGIN_DIR, '..', '..', '共享', 'contracts'),
+    path.resolve(PLUGIN_DIR, '..', '..', '..', '..', '..', '..', '共享', 'contracts'),
+  ]
+  for (const p of candidates) {
+    try { if (fs.existsSync(path.join(p, 'index.js'))) return p } catch { /* 继续找下一条 */ }
+  }
+  return candidates[0]
+}
+const C = createRequire(import.meta.url)(path.join(sharedDir(), 'index.js'))
 const DEFAULT_POLICY = {
   global: {
     emoji: { enabled: true, chance: 0.18, maxPerReply: 1 },
@@ -36,25 +51,16 @@ let policyCache = { at: 0, data: null }
 let sessionCache = { at: 0, data: null }
 
 function dshHome() {
-  const env = process.env.DSH_HOME || process.env.DSH_CUSTOMER_HOME || ''
-  if (env) return env
-  const installed = path.resolve(PLUGIN_DIR, '..', '..', '..', '..')
-  const source = path.resolve(PLUGIN_DIR, '..', '..', '引擎数据', '.dsh')
-  try {
-    if (fs.existsSync(path.join(installed, 'profiles'))) return installed
-    if (fs.existsSync(path.join(source, 'profiles'))) return source
-  } catch { /* 路径探测失败按安装位置兜底 */ }
-  return installed
+  return C.paths.dshHome()
 }
 
 function shellRoot() {
-  return path.resolve(dshHome(), '..', '..', '外壳')
+  return C.paths.shellDir()
 }
 
 // 外壳数据目录：安装版靠 main.js 写回的 DSH_SHELL_DATA，源码版退回 外壳\data。
 function shellDataDir() {
-  const env = process.env.DSH_SHELL_DATA || ''
-  return env ? env : path.join(shellRoot(), 'data')
+  return C.paths.shellData()
 }
 
 // 当前工位（面板主会话）。社交会话总表里没有面板会话，但面板聊天也得吃关系卡，
@@ -69,19 +75,13 @@ function activeSceneSessionId() {
 }
 
 function memRoot() {
-  return path.join(dshHome(), '场景记忆')
+  return C.paths.memoryRoot()
 }
 
-// 外壳代码目录：main.js 写回 DSH_SHELL_DIR（安装版也指向 resources\app\外壳）；
-// 没这个 env 时按插件自身位置推源码版路径，最后才退回 DSH_HOME 推算的老路径。
+// 外壳代码目录：main.js 写回 DSH_SHELL_DIR（安装版也指向 resources\app\外壳）。
+// social-state.js 仍是壳的业务模块（迁移目标在 contracts 的 memory/social store），这里只读路径。
 function shellCodeDir() {
-  const env = process.env.DSH_SHELL_DIR || ''
-  if (env) return env
-  const src = path.resolve(PLUGIN_DIR, '..', '..', '外壳')
-  try {
-    if (fs.existsSync(path.join(src, 'social-state.js'))) return src
-  } catch { /* 路径探测失败按 DSH_HOME 兜底 */ }
-  return shellRoot()
+  return C.paths.shellDir()
 }
 
 function policyFile() {
@@ -104,19 +104,8 @@ function statusFile() {
   return path.join(memRoot(), '_共享记忆', '社交策略-状态.json')
 }
 
-function readJson(file, fallback) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return fallback }
-}
-
-function writeJson(file, value) {
-  try {
-    fs.mkdirSync(path.dirname(file), { recursive: true })
-    fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n', 'utf8')
-    return true
-  } catch {
-    return false
-  }
-}
+const readJson = C.json.read
+const writeJson = C.json.write
 
 function clone(v) {
   return JSON.parse(JSON.stringify(v))

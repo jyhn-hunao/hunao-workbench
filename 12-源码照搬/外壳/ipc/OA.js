@@ -2,7 +2,7 @@
 //
 // 只负责「把 IPC 通道接到 service 上」；service 实例、常量、日志一律经 ctx 进来，
 // ⛔ 不 require('../main')（会循环），⛔ 不在这里 new 任何 service（退出清理要拿同一个对象）。
-// 搬出的 37 个通道：oa:status oa:logs oa:logs:real oa:files oa:files:local oa:paths oa:set-scenario oa:dragstart oa:image oa:openFolder oa:openPath oa:upload oa:download oa:sync:status oa:sync:push oa:sync:pull oa:web:list oa:urls oa:web:check oa:open oa:appWindow oa:appWindow:pin oa:appWindow:pinState oa:ai:perms oa:ai:perms:set oa:code:read oa:code:write oa:backups oa:action:list oa:action:run oa:shell:exec oa:shell:history oa:agent:dequeue oa:agent:ack oa:config:get oa:config:set oa:ssh:status
+// 搬出的 32 个通道：oa:status oa:logs oa:files oa:files:local oa:set-scenario oa:dragstart oa:image oa:openFolder oa:openPath oa:download oa:sync:status oa:sync:push oa:sync:pull oa:web:list oa:web:check oa:open oa:appWindow oa:appWindow:pin oa:appWindow:pinState oa:ai:perms oa:ai:perms:set oa:code:read oa:code:write oa:action:list oa:action:run oa:shell:exec oa:shell:history oa:agent:dequeue oa:agent:ack oa:config:get oa:config:set oa:ssh:status
 
 module.exports = function register(ctx) {
   const ipcMain = ctx.ipcMain
@@ -161,20 +161,6 @@ module.exports = function register(ctx) {
   // ↓↓↓ 以下语句从 main.js 原样搬出，改动请回原注释核对语义
   ipcMain.handle('oa:status', (e, force) => getOaStatus(!!force));
   ipcMain.handle('oa:logs', (e, limit) => oaStore.getLogs(limit));
-  ipcMain.handle('oa:logs:real', async (e, kinds, lines, force) => {
-    if (!oaSsh.isReady()) return { ok: false, err: '未连接服务器', demo: true, rows: oaStore.getLogs(Number(lines) || 12) };
-    const key = 'logs:' + String(kinds) + ':' + String(lines || 12);
-    try {
-      const r = await cachedOa(key, OA_TTL.logs, () => oaSsh.fetchLogs(kinds, lines), !!force);
-      if (r && r.ok) {
-        oaState.logs = { ts: Date.now(), sources: r.sources || {} };
-        return { ok: true, sources: r.sources || {}, ts: Date.now() };
-      }
-      return { ok: false, err: (r && r.err) || '日志抓取失败', demo: true, rows: oaStore.getLogs(Number(lines) || 12) };
-    } catch (ex) {
-      return { ok: false, err: String((ex && ex.message) || ex), demo: true, rows: oaStore.getLogs(Number(lines) || 12) };
-    }
-  });
   ipcMain.handle('oa:files', async (e, remotePath, force) => {
     const base = remotePath || oaStore.getConfig('oa.path.code') || '/opt/langchen_oa';
     if (oaSsh.isReady()) {
@@ -219,16 +205,6 @@ module.exports = function register(ctx) {
     } catch (ex) {
       return { ok: false, err: '无法读取目录: ' + base, base: base, rows: [] };
     }
-  });
-  ipcMain.handle('oa:paths', () => {
-    const mp = scenarioMeta().paths || {};
-    return {
-      localRoot: mp.local || oaStore.getConfig('oa.path.local') || '<资料库>',
-      code: mp.code || oaStore.getConfig('oa.path.code') || '/opt/langchen_oa',
-      www: mp.www || oaStore.getConfig('oa.path.www') || '/var/www',
-      backups: mp.backups || oaStore.getConfig('oa.path.backups') || '/opt/langchen_oa_backups',
-      mappings: oaSsh.getMappings()
-    };
   });
   ipcMain.handle('oa:set-scenario', (e, sid) => applyOaScenario(sid));
   ipcMain.on('oa:dragstart', (event, filePath) => {
@@ -280,7 +256,6 @@ module.exports = function register(ctx) {
       return r ? { ok: false, err: r } : { ok: true };
     } catch (ex) { return { ok: false, err: String((ex && ex.message) || ex) }; }
   });
-  ipcMain.handle('oa:upload', async (e, localPath, remoteDir) => oaSsh.putFile(localPath, remoteDir));
   ipcMain.handle('oa:download', async (e, remotePath, localDir) => oaSsh.getFile(remotePath, localDir));
   ipcMain.handle('oa:sync:status', async (e, force) => {
     try {
@@ -301,7 +276,6 @@ module.exports = function register(ctx) {
     return runSyncTransfer('pull', key);
   });
   ipcMain.handle('oa:web:list', () => oaStore.listWebSites());
-  ipcMain.handle('oa:urls', () => oaUrls());
   ipcMain.handle('oa:web:check', (e, urls, force) => cachedOa('webcheck', OA_TTL.web, () => webCheck(urls), !!force));
   ipcMain.handle('oa:open', (e, url) => {
     try { shell.openExternal(String(url)); return { ok: true }; }
@@ -374,7 +348,6 @@ module.exports = function register(ctx) {
       return { ok: false, err: '写入失败：' + String((ex && ex.message) || ex) };
     }
   });
-  ipcMain.handle('oa:backups', (e, limit) => oaStore.listBackups(limit));
   ipcMain.handle('oa:action:list', () => oaStore.listActions());
   ipcMain.handle('oa:action:run', (e, id) => runOaAction(id));
   ipcMain.handle('oa:shell:exec', (e, cmd) => runOaShell(cmd));

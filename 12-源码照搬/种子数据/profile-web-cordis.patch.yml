@@ -17,3 +17,8 @@
       name: "dsh-chat-archive"
       config:
         mode: enforce
+
+# 自动开口 + 任务总线：source.kind=self-talk 的主动开口；task:<kind> 的壳→引擎任务
+- insert:
+    - id: self-talk
+      name: "dsh-self-talk"

@@ -179,6 +179,10 @@ html body.solo { --scenebar-h: 0px; }
 .detach-card-ico { font-size: 34px; line-height: 1; opacity: .75; color: var(--accent); }
 .detach-card-title { font-size: 17px; font-weight: 600; color: var(--text); }
 .detach-card-sub { font-size: 12.5px; }
+/* 2026-12-03：webview 级休眠（场景缓存第二层）的占位卡 —— 复用居中排版，去掉“像报错”的虚线框与底色 */
+.panel-body > .detach-card.hibernated {
+  min-height: 0; height: 100%; border: 0; background: transparent;
+}
 .detach-card-row { display: flex; gap: 10px; margin-top: 6px; }
 .detach-btn {
   padding: 7px 14px;

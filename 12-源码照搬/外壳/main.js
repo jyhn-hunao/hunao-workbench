@@ -7,7 +7,7 @@
 // ⚠ 本文件 5,700+ 行，改之前先看 `外壳\架构索引.md`（分段表 + 段起行 + 函数索引命令）。
 //   定位方式：grep 段标题里的中文关键词，别整文件重排/格式化（会造出几万行 diff）。
 //   本文件属"壳"层：改完必须重启工作台才生效（renderer\ 下的文件才走 ⟳ 热更新）。
-const { app, BrowserWindow, dialog, shell, ipcMain, clipboard, webContents, nativeImage, screen, powerMonitor } = require('electron');
+const { app, BrowserWindow, dialog, shell, ipcMain, clipboard, webContents, nativeImage, powerMonitor, session } = require('electron');
 const { spawn, spawnSync, execFile } = require('child_process');
 const http = require('http');
 const net = require('net');
@@ -287,40 +287,9 @@ const autoMaint = require('./auto-maintenance')({
   getMainWindow: function () { return mainWindow; }
 });
 
-// ---- B站小号账号同步（2026-11-25）----
-// 她在生活场景的网页（panel bv-web，分区 persist:embed-bv-web）登录小号后，
-// 壳把 cookie 抓出来存到 data\bili-account.json，供 工具\bilibili-ops.mjs 与 B站适配器使用。
-// 只写盘、不打印 cookie；没 SESSDATA 就不动。
-const BILI_ACCOUNT_FILE = path.join(SHELL_DATA_DIR, 'bili-account.json');
-const BILI_PARTITION = 'persist:embed-bv-web';
-let biliSyncTimer = null;
-function syncBiliAccount(reason) {
-  try {
-    const ses = require('electron').session.fromPartition(BILI_PARTITION);
-    ses.cookies.get({ domain: '.bilibili.com' }).then(function (list) {
-      const map = {};
-      for (const c of (list || [])) map[c.name] = c.value;
-      if (!map.SESSDATA) { log('[bili] 分区里还没有 SESSDATA（' + (reason || '') + '），先在小号登录'); return; }
-      const acc = {
-        sessdata: String(map.SESSDATA || ''),
-        biliJct: String(map.bili_jct || ''),
-        buvid3: String(map.buvid3 || ''),
-        dedeUserID: String(map.DedeUserID || ''),
-        at: Date.now()
-      };
-      let old = null;
-      try { old = JSON.parse(fs.readFileSync(BILI_ACCOUNT_FILE, 'utf8')); } catch (e) { old = null; }
-      if (old && old.sessdata === acc.sessdata && old.biliJct === acc.biliJct && old.dedeUserID === acc.dedeUserID) return;
-      fs.mkdirSync(path.dirname(BILI_ACCOUNT_FILE), { recursive: true });
-      fs.writeFileSync(BILI_ACCOUNT_FILE, JSON.stringify(acc, null, 2) + '\n', 'utf8');
-      log('[bili] 小号账号已同步（mid ' + (acc.dedeUserID || '?') + '，来源 ' + (reason || '') + '）');
-    }).catch(function (e) { warnOnce('bili-sync', e); });
-  } catch (e) { warnOnce('bili-sync', e); }
-}
-function scheduleBiliSync() {
-  if (biliSyncTimer) return;
-  biliSyncTimer = setInterval(function () { syncBiliAccount('定时'); }, 10 * 60 * 1000);
-}
+// ---- B站小号账号同步 → bili-account.js（2026-12-03 搬出；只写盘、不打印 cookie）----
+const biliAccount = require('./bili-account')({ fs: fs, path: path, log: log, warnOnce: warnOnce, file: path.join(SHELL_DATA_DIR, 'bili-account.json'), partition: 'persist:embed-bv-web', enabled: function () { return autoMaint.autoMaintConfig().biliAccount.enabled; } });
+const BILI_ACCOUNT_FILE = biliAccount.FILE, syncBiliAccount = biliAccount.sync, scheduleBiliSync = biliAccount.schedule;
 
 // ---- 焦点探针（2026-11-12 用户同意；只记必要几行，不刷屏）----
 // 用途：复现「一个面板跑任务时，另一个面板输入框打不进字」时，看是谁把 webview 焦点抢走。
@@ -369,6 +338,9 @@ const engineLife = require('./engine-lifecycle')({
 });
 const { sendBoot, startServer, killServer, resolveNodeExe, serverSpawnEnv, getLastBoot } = engineLife;
 const isEngineForeign = function () { return engineLife.engineIsForeign; };   // P1-1：活状态，不能按值解构（原因见 engine-lifecycle.js 的 getter 注释）
+
+// ---- 自动复盘（变化触发 / 开机补账；不自己启停引擎）→ auto-review.js（2026-12-03）----
+const autoReview = require('./auto-review')({ fs, path, spawn, log, warnOnce, resolveNodeExe, serverSpawnEnv, SHELL_DATA_DIR });
 
 // ---- 场景标签顺序（读 / 写 / 应用）→ scene-tabs.js（2026-12-01 搬出 35 行）----
 const { readSceneTabOrder, saveSceneTabOrder, applySceneTabOrder } = require('./scene-tabs')({ fs, path, log, warnOnce, SCENE_ORDER_FILE });
@@ -513,52 +485,15 @@ const REVIEW_DIR = (function () {
   return dflt;
 })();
 // ---- 自我复盘文档库（浏览 / 预览 / 新建 / 编辑 / 重命名 / 回收站）→ ipc/review.js（2026-12-01 搬出 11 个通道）----
-require('./ipc/review')({ ipcMain, path, fs, warnOnce, REVIEW_DIR });
+require('./ipc/review')({ ipcMain, path, fs, warnOnce, REVIEW_DIR, autoReview });
 
 // ---- Office / WPS → PDF → ipc/office-pdf.js（2026-12-01 搬出 89 行 / 1 个通道）----
 require('./ipc/office-pdf')({ ipcMain, fs, path, os, spawn, spawnSync, log, warnOnce, shellDir: __dirname });
 
-// Electron 窗口句柄 -> 十进制字符串（代理侧按 int64 解析）
-function windowHandleToDecimal(win) {
-  try {
-    const buf = win.getNativeWindowHandle();
-    if (buf.length === 8) return buf.readBigUInt64LE(0).toString();
-    return String(buf.readUInt32LE(0));
-  } catch (e) { return '0'; }
-}
-
-// 面板给的是 CSS px（视口坐标），覆盖式内置用的是「屏幕物理像素」：
-// 外挂窗口保持顶层（不 SetParent），所以坐标必须是屏幕坐标 —— 先加窗口内容区
-// 在屏幕上的位置（DIP），再整体乘缩放比转成物理像素。
-// 多窗口：坐标基准必须是「发起内置的那个窗口」（win），不能写死主窗口。
-function toScreenPhysicalRect(r, win) {
-  const base = (win && !win.isDestroyed()) ? win : mainWindow;
-  let scale = 1, cb = { x: 0, y: 0 };
-  try {
-    if (base && !base.isDestroyed()) {
-      cb = base.getContentBounds();
-      scale = screen.getDisplayMatching(base.getBounds()).scaleFactor || 1;
-    }
-  } catch (e) { scale = 1; }
-  const cssX = (r && r.x) || 0;
-  const cssY = (r && r.y) || 0;
-  return {
-    x: Math.round((cb.x + cssX) * scale),
-    y: Math.round((cb.y + cssY) * scale),
-    w: Math.max(80, Math.round(((r && r.w) || 0) * scale)),
-    h: Math.max(60, Math.round(((r && r.h) || 0) * scale))
-  };
-}
-
-// ---- app-window：内置工业软件窗口 → ipc/appwin.js（2026-12-01 搬出 5 个通道）----
-// 窗口 move / resize 仍调 scheduleAppwFollow(win)，这里只做转发（2599/2600 那两处不用改）
-let appwinSvc = null;
-function scheduleAppwFollow(win) { if (appwinSvc) appwinSvc.scheduleFollow(win); }
-appwinSvc = require('./ipc/appwin')({
-  ipcMain, path, fs, spawn, log, warnOnce, SHELL_DATA_DIR,
-  toScreenPhysicalRect, windowHandleToDecimal, windowOfEvent,
-  getMainWindow: function () { return mainWindow; }, shellDir: __dirname
-});
+// ---- 外部工业软件内嵌（appwin）：公开版不随包发布 ----
+// 代理脚本 scripts\app-embed-agent.ps1 不在仓里，5 个 IPC 与 preload 入口已撤下（2026-12-03 反黑盒：
+// 找不到入口、也没有可用代理，留着只是死 API）。窗口 move/resize 仍调这个空函数，window-manager 不用改。
+function scheduleAppwFollow() {}
 
 // ---- 派发巡检工具层（路径常量 / 起工具进程 / 找场景主会话）→ dispatch-tools.js（2026-12-01 搬出 45 行）----
 const dispatchTools = require('./dispatch-tools')({ fs, path, log, spawnSync, __dirname, DSH_HOME, MACHINE, resolveNodeExe, readJsonSafe });
@@ -758,9 +693,9 @@ const { engineHttp } = require('./engine-http')({ http, warnOnce, BASE, getHarne
 // → ipc/OA.js（37 个通道已搬走）
 // ---- 列目录时问 git（哪些条目被 .gitignore 忽略）→ git-ignore.js（2026-12-01 搬出 36 行）----
 const { gitIgnoredNames } = require('./git-ignore')({ spawn, warnOnce });
-// 公开版：OA / 行情 / SSH 业务实现不随包发布（保留空桩，等价于「未连接 / 无数据」）
+// 公开版：OA / SSH 业务实现不随包发布（保留空桩，等价于「未连接 / 无数据」）
 function __stubModule() { return new Proxy(function () {}, { get: () => () => undefined, apply: () => undefined }); }
-const stockStore = __stubModule();
+const stockStore = require('./stock-store')({ dataDir: SHELL_DATA_DIR, onWarn: warnOnce });   // 股市场景：数据落 SHELL_DATA_DIR\market.db，抓取只走 market-source.js
 
 const oaStore = __stubModule();
 const oaSsh = __stubModule();
@@ -913,11 +848,11 @@ function klineCacheFresh(cached) {
   return String(cached._ts || '').slice(0, 10) === bjDayStr(0);
 }
 
-  // ---- 行情 IPC（45 个通道）：自选 / 记忆 / 聊天 / 盯盘 ----
-  // ⚠ PYTHON / klineCacheFresh / stockStore 都在行情段末尾，require 只能放这里
+  // ---- 行情 IPC（34 个通道）：自选 / 持仓 / 成交 / 费率 / 报价 / K线 / 板块 / 账户 / 榜单 ----
+  // ⚠ klineCacheFresh / stockStore 都在行情段，require 只能放这里（提前 require 会踩 TDZ）
   require('./ipc/market')({
-    ipcMain: ipcMain, stockStore: stockStore, normScenario: normScenario,
-    warnOnce: warnOnce, PYTHON: PYTHON, klineCacheFresh: klineCacheFresh,
+    ipcMain: ipcMain, stockStore: stockStore, marketSource: require('./market-source'),
+    warnOnce: warnOnce, klineCacheFresh: klineCacheFresh,
   });
 
 // ---- K线历史数据（腾讯接口：日/周/月 K + 当日分时），供 K线图表面板 ----
@@ -952,7 +887,7 @@ require('./ipc/skills')({ ipcMain, fs, path, os, shell, DSH_HOME, shellDir: __di
 require('./ipc/prefs')({ ipcMain, path, fs, shell, warnOnce, windowOfEvent, DSH_HOME, DSH_DATA_DIR, SETTINGS_PATH });
 
 // ---- 余额实时显示 → ipc/balance.js（2026-12-01 搬出 3 个通道）----
-const balanceSvc = require('./ipc/balance')({ ipcMain, path, fs, http, shell, warnOnce, broadcast, BASE, DSH_HOME, DSH_DATA_DIR });
+const balanceSvc = require('./ipc/balance')({ ipcMain, path, fs, http, shell, warnOnce, broadcast, BASE, DSH_HOME, DSH_DATA_DIR }); require('./ipc/qwen-balance')({ ipcMain, session, warnOnce });
 
 // ============ 手机远程访问 → ipc/remote-access.js（2026-12-01 搬出 4 个通道）============
 require('./ipc/remote-access')({
@@ -963,11 +898,10 @@ require('./ipc/remote-access')({
 // → ipc/prefs.js（models:list 已搬走，2026-12-01）
 
 // ===========================================================================
-// 顶栏状态区（2026-10-16 新增：① 上下文压力灯 ② 谁在等我 ③ 快照/回滚）
+// 顶栏状态区（2026-10-16 新增：① 谁在等我 ② 快照/回滚；压力灯 2026-12-03 已撤）
 //   **纯增量**：不动任何现有按钮 / IPC；渲染层在 renderer\topbar-status.js，读不到这组桥就不显示。
 //   为什么放主进程：只有这里能读文件、能 spawn 脚本（渲染层没有 fs）。
 // ===========================================================================
-const TOPBAR_CTX = path.join(HARNESS_DIR, '.dsh', 'skills', 'context-overflow', 'ctx.mjs');
 const TOPBAR_MEM = path.join(HARNESS_DIR, '场景项目信息');
 const TOPBAR_CARD = path.join(__dirname, 'scenarios', 'dsh-gui-context.md');
 const TOPBAR_BK = path.join(SHELL_DATA_DIR, 'backups');
@@ -1136,8 +1070,8 @@ const engineUpdate = require('./engine-update')({
   fs, path, spawn, dialog, BrowserWindow, app, resolveNodeExe, log, warnOnce, shellDir: __dirname, TOPBAR_ROOT, topbarRunAsync: topbarSvc.topbarRunAsync
 });
 // → ipc/topbar.js（28 个通道已搬走）
-setTimeout(() => { engineUpdate.updateAutoCheck(false).catch(() => {}); }, 40000);
-setInterval(() => { engineUpdate.updateAutoCheck(false).catch(() => {}); }, 6 * 3600 * 1000);
+setTimeout(() => { try { if (!autoMaint.autoMaintConfig().engineUpdate.enabled) return; } catch (e) { warnOnce('engine-update-gate', e); } engineUpdate.updateAutoCheck(false).catch(() => {}); }, 40000);
+setInterval(() => { try { if (!autoMaint.autoMaintConfig().engineUpdate.enabled) return; } catch (e) { warnOnce('engine-update-gate', e); } engineUpdate.updateAutoCheck(false).catch(() => {}); }, 6 * 3600 * 1000);
 
   // ---- 顶栏 IPC（28 个通道）：最近文件夹 / 压力 / 待办 / 快照 / 更新检查 ----
   // ⚠ 这些 helper 留在 main.js：updateAutoCheck 的定时器与「系统唤醒补查」还在装配层调用
@@ -1145,8 +1079,7 @@ setInterval(() => { engineUpdate.updateAutoCheck(false).catch(() => {}); }, 6 * 
   require('./ipc/topbar')({
     ipcMain: ipcMain, fs: fs, path: path, log: log, warnOnce: warnOnce,
     SHELL_DATA_DIR: SHELL_DATA_DIR,
-    TOPBAR_CTX: TOPBAR_CTX, TOPBAR_MEM: TOPBAR_MEM, TOPBAR_CARD: TOPBAR_CARD,
-    topbarWorkbenchSessions: topbarSvc.topbarWorkbenchSessions,
+    TOPBAR_MEM: TOPBAR_MEM, TOPBAR_CARD: TOPBAR_CARD,
     topbarRunAsync: topbarSvc.topbarRunAsync, topbarRecentFolders: topbarSvc.topbarRecentFolders,
     topbarRun: topbarSvc.topbarRun, readPersonaTodo: topbarSvc.readPersonaTodo, personaTodoWrite: topbarSvc.personaTodoWrite,
     TOPBAR_BK: TOPBAR_BK, TOPBAR_ROOT: TOPBAR_ROOT,
@@ -1170,7 +1103,7 @@ const { readGuard, writeGuard, guardCheckAfterBoot, GUARD_FILE } = startGuard;
 //   五个插件开关的当下状态不让界面猜：一律跑脚本 --status / --check（feature:status，60 秒内复用）。
 const featureDesk = require('./feature-console');
 // 6 个通道 → ipc/feature.js（2026-12-01 搬出，纯转发）
-require('./ipc/feature')({ ipcMain, featureDesk });
+require('./ipc/feature')({ ipcMain, featureDesk, autoMaint });
 
 // ---- 记忆面板：注入台账 / 代谢 / 待复核 → ipc/memory-panels.js（2026-12-01 搬出 7 个通道）----
 require('./ipc/memory-panels')({ ipcMain, path, fs, shell, runToolSync, shellDir: __dirname });
@@ -1412,6 +1345,8 @@ if (!gotLock) {
     try {
       broadcast('harness:ready');
     } catch (err) { log('[boot] 通知渲染层失败: ' + ((err && err.message) || err)); }
+    // 自动复盘常驻：引擎就绪后再拉（它要换 cookie 投任务；起早了会一直重试）
+    try { autoReview.start(); } catch (e) { warnOnce('auto-review', e); }
     // 引擎就绪后再接管 QQ：插件保存接口要换 cookie；没就绪就先写文件，标「重启整壳后生效」。
     try {
       outGateService.ensureQqProxy().then(function (r) {
@@ -1445,6 +1380,7 @@ if (!gotLock) {
   });
   app.on('before-quit', function () {
     setQuitRequested(true);      // 保留"下次恢复"的布局：整体退出 ≠ 用户关掉某个场景窗口
+    try { autoReview.stop(); } catch (e) { warnOnce('auto-review', e); }
     // 2026-11-14：退出后自动清缓存（拉起分离进程，等本进程退出 + 端口空后再删；超阈值才清）
     try { autoMaint.scheduleAutoCacheCleanup(); } catch (e) { warnOnce("auto-clean", e); }
     // 2026-10-24：正常退出 ⇒ 给保险哨子盖章（下次启动不会误判成"升级中途被关掉"）
@@ -1470,7 +1406,7 @@ const webAiSvc = require('./webai-bridge')({
 // ===== 原生浏览器侧栏挂载（官方 apps/desktop 能力搬迁 ③ · 2026-09-26）=====
 // 独立模块 scripts/sidebar.js：WebContentsView 贴到主窗口 contentView（官方 platform-view.ts 同款做法）。
 // ★ 未 attach 时对工作台零影响；不碰场景 json / sessionId / 渲染层注入。
-// 会话入口：node scripts\浏览器侧栏.mjs [open|close|url|bounds|state]
+// 会话入口：工作台控制台 → 功能台 → 界面与窗口 → 浏览器侧栏（scripts\browser-sidebar.mjs）
 try {
   require('./scripts/sidebar.js').install({ log: log });
 } catch (e) {

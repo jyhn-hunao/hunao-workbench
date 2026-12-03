@@ -80,6 +80,8 @@ function hourKey() {
 }
 
 // 1. 账号：壳同步的 bili-account.json
+// 2026-12-03：补 buvid4 / DedeUserID__ckMd5 / _uuid / b_nut —— 只带 4 个字段时，
+// WBI 与搜索类接口容易把请求当「新设备」判未登录（code=-101）。
 function loadAccount() {
   const acc = readJson(ACCOUNT_FILE, null);
   if (!acc || !acc.sessdata) return null;
@@ -87,7 +89,11 @@ function loadAccount() {
   bits.push('SESSDATA=' + acc.sessdata);
   if (acc.biliJct) bits.push('bili_jct=' + acc.biliJct);
   if (acc.buvid3) bits.push('buvid3=' + acc.buvid3);
+  if (acc.buvid4) bits.push('buvid4=' + acc.buvid4);
   if (acc.dedeUserID) bits.push('DedeUserID=' + acc.dedeUserID);
+  if (acc.dedeUserIDCkMd5) bits.push('DedeUserID__ckMd5=' + acc.dedeUserIDCkMd5);
+  if (acc.uuid) bits.push('_uuid=' + acc.uuid);
+  if (acc.bNut) bits.push('b_nut=' + acc.bNut);
   return { ...acc, cookie: bits.join('; '), csrf: String(acc.biliJct || '') };
 }
 

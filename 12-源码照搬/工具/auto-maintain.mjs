@@ -7,7 +7,7 @@
 // 用法：
 //   node 工具\auto-maintain.mjs status [--json]        看全部状态（只读）
 //   node 工具\auto-maintain.mjs set --rotate on|off --threshold 88 --turns 20 --idle 10 --cooldown 30
-//   node 工具\auto-maintain.mjs set --tidy on|off --inspect on|off --cache on|off --staging on|off --rollback on|off
+//   node 工具\auto-maintain.mjs set --tidy on|off --inspect on|off --cache on|off --staging on|off --rollback on|off --review on|off
 //   node 工具\auto-maintain.mjs set --tidy-days 7 --inspect-hours 12 --cache-mb 800
 //   node 工具\auto-maintain.mjs run --tidy | --inspect   手动跑一次（读/写由被调脚本自己决定）
 //
@@ -44,6 +44,7 @@ const MAINT_DEF = {
   cacheClean: { enabled: true, thresholdMb: 800 },
   stagingClean: { enabled: true },
   rollback: { enabled: true },
+  review: { enabled: true },
 };
 
 const argv = process.argv.slice(2);
@@ -118,6 +119,7 @@ function readMaint(strict) {
     },
     stagingClean: { enabled: objOn(obj.stagingClean, true) },
     rollback: { enabled: objOn(obj.rollback, true) },
+    review: { enabled: objOn(obj.review, true) },
   };
 }
 
@@ -304,7 +306,7 @@ function applySet() {
   if (val('--idle') != null) { rotate.idleMin = num(val('--idle'), rotate.idleMin, 1, 1440); changedRotate++; }
   if (val('--cooldown') != null) { rotate.cooldownMin = num(val('--cooldown'), rotate.cooldownMin, 1, 1440); changedRotate++; }
 
-  const toggles = [['tidy', 'tidy'], ['inspect', 'inspect'], ['cache', 'cacheClean'], ['staging', 'stagingClean'], ['rollback', 'rollback']];
+  const toggles = [['tidy', 'tidy'], ['inspect', 'inspect'], ['cache', 'cacheClean'], ['staging', 'stagingClean'], ['rollback', 'rollback'], ['review', 'review']];
   for (const [flag, key] of toggles) {
     if (val('--' + flag) != null) { maint[key].enabled = onoff(val('--' + flag), maint[key].enabled); changedMaint++; }
   }
@@ -312,7 +314,7 @@ function applySet() {
   if (val('--inspect-hours') != null) { maint.inspect.everyHours = num(val('--inspect-hours'), maint.inspect.everyHours, 1, 168); changedMaint++; }
   if (val('--cache-mb') != null) { maint.cacheClean.thresholdMb = num(val('--cache-mb'), maint.cacheClean.thresholdMb, 100, 10000); changedMaint++; }
 
-  if (!changedRotate && !changedMaint) { console.error('✗ 没有要改的项：至少给一个 --rotate / --tidy / --inspect / --cache / --staging / --rollback / --threshold / --turns / --idle / --cooldown / --tidy-days / --inspect-hours / --cache-mb'); process.exit(2); }
+  if (!changedRotate && !changedMaint) { console.error('✗ 没有要改的项：至少给一个 --rotate / --tidy / --inspect / --cache / --staging / --rollback / --review / --threshold / --turns / --idle / --cooldown / --tidy-days / --inspect-hours / --cache-mb'); process.exit(2); }
   if (changedRotate) writeJson(ROTATE_FILE, rotate);
   if (changedMaint) writeJson(MAINT_FILE, maint);
   console.log('✓ 已写入：' + (changedRotate ? ROTATE_FILE : '') + (changedRotate && changedMaint ? '  /  ' : '') + (changedMaint ? MAINT_FILE : ''));

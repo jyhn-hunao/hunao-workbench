@@ -2,7 +2,7 @@
 //
 // 只负责「把 IPC 通道接到 service 上」；service 实例、常量、日志一律经 ctx 进来，
 // ⛔ 不 require('../main')（会循环），⛔ 不在这里 new 任何 service（退出清理要拿同一个对象）。
-// 搬出的 28 个通道：topbar:recent-folders topbar:pressure topbar:pending topbar:pet-todo topbar:snapshots topbar:snapshot topbar:restore topbar:engine-status topbar:engine-snapshot topbar:engine-restore topbar:engine-gens topbar:engine-restore-gen topbar:env-check topbar:env-apply topbar:mem-packages topbar:mem-pack topbar:mem-check topbar:mem-restore topbar:mem-schema topbar:update-status topbar:update-check topbar:update-prepare topbar:update-apply topbar:update-rollback topbar:update-clean topbar:update-last topbar:update-auto topbar:open
+// 搬出的 27 个通道：topbar:recent-folders topbar:pending topbar:pet-todo topbar:snapshots topbar:snapshot topbar:restore topbar:engine-status topbar:engine-snapshot topbar:engine-restore topbar:engine-gens topbar:engine-restore-gen topbar:env-check topbar:env-apply topbar:mem-packages topbar:mem-pack topbar:mem-check topbar:mem-restore topbar:mem-schema topbar:update-status topbar:update-check topbar:update-prepare topbar:update-apply topbar:update-rollback topbar:update-clean topbar:update-last topbar:update-auto topbar:open
 
 module.exports = function register(ctx) {
   const ipcMain = ctx.ipcMain
@@ -28,89 +28,14 @@ module.exports = function register(ctx) {
   const log = ctx.log;
   const warnOnce = ctx.warnOnce;
   const SHELL_DATA_DIR = ctx.SHELL_DATA_DIR;
-  const TOPBAR_CTX = ctx.TOPBAR_CTX;
   const TOPBAR_MEM = ctx.TOPBAR_MEM;
   const TOPBAR_CARD = ctx.TOPBAR_CARD;
-  const topbarWorkbenchSessions = ctx.topbarWorkbenchSessions;
   const topbarRunAsync = ctx.topbarRunAsync;
   const topbarRecentFolders = ctx.topbarRecentFolders;
   // ↓↓↓ 以下语句从 main.js 原样搬出，改动请回原注释核对语义
   ipcMain.handle('topbar:recent-folders', () => {
     try { return { ok: true, at: Date.now(), rows: topbarRecentFolders(6) }; }
     catch (e) { return { ok: false, rows: [], error: String((e && e.message) || e) }; }
-  });
-  ipcMain.handle('topbar:pressure', async () => {
-    // 2026-10-16 23:3x 按 dg-dsh 派单：取数由 --all 改成 **--panels** ——
-    //   --all 有门控（只列 ≥60%），低压力会话被藏起来 ⇒ 面板/帮手匹配不上，只能显示 —；
-    //   --panels 固定列 10 个面板 + 5 个帮手（不管压力高低），且带 role/panel/scene/noData/belowGate。
-    const r = await topbarRunAsync(TOPBAR_CTX, ['--panels', '--json'], 120000);
-    if (!r.ok) return { ok: false, error: String(r.out).slice(0, 300), rows: [], total: 0, at: Date.now() };
-    let arr = null;
-    try { arr = JSON.parse(r.out); } catch (e) { return { ok: false, error: 'JSON 解析失败: ' + e.message, rows: [], total: 0, at: Date.now() }; }
-    if (!Array.isArray(arr)) return { ok: false, error: 'ctx.mjs 返回的不是数组', rows: [], total: 0, at: Date.now() };
-    const map = new Map();
-    for (const m of topbarWorkbenchSessions()) map.set(m.sessionId, m);
-    // 2026-10-16 晚（按 dg-dsh 的嵌套合同）：{version,note,updated,scenes:[{scene,sceneName,panel,bossSessionId,helpers:[{title,sessionId,since,handover,note}]}]}
-    //   ⛔ 不是数组、也不是顶层 {helpers:[…]}。容错：缺 scenes 但有顶层 helpers ⇒ 退化成扁平 + 留一行警告。
-    const helperIds = new Set();
-    const helperMeta = new Map();
-    try {
-      const hf = path.join(SHELL_DATA_DIR, '助手会话.json');
-      if (fs.existsSync(hf)) {
-        const hj = JSON.parse(fs.readFileSync(hf, 'utf8'));
-        const scenes = Array.isArray(hj && hj.scenes) ? hj.scenes : null;
-        const addOne = (h, sceneId, sceneName, panel) => {
-          if (!h) return;
-          const sid = String(h.sessionId || h.id || '');
-          if (!sid) return;
-          helperIds.add(sid);
-          helperMeta.set(sid, { sceneId: sceneId || '', sceneName: sceneName || '', panel: panel || '',
-            title: h.title || h.name || '', since: h.since || '', note: h.note || '' });
-        };
-        if (scenes) {
-          for (const s of scenes) {
-            if (!s) continue;
-            const sName = s.sceneName || s.scene || '';
-            for (const h of (Array.isArray(s.helpers) ? s.helpers : [])) addOne(h, s.scene || '', sName, s.panel || '');
-          }
-        } else if (Array.isArray(hj && hj.helpers)) {
-          log('[助手会话] ⚠ 登记表缺 scenes ⇒ 退化成顶层 helpers 扁平读法（建议用 助手会话.mjs 重写一遍）');
-          for (const h of hj.helpers) addOne(h, h.scene || '', h.sceneName || h.scene || '', h.panel || '');
-        }
-      }
-    } catch (e) { log('[助手会话] 登记表读不动：' + ((e && e.message) || e)); }
-    const rows = [];
-    const seen = new Set();
-    for (const x of arr) {
-      if (!x || !x.fullId) continue;
-      const m = map.get(x.fullId);
-      if (!m) continue;                       // 只列工作台自己的会话（全机还有几十条别的）
-      seen.add(x.fullId);
-      rows.push({
-        id: x.id, fullId: x.fullId, title: x.title || '',
-        pct: (x.pct === null || x.pct === undefined) ? null : (x.pct || 0),   // noData ⇒ null ⇒ 渲染成 —（别假 0%）
-        noData: !!x.noData, belowGate: !!x.belowGate, line: x.line || 0, win: x.win || 0,
-        projected: x.projected || 0, turns: x.turns || 0, model: x.model || '', scene: m.scene, panel: m.panel
-      });
-    }
-    rows.sort((a, b) => ((b.pct == null ? -1 : b.pct) - (a.pct == null ? -1 : a.pct)));   // 有数据的在前，—的沉底
-    // ctx.mjs 只列"有 projcache 数据"的会话 ⇒ 从没用过/刚建的新会话可能不在里面；明确报出来，别让它静默消失
-    const missing = [];
-    for (const m of map.values()) if (!seen.has(m.sessionId)) missing.push({ scene: m.scene, panel: m.panel });
-    // ① 登记表里的**每一行都要出**（哪怕引擎还没给它建用量数据）⇒ pct 取不到就给 null，渲染成 "—"
-    const helpers = [];
-    const byId = new Map();
-    for (const x of arr) if (x && x.fullId) byId.set(String(x.fullId), x);
-    for (const [sid, m] of helperMeta) {
-      const x = byId.get(sid) || null;
-      helpers.push({
-        id: x ? x.id : '', fullId: sid, title: m.title || (x && x.title) || '',
-        sceneId: m.sceneId || '', sceneName: m.sceneName || '', panel: m.panel || '',
-        since: m.since || '', note: m.note || '',
-        pct: x ? (x.pct || 0) : null, line: x ? (x.line || 0) : 0,
-        projected: x ? (x.projected || 0) : 0, turns: x ? (x.turns || 0) : 0, model: x ? (x.model || '') : ''
-      });
-    }  return { ok: true, at: Date.now(), rows, total: arr.length, mine: map.size, missing, helpers, helperReg: helperIds.size };
   });
   ipcMain.handle('topbar:pending', async () => {
     const items = [];

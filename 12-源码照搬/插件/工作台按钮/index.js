@@ -65,7 +65,7 @@ function toolDefs() {
       type: 'object',
       additionalProperties: false,
       properties: {
-        scene: { type: 'string', description: '可选：只查一个场景 id；不传查 8 个场景' },
+        scene: { type: 'string', description: '可选：只查一个场景 id；不传查全部场景' },
       },
     },
     output: {

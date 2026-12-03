@@ -11,7 +11,8 @@
  *   它只在主窗口的 contentView 上"贴"一个原生子视图；不启用时（没 attach）对工作台零影响。
  *
  * 两种驱动方式（渲染层面板类型还没做，先用命令行通道就能验证）：
- *   1) 命令行：node scripts\浏览器侧栏.mjs open [url] | close | url <url> | bounds x,y,w,h | state
+ *   1) 功能台「界面与窗口 → 浏览器侧栏」→ scripts\browser-sidebar.mjs（写 data\sidebar-command.cmd）
+ *      open [url] | right | close | url <url> | bounds x,y,w,h | --status
  *      ⇒ 写 data\sidebar-command.cmd，本模块 1s 内执行，状态写 data\sidebar-state.json
  *   2) IPC（留给渲染层面板类型）：browser-sidebar:attach / detach / setBounds / navigate / back / forward / state
  *
@@ -30,7 +31,20 @@ let view = null            // WebContentsView | null（detach 后仍保留，可
 let isAttached = false     // ★ 视图当前是否真的挂在窗口上：别把"有视图"当成"已附着"（2026-09-26 真机踩到状态一直报 true）
 let owner = null           // 附着的主窗口
 let lastBounds = { x: 0, y: 0, width: 420, height: 600 }
+let boundsSet = false      // 用户 / 命令显式定过位置就不再按右侧自动算（2026-12-03）
 let log = function (m) { console.log(m) }
+
+// 没定过位置时默认贴右侧：原来写死 0,0,420x600，一打开就压在场景工具条上，
+// 用户以为是坏了（2026-12-03 从功能台接出来后一并改）。
+function rightBounds(target) {
+  let w = 1400, h = 900
+  try {
+    const b = target && target.getContentBounds ? target.getContentBounds() : null
+    if (b && b.width) { w = b.width; h = b.height }
+  } catch (e) { /* 可静默：拿不到窗口尺寸就用默认 */ }
+  const width = Math.min(460, Math.max(320, Math.round(w * 0.32)))
+  return { x: Math.max(0, w - width - 12), y: 76, width: width, height: Math.max(200, h - 120) }
+}
 
 function writeState(patch) {
   try {
@@ -79,6 +93,7 @@ function attach(explicitWindow) {
   }
   owner = target
   try {
+    if (!boundsSet) lastBounds = rightBounds(target)
     owner.contentView.addChildView(view)
     view.setBounds(lastBounds)
     isAttached = true
@@ -106,6 +121,7 @@ function navigate(url) {
 }
 
 function setBounds(b) {
+  boundsSet = true
   lastBounds = { x: b.x | 0, y: b.y | 0, width: Math.max(80, b.width | 0), height: Math.max(80, b.height | 0) }
   try { if (view) view.setBounds(lastBounds) } catch (e) {}
   writeState({ event: 'bounds' })
@@ -142,14 +158,17 @@ function install(options) {
       const cmd = (sp < 0 ? raw : raw.slice(0, sp)).toLowerCase()
       const arg = sp < 0 ? '' : raw.slice(sp + 1).trim()
       if (cmd === 'open') { attach(); navigate(arg || DEFAULT_URL) }
+      else if (cmd === 'right') { attach(); if (owner) setBounds(rightBounds(owner)) }
       else if (cmd === 'close') { detach() }
+      else if (cmd === 'back') { try { if (view) view.webContents.navigationHistory.goBack() } catch (e) { /* 可静默：没历史就不动 */ } }
+      else if (cmd === 'forward') { try { if (view) view.webContents.navigationHistory.goForward() } catch (e) { /* 可静默：没历史就不动 */ } }
       else if (cmd === 'url') { navigate(arg) }
       else if (cmd === 'bounds') {
         const n = arg.split(',').map((x) => parseInt(x, 10))
         if (n.length === 4 && n.every((x) => !isNaN(x))) setBounds({ x: n[0], y: n[1], width: n[2], height: n[3] })
         else log('[sidebar] bounds 参数要 4 个整数：x,y,w,h')
       } else if (cmd === 'state') { writeState({ event: 'reported' }) }
-      else log('[sidebar] 未知命令：' + cmd + '（可用 open/close/url/bounds/state）')
+      else log('[sidebar] 未知命令：' + cmd + '（可用 open/right/close/back/forward/url/bounds/state）')
     } catch (e) { /* 命令文件忙/坏都不致命 */ }
   }, 1000)
 

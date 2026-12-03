@@ -405,6 +405,9 @@ async function showSkills() {
 // 网页本身走 renderers.js 的 WEB_AI 浮动窗口（webview 内嵌，登录态持久），失败才退系统浏览器。
 var MODEL_PLATFORMS = null;
 var MODEL_CONSOLE_WEB_KEY = { deepseek: 'ds-platform', qwen: 'qwen-console', ark: 'ark-console' };
+var QWEN_BALANCE = null;
+var QWEN_BALANCE_AT = 0;
+var QWEN_BALANCE_PROMISE = null;
 
 function loadModelPlatforms(force) {
   if (MODEL_PLATFORMS && !force) return Promise.resolve(MODEL_PLATFORMS);
@@ -413,6 +416,30 @@ function loadModelPlatforms(force) {
     MODEL_PLATFORMS = (r && r.platforms) || [];
     return MODEL_PLATFORMS;
   }).catch(function () { return null; });
+}
+
+// 千问余额：走主进程的 webai-qwen-console 登录态，按面板打开 / 刷新取一次，不跟 DeepSeek 轮询。
+function loadQwenBalance(force) {
+  if (!window.app || !window.app.qwenBalance || !window.app.qwenBalance.get) return Promise.resolve(null);
+  // 只缓存成功结果；错误不缓存，登录 / 充值后重新打开面板就能立刻再取一次。
+  if (!force && QWEN_BALANCE && QWEN_BALANCE.ok && Date.now() - QWEN_BALANCE_AT < 60000) return Promise.resolve(QWEN_BALANCE);
+  if (QWEN_BALANCE_PROMISE && !force) return QWEN_BALANCE_PROMISE;
+  if (BALANCE_POP && !BALANCE_POP.hidden) fillQwenBalanceRow(BALANCE_POP, { loading: true });
+  QWEN_BALANCE_PROMISE = Promise.resolve(window.app.qwenBalance.get(!!force)).then(function (v) {
+    QWEN_BALANCE = v || { ok: false, code: 'EMPTY', err: '千问余额没有返回数据' };
+    QWEN_BALANCE_AT = Date.now();
+    if (BALANCE_POP && !BALANCE_POP.hidden) fillQwenBalanceRow(BALANCE_POP, QWEN_BALANCE);
+    return QWEN_BALANCE;
+  }).catch(function (e) {
+    QWEN_BALANCE = { ok: false, code: 'IPC', err: (e && e.message) || String(e) };
+    QWEN_BALANCE_AT = Date.now();
+    if (BALANCE_POP && !BALANCE_POP.hidden) fillQwenBalanceRow(BALANCE_POP, QWEN_BALANCE);
+    return QWEN_BALANCE;
+  }).then(function (v) {
+    QWEN_BALANCE_PROMISE = null;
+    return v;
+  });
+  return QWEN_BALANCE_PROMISE;
 }
 
 function modelPlatformOf(id) {
@@ -460,6 +487,11 @@ function openModelPlatform(id, which) {
         return true;
       }
     } catch (e) { wbWarn(e); }
+  }
+  // 千问控制台必须留在工作台内嵌窗口：退系统浏览器登录，Cookie 不会进 webai-qwen-console 分区。
+  if (id === 'qwen' && (which || 'console') === 'console') {
+    if (typeof window.__tbsToast === 'function') window.__tbsToast('千问控制台内嵌窗口没起来，重启一次工作台再试', true, 8000);
+    return false;
   }
   if (window.app && window.app.models && window.app.models.openConsole) {
     window.app.models.openConsole(id, which || 'console');
@@ -566,6 +598,7 @@ function openDeepseekUsage() {
 
 function refreshBalancePanel() {
   if (!window.app || !window.app.balance) return;
+  loadQwenBalance(true);
   Promise.resolve(window.app.balance.refresh()).then(function (v) {
     if (typeof window.__dshPaintBalance === 'function') window.__dshPaintBalance(v);
     return loadModelPlatforms(true).then(function () {
@@ -619,6 +652,49 @@ function fillBalanceRow(pop, b) {
   return true;
 }
 
+// 只改千问这一行的金额：打开面板先出「¥ …」，主进程读回来再替换，不重建整张面板。
+function fillQwenBalanceRow(pop, q) {
+  var el = pop._qwenBal;
+  if (!el) return false;
+  var box = pop._qwenBalBox;
+  box.className = 'bp-p-bal';
+  if (!q || q.loading) {
+    el.textContent = '¥ …';
+    box.classList.add('dim');
+    box.title = '正在读取千问可用余额';
+    return true;
+  }
+  if (q.ok) {
+    var n = Number(q.availableAmount);
+    if (!isFinite(n)) n = 0;
+    var sym = moneySym(q.currency);
+    el.textContent = (n < 0 ? '-' : '') + sym + Math.abs(n).toFixed(2);
+    box.classList.add('ok');
+    if (n <= 5) box.classList.add('low');
+    box.title = '千问可用余额：现金 + 信控 - 欠费（' + (q.currency || 'CNY') + '）';
+    return true;
+  }
+  var code = q.code ? String(q.code) : 'ERROR';
+  box.classList.add('err');
+  if (code === 'NEED_LOGIN') {
+    el.textContent = '未登录';
+    box.title = '千问控制台登录态已过期；点「控制台」在内嵌页登录一次，再点 ⟳';
+  } else if (code === 'NO_IPC') {
+    el.textContent = '需重启';
+    box.title = '当前壳还没有千问余额通道，重启一次工作台';
+  } else if (code === 'NO_SESSION') {
+    el.textContent = '需重启';
+    box.title = '主进程没有 Electron session，重启一次工作台';
+  } else if (code === 'NETWORK') {
+    el.textContent = '重试';
+    box.title = '千问余额接口超时或网络异常，点 ⟳ 重试';
+  } else {
+    el.textContent = '接口异常';
+    box.title = '千问接口异常（' + code + '），点 ⟳ 重试';
+  }
+  return true;
+}
+
 function renderBalancePop(pop, balance) {
   var keepTop = pop._scroll ? (pop._scroll.scrollTop || 0) : 0;
   var apiOpen = !!pop._apiOpen;
@@ -626,6 +702,7 @@ function renderBalancePop(pop, balance) {
   pop._scroll = null;
   pop._dsVal = null; pop._dsUnit = null;
   pop._dsTopped = null; pop._dsGranted = null; pop._dsStatus = null; pop._dsNote = null;
+  pop._qwenBal = null; pop._qwenBalBox = null;
 
   var scroll = mkEl('div', 'bp-scroll');
   pop.appendChild(scroll);
@@ -711,7 +788,7 @@ function renderBalancePop(pop, balance) {
     var sec = mkEl('div', 'bp-section');
     var sh = mkEl('div', 'bp-sec-head');
     sh.appendChild(mkEl('span', 'bp-sec-t', '其他平台'));
-    sh.appendChild(mkEl('span', 'bp-sec-s', '余额在控制台查看'));
+    sh.appendChild(mkEl('span', 'bp-sec-s', '千问可用余额 · 火山看控制台'));
     sec.appendChild(sh);
     others.forEach(function (p) {
       var row = mkEl('div', 'bp-platform');
@@ -725,6 +802,15 @@ function renderBalancePop(pop, balance) {
       txt.appendChild(mkEl('div', 'bp-p-sub', platformBrief(p)));
       left.appendChild(txt);
       row.appendChild(left);
+      if (p.id === 'qwen') {
+        var bal = mkEl('div', 'bp-p-bal');
+        bal.appendChild(mkEl('span', 'bp-p-bal-k', '可用'));
+        var balV = mkEl('span', 'bp-p-bal-v', '—');
+        bal.appendChild(balV);
+        row.appendChild(bal);
+        pop._qwenBalBox = bal;
+        pop._qwenBal = balV;
+      }
       var acts = mkEl('div', 'bp-p-acts');
       acts.appendChild(bpAction('控制台', 'bp-mini primary', '打开 ' + p.name + ' 控制台', function () { openModelPlatform(p.id, 'console'); }));
       acts.appendChild(bpAction('充值', 'bp-mini', '打开 ' + p.name + ' 充值 / 费用页', function () { openModelPlatform(p.id, 'recharge'); }));
@@ -732,6 +818,9 @@ function renderBalancePop(pop, balance) {
       sec.appendChild(row);
     });
     scroll.appendChild(sec);
+    fillQwenBalanceRow(pop, (window.app && window.app.qwenBalance)
+      ? (QWEN_BALANCE || { loading: true })
+      : { ok: false, code: 'NO_IPC', err: '当前壳还没有千问余额通道，重启一次工作台' });
   }
 
   if (list.length) {
@@ -766,7 +855,7 @@ function renderBalancePop(pop, balance) {
   var foot = mkEl('div', 'bp-foot');
   var fl = mkEl('div', 'bp-foot-l');
   fl.appendChild(mkEl('span', 'bp-foot-dot'));
-  fl.appendChild(mkEl('span', '', 'DeepSeek 每 10 秒刷新'));
+  fl.appendChild(mkEl('span', '', 'DeepSeek 10 秒 · 千问按需'));
   foot.appendChild(fl);
   var fr = mkEl('div', 'bp-foot-r');
   fr.appendChild(bpAction('用量', 'bp-foot-link', '打开 DeepSeek 用量明细', openDeepseekUsage));
@@ -1383,6 +1472,7 @@ function initBalance() {
         c.classList.toggle('open', c === chip);
         c.setAttribute('aria-expanded', c === chip ? 'true' : 'false');
       });
+      loadQwenBalance(!!pin);   // 点开钉住时强制取一次；悬停预览走 60 秒缓存
     }).catch(function (e) { wbWarn(e); });
   };
 
@@ -1698,20 +1788,33 @@ function initBoot() {
 // 以前：每次切场景都 grid.innerHTML='' + 重建全部面板 ⇒ 每块 AI 面板的 <webview> 都要重新加载一遍引擎前端
 //   （1~2 秒/块），切回来像"重开一遍"；连点一下已激活的标签也会整场重建。
 // 现在：一个场景一个 stage（各自持有面板 DOM 与 webview），切走只隐藏、不销毁；回访直接显示原面板。
-//   · 缓存数：localStorage['wb.sceneCacheMax'] = 1~6（默认 3）；1 = 只留当前场景（内存占用等同旧行为）
+//   · 两层缓存（2026-12-03）：壳 = 面板骨架 + 非 webview 面板（一个场景几 MB）留得多；
+//     guest = <webview>（一块 AI 面板 = 一个独立 persist 分区进程 + 一份引擎前端 + 一条 WS，150~400MB）留得少。
+//     localStorage['wb.sceneCacheMax'] = 1~12（默认 9）= 壳数量
+//     localStorage['wb.sceneGuestMax'] = 1~6（默认 3）= 同时存活的 webview 数量；活动场景永不休眠
+//     1 = 只留当前场景（内存占用等同旧行为）
 //   · id="grid" 只挂在活动 stage 的网格上 ⇒ renderers.js 里二十多处 getElementById('grid') 一行不用改
 //   · 切走 / 切回广播 wb:scene-deactivate / wb:scene-activate（detail.sceneId），embed 等据此暂停/收起
 //   · 面板渲染函数仍返回 cleanup（回收时调用）；切走不调用 cleanup，只有"淘汰 / 重建 / 分离"才调用
 const SCENE_CACHE_MAX = (function () {
   try {
     const n = parseInt(window.localStorage.getItem('wb.sceneCacheMax') || '', 10);
-    if (n >= 1 && n <= 6) return n;
+    if (n >= 1 && n <= 12) return n;
   } catch (e) { wbWarn(e, 'sceneCacheMax') }
-  return 3;
+  return 9;
+})();
+const SCENE_GUEST_MAX = (function () {
+  try {
+    const n = parseInt(window.localStorage.getItem('wb.sceneGuestMax') || '', 10);
+    if (n >= 1 && n <= 6) return Math.min(n, SCENE_CACHE_MAX);
+  } catch (e) { wbWarn(e, 'sceneGuestMax') }
+  return Math.min(3, SCENE_CACHE_MAX);
 })();
 const sceneStages = new Map();   // sceneId -> { id, name, el, grid, cleanups, alive, lastUsed, lifeOn, placeholder }
+const scJsonCache = new Map();   // sceneId -> 场景 JSON 快照（冷建重新进入时不再读盘；force 重建会清）
 let stageSeq = 0;                // LRU 序号
 let activeStageId = '';          // 当前显示的本地场景（它的网格带 id="grid"）
+let lastSceneSent = '';          // 上次报给主进程的工位（同场景重复 activate 不再写一次 当前场景.json）
 
 function sceneLog(line) {
   try {
@@ -1753,7 +1856,14 @@ function activateStage(stage) {
   try { if (window.__dshParkSync) window.__dshParkSync(); } catch (e) { wbWarn(e) }
   // 3. 报给主进程「现在在哪个工位」：引擎侧场景记忆照它注入场景卡 + 改读该工位的 §〇。
   //    一个 agent 多工位 —— 会话不换、人格不换，只换工作面；写失败不影响界面（回落上次那份）。
-  try { if (window.app && window.app.setActiveScene) window.app.setActiveScene(stage.id); } catch (e) { wbWarn(e) }
+  //    ⚠ 同一工位重复 activate（切视图回来 / 唤醒面板）不再写一次：那是一次 fs 写 + 能力表查询，白等。
+  if (lastSceneSent !== stage.id) {
+    lastSceneSent = stage.id;
+    try { if (window.app && window.app.setActiveScene) window.app.setActiveScene(stage.id); } catch (e) { wbWarn(e) }
+  }
+  // 4. 休眠过 webview 的面板：切回来就地重挂（分区没变 ⇒ 会话 / 登录态都还在）
+  const revived = reviveHibernatedPanels(stage);
+  if (revived) sceneLog(stage.id + ' 唤醒 ' + revived + ' 块 webview 面板');
 }
 
 function suspendActiveStage() {   // 切去引擎视图：只暂停，不销毁（草稿 / 滚动 / 会话都留着）
@@ -1798,8 +1908,10 @@ function dropCachedStages(keepId, includeActive) {
   });
 }
 
-// 只留最近 SCENE_CACHE_MAX 个场景：超出按 lastUsed 淘汰最久没看的（活动场景永远不淘汰）
+// 只留最近 SCENE_CACHE_MAX 个场景壳：超出按 lastUsed 淘汰最久没看的（活动场景永远不淘汰）。
+// 壳很便宜（面板骨架 / 文件树 / 记忆图，一个场景几 MB）；贵的是里面的 <webview>，由 trimGuests 单独管。
 function trimStages(keepId) {
+  scheduleGuestTrim(keepId);
   if (sceneStages.size <= SCENE_CACHE_MAX) return;
   const victims = [];
   sceneStages.forEach(function (st) {
@@ -1808,17 +1920,146 @@ function trimStages(keepId) {
   victims.sort(function (a, b) { return a.lastUsed - b.lastUsed; });
   while (sceneStages.size > SCENE_CACHE_MAX && victims.length) {
     const v = victims.shift();
-    sceneLog('淘汰 ' + v.id + '（缓存已满 ' + SCENE_CACHE_MAX + '）');
+    sceneLog('淘汰壳 ' + v.id + '（壳缓存已满 ' + SCENE_CACHE_MAX + '）');
     disposeStage(v);
   }
+}
+
+// ---------- webview 级休眠（2026-12-03）----------
+// 一个 AI 面板 = 一个独立 partition 的 guest 进程 + 一份引擎前端 + 一条到引擎的 WS 长连接，
+// 实测 150~400MB（同机 10 个 renderer 合计 1.87GB）。壳留着只值几 MB，所以：壳留全部、webview 只留少量。
+// 休眠 = 跑该面板的 cleanup（停掉注入 / 钉会话定时器）并把内容换成一句占位；唤醒 = 就地重挂同一块面板。
+const HIBERNATE_TIP = '这块面板的 AI 窗口已关闭，切回本场景会自动重新加载（会话、草稿都在引擎里，不会丢）';
+
+function stageGuestCount(stage) {
+  try { return (stage && stage.el) ? stage.el.querySelectorAll('webview').length : 0; } catch (e) { return 0; }
+}
+
+// 只休眠 AI 面板：它才是 150~400MB 的重头；文件预览 / 视频这类面板内容里带状态，
+// 一休眠就把用户正在看的文件丢了 —— 那类留在壳里，不值几个钱。
+function hibernatableOf(stage) {
+  const out = [];
+  if (!stage || !stage.el) return out;
+  Array.prototype.forEach.call(stage.el.querySelectorAll('.panel'), function (w) {
+    if (w.__hibernated) return;
+    if (!w.__meta || w.__meta.type !== 'harness') return;
+    const body = w.querySelector('.panel-body');
+    if (body && body.querySelector('webview')) out.push(w);
+  });
+  return out;
+}
+
+function hibernatePanel(stage, wrap) {
+  if (!wrap || wrap.__hibernated) return false;
+  if (!wrap.__meta || wrap.__meta.type !== 'harness') return false;
+  const body = wrap.querySelector('.panel-body');
+  if (!body || !body.querySelector('webview')) return false;
+  const fn = wrap.__cleanup;
+  if (typeof fn === 'function') {
+    try { fn(); } catch (e) { wbWarn(e) }
+    // 清掉 stage.cleanups 里的同一份：否则场景销毁时会对着已拆的面板再跑一遍
+    if (stage && Array.isArray(stage.cleanups)) {
+      const ci = stage.cleanups.indexOf(fn);
+      if (ci >= 0) stage.cleanups.splice(ci, 1);
+    }
+  }
+  try { delete wrap.__cleanup; } catch (e) { wbWarn(e) }
+  body.innerHTML = '';                       // 摘掉 <webview> ⇒ guest 进程随之回收
+  // 复用占位卡样式（detach-card）：居中、走设计令牌；别让人以为面板坏了
+  const card = mkEl('div', 'detach-card hibernated');
+  card.appendChild(mkEl('div', 'detach-card-ico', '☾'));
+  card.appendChild(mkEl('div', 'detach-card-title', '面板已休眠（省内存）'));
+  card.appendChild(mkEl('div', 'detach-card-sub', HIBERNATE_TIP));
+  body.appendChild(card);
+  wrap.__hibernated = true;
+  return true;
+}
+
+function reviveHibernatedPanels(stage) {
+  if (!stage || !stage.alive || !stage.el) return 0;
+  let n = 0;
+  Array.prototype.forEach.call(stage.el.querySelectorAll('.panel'), function (w) {
+    if (!w.__hibernated) return;
+    try {
+      if (remountPanel(stage, w, w.__meta)) { delete w.__hibernated; n += 1; }
+    } catch (e) { wbWarn(e) }
+  });
+  return n;
+}
+
+// 活动场景永不休眠；其余按 lastUsed 从旧到新，直到全局 AI 面板 webview 数回到 SCENE_GUEST_MAX 以内
+function trimGuests(keepId) {
+  const rows = [];
+  let total = 0;
+  sceneStages.forEach(function (st) {
+    const n = hibernatableOf(st).length;
+    if (!n) return;
+    total += n;
+    if (st.id === activeStageId || st.id === keepId) return;
+    rows.push({ st: st, n: n });
+  });
+  if (total <= SCENE_GUEST_MAX || !rows.length) return;
+  rows.sort(function (a, b) { return a.st.lastUsed - b.st.lastUsed; });
+  while (total > SCENE_GUEST_MAX && rows.length) {
+    const v = rows.shift();
+    let slept = 0;
+    hibernatableOf(v.st).forEach(function (w) {
+      if (hibernatePanel(v.st, w)) slept += 1;
+    });
+    total -= (slept || v.n);
+    if (slept) sceneLog('休眠 ' + v.st.id + ' 的 webview（' + slept + ' 块）· 壳保留');
+  }
+  sceneLog('缓存现状 壳 ' + sceneStages.size + '/' + SCENE_CACHE_MAX + ' · AI webview ' + total + '/' + SCENE_GUEST_MAX);
+}
+
+let guestTrimTimer = null;
+// 淘汰放在切换之后 600ms：拆 guest 进程是重活，压在切换那一帧里做就是"切场景掉帧"的体感来源
+function scheduleGuestTrim(keepId) {
+  if (guestTrimTimer) clearTimeout(guestTrimTimer);
+  guestTrimTimer = setTimeout(function () {
+    guestTrimTimer = null;
+    try { trimGuests(keepId); } catch (e) { wbWarn(e) }
+  }, 600);
+}
+
+// 预热：鼠标停在标签上 400ms，就把那个场景休眠中的 AI 窗口提前叫醒（隐藏着加载），
+// 真点下去就是命缓存。多占一个 guest 换"点下去不等引擎前端"——上限 guestMax+1，不会无限加。
+let prewarmTimer = null;
+function schedulePrewarm(id) {
+  if (prewarmTimer) clearTimeout(prewarmTimer);
+  prewarmTimer = setTimeout(function () {
+    prewarmTimer = null;
+    try {
+      const st = sceneStages.get(id);
+      if (!st || !st.alive || st.placeholder || st.id === activeStageId) return;
+      if (!hibernatableOf(st).length) return;          // 没有休眠面板 = 本来就热着
+      let live = 0;
+      sceneStages.forEach(function (x) { live += hibernatableOf(x).length; });
+      if (live > SCENE_GUEST_MAX) return;              // 已经超了：不额外加内存
+      const n = reviveHibernatedPanels(st);
+      if (n) { st.lastUsed = ++stageSeq; sceneLog(id + ' 预热 ' + n + ' 块 AI 窗口'); }
+    } catch (e) { wbWarn(e) }
+  }, 400);
 }
 
 function createStage(id, sc, gridCols) {
   const wrap = mkEl('div', 'scene-stage');
   wrap.dataset.sceneId = id;
   const gridEl = mkEl('div', 'scene-grid');
-  // 列数 = 4 时清空内联样式，还原 CSS 默认（与旧 #grid 行为一致）
-  gridEl.style.gridTemplateColumns = gridCols === 4 ? '' : 'repeat(' + gridCols + ',1fr)';
+  // 1. 列宽：4 列老布局清空内联样式，还原 CSS 默认（与旧 #grid 行为一致）
+  // 2. 右侧工具条（type: rail，且贴着最右一列）：最后一列定宽 --rail-w，其余等分 —— 以前靠
+  //    styles-dialogs.css 里一份写死场景 id 的选择器清单，新场景忘了登记就退回 1/N 宽列
+  //    （股市场景 2026-12-03 实报）。现在按场景 JSON 现算，宽度只认 styles.css 的 --rail-w。
+  const panels = (sc && Array.isArray(sc.panels)) ? sc.panels : [];
+  const rail = panels.find(function (p) { return p && p.type === 'rail'; });
+  const railOnRight = !!rail && Number(rail.col) === gridCols;
+  if (gridCols === 4) {
+    gridEl.style.gridTemplateColumns = '';
+  } else if (railOnRight) {
+    gridEl.style.gridTemplateColumns = 'repeat(' + (gridCols - 1) + ',minmax(0,1fr)) var(--rail-w, 32px)';
+  } else {
+    gridEl.style.gridTemplateColumns = 'repeat(' + gridCols + ',1fr)';
+  }
   wrap.appendChild(gridEl);
   stageHost.appendChild(wrap);
   const stage = {
@@ -2091,12 +2332,15 @@ function mountDrawerPanels(stage, items) {
   stage.cleanups.push(function () { document.removeEventListener('keydown', onKey, true); });
 }
 
-// 骨架先上屏 + 内容分帧挂载：比一次性建满少一次长任务，切场景不至于整窗"定住"
+// 骨架先上屏 + 内容分两批挂载：比一次性建满少一次长任务，切场景不至于整窗"定住"
 async function mountPanels(sc, stage) {
   const renderers = kRender();
   const panels = (sc && sc.panels) || [];
   const frames = [];
   const drawers = [];   // 不占网格的抽屉面板（见下面 mountDrawerPanels）
+  const now = function () { return (window.performance && window.performance.now) ? window.performance.now() : Date.now(); };
+  const t0 = now();
+  const timings = [];
   // 1. 先建框（标题栏 / 徽标 / 展开按钮）：这一屏几乎瞬时出来
   for (let i = 0; i < panels.length; i++) {
     const p = panels[i];
@@ -2110,19 +2354,15 @@ async function mountPanels(sc, stage) {
     }
     stage.grid.appendChild(f.wrap);
   }
-  // 2. 再逐块挂内容：每块一帧，挂完一块先让界面喘口气
-  for (let i = 0; i < panels.length; i++) {
-    if (!stage.alive) return;
+  // 2. 内容分两批：AI 面板（harness）先挂 —— 它最慢（要等引擎前端整包加载），先挂先开始；
+  //    其余面板下一帧一次挂完。原来"每块等一帧 + 每块刷一次状态栏"，7 块场景平白多 6 帧 + 6 次重绘，
+  //    进度数字跳来跳去本身也是"一卡一卡"的观感来源。
+  const mountOne = function (i) {
     const p = panels[i];
-    if (p.drawer) continue;   // 抽屉内容首次打开才挂（AI webview 不预热）
-    if (i > 0) {
-      if (stage.id === currentTab) setStatus('正在加载场景 ' + sc.name + '（' + (i + 1) + '/' + panels.length + '）', true);
-      await nextPaint();
-      if (!stage.alive) return;
-    }
     const f = frames[i];
     const fn = renderers[p.type];
-    if (!fn) { f.body.appendChild(mkEl('div', 'stat-sub', '未知面板类型: ' + p.type)); continue; }
+    if (!fn) { f.body.appendChild(mkEl('div', 'stat-sub', '未知面板类型: ' + p.type)); return; }
+    const s = now();
     try {
       const cleanup = fn(f.body, p, f.head);
       if (typeof cleanup === 'function') {
@@ -2134,12 +2374,32 @@ async function mountPanels(sc, stage) {
     } catch (err) {
       f.body.appendChild(mkEl('div', 'stat-sub', '面板渲染失败: ' + err.message));
     }
+    timings.push(p.id + ' ' + Math.round(now() - s) + 'ms');
+  };
+  const batch = async function (idx) {
+    for (let k = 0; k < idx.length; k++) {
+      if (!stage.alive) return false;
+      mountOne(idx[k]);
+    }
+    return true;
+  };
+  const order = [];
+  for (let i = 0; i < panels.length; i++) if (!panels[i].drawer) order.push(i);   // 抽屉内容首次打开才挂
+  const firstBatch = order.filter(function (i) { return panels[i].type === 'harness'; });
+  const restBatch = order.filter(function (i) { return panels[i].type !== 'harness'; });
+  if (!await batch(firstBatch)) return;
+  if (restBatch.length) {
+    await nextPaint();
+    if (!await batch(restBatch)) return;
   }
   // 3. 抽屉面板装配（入口按钮 + 开合状态）；内容仍然等第一次打开才渲染
   try { mountDrawerPanels(stage, drawers); } catch (err) { bootFail('抽屉面板', err); }
   // 4. 纯自动流场景（json 里一个 col/row 都没写，如 oa-ops）：渲染完自己排格 + 拉伸补洞 ——
   //    否则"这块放不下就往下挪"会在半路留出一大块空洞，还把网格行数撑多、把所有面板一起压扁（2026-09-26 用户截图）。
   try { if (kUtils().packAutoGrid) kUtils().packAutoGrid(stage.grid); } catch (e) { wbWarn(e) }
+  // 5. 慢的那次要能一眼看出是哪块拖的（原来只有整场毫秒数，2 秒尖峰无从定位）
+  const cost = Math.round(now() - t0);
+  if (cost >= 250) sceneLog(sc.id + ' 挂载明细 ' + cost + 'ms · ' + timings.join(' / '));
 }
 
 async function buildStage(id, sc, gridCols) {
@@ -2198,6 +2458,7 @@ function hotSwitchTo(stage, name) {
 
 async function loadScenario(id, opts) {
   const force = !!(opts && opts.force);
+  if (force) scJsonCache.delete(id);       // ⟳ / 改 json：快照作废，重新读盘
   const t0 = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
   // 1. 缓存命中（非强制）→ 极热路径：只切显示，webview / 草稿 / 滚动位置原样保留
   //    例外："独立窗口占位卡"不能复用（窗口关掉后要换回真身），交给下面按当前窗口状态重建。
@@ -2213,7 +2474,12 @@ async function loadScenario(id, opts) {
     return cached;
   }
   const seq = ++sceneLoadSeq;
-  const sc = await window.app.getScenario(id);
+  // 场景 JSON 内存快照：壳被淘汰后重新进来不必再读一次盘；⟳ / 改 json 走 force ⇒ 先作废再读
+  let sc = scJsonCache.get(id);
+  if (!sc) {
+    sc = await window.app.getScenario(id);
+    if (sc) scJsonCache.set(id, sc);
+  }
   if (seq !== sceneLoadSeq) return;        // 期间又切了别的场景 ⇒ 这次结果作废
   if (!sc) return;
   // 2. 场景可自定网格列数（`cols`，默认 4 = styles.css 里 #grid 的列数）。放在前面算，是因为下面"独立窗口占位卡"
@@ -2266,6 +2532,8 @@ async function loadScenario(id, opts) {
   // 5. 重建（首次进入 / ⟳ 刷新 / 独立窗口收回）
   try { if (window.app.oa && window.app.oa.setScenario) window.app.oa.setScenario(sc.id); } catch (e) { wbWarn(e) }
   collapsePanelSafely();
+  // 状态只报这一次（不再逐块刷「(i/n)」）：骨架挂完就改成「已切换」。
+  if (id === currentTab) setStatus('正在加载场景 ' + sc.name + '…', true);
   const stage = await buildStage(id, sc, gridCols);
   if (!stage || !stage.alive) return;
   trimStages(id);
@@ -2275,6 +2543,36 @@ async function loadScenario(id, opts) {
     + 'ms · ' + ((sc.panels || []).length) + ' 块');
   return stage;
 }
+// 场景缓存体检 / 调参（2026-12-03）：控制台里跑 __sceneCacheStat() 看壳与 guest 的分布；
+// __sceneCacheSet(壳数, guest数) 改上限（写 localStorage，⟳ 或重启整壳后生效）。
+window.__sceneCacheStat = function () {
+  const rows = [];
+  sceneStages.forEach(function (st) {
+    rows.push({
+      id: st.id,
+      active: st.id === activeStageId,
+      guests: stageGuestCount(st),
+      hibernated: st.el ? Array.prototype.filter.call(st.el.querySelectorAll('.panel'), function (w) {
+        return !!w.__hibernated;
+      }).length : 0,
+      alive: !!st.alive
+    });
+  });
+  return {
+    shellMax: SCENE_CACHE_MAX,
+    guestMax: SCENE_GUEST_MAX,
+    shells: rows.length,
+    totalGuests: rows.reduce(function (n, r) { return n + r.guests; }, 0),
+    stages: rows
+  };
+};
+window.__sceneCacheSet = function (shellMax, guestMax) {
+  try {
+    if (shellMax) localStorage.setItem('wb.sceneCacheMax', String(Math.max(1, Math.min(12, Number(shellMax) || 9))));
+    if (guestMax) localStorage.setItem('wb.sceneGuestMax', String(Math.max(1, Math.min(6, Number(guestMax) || 3))));
+    return { ok: true, note: '已写入本机设置；点 ⟳ 或重启整壳后生效（不改场景数据）' };
+  } catch (e) { return { ok: false, err: String((e && e.message) || e) }; }
+};
 // 外部（renderers.js 里的项目下拉等）改完场景 json 后要整场重建：这里给出唯一入口，
 // 免得 renderers.js 去猜本文件的局部函数名。场景 id 省略 = 重建当前标签。
 window.APP_RELOAD_SCENE = function (sceneId) {
@@ -2652,6 +2950,8 @@ async function init() {
       if (same && sceneStages.has(s.id)) { resumeActiveStage(); return; }
       loadScenario(s.id);
     });
+    // 悬停预热：多半悬停就是要切过去，提前把休眠的 AI 窗口叫醒（见 schedulePrewarm）
+    t.addEventListener('mouseenter', function () { schedulePrewarm(s.id); });
     // 右键标签 = 在新窗口打开（与标签上的 ⧉ 等价）
     t.addEventListener('contextmenu', (ev) => {
       ev.preventDefault();
@@ -2718,6 +3018,8 @@ async function init() {
 
   // 初始显示 Harness
   showView('harness');
+  // 起一次就把缓存口径记在日志里：排查"切场景慢"时先看这一行对不对
+  sceneLog('场景缓存 壳≤' + SCENE_CACHE_MAX + ' · AI窗口≤' + SCENE_GUEST_MAX);
   try {
     await loadHarness();
   } catch (err) {

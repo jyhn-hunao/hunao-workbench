@@ -305,7 +305,10 @@ function checkIpcCtxOrder() {
   const bad = [];
   for (const f of files) {
     const base = path.basename(f, '.js');
-    const names = [...read(f).matchAll(/const\s+(\w+)\s*=\s*ctx\.\w+/g)].map((m) => m[1]);
+    const src = read(f);
+    // 退役模块：main.js 不再 require，文件留在原地供以后恢复；不参与 TDZ 检查（2026-12-03 appwin）
+    if (src.includes('@ipc-retired')) continue;
+    const names = [...src.matchAll(/const\s+(\w+)\s*=\s*ctx\.\w+/g)].map((m) => m[1]);
     if (!names.length) continue;
     const reqLine = mainLines.findIndex((s) => s.includes("require('./ipc/" + base + "')"));
     if (reqLine < 0) { bad.push(path.basename(f) + ' → main.js 里没有 require 它'); continue; }
@@ -425,7 +428,7 @@ function checkRenderers(used) {
 //   会话归属 +74 / 记忆条目 +94 …），没有一次往回拆 —— 光靠「记得搬 ipc 域」拦不住。
 //   这里把水位钉住：涨一行就 fail，逼新代码进 ipc\<域>.js。
 // 目标 <1500（V1 M2-④）。每拆完一个域，把 MAIN_BUDGET 改小（改小会立刻报 warn 催你落盘）。
-const MAIN_BUDGET = 1497;
+const MAIN_BUDGET = 1433;
 function checkMainSize() {
   const lineCount = (p) => read(p).replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n').length;
   const n = lineCount(path.join(SHELL, 'main.js'));

@@ -43,7 +43,7 @@ const prompt = T.renderPrompt('## 还没办的事\n- [ ] 修开口')
 ok('提示词用 <self_talk> 包（不是「系统任务」）', prompt.startsWith('<self_talk>') && prompt.includes('</self_talk>'))
 ok('提示词允许她说「不说了」', prompt.includes('不说了'))
 ok('提示词带素材', prompt.includes('修开口'))
-ok('提示词限长且有第一人称要求', prompt.includes('50 字') && prompt.includes('第一人称'))
+ok('提示词限长且有第一人称要求', /\d+ 字/.test(prompt) && prompt.includes('第一人称'))
 
 // 4. 只取 text 块
 const blocks = [

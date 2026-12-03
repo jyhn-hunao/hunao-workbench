@@ -123,25 +123,8 @@ module.exports = function register(ctx) {
     return { ok: false, out: last };
   }
 
-  // 工作台 10 条常驻会话：sessionId → 属于哪个场景/面板（压力灯用它把裸会话名翻译成"我的哪块面板"）
-  function topbarWorkbenchSessions() {
-    const out = [];
-    try {
-      const dir = path.join(shellDir, 'scenarios');
-      for (const f of fs.readdirSync(dir)) {
-        if (!f.endsWith('.json') || f.startsWith('_')) continue;
-        let j = null;
-        try { j = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch (e) { continue; }
-        for (const p of (Array.isArray(j.panels) ? j.panels : [])) {
-          if (p && p.sessionId) out.push({ scene: j.title || j.id || f, panel: p.title || p.id || '', sessionId: p.sessionId });
-        }
-      }
-    } catch (e) { warnOnce("main", e) }
-    return out;
-  }
-
-  // 异步版（压力灯每 90s 刷一次，**必须**用它）：⛔ spawnSync 是同步的，会把主进程连整个窗口的
-  // IPC/拖拽一起卡住 —— 实测 ctx.mjs --all 要 0.3s，那就是每 90 秒卡 0.3 秒。异步则零感知。
+  // 异步版（压力灯已撤；env / 记忆包 / 更新仍用它）：⛔ spawnSync 是同步的，会把主进程连整个窗口的
+  // IPC/拖拽一起卡住 —— 异步则零感知。
   function topbarRunAsync(script, args, timeout) {
     return new Promise((resolve) => {
       const tries = [
@@ -269,7 +252,6 @@ module.exports = function register(ctx) {
     writePersonaTodo: writePersonaTodo,
     personaTodoWrite: personaTodoWrite,
     topbarRun: topbarRun,
-    topbarWorkbenchSessions: topbarWorkbenchSessions,
     topbarRunAsync: topbarRunAsync,
     topbarRecentFolders: topbarRecentFolders,
   };

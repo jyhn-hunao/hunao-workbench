@@ -27,10 +27,11 @@ const GROUPS = [
   { id: 'switch', title: '插件开关', plain: '省 token / 守卫 / 记忆回响：装没装、什么模式、一条命令切（改完重启整壳生效）' },
   { id: 'memory', title: '记忆维护', plain: '近期记忆 / 人格记忆 / 通道记忆 / 场景记忆体检与收工 —— 原来全在命令行' },
   { id: 'data', title: '数据与迁移', plain: '个性化包：换机器搬人格 / 桌宠身体 / 记忆 / 技能 / 表情包（项目记忆不搬）；安装包与记忆包各管一段' },
-  { id: 'auto', title: '自动维护', plain: '自动换会话 / 记忆整理 / 巡检 / 退出清缓存 / 孤儿 staging / 崩溃回滚：开关、阈值、上次与下次' },
+  { id: 'auto', title: '自动维护', plain: '自动换会话 / 整理 / 巡检 / 清缓存 / staging / 回滚 / 日记 / 周记 / 刷内容 / 复盘 / B站同步 / 引擎检查 / 面板落盘 / 通道记忆 / 会话自愈 / 桌宠上游：开关、阈值、上次与下次' },
   { id: 'guard', title: '自检与发布', plain: '发布前红线、各层自检、引擎升级后接线核对（只读，跑完看输出）' },
   { id: 'pet', title: '桌宠', plain: '桌面身体、形象 / 动作素材上游更新（只读，跑完看输出）' },
   { id: 'flow', title: '协作与通道', plain: '人格引用同步、跨场景发消息、会话改名' },
+  { id: 'window', title: '界面与窗口', plain: '主窗口上贴的原生浏览器侧栏：查文档 / 看页面（独立会话，不占场景面板）' },
   { id: 'project', title: '项目', plain: '接入新目录 / 改名 / 取消登记：项目只是定位，不动会话（切目录也能直接在对话窗口里点）' },
 ];
 
@@ -38,6 +39,54 @@ const GROUPS = [
 //    —— 这张是「手写层」：按钮名 / 危险等级 / 参数能给准的才写这儿；
 //       新脚本不想手写，在头部加一行 `// @功能台 {...}` 就会自动进目录（见 2a）。
 const BASE_FEATURES = [
+  // ── 界面与窗口 ───────────────────────────────────────────────────────
+  {
+    id: 'browser-sidebar', group: 'window', name: '浏览器侧栏',
+    plain: '主窗口上贴一个原生浏览器（独立持久会话，查文档 / 看页面用；不占场景面板、不动引擎登录态）。',
+    why: '官方能力搬迁时渲染层面板没做：只有 IPC 和命令文件，界面上一直没有入口（2026-12-03 补）。',
+    script: '外壳\\scripts\\browser-sidebar.mjs',
+    statusArgs: ['--status'],
+    actions: [
+      { id: 'state', label: '看状态', args: () => ['--status'] },
+      { id: 'open', label: '打开（默认页）', danger: 'write', args: () => ['open'] },
+      {
+        id: 'open-url', label: '打开指定网址', danger: 'write',
+        inputs: [{ key: 'url', label: '网址', kind: 'text', required: true, hint: 'https://…；同窗口内打开，不弹新窗' }],
+        args: (v) => ['open', '--url', String(v.url || '')],
+      },
+      { id: 'right', label: '贴到右侧', danger: 'write', args: () => ['right'] },
+      { id: 'back', label: '后退', args: () => ['back'] },
+      { id: 'forward', label: '前进', args: () => ['forward'] },
+      { id: 'close', label: '收起', danger: 'write', args: () => ['close'] },
+    ],
+  },
+  {
+    id: 'webai-ask', group: 'window', name: '网页版 AI', timeout: 240000,
+    plain: '把问题派给顶栏那 5 个免费网页版（DeepSeek / 豆包 / 通义 / 智谱 / Kimi），借它们已登录的窗口回答；只在本机排队，不碰引擎。',
+    why: '主进程桥和渲染层通道都在，但注释里的 scripts\\webai.mjs 一直不存在，界面上没有入口（2026-12-03 补）。',
+    script: '外壳\\scripts\\webai.mjs',
+    actions: [
+      { id: 'keys', label: '看可用网页版', args: () => ['keys'] },
+      { id: 'who', label: '看派给哪个窗口', args: () => ['who'] },
+      { id: 'state', label: '看排队', args: () => ['state'] },
+      {
+        id: 'ask', label: '问一个', danger: 'write',
+        inputs: [
+          {
+            key: 'key', label: '问哪个', kind: 'select', def: 'deepseek',
+            options: [
+              { v: 'deepseek', t: 'DeepSeek' }, { v: 'doubao', t: '豆包' }, { v: 'tongyi', t: '通义千问' },
+              { v: 'chatglm', t: '智谱清言' }, { v: 'kimi', t: 'Kimi' },
+            ],
+            hint: '要先在顶栏打开过对应网页版并登录',
+          },
+          { key: 'text', label: '问题', kind: 'text', required: true, wide: true, hint: '会原样打进那个网页版的输入框' },
+          { key: 'timeout', label: '最多等（秒）', kind: 'number', def: '180', hint: '5–600；网页版没回完就到点退出' },
+        ],
+        args: (v) => ['ask', String(v.key || 'deepseek'), String(v.text || ''), '--timeout', String((Number(v.timeout) || 180) * 1000)],
+      },
+    ],
+  },
   // ── 项目 ─────────────────────────────────────────────────────────────
   {
     id: 'add-project', group: 'project', name: '接入项目',
@@ -510,6 +559,17 @@ const BASE_FEATURES = [
     actions: [{ id: 'run', label: '跑一遍', args: () => [] }],
   },
   {
+    id: 'env-adapt', group: 'guard', name: '环境适配（换机器）',
+    plain: '换机器 / 换盘符后重算场景里的绝对路径、插件 junction、机器配置与会话 id；默认只检查，写盘要单独点。',
+    why: '原来只在命令行，界面没有入口；换机后路径旧了只会表现为面板空白，不会告诉你原因。',
+    script: '外壳\\scripts\\env-adapt.mjs', timeout: 180000,
+    actions: [
+      { id: 'check', label: '只检查', args: () => ['--json'] },
+      { id: 'apply', label: '重算并写回', danger: 'write', args: () => ['--apply'] },
+      { id: 'rotate', label: '重建钉空会话（会归档旧会话）', danger: 'destructive', args: () => ['--apply', '--rotate'] },
+    ],
+  },
+  {
     id: 'patrol', group: 'guard', name: '自动巡检（一次跑完）',
     plain: '把 自检 / sessions / check-gui / 记忆体检 / 看门狗 收成一条只读巡检，结果落 外壳\\data\\巡检.json，只把有问题的项说清楚。',
     why: '原来全靠人记得手动跑，红线（面板指到已归档会话）能挂好几天；现在引擎就绪 60 秒后每天最多自动跑一次，这里给手动补跑入口。',
@@ -739,8 +799,22 @@ const BASE_FEATURES = [
 
   // ── 自动维护（2026-11-20）─────────────────────────────────────────────
   {
-    id: 'auto-maint', group: 'auto', name: '自动维护（后台六件事）',
-    plain: '自动换会话 / 记忆整理 / 巡检 / 退出清缓存 / 孤儿 staging / 崩溃回滚：开关、阈值、上次与下次、巡检失败项、清缓存最近结果都在这里。',
+    id: 'auto-review-log', group: 'auto', name: '自动复盘日志',
+    plain: '看自动复盘最近入队 / 跳过 / 失败的原因，以及壳侧常驻进程的启停记录；只读，不触发复盘。',
+    why: '执行日志原来只在 data\\logs 里，界面上找不到（2026-12-03 补）。',
+    script: '外壳\\scripts\\auto-review-log.mjs',
+    actions: [
+      { id: 'tail', label: '看最近 80 行', args: () => [] },
+      { id: 'daemon', label: '只看常驻进程日志', args: () => ['--daemon'] },
+      {
+        id: 'more', label: '多看几行', inputs: [{ key: 'lines', label: '行数', kind: 'number', def: '200', hint: '5–500' }],
+        args: (v) => ['--lines', String(Number(v.lines) || 200)],
+      },
+    ],
+  },
+  {
+    id: 'auto-maint', group: 'auto', name: '自动维护（后台活）',
+    plain: '自动换会话 / 记忆整理 / 巡检 / 退出清缓存 / 孤儿 staging / 崩溃回滚 / 自动复盘（变化触发）：开关、阈值、上次与下次、巡检失败项、清缓存最近结果都在这里。',
     why: '原来默认全开、只能改 JSON 或看日志：关不掉，也看不到上次跑没跑、下次什么时候。',
     script: '工具\\auto-maintain.mjs', timeout: 600000, statusArgs: ['status', '--json'], verify: false,
     actions: [
@@ -767,6 +841,7 @@ const BASE_FEATURES = [
               { v: 'cache', t: '退出后清缓存' },
               { v: 'staging', t: '启动清孤儿 staging' },
               { v: 'rollback', t: '崩溃自动回滚引擎配置' },
+              { v: 'review', t: '自动复盘（变化触发，不定时）' },
             ],
           },
           { key: 'enabled', label: '开关', kind: 'select', def: 'on', options: [{ v: 'on', t: '开' }, { v: 'off', t: '关' }] },
@@ -830,7 +905,7 @@ const INTERNAL = [
   // 壳维护 / 面板按钮 / 调试用：入口在顶栏或场景里，不重复占功能台
   'check-gui.mjs', 'backup-manifest.mjs', 'restore-gui.mjs', 'backup-gui.mjs', 'attach-project.mjs',
   'syntax-check.mjs',   // test.mjs 的批量语法解析器：只吃 stdin 清单，没有自己的卡片
-  'switch-session.mjs', 'create-session.mjs', 'archive-session.mjs', 'main-session-bind.mjs', 'project-switch-selfcheck.mjs', 'env-adapt.mjs',
+  'switch-session.mjs', 'create-session.mjs', 'archive-session.mjs', 'main-session-bind.mjs', 'project-switch-selfcheck.mjs',
   'icon-library.mjs', 'pc-scan.mjs', 'refresh-panel.mjs',
 ];
 
@@ -1241,7 +1316,7 @@ function configSources() {
   return [
     fileRow('cordis.patch.yml', path.join(DSH, 'profiles', 'web', 'cordis.patch.yml'), '插件真源（省 token / 记忆回响 / 聊天档案 / 社交策略）'),
     fileRow('profile package.json', path.join(DSH, 'profiles', 'web', 'package.json'), '插件 bundle 清单（守卫）'),
-    fileRow('机器配置.json', path.join(DSH, '机器配置.json'), '端口 / node / 路径，只读'),
+    fileRow('机器配置.json', path.join(DSH, '机器配置.json'), '引擎来源 / 端口 / node；有表单，不用手改'),
     fileRow('工具策略.json', POLICY_FILE, '本机策略值；缺文件时用代码默认'),
     fileRow('功能台自动.json', ADOPT_FILE, '一键收进的脚本（本机、不入库；删一项 = 移出目录）'),
   ];

@@ -2,7 +2,7 @@
 //
 // 只验证：
 //   · 7 个工具注册成功；
-//   · rail_map 能覆盖 8 个场景的 rail 按钮；
+//   · rail_map 能覆盖所有场景（数量现算 scenarios/*.json）的 rail 按钮；
 //   · 场景配置 / 能力 / 生活 / 人格 / 社交的只读面能返回；
 //   · 场景配置在临时目录能写回；
 //   · 不建会话、不批准派发、不改真实配置。
@@ -43,7 +43,9 @@ try {
   const byName = Object.fromEntries(defs.map((d) => [d.name, d]))
   const map = await byName.workbench_rail_map.execute({})
   check('rail_map ok', map.ok === true, map.error)
-  check('rail_map 覆盖 8 个场景', (map.scenes || []).length === 8, (map.scenes || []).map((s) => s.scene).join(', '))
+  const scenDir = path.join(HERE, '..', '..', '外壳', 'scenarios')
+  const scenCount = fs.readdirSync(scenDir).filter((f) => f.endsWith('.json')).length
+  check('rail_map 覆盖 ' + scenCount + ' 个场景', (map.scenes || []).length === scenCount, (map.scenes || []).map((s) => s.scene).join(', '))
   check('rail_map 没有缺口', (map.gaps || []).length === 0, (map.gaps || []).join(' / '))
   check('rail_map 按钮总数 >= 30', (map.total || 0) >= 30, map.total)
 

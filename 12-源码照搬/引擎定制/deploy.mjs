@@ -22,7 +22,7 @@ import { execFileSync } from 'node:child_process'
 const here = path.dirname(fileURLToPath(import.meta.url))
 
 /** 定制层里的插件目录名；与 preset 里写的 `@workbench/dsh-<名>` 对应。 */
-const PLUGINS = ['workbench-persona', 'workbench-tool-policy', 'workbench-memory', 'workbench-capability']
+const PLUGINS = ['workbench-persona', 'workbench-tool-policy', 'workbench-memory', 'workbench-capability', 'workbench-market']
 
 /** web 模板的两个 bundle；与 `PROFILE_TEMPLATES.web` 一致。 */
 const WEB_BUNDLES = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app']

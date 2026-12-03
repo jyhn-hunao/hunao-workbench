@@ -389,6 +389,15 @@ module.exports = function register(ctx) {
   // 上游只报「形象 / 动作」：脚本自己过滤，壳只负责定时跑 + 有新增时弹顶栏。
   function startPetUpstreamWatch() {
     if (petUpstreamTimer || petUpstreamKick) return;
+    try {
+      if (!getAutoMaint().autoMaintConfig().petUpstream.enabled) {
+        log('[pet-upstream] 已关闭（自动维护 → 桌宠上游检查）');
+        return;
+      }
+    } catch (e) {
+      log('[pet-upstream] 读开关失败，本轮不启动：' + ((e && e.message) || e));
+      return;
+    }
     if (!fs.existsSync(PET_UPSTREAM_TOOL)) {
       log('[pet-upstream] 跳过：没有 工具\\pet-upstream-monitor.mjs');
       return;

@@ -680,7 +680,7 @@ renderers['feature-config'] = (body, meta, head) => {
   let tabSaved = false;
   try {
     const t = sessionStorage.getItem('fc.tab');
-    if (t === 'config' || t === 'pref' || t === 'recent' || t === 'logs') { state.tab = t === 'pref' ? 'config' : t; tabSaved = true; }
+    if (t === 'config' || t === 'pref' || t === 'recent' || t === 'logs' || t === 'auto') { state.tab = t === 'pref' ? 'config' : t; tabSaved = true; }
   } catch (e) { tabSaved = false; console.warn('[配置] 读取上次页签失败', (e && e.message) || e); }
 
   let cfg = { ui: {} }, desk = null, stRows = {}, policyDraft = {}, disposed = false, loadSeq = 0;
@@ -708,6 +708,13 @@ renderers['feature-config'] = (body, meta, head) => {
 
   function recentOf() { return (desk && desk.recent) || []; }
   function logsOf() { return (desk && desk.logs) || []; }
+  function automationsOf() { return (desk && desk.automations) || []; }
+  function whenStr(iso) {
+    const d = new Date(String(iso || ''));
+    if (isNaN(d.getTime())) return '';
+    const p = (n) => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
   function agoStr(sec) {
     const s = Number(sec) || 0;
     if (!s) return '';
@@ -734,9 +741,10 @@ renderers['feature-config'] = (body, meta, head) => {
   // 3. 页签：配置 / 最近 N / 日志 N（数字来自后端，不自己数）
   function paintTabs() {
     tabsBox.innerHTML = '';
-    const rc = recentOf().length, lg = logsOf().length;
+    const rc = recentOf().length, lg = logsOf().length, au = automationsOf().length;
     const tabs = [
       { id: 'config', text: '配置' },
+      { id: 'auto', text: au ? '自动化 ' + au : '自动化' },
       { id: 'recent', text: rc ? '最近 ' + rc : '最近' },
       { id: 'logs', text: lg ? '日志 ' + lg : '日志' },
     ];
@@ -828,6 +836,20 @@ renderers['feature-config'] = (body, meta, head) => {
     if (!actId) return;
     window.dispatchEvent(new CustomEvent('feature:jump', { detail: { id: f.id, action: actId, prefill: prefillOf(f, j) } }));
   }
+  // 打开一个设置弹窗（scene-cfg:<场景>:<项> 由 renderers-memory 的 __cfgCall 统一路由）
+  function jumpOpen(name) {
+    const fn = window.__cfgCall ? window.__cfgCall(name) : null;
+    if (typeof fn !== 'function') { say('这个入口没接上：' + name, true, 8000); return; }
+    try {
+      Promise.resolve(fn()).catch((e) => {
+        wbWarn(e, 'feature.jump-open');
+        say('打开失败：' + String((e && e.message) || e), true, 8000);
+      });
+    } catch (e) {
+      wbWarn(e, 'feature.jump-open');
+      say('打开失败：' + String((e && e.message) || e), true, 8000);
+    }
+  }
   function pluginCard(f) {
     const j = statusJson(f.id), c = f.cfg || {};
     const act = pluginActive(f.id, j);
@@ -878,8 +900,17 @@ renderers['feature-config'] = (body, meta, head) => {
       mid.appendChild(el('div', 'fc-row-t', s.label + (s.exists ? '' : '（不存在，用默认值）')));
       mid.appendChild(el('div', 'fc-row-s', (s.note || '') + ' · ' + (s.exists ? (Math.round(s.size / 1024) + ' KB') : '未建')));
       row.appendChild(mid);
+      // 有界面表单的配置源不再只给「打开」：直接进对应设置弹窗（2026-12-03）
+      if (/机器配置\.json$/.test(String(s.label || ''))) {
+        const go = el('button', 'fc-btn', '去改');
+        go.type = 'button';
+        go.title = '引擎来源 / fork 目录 / node 都有表单，不用手改文件';
+        go.addEventListener('click', () => jumpOpen('scene-cfg:console:engine'));
+        row.appendChild(go);
+      }
       const open = el('button', 'fc-btn g', '打开');
       open.type = 'button';
+      open.title = '用系统程序打开原文件，只用来核对';
       open.disabled = !s.exists;
       open.addEventListener('click', () => reveal(s.path));
       row.appendChild(open);
@@ -888,14 +919,29 @@ renderers['feature-config'] = (body, meta, head) => {
   }
   function machineSection() {
     const m = desk && desk.machine;
-    pageBox.appendChild(el('div', 'fc-grp-h', '机器层（只读）'));
+    pageBox.appendChild(el('div', 'fc-grp-h', '机器层'));
     if (!m) { pageBox.appendChild(el('div', 'fc-empty', '机器配置读不到（引擎数据\\.dsh\\机器配置.json）')); return; }
     const ports = m.ports || {};
     const vals = el('div', 'fc-vals');
-    ['dsh', 'site', 'preview', 'webAi'].forEach((k) => { if (ports[k] != null) vals.appendChild(el('span', 'fc-val', k + ' ' + ports[k])); });
+    ['dsh', 'site', 'preview', 'webAi', 'wechat'].forEach((k) => { if (ports[k] != null) vals.appendChild(el('span', 'fc-val', k + ' ' + ports[k])); });
+    const variant = String(m.engineVariant || 'bundled').toLowerCase();
+    vals.appendChild(el('span', 'fc-val', '引擎 ' + (variant === 'fork' ? 'fork' : 'bundled') + (m.engineVersion ? ' · ' + m.engineVersion : '')));
     pageBox.appendChild(vals);
     if (m.nodeExe) pageBox.appendChild(el('div', 'fc-row-s', 'node：' + m.nodeExe));
     if (m.workbenchRoot) pageBox.appendChild(el('div', 'fc-row-s', '工作台：' + m.workbenchRoot));
+    // 机器层不再只读：引擎来源与端口都有界面表单，不要求用户开 机器配置.json 手改（2026-12-03）
+    const bar = el('div', 'fc-plug-b');
+    const goEngine = el('button', 'fc-btn', '改引擎来源');
+    goEngine.type = 'button';
+    goEngine.title = '用哪套引擎 / fork 目录 / node（改完重启整壳）';
+    goEngine.addEventListener('click', () => jumpOpen('scene-cfg:console:engine'));
+    bar.appendChild(goEngine);
+    const goPorts = el('button', 'fc-btn g', '改端口');
+    goPorts.type = 'button';
+    goPorts.title = '引擎 / 站点 / 预览 / 网页版 AI / 微信适配器端口';
+    goPorts.addEventListener('click', () => jumpOpen('scene-cfg:code-dev:ports'));
+    bar.appendChild(goPorts);
+    pageBox.appendChild(bar);
   }
   function policySection() {
     const pol = (desk && desk.policy) || {}, defs = (desk && desk.policyDef) || {};
@@ -1176,10 +1222,51 @@ renderers['feature-config'] = (body, meta, head) => {
     pageBox.appendChild(el('div', 'fc-foot', '完整全文在文件里；界面里的输出只保留最后 ' + String((desk && desk.policy && desk.policy.uiTextChars) || 6000) + ' 字。'));
   }
 
+  // 4.4 自动化页（2026-12-03）：把「会自己跑、但你可能不知道」的事摆出来。
+  // 每行必须有：触发条件 / 现在开没开 / 上次什么时候跑 / 去哪改；缺开关的明写「固定」。
+  function pageAutomations() {
+    const rows = automationsOf();
+    pageBox.appendChild(el('div', 'fc-grp-h', '这台上会自己跑的事'));
+    pageBox.appendChild(el('div', 'fc-note', '每行写清什么时候触发；有开关的在这里点「去改」，改的是同一个 自动维护.json。上次＝真跑完落下的时间，没落过就是空。'));
+    const on = rows.filter((r) => r.enabled).length;
+    const fixed = rows.filter((r) => !r.configurable).length;
+    const vals = el('div', 'fc-vals');
+    vals.appendChild(el('span', 'fc-val', '共 ' + rows.length + ' 项'));
+    vals.appendChild(el('span', 'fc-val', '开 ' + on));
+    vals.appendChild(el('span', 'fc-val', '固定 ' + fixed));
+    pageBox.appendChild(vals);
+    if (!rows.length) {
+      pageBox.appendChild(el('div', 'fc-empty', (desk && desk.automationError) || '自动化台账是空的：主进程还没接上，重启一次工作台'));
+      return;
+    }
+    rows.forEach((r) => {
+      const row = el('div', 'fc-row');
+      const mid = el('div', 'fc-row-mid');
+      mid.appendChild(el('div', 'fc-row-t', r.name));
+      mid.appendChild(el('div', 'fc-row-s', '触发：' + r.trigger));
+      if (r.last) mid.appendChild(el('div', 'fc-row-s', '上次：' + whenStr(r.last)));
+      if (r.note) mid.appendChild(el('div', 'fc-row-s', r.note));
+      row.appendChild(mid);
+      const st = el('span', 'fc-val', r.configurable ? (r.enabled ? '开' : '关') : '固定');
+      st.title = r.configurable ? '在「自动维护」里改' : '内部流水线，没有开关';
+      row.appendChild(st);
+      if (r.configurable) {
+        const go = el('button', 'fc-btn', '去改');
+        go.type = 'button';
+        go.title = '打开「自动维护」，改这一个开关和周期';
+        go.addEventListener('click', () => jumpOpen(r.go || 'scene-cfg:console:auto'));
+        row.appendChild(go);
+      }
+      pageBox.appendChild(row);
+    });
+    pageBox.appendChild(el('div', 'fc-foot', '「固定」的是记忆与会话自愈流水线：按用户口径必须自动跑，不设关闭开关。'));
+  }
+
   function paintPage() {
     pageBox.innerHTML = '';
     if (state.tab === 'recent') pageRecent();
     else if (state.tab === 'logs') pageLogs();
+    else if (state.tab === 'auto') pageAutomations();
     else pageConfig();
   }
 

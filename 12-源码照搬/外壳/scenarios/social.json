@@ -63,7 +63,14 @@
           "label": "闸门",
           "icon": "radar",
           "open": "scene-cfg:social:safety",
-          "title": "安全闸门现状（只读）"
+          "title": "安全闸门：总开关 / 模式 / 通道 / 拦下后说什么"
+        },
+        {
+          "kind": "call",
+          "label": "桥接",
+          "icon": "network",
+          "open": "scene-cfg:social:bridge",
+          "title": "桥接（SnowLuma）：运行时目录 / node / 端口 / 随壳启动"
         },
         {
           "kind": "call",

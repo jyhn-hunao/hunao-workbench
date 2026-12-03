@@ -28,7 +28,7 @@ assert.match(qqCard, /【社交回复规范】/)
 assert.match(qqCard, /群聊/)
 assert.match(qqCard, /默认旁听/)
 assert.match(qqCard, /不刷屏/)
-assert.match(qqCard, /QQ 通道自己的表情/)
+assert.match(qqCard, /通道自带表情/)
 assert.doesNotMatch(qqCard, /飞书不支持/)
 
 const fs = {

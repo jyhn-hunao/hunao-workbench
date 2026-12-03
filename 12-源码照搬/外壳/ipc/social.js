@@ -2,7 +2,7 @@
 //
 // 只负责「把 IPC 通道接到 service 上」；service 实例、常量、日志一律经 ctx 进来，
 // ⛔ 不 require('../main')（会循环），⛔ 不在这里 new 任何 service（退出清理要拿同一个对象）。
-// 搬出的 52 个通道：social:flow social:reply-policy-get social:reply-policy-save qq-chat:status qq-chat:ensure qq-chat:add qq-chat:remove qq-chat:contacts qq-media:status qq-media:settings-save qq-media:tts-test qq-group:status qq-group:settings-get qq-group:settings-save qq-group:refresh archive:status archive:settings-get archive:settings-save archive:sync archive:chats archive:recent archive:search archive:quote archive:daily archive:memories archive:memory-add social:relation-get social:relation-save-person social:relation-reset-person social:relation-config-save social:relation-seed social:relation-patrol social:relation-preview social:mood-set social:mood-reset social:view-get social:view-set bridge:snowluma-status bridge:snowluma-start bridge:snowluma-stop bridge:qq-autoload-status bridge:qq-autoload-set outbound:get outbound:set outbound:status outbound:audit outbound:assets-refresh outbound:qq-apply outbound:qq-restore outbound:selfcheck outbound:test outbound:open-dir
+// 搬出的 49 个通道：social:flow social:reply-policy-get social:reply-policy-save qq-chat:status qq-chat:ensure qq-chat:add qq-chat:remove qq-chat:contacts qq-media:status qq-media:settings-save qq-media:tts-test qq-group:status qq-group:settings-get qq-group:settings-save qq-group:refresh archive:status archive:settings-get archive:settings-save archive:sync archive:chats archive:recent archive:search archive:quote archive:daily archive:memories archive:memory-add social:relation-get social:relation-save-person social:relation-reset-person social:relation-seed social:relation-patrol social:relation-preview social:view-get social:view-set bridge:snowluma-status bridge:snowluma-start bridge:snowluma-stop bridge:qq-autoload-status bridge:qq-autoload-set outbound:get outbound:set outbound:status outbound:audit outbound:assets-refresh outbound:qq-apply outbound:qq-restore outbound:selfcheck outbound:test outbound:open-dir
 
 module.exports = function register(ctx) {
   const ipcMain = ctx.ipcMain
@@ -108,12 +108,9 @@ module.exports = function register(ctx) {
   ipcMain.handle('social:relation-get', () => socialSafe(() => socialStateSvc.inspect()));
   ipcMain.handle('social:relation-save-person', (e, args) => socialSafe(() => socialStateSvc.savePerson(args || {}), args));
   ipcMain.handle('social:relation-reset-person', (e, args) => socialSafe(() => socialStateSvc.resetPerson(args || {}), args));
-  ipcMain.handle('social:relation-config-save', (e, args) => socialSafe(() => socialStateSvc.saveConfig(args || {}), args));
   ipcMain.handle('social:relation-seed', (e, args) => socialSafe(() => socialStateSvc.seedFromArchive(args || {}), args));
   ipcMain.handle('social:relation-patrol', () => socialSafe(() => socialStateSvc.patrol()));
   ipcMain.handle('social:relation-preview', (e, args) => socialSafe(() => socialStateSvc.preview(args || {}), args));
-  ipcMain.handle('social:mood-set', (e, args) => socialSafe(() => socialStateSvc.setMood(args || {}), args));
-  ipcMain.handle('social:mood-reset', () => socialSafe(() => socialStateSvc.resetMood()));
   ipcMain.handle('social:view-get', () => readSocialView());
   ipcMain.handle('social:view-set', (e, patch) => writeSocialView(patch));
   ipcMain.handle('bridge:snowluma-status', () => bridgeService.status());
@@ -121,6 +118,8 @@ module.exports = function register(ctx) {
   ipcMain.handle('bridge:snowluma-stop', () => bridgeService.stop());
   ipcMain.handle('bridge:qq-autoload-status', () => bridgeService.qqAutoLoadStatus());
   ipcMain.handle('bridge:qq-autoload-set', (e, patch) => bridgeService.qqAutoLoadSet(patch));
+  ipcMain.handle('bridge:qq-self-uin-sync', (e, uin) => bridgeService.qqSelfUinSync(uin));
+  ipcMain.handle('bridge:set-webui-password', (e, pwd) => bridgeService.setWebuiPassword(pwd));
   ipcMain.handle('outbound:get', () => outGateService.getSettings());
   ipcMain.handle('outbound:set', (e, patch) => outGateService.saveSettings(patch || {}));
   ipcMain.handle('outbound:status', () => outGateService.status());

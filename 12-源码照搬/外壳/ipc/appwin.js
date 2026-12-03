@@ -1,4 +1,10 @@
 // ipc/appwin.js —— 从 main.js 搬出（2026-12-01 · M2 · 批 9）
+// @ipc-retired 2026-12-03：公开版停用（代理脚本不随包发布），main.js 不再 require，preload 入口已撤。
+//
+// ⛔ 2026-12-03 公开版停用：代理脚本 scripts\app-embed-agent.ps1 不随包发布，
+//    主进程不再 require 本文件，preload 的 appwin.* 入口已撤下（留着就是没有界面的死 API）。
+//    要恢复客户「外部软件窗口内嵌」能力：先把代理脚本放回 scripts\，再恢复 main.js 的
+//    toScreenPhysicalRect / windowHandleToDecimal 与 require、以及 preload 的 5 个方法。
 //
 // app-window：把任意工业软件窗口内置成面板（2026-10-28 · 客户「<客户>」）。
 // 与 scripts\app-embed-agent.ps1 的 owner-overlay 同一套思路（头部注释：⛔ 不用 SetParent）。

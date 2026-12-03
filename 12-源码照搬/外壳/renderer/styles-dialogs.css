@@ -534,21 +534,11 @@ html[data-theme="light"] .panel.panel-drawer { background: var(--bg-panel); }
    形态按宿主要求（2026-11-24）：图标条本身不占大块，图标只从 Lucide 图标库取，按钮只显示图标，
    不显示文字标签；文字只放在 title / aria-label 里，鼠标悬停能看到完整说明。
    2026-11-25：固定最后一列为 38px（其余 22 列仍等分），不再让图标条跟着 1/23 的网格列变宽。
+   2026-12-03：这组「按场景 id 写死」的选择器已删除 —— 新增场景忘了登记就会退回 1/N 宽列
+   （股市场景实报）。现在列宽由 renderer.js 的 createStage 按场景 JSON 现算：
+   只要有 type:"rail" 且 col = cols，就 repeat(cols-1, minmax(0,1fr)) var(--rail-w)。
+   宽度只有 --rail-w 一个真源（styles.css :root），按钮与图标都按它算，38px 已收窄到 32px（用户实报 38 太宽）。
    ========================================================================================== */
-.scene-stage[data-scene-id="code-dev"] .scene-grid {
-  grid-template-columns: repeat(22, minmax(0, 1fr)) 38px !important;
-}
-/* 2026-11-25 其余 7 个场景：最后一列同样钉死 38px（cols=24 ⇒ 23 列等分 + 38px），栏宽与程序开发逐像素一致。
-   新建场景若用了 type:"rail"，场景 id 必须补进下面这组选择器，否则图标条会退回 1/cols 的宽列。 */
-.scene-stage[data-scene-id="pet"] .scene-grid,
-.scene-stage[data-scene-id="life"] .scene-grid,
-.scene-stage[data-scene-id="social"] .scene-grid,
-.scene-stage[data-scene-id="memory"] .scene-grid,
-.scene-stage[data-scene-id="console"] .scene-grid,
-.scene-stage[data-scene-id="pc-cleanup"] .scene-grid,
-.scene-stage[data-scene-id="self-review"] .scene-grid {
-  grid-template-columns: repeat(23, minmax(0, 1fr)) 38px !important;
-}
 #grid > .panel.panel-rail,
 .scene-grid > .panel.panel-rail {
   /* 工具条是一整条「列」：白底永远铺满整列高（图标 2 枚还是 9 枚都一样），
@@ -564,20 +554,20 @@ html[data-theme="light"] .panel.panel-drawer { background: var(--bg-panel); }
 .panel.panel-rail .panel-head { display: none; }
 .panel.panel-rail .panel-handle { display: none; }
 .panel-body.code-rail {
-  /* 左右不留 padding：38px 内即便出现竖滚动条，30px 按钮也正好放得下，不会再挤出横向滚动条 */
-  padding: 6px 0;
+  /* 左右不留 padding：--rail-w 内即便出现竖滚动条，按钮也按列宽算过，不会挤出横向滚动条 */
+  padding: 4px 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;
 }
 .code-rail-btn {
-  flex: 0 0 30px;
-  width: 30px;
-  height: 30px;
+  flex: 0 0 calc(var(--rail-w) - 8px);
+  width: calc(var(--rail-w) - 8px);
+  height: calc(var(--rail-w) - 8px);
   padding: 0;
   display: flex;
   align-items: center;
@@ -594,8 +584,8 @@ html[data-theme="light"] .panel.panel-drawer { background: var(--bg-panel); }
 .code-rail-btn.is-on { background: var(--accent-soft); border-color: transparent; }
 .code-rail-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .code-rail-ic {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   display: block;
   opacity: .80;
   object-fit: contain;

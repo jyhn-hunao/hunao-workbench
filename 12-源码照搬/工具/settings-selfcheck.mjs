@@ -44,9 +44,9 @@ const MACHINE_SEED = {
   workbenchRoot: 'D:\\装机路径\\工作台',
   repoRoot: 'D:\\装机路径',
   codeRoot: 'D:\\code',
-  nodeExe: 'D:\\node\\node.exe',
+  nodeExe: process.execPath,
   engineVersion: '9.9.9',
-  engineVariant: 'fork',
+  engineVariant: 'bundled',
   ports: { dsh: port('dsh'), site: port('site'), preview: port('preview'), webAi: port('webAi'), wechat: port('wechat') }
 }
 fs.writeFileSync(MACHINE, JSON.stringify(MACHINE_SEED, null, 2).replace(/\n/g, '\r\n') + '\r\n', 'utf8')

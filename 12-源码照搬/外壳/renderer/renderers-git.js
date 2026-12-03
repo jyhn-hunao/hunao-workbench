@@ -2632,7 +2632,7 @@ renderers.git = function (body, meta) {
     }
     if (!repo) {
       chScroll.innerHTML = '';
-      chScroll.appendChild(el('div', 'g-empty', '这块面板没配仓库路径：在 scenarios\\code-dev.json 里写 "repo": "<仓库根目录>"。'));
+      chScroll.appendChild(el('div', 'g-empty', '这块面板还没跟项目：到 工作台控制台 → 功能台 → 项目 接入一个目录，或在对话窗口左侧切到该项目的会话，Git 会跟着项目根走。'));
       return;
     }
     if (!silent) chScroll.appendChild(el('div', 'g-empty', '读取中…'));

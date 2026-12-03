@@ -21,7 +21,12 @@ export function accountCookie() {
     if (acc.sessdata) bits.push('SESSDATA=' + acc.sessdata);
     if (acc.biliJct) bits.push('bili_jct=' + acc.biliJct);
     if (acc.buvid3) bits.push('buvid3=' + acc.buvid3);
+    // 2026-12-03：补设备字段，见 bilibili-ops.mjs loadAccount 的说明
+    if (acc.buvid4) bits.push('buvid4=' + acc.buvid4);
     if (acc.dedeUserID) bits.push('DedeUserID=' + acc.dedeUserID);
+    if (acc.dedeUserIDCkMd5) bits.push('DedeUserID__ckMd5=' + acc.dedeUserIDCkMd5);
+    if (acc.uuid) bits.push('_uuid=' + acc.uuid);
+    if (acc.bNut) bits.push('b_nut=' + acc.bNut);
     return bits.join('; ');
   } catch (e) { return ''; }
 }

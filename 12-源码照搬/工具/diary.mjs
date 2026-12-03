@@ -24,9 +24,9 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  DSH_HOME, SHELL, loadSessions, resolveSession, transcriptOf, readEvents,
-  finalTextOf, getCookie, promptSession, nowStamp
+  DSH_HOME, SHELL, loadSessions, resolveSession, transcriptOf, nowStamp
 } from './dispatch-common.mjs';
+import { submitAndWait } from './task-client.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -180,22 +180,10 @@ function refreshSceneIndex() {
   say(res.status === 0 ? '✓ 索引已刷' : '⚠ 索引刷新失败：' + String((res.stdout || '') + (res.stderr || '')).trim());
 }
 
-// 3. 在事件流里定位「我们投的那条日记指令」所在回合；等它 turn/end
-function locateTurn(events, marker) {
-  if (!events) return null;
-  const idx = events.findIndex((e) => e.type === 'user/message' && JSON.stringify(e.data || {}).includes(marker));
-  if (idx < 0) return null;
-  const end = events.slice(idx).find((e) => e.type === 'turn/end');
-  return end ? Number(end.data.turn) : null;
-}
-
-function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
-
-// 4. 写某一天：投指令 → 等她写完 → 落盘（默认今天；--日 可补写，已存在则拒绝覆盖）
+// 3. 写某一天：投任务 → 等引擎收口 → 落盘（默认今天；--日 可补写，已存在则拒绝覆盖）
 async function cmdWrite() {
   const dry = has('--dry');
   const timeoutSec = Number(val('--timeout', '900')) || 900;
-  const intervalMs = 5000;
   const d = String(val('--日', today())).trim();
   if (!validDay(d)) { say('✗ --日 要真实存在的 YYYY-MM-DD：' + d); return 2; }
   const outFile = path.join(DIARY_DIR, d + '.md');
@@ -220,41 +208,33 @@ async function cmdWrite() {
   if (!to) { say('✗ 找不到她的面板会话（pet.json 的 pet-ai）：先在工作台开着她，或引擎没在跑'); return 2; }
 
   say('日记：投给「' + (to.title || to.id) + '」写 ' + d + ' 的日记');
-  const cookie = await getCookie();
-  await promptSession(to.id, prompt, cookie);
-  say('✓ 已投递，等她写完（最多 ' + timeoutSec + ' 秒）');
-
-  const started = Date.now();
-  while (true) {
-    const events = readEvents(transcriptOf(to.id));
-    const turn = locateTurn(events, marker);
-    if (turn != null) {
-      const text = finalTextOf(events, turn);
-      if (text) {
-        const cands = splitCandidates(text);
-        const body = cands.body;
-        const file = outFile;
-        const fm = '---\ndate: ' + d + '\n---\n\n' + body + '\n';
-        fs.writeFileSync(file, fm.replace(/\n/g, '\r\n'), 'utf8');
-        const rel = d + '.md';
-        const line = '- ' + d + ' · ' + firstLine(body);
-        if (!readText(IDX).includes(line)) {
-          fs.writeFileSync(IDX, readText(IDX).replace(/\s*$/, '\r\n') + line + '\r\n', 'utf8');
-        }
-        say('✓ 日记已落盘：' + path.relative(ROOT, file) + '（' + body.length + ' 字）');
-        rememberCandidates(cands, d);
-        refreshSceneIndex();
-        return 0;
-      }
-      say('回合已结束但正文为空，再等一拍');
-    }
-    if (Date.now() - started > timeoutSec * 1000) {
-      say('✗ 超过 ' + timeoutSec + ' 秒没等到她写完。引擎可能忙、或这一轮被别的活占了。');
-      say('  晚点再跑一次：node 12-源码照搬\\工具\\diary.mjs 写' + (d !== today() ? (' --日 ' + d) : ''));
-      return 1;
-    }
-    await sleep(intervalMs);
+  const task = await submitAndWait({
+    kind: 'diary',
+    sessionId: to.id,
+    prompt,
+    title: d,
+    timeoutMs: timeoutSec * 1000,
+  });
+  if (!task.ok || !task.text) {
+    say('✗ 任务没写完（' + (task.state || 'unknown') + '）：' + (task.error || '空正文'));
+    say('  引擎可能忙、或这一轮被别的活占了；晚点再跑一次：node 12-源码照搬\\工具\\diary.mjs 写' + (d !== today() ? (' --日 ' + d) : ''));
+    return 1;
   }
+  say('✓ 她写完了（task ' + task.task.id + '）');
+
+  const cands = splitCandidates(task.text);
+  const body = cands.body;
+  const file = outFile;
+  const fm = '---\ndate: ' + d + '\n---\n\n' + body + '\n';
+  fs.writeFileSync(file, fm.replace(/\n/g, '\r\n'), 'utf8');
+  const line = '- ' + d + ' · ' + firstLine(body);
+  if (!readText(IDX).includes(line)) {
+    fs.writeFileSync(IDX, readText(IDX).replace(/\s*$/, '\r\n') + line + '\r\n', 'utf8');
+  }
+  say('✓ 日记已落盘：' + path.relative(ROOT, file) + '（' + body.length + ' 字）');
+  rememberCandidates(cands, d);
+  refreshSceneIndex();
+  return 0;
 }
 
 function firstLine(s) {

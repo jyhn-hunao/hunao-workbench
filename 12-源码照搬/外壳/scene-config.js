@@ -87,7 +87,18 @@ const AUTO_FIELDS = [
   { p: 'cacheClean.enabled', label: '退出清缓存', t: 'bool', group: '缓存与启动', hint: '只在正常退出时清' },
   { p: 'cacheClean.thresholdMb', label: '缓存阈值（MB）', t: 'num', min: 100, max: 8000, group: '缓存与启动' },
   { p: 'stagingClean.enabled', label: '清孤儿 staging', t: 'bool', group: '缓存与启动', hint: '下次启动生效' },
-  { p: 'rollback.enabled', label: '崩溃回滚', t: 'bool', group: '缓存与启动', hint: '下次启动生效' }
+  { p: 'rollback.enabled', label: '崩溃回滚', t: 'bool', group: '缓存与启动', hint: '下次启动生效' },
+  // 2026-12-03：她自己的日常原来默默在跑（用户定义的黑盒：不知道有、找不到配置）
+  { p: 'diary.enabled', label: '每天写日记', t: 'bool', group: '她自己的日常', hint: '每天 23:00 后写当天；当天关机就次日补，只在昨天有对话时补' },
+  { p: 'weekly.enabled', label: '每周写周记', t: 'bool', group: '她自己的日常', hint: '周日 23:30 后先存档再写周记；错过周日不补上周' },
+  { p: 'browse.enabled', label: '到点提醒刷内容', t: 'bool', group: '她自己的日常', hint: '每 30 分钟判一次；什么时候刷、几次、够不够劲儿在「生活节奏」里' },
+  { p: 'review.enabled', label: '自动复盘', t: 'bool', group: '自动复盘', hint: '会话够料 / 工具失败 / 你纠正过 / git 新提交 / 日志崩溃时自动入队；关掉后重启整壳才停' },
+  { p: 'biliAccount.enabled', label: 'B站小号登录态同步', t: 'bool', group: '账号与更新', hint: '每 10 分钟从生活场景 B站网页抓一次 cookie；关掉后不再自动同步（已存的账号不动）' },
+  { p: 'engineUpdate.enabled', label: '引擎版本自动检查', t: 'bool', group: '账号与更新', hint: '启动 40 秒后 + 每 6 小时查一次；只查不装，装不装仍由你点' },
+  { p: 'capture.enabled', label: '面板对话落盘', t: 'bool', group: '记忆与启动', hint: '每 10 分钟把面板对话写进自主记忆；关掉后不再自动采（已有记忆不动）' },
+  { p: 'channelMem.enabled', label: '通道记忆', t: 'bool', group: '记忆与启动', hint: '每 10 分钟把 QQ / 飞书通道对话记进场景记忆；关掉后不再自动采' },
+  { p: 'heal.enabled', label: '会话绑定自愈', t: 'bool', group: '记忆与启动', hint: '每次启动检查场景会话是否缺失，缺了才补建；关掉后启动不碰会话绑定' },
+  { p: 'petUpstream.enabled', label: '桌宠上游检查', t: 'bool', group: '账号与更新', hint: '启动 60 秒后 + 每 6 小时查一次；只报形象 / 动作，不覆盖本地，关掉后重启整壳才停' }
 ];
 const AUTO_BRIEF = ['tidy.enabled', 'tidy.everyDays', 'inspect.everyHours'];
 
@@ -129,6 +140,29 @@ function buildSpecs(ctx) {
       { key: 'qqReply', kind: 'open', open: 'openQqReplySettings', title: 'QQ 群聊与语音', desc: '群旁听、随机接话概率、语音出站、表情包、语音合成', danger: false },
       { key: 'wechatSet', kind: 'open', open: 'openWechatSettings', title: '鲸鲸设置（微信）', desc: '微信账号、群聊触发、原生功能、回复长度、后台发送、会话隔离', danger: false },
       {
+        key: 'bridge', kind: 'edit', title: '桥接（SnowLuma）', desc: 'QQ 个人号协议端的运行时位置、node 与端口（写 桥接.json）',
+        file: dataFile('桥接.json'), danger: true, brief: ['enabled', 'port', 'snowlumaHome'],
+        fields: [
+          { p: 'enabled', label: '随壳启动', t: 'bool', group: '启动' },
+          {
+            p: 'snowlumaHome', label: 'SnowLuma 目录（绝对路径）', t: 'path', allowEmpty: true, mustExist: true, wide: true, group: '运行时',
+            hint: '要含 dist\\index.mjs；留空 = 仓内 桥接\\SnowLuma'
+          },
+          {
+            p: 'nodeExe', label: 'node.exe（绝对路径）', t: 'path', allowEmpty: true, mustExist: true, wide: true, group: '运行时',
+            hint: '留空 = 用 PATH 里的 node（⛔ 不能用壳自己的 electron.exe）'
+          },
+          { p: 'port', label: '控制台端口', t: 'num', min: 1024, max: 65535, dflt: 5099, group: '运行时', hint: '改完重启整壳或重开桥接' }
+        ],
+        check: function (data) {
+          const home = String(data.snowlumaHome || '').trim();
+          if (home && !fs.existsSync(path.join(home, 'dist', 'index.mjs'))) {
+            return 'SnowLuma 目录里找不到 dist\\index.mjs：' + home;
+          }
+          return '';
+        }
+      },
+      {
         key: 'safety', kind: 'edit', title: '安全闸门', desc: '对外说话前的检查口径：总开关 / 模式 / 拿不准怎么办（写 安全闸门.json）',
         file: dataFile('安全闸门.json'), danger: true, brief: ['enabled', 'mode'],
         fields: [
@@ -162,7 +196,7 @@ function buildSpecs(ctx) {
     // 记忆场景：只留「能改的」；上次整理 / 上次巡检这种台账不再单占一个按钮
     memory: [
       {
-        key: 'auto', kind: 'edit', title: '自动维护', desc: '记忆整理、巡检、退出清缓存、孤儿 staging、崩溃回滚', file: dataFile('自动维护.json'), danger: true, brief: AUTO_BRIEF,
+        key: 'auto', kind: 'edit', title: '自动维护', desc: '记忆整理、巡检、退出清缓存、孤儿 staging、崩溃回滚、日记 / 周记 / 刷内容提醒、自动复盘、B站同步、引擎检查、面板落盘、通道记忆、会话自愈、桌宠上游等 15 项', file: dataFile('自动维护.json'), danger: true, brief: AUTO_BRIEF,
         fields: AUTO_FIELDS
       },
       {
@@ -177,8 +211,45 @@ function buildSpecs(ctx) {
       }
     ],
 
-    // 控制台场景：工具跑起来的口径
+    // 控制台场景：引擎来源 + 工具跑起来的口径
     console: [
+      {
+        key: 'engine', kind: 'edit', title: '引擎来源', desc: '随壳分发的引擎，还是仓外 fork（写 机器配置.json）',
+        file: path.join(DSH, '机器配置.json'), danger: true, brief: ['engineVariant', 'forkEngineDir'],
+        fields: [
+          {
+            p: 'engineVariant', label: '用哪套引擎', t: 'select', group: '来源',
+            options: [
+              { v: 'bundled', t: '随壳分发（bundled）' },
+              { v: 'fork', t: '仓外 fork（二次开发）' }
+            ],
+            hint: 'fork 起不来会明确报错，不会偷偷回落到 bundled'
+          },
+          {
+            p: 'forkEngineDir', label: 'fork 目录（绝对路径）', t: 'path', allowEmpty: true, mustExist: true, wide: true, group: 'fork',
+            hint: '留空 = 不用 fork；目录里要有 apps\\cli 的构建产物或源码入口'
+          },
+          {
+            p: 'forkEngineProfile', label: 'fork profile', t: 'text', allowEmpty: true, group: 'fork',
+            hint: '留空 = workbench'
+          },
+          {
+            p: 'nodeExe', label: 'node.exe（绝对路径）', t: 'path', allowEmpty: true, mustExist: true, wide: true, group: '运行时',
+            hint: '留空 = 按 DSH_NODE / PATH / 内置 Node 自动找'
+          }
+        ],
+        check: function (data) {
+          if (String(data.engineVariant || '') !== 'fork') return '';
+          const dir = String(data.forkEngineDir || '').trim();
+          if (!dir) return '用 fork 要先填 fork 目录';
+          const built = path.join(dir, 'apps', 'cli', 'lib', 'bin.js');
+          const src = path.join(dir, 'apps', 'cli', 'src', 'bin.ts');
+          if (!fs.existsSync(built) && !fs.existsSync(src)) {
+            return 'fork 目录里找不到 apps\\cli\\lib\\bin.js 或 apps\\cli\\src\\bin.ts：' + dir;
+          }
+          return '';
+        }
+      },
       {
         key: 'tools', kind: 'edit', title: '工具策略', desc: '功能台跑脚本的缓存、并发、输出截断、日志保留', file: dataFile('工具策略.json'), danger: false, brief: ['maxRunning', 'outputCapChars', 'logKeepPerFeature'],
         fields: [
@@ -194,7 +265,7 @@ function buildSpecs(ctx) {
         ]
       },
       {
-        key: 'auto', kind: 'edit', title: '自动维护', desc: '与「记忆」场景是同一份字段、同一个文件（2026-12-01 起两边完全一致）', file: dataFile('自动维护.json'), danger: true, brief: AUTO_BRIEF,
+        key: 'auto', kind: 'edit', title: '自动维护', desc: '与「记忆」场景是同一份字段、同一个文件；15 项含日记 / 周记 / 刷内容 / 自动复盘 / B站同步 / 引擎检查 / 面板落盘 / 通道记忆 / 会话自愈 / 桌宠上游', file: dataFile('自动维护.json'), danger: true, brief: AUTO_BRIEF,
         fields: AUTO_FIELDS
       }
     ],
@@ -331,9 +402,15 @@ module.exports = function createSceneConfig(ctx) {
         v = String(v);
       } else if (f.t === 'path') {
         v = String(v == null ? '' : v).trim();
-        if (!v) return { ok: false, error: '「' + f.label + '」不能为空' };
-        if (!path.isAbsolute(v)) return { ok: false, error: '「' + f.label + '」要写绝对路径：' + v };
-        if (path.dirname(v) === v) return { ok: false, error: '「' + f.label + '」不能是盘符根目录：' + v };
+        // 2026-12-03：允许「留空 = 用默认/自动找」——引擎来源、桥接运行时、node.exe 都是可选项；
+        // 没声明 allowEmpty 的仍按原口径必填（复盘目录这种指哪打哪的字段不能被清空）。
+        if (!v) {
+          if (!f.allowEmpty) return { ok: false, error: '「' + f.label + '」不能为空' };
+        } else {
+          if (!path.isAbsolute(v)) return { ok: false, error: '「' + f.label + '」要写绝对路径：' + v };
+          if (path.dirname(v) === v) return { ok: false, error: '「' + f.label + '」不能是盘符根目录：' + v };
+          if (f.mustExist && !fs.existsSync(v)) return { ok: false, error: '「' + f.label + '」指向的路径不存在：' + v };
+        }
       } else {
         v = String(v == null ? '' : v);
       }
@@ -341,6 +418,11 @@ module.exports = function createSceneConfig(ctx) {
       touched.push(k);
     }
     if (!touched.length) return { ok: false, error: '这次没有可保存的字段（表里没列这个键）' };
+    // 跨字段校验：单看一个字段合法、合起来不成立的（fork 选了却没目录）在这里拦，不写坏引擎入口
+    if (typeof it.check === 'function') {
+      const err = it.check(data);
+      if (err) return { ok: false, error: err };
+    }
     // 读-改-写要带乐观锁：改的这份是基于 r.text 算的，盘上要是已经变了就别覆盖
     return writeJson(it.file, data, touched, r.ok ? r.text : null);
   }

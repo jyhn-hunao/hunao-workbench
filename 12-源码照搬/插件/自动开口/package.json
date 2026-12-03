@@ -4,5 +4,5 @@
   "private": true,
   "type": "module",
   "main": "index.js",
-  "description": "她自己想说话时，往主会话 inbox 排一条 source.kind=self-talk 的消息（不是伪造用户输入）：攒劲儿判定 + pre-step 守卫 + turn/end 收口 + outbox 交外壳投递"
+  "description": "她自己想说话时，往主会话 inbox 排一条 source.kind=self-talk 的消息；同时提供引擎侧任务总线（壳写收件箱 → agent.followup source.kind=task:<kind> → 状态文件）"
 }

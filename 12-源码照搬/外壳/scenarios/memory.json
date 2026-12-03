@@ -28,7 +28,7 @@
           "label": "维护",
           "icon": "wrench",
           "open": "scene-cfg:memory:auto",
-          "title": "自动维护：整理 / 巡检 / 清缓存 / 回滚开关与周期"
+          "title": "自动维护：整理 / 巡检 / 清缓存 / 回滚 / 日记周记 / 自动复盘"
         },
         {
           "kind": "call",

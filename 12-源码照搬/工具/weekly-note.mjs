@@ -25,9 +25,9 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  DSH_HOME, loadSessions, resolveSession, transcriptOf, readEvents,
-  finalTextOf, getCookie, promptSession
+  DSH_HOME, loadSessions, resolveSession
 } from './dispatch-common.mjs';
+import { submitAndWait } from './task-client.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -144,17 +144,6 @@ function weeklyPrompt(feed, marker, monStr) {
   ].join('\n');
 }
 
-// 3. 在事件流里定位「我们投的那条周记指令」所在回合；等它 turn/end
-function locateTurn(events, marker) {
-  if (!events) return null;
-  const idx = events.findIndex((e) => e.type === 'user/message' && JSON.stringify(e.data || {}).includes(marker));
-  if (idx < 0) return null;
-  const end = events.slice(idx).find((e) => e.type === 'turn/end');
-  return end ? Number(end.data.turn) : null;
-}
-
-function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
-
 function firstLine(s) {
   const t = String(s || '').replace(/\s+/g, ' ').trim();
   return t.length > 60 ? t.slice(0, 60) + '…' : t;
@@ -175,7 +164,6 @@ function cmdArchive() {
 async function cmdWrite() {
   const dry = has('--dry');
   const timeoutSec = Number(val('--timeout', '900')) || 900;
-  const intervalMs = 5000;
 
   let monStr = has('--周') ? String(val('--周', '')).trim() : thisMonday();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(monStr)) { say('✗ --周 要 YYYY-MM-DD（那一周的周几都行，会自动归到周一）'); return 2; }
@@ -200,41 +188,34 @@ async function cmdWrite() {
   if (!to) { say('✗ 找不到会话「' + PERSONA + '」：先在工作台开着她，或引擎没在跑（周存档已生成）'); return 2; }
 
   say('周记：投给「' + (to.title || to.id) + '」写 ' + monStr + ' 这一周的周记');
-  const cookie = await getCookie();
-  await promptSession(to.id, prompt, cookie);
-  say('✓ 已投递，等她写完（最多 ' + timeoutSec + ' 秒）');
-
-  const started = Date.now();
-  while (true) {
-    const events = readEvents(transcriptOf(to.id));
-    const turn = locateTurn(events, marker);
-    if (turn != null) {
-      const text = finalTextOf(events, turn);
-      if (text) {
-        const body = text.replace(/\r\n/g, '\n').trim();
-        const file = path.join(WEEK_DIR, monStr + '.md');
-        const fm = '---\ndate: ' + monStr + '\nrange: ' + days[0] + ' ~ ' + days[6] + '\n---\n\n' + body + '\n';
-        fs.writeFileSync(file, fm.replace(/\n/g, '\r\n'), 'utf8');
-        const line = '- ' + monStr + ' · ' + firstLine(body);
-        if (!readText(IDX).includes(line)) {
-          fs.writeFileSync(IDX, readText(IDX).replace(/\s*$/, '\r\n') + line + '\r\n', 'utf8');
-        }
-        say('✓ 周记已落盘：' + path.relative(ROOT, file) + '（' + body.length + ' 字）');
-        const res = spawnSync(process.execPath || 'node', [SCENE_TOOL, '索引', '--场景', PERSONA], {
-          cwd: ROOT, encoding: 'utf8', timeout: 60000
-        });
-        say(res.status === 0 ? '✓ 索引已刷' : '⚠ 索引刷新失败：' + String((res.stdout || '') + (res.stderr || '')).trim());
-        return 0;
-      }
-      say('回合已结束但正文为空，再等一拍');
-    }
-    if (Date.now() - started > timeoutSec * 1000) {
-      say('✗ 超过 ' + timeoutSec + ' 秒没等到她写完。引擎可能忙、或这一轮被别的活占了。');
-      say('  晚点再跑一次：node 12-源码照搬\\工具\\weekly-note.mjs 写');
-      return 1;
-    }
-    await sleep(intervalMs);
+  const task = await submitAndWait({
+    kind: 'weekly',
+    sessionId: to.id,
+    prompt,
+    title: monStr,
+    timeoutMs: timeoutSec * 1000,
+  });
+  if (!task.ok || !task.text) {
+    say('✗ 任务没写完（' + (task.state || 'unknown') + '）：' + (task.error || '空正文'));
+    say('  引擎可能忙、或这一轮被别的活占了；晚点再跑一次：node 12-源码照搬\\工具\\weekly-note.mjs 写');
+    return 1;
   }
+  say('✓ 她写完了（task ' + task.task.id + '）');
+
+  const body = task.text.replace(/\r\n/g, '\n').trim();
+  const file = path.join(WEEK_DIR, monStr + '.md');
+  const fm = '---\ndate: ' + monStr + '\nrange: ' + days[0] + ' ~ ' + days[6] + '\n---\n\n' + body + '\n';
+  fs.writeFileSync(file, fm.replace(/\n/g, '\r\n'), 'utf8');
+  const line = '- ' + monStr + ' · ' + firstLine(body);
+  if (!readText(IDX).includes(line)) {
+    fs.writeFileSync(IDX, readText(IDX).replace(/\s*$/, '\r\n') + line + '\r\n', 'utf8');
+  }
+  say('✓ 周记已落盘：' + path.relative(ROOT, file) + '（' + body.length + ' 字）');
+  const res = spawnSync(process.execPath || 'node', [SCENE_TOOL, '索引', '--场景', PERSONA], {
+    cwd: ROOT, encoding: 'utf8', timeout: 60000
+  });
+  say(res.status === 0 ? '✓ 索引已刷' : '⚠ 索引刷新失败：' + String((res.stdout || '') + (res.stderr || '')).trim());
+  return 0;
 }
 
 // 6. 读周记

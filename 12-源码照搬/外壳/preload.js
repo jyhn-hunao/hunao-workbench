@@ -114,16 +114,14 @@ contextBridge.exposeInMainWorld('app', {
     // 通用回复策略：微信 / QQ / 飞书共用；读不到就返回 null，渲染层显示「重启一次工作台」。
     replyPolicyGet: () => ipcRenderer.invoke('social:reply-policy-get'),
     replyPolicySave: (patch) => ipcRenderer.invoke('social:reply-policy-save', patch || {}),
-    // 关系与情绪：所有人可见、可改；面板写的是 外壳\data\社交关系.json / 社交情绪.json。
+    // 关系与情绪：人可见；关系标准 / 情绪规则由代码固定，面板只读（用户 2026-11 明确）。
+    // 写接口（relation-config-save / mood-set / mood-reset）只留主进程给工具，不暴露渲染层。
     relationGet: () => ipcRenderer.invoke('social:relation-get'),
     relationSavePerson: (patch) => ipcRenderer.invoke('social:relation-save-person', patch || {}),
     relationResetPerson: (patch) => ipcRenderer.invoke('social:relation-reset-person', patch || {}),
-    relationConfigSave: (patch) => ipcRenderer.invoke('social:relation-config-save', patch || {}),
     relationSeed: (args) => ipcRenderer.invoke('social:relation-seed', args || {}),
     relationPatrol: () => ipcRenderer.invoke('social:relation-patrol'),
-    relationPreview: (args) => ipcRenderer.invoke('social:relation-preview', args || {}),
-    moodSet: (args) => ipcRenderer.invoke('social:mood-set', args || {}),
-    moodReset: () => ipcRenderer.invoke('social:mood-reset')
+    relationPreview: (args) => ipcRenderer.invoke('social:relation-preview', args || {})
   },
   // ---- 程序开发 · 需求记录（2026-11-30）----
   // 独立 SQLite 台账（外壳\data\需求库.db），不接工作台记忆；缺这个命名空间 = preload/主进程还是旧的。
@@ -205,7 +203,10 @@ contextBridge.exposeInMainWorld('app', {
     snowlumaStop: () => ipcRenderer.invoke('bridge:snowluma-stop'),
     // 双开只接指定的 QQ 号：读当前策略 / 写 autoLoadMode + autoLoadUin
     qqAutoLoadStatus: () => ipcRenderer.invoke('bridge:qq-autoload-status'),
-    qqAutoLoadSet: (patch) => ipcRenderer.invoke('bridge:qq-autoload-set', patch || {})
+    qqAutoLoadSet: (patch) => ipcRenderer.invoke('bridge:qq-autoload-set', patch || {}),
+    // 换号后同步插件 selfUin（写前备份、写完复核；不再让用户手改 qq-bridge.config.json）
+    qqSelfUinSync: (uin) => ipcRenderer.invoke('bridge:qq-self-uin-sync', uin),
+    setWebuiPassword: (pwd) => ipcRenderer.invoke('bridge:set-webui-password', pwd)
   },
   // ---- 微信个人号通道（whale_girl，2026-11-18）----
   // 缺这个命名空间 = preload/主进程还是旧的 ⇒ 微信卡片显示「重启一次工作台」，不自作聪明。
@@ -280,6 +281,10 @@ contextBridge.exposeInMainWorld('app', {
     refresh: () => ipcRenderer.invoke('balance:refresh'),
     open: () => ipcRenderer.invoke('balance:open'),
     onUpdate: (cb) => { ipcRenderer.on('balance:update', (e, v) => cb(v)); }
+  },
+  // ---- 千问余额（复用内嵌控制台登录态，不依赖本机 CLI）----
+  qwenBalance: {
+    get: (force) => ipcRenderer.invoke('qwen:balance', force === true)
   },
   // ---- 手机远程访问（dsh-plugin-remote-access 插件）----
   remoteAccess: {
@@ -439,13 +444,7 @@ contextBridge.exposeInMainWorld('app', {
     timerHistory: (limit) => ipcRenderer.invoke('dispatch:timerHistory', limit)
   },
   // 2026-10-28 客户「<客户>」：把工业软件窗口内置成面板（owner-overlay）
-  appwin: {
-    status: (proc) => ipcRenderer.invoke('appwin:status', proc),
-    launch: (exe, args) => ipcRenderer.invoke('appwin:launch', exe, args),
-    embed: (proc, rect) => ipcRenderer.invoke('appwin:embed', proc, rect),
-    move: (rect) => ipcRenderer.invoke('appwin:move', rect),
-    release: () => ipcRenderer.invoke('appwin:release')
-  },
+  // appwin（外部工业软件内嵌）公开版不随包发布：代理脚本不在仓里，入口已撤下（2026-12-03）。
   onHarnessReady: (cb) => {
     ipcRenderer.on('harness:ready', () => cb());
   },
@@ -470,7 +469,10 @@ contextBridge.exposeInMainWorld('app', {
   lifeConfig: {
     get: () => ipcRenderer.invoke('life:config:get'),
     save: (payload) => ipcRenderer.invoke('life:config:save', payload),
-    syncAccount: () => ipcRenderer.invoke('life:account:sync')
+    syncAccount: () => ipcRenderer.invoke('life:account:sync'),
+    // 当前视频（2026-12-03）：B 站面板同步「主人正在看哪条」→ 场景记忆\生活\当前视频.json
+    // 缺这个 = preload / 主进程还是旧的 ⇒ 同步静默失效，面板照常能看，只是 AI 不知道看的哪条
+    setCurrentVideo: (payload) => ipcRenderer.invoke('life:current-video:set', payload)
   },
   // ---- 社交场景：主动出消息走哪个通道（默认 微信 → QQ → 飞书 → 其它，2026-11-25）----
   channelPriority: {
@@ -506,24 +508,15 @@ contextBridge.exposeInMainWorld('app', {
     trash: () => ipcRenderer.invoke('review:trash'),
     restore: (id) => ipcRenderer.invoke('review:restore', id),
     purge: (id) => ipcRenderer.invoke('review:purge', id),
-    emptyTrash: () => ipcRenderer.invoke('review:empty-trash')
+    emptyTrash: () => ipcRenderer.invoke('review:empty-trash'),
+    // 2026-12-03：自动复盘（变化触发）——状态条 / 手动跑一次 / 最新一篇；执行日志走 功能台「自动复盘日志」
+    autoStatus: () => ipcRenderer.invoke('review:auto-status'),
+    autoRun: () => ipcRenderer.invoke('review:auto-run'),
+    latest: () => ipcRenderer.invoke('review:latest')
   },
-  // ---- 股票助手：本地存储（记忆 / 聊天 / 行情缓存）----
+  // ---- 股市场景：自选 / 持仓 / 成交 / 费率 / 报价 / K线 / 板块 / 账户 / 榜单 ----
+  // 记忆与会话不在这里：归引擎（一条主会话 + 场景记忆），不再存第二套
   stock: {
-    mem: {
-      add: (m) => ipcRenderer.invoke('stock:mem:add', m),
-      list: (kind) => ipcRenderer.invoke('stock:mem:list', kind),
-      update: (id, patch) => ipcRenderer.invoke('stock:mem:update', id, patch),
-      remove: (id) => ipcRenderer.invoke('stock:mem:delete', id)
-    },
-    chat: {
-      create: (scenario, title) => ipcRenderer.invoke('stock:chat:create', scenario, title),
-      list: (scenario) => ipcRenderer.invoke('stock:chat:list', scenario),
-      messages: (sid) => ipcRenderer.invoke('stock:chat:messages', sid),
-      send: (sid, role, content) => ipcRenderer.invoke('stock:chat:send', sid, role, content),
-      remove: (sid) => ipcRenderer.invoke('stock:chat:delete', sid),
-      rename: (sid, title) => ipcRenderer.invoke('stock:chat:rename', sid, title)
-    },
     watch: {
       set: (code, name) => ipcRenderer.invoke('stock:watch:set', code, name),
       list: () => ipcRenderer.invoke('stock:watch:list'),
@@ -541,6 +534,19 @@ contextBridge.exposeInMainWorld('app', {
       close: (code, price) => ipcRenderer.invoke('stock:trade:close', code, price),
       list: (limit) => ipcRenderer.invoke('stock:trade:list', limit),
       stats: () => ipcRenderer.invoke('stock:trade:stats')
+    },
+    // 模拟盘（第一版核心）：开户 / 入金出金 / 试算 / 下单 / 成交记录
+    // 下单与试算的价格由主进程现取（渲染层不自己拿价，避免面板 12.30、报单 12.28）
+    sim: {
+      account: () => ipcRenderer.invoke('stock:sim:account'),
+      open: (initial) => ipcRenderer.invoke('stock:sim:open', initial),
+      deposit: (amount) => ipcRenderer.invoke('stock:sim:deposit', amount),
+      withdraw: (amount) => ipcRenderer.invoke('stock:sim:withdraw', amount),
+      reset: () => ipcRenderer.invoke('stock:sim:reset'),
+      orders: (limit) => ipcRenderer.invoke('stock:sim:orders', limit),
+      preview: (order) => ipcRenderer.invoke('stock:sim:preview', order),
+      order: (order) => ipcRenderer.invoke('stock:sim:order', order),
+      replay: (code, amount, days) => ipcRenderer.invoke('stock:sim:replay', code, amount, days)
     },
     // 费率设置（同花顺口径：佣金/印花税/过户费）
     fee: {
@@ -569,7 +575,8 @@ contextBridge.exposeInMainWorld('app', {
       batch: (codes, count) => ipcRenderer.invoke('stock:kline:batch', codes, count)
     },
     script: {
-      run: (script) => ipcRenderer.invoke('stock:script:run', script)
+      // 2026-12-03 下线：渲染层跑任意 Python 脚本等于一个后门面
+      run: () => Promise.resolve({ ok: false, out: '', err: 'stock:script:run 已下线（不再支持渲染层跑任意脚本）' })
     },
     market: {
       rank: (opts) => ipcRenderer.invoke('stock:market:rank', opts),
@@ -586,16 +593,13 @@ contextBridge.exposeInMainWorld('app', {
   oa: {
     status: (force) => ipcRenderer.invoke('oa:status', force),
     logs: (limit) => ipcRenderer.invoke('oa:logs', limit),
-    logsReal: (kinds, lines, force) => ipcRenderer.invoke('oa:logs:real', kinds, lines, force),
     files: (base, force) => ipcRenderer.invoke('oa:files', base, force),
     filesLocal: (p, opts) => ipcRenderer.invoke('oa:files:local', p, opts),
-    upload: (localPath, remoteDir) => ipcRenderer.invoke('oa:upload', localPath, remoteDir),
     dragStart: (filePath) => ipcRenderer.send('oa:dragstart', filePath),
     openFolder: (dir) => ipcRenderer.invoke('oa:openFolder', dir),
     openPath: (p) => ipcRenderer.invoke('oa:openPath', p),
     image: (p) => ipcRenderer.invoke('oa:image', p),
     download: (remotePath, localDir) => ipcRenderer.invoke('oa:download', remotePath, localDir),
-    paths: () => ipcRenderer.invoke('oa:paths'),
     sync: {
       status: (force) => ipcRenderer.invoke('oa:sync:status', force),
       push: (key, via) => ipcRenderer.invoke('oa:sync:push', key, via),
@@ -615,9 +619,7 @@ contextBridge.exposeInMainWorld('app', {
       appWindowPin: (which, on) => ipcRenderer.invoke('oa:appWindow:pin', which, on),
       appWindowPinState: (which) => ipcRenderer.invoke('oa:appWindow:pinState', which)
     },
-    urls: () => ipcRenderer.invoke('oa:urls'),
     setScenario: (sid) => ipcRenderer.invoke('oa:set-scenario', sid),
-    backups: (limit) => ipcRenderer.invoke('oa:backups', limit),
     action: {
       list: () => ipcRenderer.invoke('oa:action:list'),
       run: (id) => ipcRenderer.invoke('oa:action:run', id)
@@ -641,19 +643,8 @@ contextBridge.exposeInMainWorld('app', {
       read: (rel) => ipcRenderer.invoke('oa:code:read', rel),
       write: (rel, content) => ipcRenderer.invoke('oa:code:write', rel, content)
     },
-    // OA 场景自己的聊天与记忆：场景参数写死 'oa-ops'，与股票会话/记忆互不可见
-    chat: {
-      create: (title) => ipcRenderer.invoke('stock:chat:create', 'oa-ops', title),
-      list: () => ipcRenderer.invoke('stock:chat:list', 'oa-ops'),
-      messages: (sid) => ipcRenderer.invoke('stock:chat:messages', sid),
-      send: (sid, role, content) => ipcRenderer.invoke('stock:chat:send', sid, role, content),
-      remove: (sid) => ipcRenderer.invoke('stock:chat:delete', sid)
-    },
-    mem: {
-      add: (m) => ipcRenderer.invoke('stock:mem:add', Object.assign({ scenario: 'oa-ops' }, m)),
-      list: (kind) => ipcRenderer.invoke('stock:mem:list', kind, 'oa-ops'),
-      remove: (id) => ipcRenderer.invoke('stock:mem:delete', id)
-    }
+    // 2026-12-03：OA 的 chat / mem 已随 stock:chat:* / stock:mem:* 一起下线 ——
+    // 会话与记忆归引擎，渲染层不再有第二套存储；OA 场景本身也已不在 scenarios 里。
   },
   // 插件 / 模型 面板（只读，数据来自项目文件夹）
   plugins: {
@@ -667,7 +658,6 @@ contextBridge.exposeInMainWorld('app', {
   },
   // 顶栏状态区（2026-10-16 新增，只给 renderer\topbar-status.js 用；老宿主没这组 IPC 时那边自动不显示）
   topbar: {
-    pressure: () => ipcRenderer.invoke('topbar:pressure'),
     pending: () => ipcRenderer.invoke('topbar:pending'),
     petTodo: (args) => ipcRenderer.invoke('topbar:pet-todo', args || {}),
     snapshots: () => ipcRenderer.invoke('topbar:snapshots'),

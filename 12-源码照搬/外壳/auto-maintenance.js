@@ -1,9 +1,10 @@
 // auto-maintenance.js —— 从 main.js 搬出（2026-12-01 · M2 · 批 13）
 //
-// 后台自动维护：一张总开关卡 + 7 个调度器 + 两个自愈。
+// 后台自动维护：一张总开关卡 + 15 项自动化 + 两个自愈。
 //   ① 启动时清「孤儿 staging」；② 引擎就绪 60s 后后台巡检（每 12 小时最多一次）；③ 退出时自动清缓存
 //   ④ 记忆整理（7 天）/ 日记（23:00）/ 周记（周日 23:30）/ 主动开口 / 刷内容 / 记忆自主链 / 通道记忆
 //   ⑤ 会话标题自愈 / 会话绑定自愈
+//   ⑥ 自动化台账（2026-12-03）：所有会自己跑的事集中声明，控制台「自动化」页渲染，缺开关的明写「固定」
 //
 // 真源：外壳\data\自动维护.json（不存在按默认建一份，全部开 = 原有行为）。
 // JSON 坏了就「全部关闭 + 一条 toast」——不让坏配置静默把自动任务重新打开。
@@ -38,7 +39,7 @@ module.exports = function register(ctx) {
   const STAGING_FILE = path.join(SHELL_DATA_DIR, 'staging-clean.json');
 
   // ---- 自动维护总开关（2026-11-20）----
-  // 这张卡管五件后台活：记忆整理 / 巡检 / 退出清缓存 / 孤儿 staging / 崩溃回滚。
+  // 这张卡管八件后台活：记忆整理 / 巡检 / 退出清缓存 / 孤儿 staging / 崩溃回滚 / 日记 / 周记 / 刷内容提醒。
   // 真源：外壳\data\自动维护.json（不存在按默认建一份，全部开 = 原有行为）。
   // JSON 坏了就「全部关闭 + 一条 toast」——不让坏配置静默把自动任务重新打开。
   const AUTO_MAINT_FILE = path.join(SHELL_DATA_DIR, '自动维护.json');
@@ -49,6 +50,21 @@ module.exports = function register(ctx) {
       cacheClean: { enabled: true, thresholdMb: CACHE_HINT_MB },
       stagingClean: { enabled: true },
       rollback: { enabled: true },
+      // 2026-12-03：她自己的日常原来没有开关也不在界面上（用户原话：黑盒 = 不知道有、找不到配置、找不到界面）
+      diary: { enabled: true },
+      weekly: { enabled: true },
+      browse: { enabled: true },
+      // 2026-12-03：自动复盘（变化触发，定时）——开关只控制常驻进程起不起，不改触发条件
+      review: { enabled: true },
+      // 2026-12-03：B站小号登录态同步 / 引擎版本检查原来没有开关，只能看台账
+      biliAccount: { enabled: true },
+      engineUpdate: { enabled: true },
+      // 2026-12-03：最后三条固定流水线也接出开关（默认开 = 原行为；关掉不影响已有数据）
+      capture: { enabled: true },
+      channelMem: { enabled: true },
+      heal: { enabled: true },
+      // 2026-12-03：桌宠上游形象/动作检查也在后台自己跑，补开关
+      petUpstream: { enabled: true },
     };
     const off = {
       tidy: { enabled: false, everyDays: def.tidy.everyDays },
@@ -56,6 +72,16 @@ module.exports = function register(ctx) {
       cacheClean: { enabled: false, thresholdMb: def.cacheClean.thresholdMb },
       stagingClean: { enabled: false },
       rollback: { enabled: false },
+      diary: { enabled: false },
+      weekly: { enabled: false },
+      browse: { enabled: false },
+      review: { enabled: false },
+      biliAccount: { enabled: false },
+      engineUpdate: { enabled: false },
+      capture: { enabled: false },
+      channelMem: { enabled: false },
+      heal: { enabled: false },
+      petUpstream: { enabled: false },
     };
     const num = function (v, d, min, max) {
       const n = Number(v);
@@ -88,7 +114,7 @@ module.exports = function register(ctx) {
       log('[auto] 自动维护.json 解析失败 ⇒ 本轮全部关闭：' + ((e && e.message) || e));
       try {
         broadcast('topbar:toast', {
-          text: '自动维护.json 解析失败 ⇒ 记忆整理 / 巡检 / 清缓存 / staging / 回滚本轮全部关闭；改好或删掉该文件再重启',
+          text: '自动维护.json 解析失败 ⇒ 记忆整理 / 巡检 / 清缓存 / staging / 回滚 / 日记 / 周记 / 刷内容 / 自动复盘 / B站同步 / 引擎检查 / 面板落盘 / 通道记忆 / 会话自愈 / 桌宠上游本轮全部关闭；改好或删掉该文件再重启',
           bad: true, ms: 20000,
         });
       } catch (e2) { warnOnce('auto-maint', e2); }
@@ -100,6 +126,16 @@ module.exports = function register(ctx) {
     cacheClean: { enabled: enabled(src.cacheClean, true), thresholdMb: num(src.cacheClean && src.cacheClean.thresholdMb, def.cacheClean.thresholdMb, 100, 10000) },
     stagingClean: { enabled: enabled(src.stagingClean, true) },
     rollback: { enabled: enabled(src.rollback, true) },
+    diary: { enabled: enabled(src.diary, true) },
+    weekly: { enabled: enabled(src.weekly, true) },
+    browse: { enabled: enabled(src.browse, true) },
+    review: { enabled: enabled(src.review, true) },
+    biliAccount: { enabled: enabled(src.biliAccount, true) },
+    engineUpdate: { enabled: enabled(src.engineUpdate, true) },
+    capture: { enabled: enabled(src.capture, true) },
+    channelMem: { enabled: enabled(src.channelMem, true) },
+    heal: { enabled: enabled(src.heal, true) },
+    petUpstream: { enabled: enabled(src.petUpstream, true) },
   };
   }
 
@@ -136,6 +172,8 @@ module.exports = function register(ctx) {
   // 每次启动最多跑一次；失败只写日志，不影响启动（下次再试）。
   let HEAL_TRIED = false;
   function healSessionBindings() {
+    try { if (!autoMaintConfig().heal.enabled) { log('[boot] 跳过会话自愈：自动维护里已关'); return; } }
+    catch (e) { warnOnce('heal-gate', e); }
     if (HEAL_TRIED) return;
     HEAL_TRIED = true;
     const script = path.join(__dirname, '..', '工具', 'first-run-bind.mjs');
@@ -435,6 +473,7 @@ module.exports = function register(ctx) {
 
     const tick = function () {
       autoDiaryTimer = null;
+      if (!autoMaintConfig().diary.enabled) { autoDiaryTimer = setTimeout(tick, AUTO_DIARY_TICK_MS); return; }
       const now = new Date();
       const todayDay = dayStr(now);
       const todayFile = diaryFileOf(now);
@@ -529,6 +568,7 @@ module.exports = function register(ctx) {
 
     const tick = function () {
       autoWeeklyTimer = null;
+      if (!autoMaintConfig().weekly.enabled) { autoWeeklyTimer = setTimeout(tick, AUTO_WEEKLY_TICK_MS); return; }
       const now = new Date();
       const due = now.getDay() === 0 && (now.getHours() * 60 + now.getMinutes()) >= 23 * 60 + 30;
       const file = weeklyFileOf(now);
@@ -671,6 +711,7 @@ module.exports = function register(ctx) {
 
     const tick = function () {
       autoBrowseTimer = null;
+      if (!autoMaintConfig().browse.enabled) { autoBrowseTimer = setTimeout(tick, AUTO_BROWSE_TICK_MS); return; }
       let quiet = { ok: true };
       try { quiet = petSvc.proactiveGate(petSvc.getSettings(), { quietOnly: true }); }
       catch (e) { log('[auto] 刷内容免打扰判定失败，按允许处理：' + ((e && e.message) || e)); }
@@ -756,6 +797,8 @@ module.exports = function register(ctx) {
     autoCaptureStarted = true;
     const tick = function () {
       autoCaptureTimer = null;
+      try { if (!autoMaintConfig().capture.enabled) { autoCaptureTimer = setTimeout(tick, AUTO_CAPTURE_TICK_MS); return; } }
+      catch (e) { warnOnce('capture-gate', e); }
       if (!memoryWriteOn() || !fs.existsSync(CAPTURE_TOOL)) {
         autoCaptureTimer = setTimeout(tick, AUTO_CAPTURE_TICK_MS);
         return;
@@ -800,6 +843,8 @@ module.exports = function register(ctx) {
     autoChannelMemStarted = true;
     const tick = function () {
       autoChannelMemTimer = null;
+      try { if (!autoMaintConfig().channelMem.enabled) { autoChannelMemTimer = setTimeout(tick, AUTO_CHANNEL_MEM_TICK_MS); return; } }
+      catch (e) { warnOnce('channel-mem-gate', e); }
       if (!memoryWriteOn() || !fs.existsSync(CHANNEL_MEM_TOOL)) {
         autoChannelMemTimer = setTimeout(tick, AUTO_CHANNEL_MEM_TICK_MS);
         return;
@@ -838,6 +883,68 @@ module.exports = function register(ctx) {
     autoChannelMemTimer = setTimeout(tick, 5 * 60 * 1000);
   }
 
+  // ---- 自动化台账（2026-12-03）----
+  // 用户对黑盒的定义：不知道有 / 没有触发条件 / 没有自动化 / 找不到配置 / 找不到入口 / 找不到界面。
+  // 这张表就是「这台上会自己跑的事」的唯一清单：控制台「自动化」页原样渲染，
+  // 缺开关的也明写「固定」，不再只在机制文案里一句话带过。
+  const AUTOMATIONS = [
+    { id: 'tidy', name: '记忆整理', trigger: '每 N 天（引擎就绪后）', cfg: 'tidy', last: '记忆整理.json' },
+    { id: 'inspect', name: '记忆巡检', trigger: '每 N 小时（引擎就绪 60 秒后）', cfg: 'inspect', last: '巡检.json' },
+    { id: 'cacheClean', name: '退出清缓存', trigger: '退出时（data 超阈值）', cfg: 'cacheClean' },
+    { id: 'stagingClean', name: '清孤儿 staging', trigger: '每次启动', cfg: 'stagingClean', last: 'staging-clean.json' },
+    { id: 'rollback', name: '崩溃回滚', trigger: '上次异常退出后启动时', cfg: 'rollback' },
+    { id: 'diary', name: '每天写日记', trigger: '每天 23:00 后；漏写次日补', cfg: 'diary', lastDir: function () { return DIARY_DIR; } },
+    { id: 'weekly', name: '每周写周记', trigger: '周日 23:30 后', cfg: 'weekly', lastDir: function () { return WEEK_DIR; } },
+    { id: 'browse', name: '到点提醒刷内容', trigger: '每 30 分钟判一次（时段 / 次数 / 劲儿在生活节奏）', cfg: 'browse' },
+    { id: 'biliAccount', name: 'B站小号登录态同步', trigger: '每 10 分钟（生活场景 B站网页登录后自动抓 cookie）', cfg: 'biliAccount', last: 'bili-account.json' },
+    { id: 'engineUpdate', name: '引擎版本自动检查', trigger: '启动 40 秒后 + 每 6 小时（24 小时节流，只查不装）', cfg: 'engineUpdate', lastAbs: path.join(__dirname, '..', '引擎更新', 'check.json'), lastKey: 'at' },
+    { id: 'review', name: '自动复盘', trigger: '会话够料 / 工具失败 / 用户纠正 / git 新提交 / 日志崩溃', cfg: 'review', last: '自动复盘.json' },
+    { id: 'capture', name: '面板对话落盘', trigger: '每 10 分钟', cfg: 'capture', last: path.join('pet', '自主记忆.json') },
+    { id: 'channelMem', name: '通道记忆', trigger: '每 10 分钟', cfg: 'channelMem' },
+    { id: 'heal', name: '会话绑定自愈', trigger: '每次启动（缺会话才建）', cfg: 'heal' },
+    { id: 'petUpstream', name: '桌宠上游检查', trigger: '启动 60 秒后 + 每 6 小时（只报形象 / 动作，不覆盖本地）', cfg: 'petUpstream', lastAbs: path.join(DSH_HOME, 'dsh-pet', '上游监控.json'), lastKey: 'lastCheckedAt' },
+  ];
+  function automationLast(a) {
+    try {
+      if (a.lastDir) {
+        const dir = a.lastDir();
+        if (!fs.existsSync(dir)) return '';
+        let latest = 0;
+        for (const name of fs.readdirSync(dir)) {
+          if (!name.endsWith('.md')) continue;
+          const st = fs.statSync(path.join(dir, name));
+          if (st.mtimeMs > latest) latest = st.mtimeMs;
+        }
+        return latest ? new Date(latest).toISOString() : '';
+      }
+      if (a.lastAbs) {
+        const st = readJsonSafe(a.lastAbs, null);
+        const at = st && (a.lastKey ? st[a.lastKey] : st.at);
+        return typeof at === 'number' ? new Date(at).toISOString() : (at || '');
+      }
+      if (!a.last) return '';
+      const st = readJsonSafe(path.join(SHELL_DATA_DIR, a.last), null);
+      const at = st && st.at;
+      // B站同步等模块写的是 Date.now() 毫秒数；统一成 ISO，界面 whenStr 才认
+      return typeof at === 'number' ? new Date(at).toISOString() : (at || '');
+    } catch (e) { return ''; }
+  }
+  function automations() {
+    const cfg = autoMaintConfig();
+    return AUTOMATIONS.map(function (a) {
+      const has = !!a.cfg;
+      return {
+        id: a.id, name: a.name, trigger: a.trigger,
+        enabled: has ? !!(cfg[a.cfg] && cfg[a.cfg].enabled) : true,
+        configurable: has,
+        go: has ? 'scene-cfg:console:auto' : '',
+        source: has ? '外壳\\data\\自动维护.json' : '',
+        last: automationLast(a),
+        note: has ? '' : '固定开启（内部流水线，没有开关）',
+      };
+    });
+  }
+
   return {
     kickAll: kickAll,
     spawnTool: spawnTool,
@@ -853,6 +960,7 @@ module.exports = function register(ctx) {
     scheduleAutoSpeak: scheduleAutoSpeak,
     scheduleAutoBrowse: scheduleAutoBrowse,
     scheduleAutoCapture: scheduleAutoCapture,
-    scheduleAutoChannelMemory: scheduleAutoChannelMemory
+    scheduleAutoChannelMemory: scheduleAutoChannelMemory,
+    automations: automations
   };
 };

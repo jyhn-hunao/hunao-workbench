@@ -32,6 +32,9 @@
   --ft-media: #d0a0c8;
   --ft-other: #8b93a7;
   --sans: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  /* 右侧工具条（type: rail）的唯一宽度真源：列宽由 renderer.js 的 createStage 现算时读它，
+     按钮/图标尺寸在这里跟着它走。全场景通用，调一次全部生效（2026-12-03 定 32px）。 */
+  --rail-w: 32px;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }

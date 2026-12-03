@@ -2599,3 +2599,8 @@ function panelPartition(meta) {
     tip = null;
   };
 })();
+
+/* QWEN_DEBUG_START */
+// 2026-12-03 反黑盒顺手清：这里原来每启动 1.2 秒往 C:\Users\...\Temp\qwen-debug.json
+// 写一份余额返回值，是排障留下的临时探针；正式包里不该有。要再查余额走「模型与提供方」弹窗。
+/* QWEN_DEBUG_END */

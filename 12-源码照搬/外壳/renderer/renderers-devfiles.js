@@ -1752,6 +1752,10 @@ renderers['review-doc'] = function (body, meta, head) {
   var fname = el('div', 'sr-doc-name', '（未选择文档）');
   var fmeta = el('div', 'sr-doc-meta', '');
   var acts = el('div', 'sr-doc-acts');
+  // 2026-12-03：自动复盘状态（开/关 · 上次 · 待处理 · 失败）+ 手动跑一次（排障用）
+  var autoChip = el('span', 'sr-auto', '');
+  var bAuto = el('button', 'sr-btn', '↻'); bAuto.type = 'button';
+  bAuto.title = '现在跑一次（排障用；平时不用点，变化会自己触发）';
   var bRe = el('button', 'sr-btn', '⟳'); bRe.type = 'button'; bRe.title = '重新读取这个文件';
   var bEdit = el('button', 'sr-btn', '✎'); bEdit.type = 'button'; bEdit.title = '编辑这个文本文件（md / txt / 代码 / json 等）';
   var bOut = el('button', 'sr-btn', '🖥'); bOut.type = 'button'; bOut.title = '用系统默认程序打开';
@@ -1762,7 +1766,7 @@ renderers['review-doc'] = function (body, meta, head) {
   //   行为＝回到「未选择文档」空状态 ＋ **顺手忘掉"上次看的文件"**（否则下次开面板它又自己回来了）。
   var bClose = el('button', 'sr-btn sr-btn-close', '✕'); bClose.type = 'button';
   bClose.title = '关闭当前预览（回到「未选择文档」；下次开面板不会自动恢复这个文件）';
-  acts.appendChild(bRe); acts.appendChild(bEdit); acts.appendChild(bOut); acts.appendChild(bRev); acts.appendChild(bCp); acts.appendChild(bClose);
+  acts.appendChild(bAuto); acts.appendChild(bRe); acts.appendChild(bEdit); acts.appendChild(bOut); acts.appendChild(bRev); acts.appendChild(bCp); acts.appendChild(bClose);
   bEdit.disabled = true;
 
   // 功能按键并进面板标题行（跟窗口二 .sr-head-acts 同一套做法）：标题「文档预览」→ 文件名 → 靠右的按键。
@@ -1771,16 +1775,46 @@ renderers['review-doc'] = function (body, meta, head) {
   var SUB_HINT = '单击右上的文件即可在此预览（✎ 直接编辑，🖥 用系统程序打开）';
   // 无 head 的兜底横条里才显示路径/大小/时间；标题行模式不显示（fmeta 不挂 DOM）
   function subText(t) { if (fmeta) fmeta.textContent = (t === SUB_HINT ? '' : t); }
+  // 自动复盘状态条：只读主进程递来的状态；拿不到就整条藏起来（旧主进程也不报错）
+  function paintAuto(s) {
+    if (!s || !s.ok) { autoChip.textContent = ''; autoChip.title = ''; autoChip.style.display = 'none'; return; }
+    autoChip.style.display = '';
+    var at = '';
+    if (s.lastAt) {
+      var d = new Date(s.lastAt);
+      if (!isNaN(d.getTime())) {
+        var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+        at = (d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+      } else { at = String(s.lastAt).slice(5, 16).replace('T', ' '); }
+    }
+    var txt = '自动复盘 ' + (s.enabled === false ? '关' : '开');
+    if (s.running) txt += ' · 正在复盘…';
+    else if (at) txt += ' · 上次 ' + at;
+    else txt += ' · 还没跑过';
+    if (s.pending) txt += ' · 待处理 ' + s.pending;
+    autoChip.textContent = txt;
+    autoChip.classList.toggle('is-bad', s.lastOk === false);
+    autoChip.title = s.lastOk === false
+      ? ('上次失败：' + (s.lastErr || '未知') + '（点 ↻ 可重跑；开关在 控制台→自动维护）')
+      : '变化触发，不定时；关机期间的变化开机补。开关：控制台→自动维护；点 ↻ 可手动跑一次。';
+  }
+  function refreshAuto() {
+    if (!K || typeof K.autoStatus !== 'function') return;
+    Promise.resolve(K.autoStatus()).then(paintAuto).catch(function () { /* 旧主进程：不显示 */ });
+  }
   if (head) {
-    // sr-head-doc：文件名 + 按键并进标题这一排（见 styles.css）
+    // sr-head-doc：文件名 + 状态 + 按键并进标题这一排（见 styles.css）
     head.classList.add('sr-head', 'sr-head-doc');
     acts.classList.add('sr-head-acts');
     var titleEl = head.querySelector('.panel-title');
-    if (titleEl) { head.insertBefore(fname, titleEl.nextSibling); head.insertBefore(acts, fname.nextSibling); }
-    else { head.appendChild(fname); head.appendChild(acts); }
+    if (titleEl) {
+      head.insertBefore(fname, titleEl.nextSibling);
+      head.insertBefore(autoChip, fname.nextSibling);
+      head.insertBefore(acts, autoChip.nextSibling);
+    } else { head.appendChild(fname); head.appendChild(autoChip); head.appendChild(acts); }
   } else {
     var bar = el('div', 'sr-doc-bar');
-    bar.appendChild(fname); bar.appendChild(fmeta); bar.appendChild(acts);
+    bar.appendChild(fname); bar.appendChild(autoChip); bar.appendChild(fmeta); bar.appendChild(acts);
     body.appendChild(bar);
   }
 
@@ -2035,6 +2069,19 @@ renderers['review-doc'] = function (body, meta, head) {
     }).catch(function () { /* ignore */ });
   }
 
+  bAuto.addEventListener('click', function () {
+    if (!K || typeof K.autoRun !== 'function') { tip('主进程还是旧的：重启一次工作台', 8000); return; }
+    bAuto.disabled = true;
+    Promise.resolve(K.autoRun()).then(function (r) {
+      bAuto.disabled = false;
+      if (!r || !r.ok) { tip('没跑起来：' + ((r && r.err) || '未知原因'), 8000); return; }
+      tip('已开始；写完会出现在「复盘」里', 4000);
+      setTimeout(function () { if (!disposed) refreshAuto(); }, 3000);
+    }).catch(function (e) {
+      bAuto.disabled = false;
+      tip('没跑起来：' + ((e && e.message) || e), 8000);
+    });
+  });
   bRe.addEventListener('click', function () { if (curRel) openDoc(curRel, null); });
   bEdit.addEventListener('click', openEditor);
   bOut.addEventListener('click', function () { if (curRel && !srOpenPath(srFull(curRel))) tip('打不开：主进程没有 openPath', 4000); });
@@ -2066,12 +2113,22 @@ renderers['review-doc'] = function (body, meta, head) {
 
   var last = '';
   try { last = localStorage.getItem(SR_LAST_KEY) || ''; } catch (e) { last = ''; }
-  if (last) openDoc(last, null); else emptyState();
+  if (last) openDoc(last, null);
+  else if (K && typeof K.latest === 'function') {
+    // 2026-12-03：没记住上次看的文件时，自动打开最新一篇复盘 —— 用户不用自己去翻「复盘」目录
+    Promise.resolve(K.latest()).then(function (r) {
+      if (disposed) return;
+      if (r && r.ok && r.rel) openDoc(r.rel, null); else emptyState();
+    }).catch(function () { if (!disposed) emptyState(); });
+  } else emptyState();
+  refreshAuto();
+  window.addEventListener('focus', refreshAuto);
 
   return function () {
     disposed = true;
     seq++;                     // 还在路上的读取结果一律作废
     dropMedia();               // 挂在这儿的通用预览渲染器（图/视频/PDF/HTML）要一起销毁，别留下监听与 webview
+    window.removeEventListener('focus', refreshAuto);
     window.removeEventListener('sr-refresh', onRefreshDoc);
     if (window.__SR && window.__SR.open === mine) window.__SR.open = null;
     if (window.__SR && window.__SR.close === closeDoc) window.__SR.close = null;

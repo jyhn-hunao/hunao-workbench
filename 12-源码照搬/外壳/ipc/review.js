@@ -284,4 +284,36 @@ module.exports = function register(ctx) {
       return { ok: true, count: tr.items.length };
     } catch (ex) { return { ok: false, err: '清空回收站失败：' + String((ex && ex.message) || ex) }; }
   });
+
+  // ---- 自动复盘（2026-12-03）：状态条 / 手动跑一次 / 日志 / 最新一篇 ----
+  // 用户不触发、不维护，平时只看；这里只把「开没开、上次什么时候、有没有失败」递给面板。
+  const autoReview = ctx.autoReview || null;
+
+  ipcMain.handle('review:auto-status', () => {
+    if (!autoReview) return { ok: false, err: '自动复盘服务没起（主进程是旧版）' };
+    try { return autoReview.status(); } catch (ex) { return { ok: false, err: String((ex && ex.message) || ex) }; }
+  });
+
+  ipcMain.handle('review:auto-run', () => {
+    if (!autoReview) return { ok: false, err: '自动复盘服务没起（主进程是旧版）' };
+    try { return autoReview.runNow(); } catch (ex) { return { ok: false, err: String((ex && ex.message) || ex) }; }
+  });
+
+  // 最新一篇复盘：面板没记住上次文件时自动打开它（用户不用自己翻库）
+  ipcMain.handle('review:latest', () => {
+    const root = path.join(path.resolve(REVIEW_DIR), '复盘');
+    const found = [];
+    (function walk(dir, rel) {
+      let ents = [];
+      try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (ex) { return; }
+      for (const en of ents) {
+        const r = rel ? rel + '/' + en.name : en.name;
+        if (en.isDirectory()) { walk(path.join(dir, en.name), r); continue; }
+        if (!/\.md$/i.test(en.name) || en.name.startsWith('_')) continue;   // _索引.md 是目录页，不算“最新一篇”
+        try { found.push({ rel: '复盘/' + r, mtime: fs.statSync(path.join(dir, en.name)).mtimeMs }); } catch (ex2) { /* 单个文件读不到不影响其它 */ }
+      }
+    })(root, '');
+    found.sort((a, b) => b.mtime - a.mtime);
+    return found.length ? { ok: true, rel: found[0].rel, mtime: Math.floor(found[0].mtime / 1000) } : { ok: false, err: '还没有复盘' };
+  });
 };

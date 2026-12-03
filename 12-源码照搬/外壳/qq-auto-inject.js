@@ -116,7 +116,7 @@ function createService(opts) {
 
   // 4. 登录 5099：密码错了要退避，别把 5 次机会打光
   async function login(cfg) {
-    if (!cfg.password) throw new Error('没配控制台密码：在 外壳\\data\\桥接.json 写 webuiPassword 或 bootstrapPassword');
+    if (!cfg.password) throw new Error('没配控制台密码：在 SnowLuma 控制台弹窗的「自动注入」存一份（首次启动会自动种）');
     const res = await fetch(baseUrl + '/api/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

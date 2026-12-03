@@ -10,8 +10,21 @@
 module.exports = function register(ctx) {
   const ipcMain = ctx.ipcMain;
   const featureDesk = ctx.featureDesk;
+  const autoMaint = ctx.autoMaint;
 
-  ipcMain.handle('feature:list', () => featureDesk.list());
+  // 2026-12-03：自动化台账由 auto-maintenance 自己声明（谁跑、什么时候跑、有没有开关），
+  // 这里只往 desk 上挂一份，不让界面去猜哪些事在后台自己跑。
+  ipcMain.handle('feature:list', () => {
+    const d = featureDesk.list();
+    try {
+      d.automations = (autoMaint && typeof autoMaint.automations === 'function') ? autoMaint.automations() : [];
+    } catch (e) {
+      d.automations = [];
+      d.automationError = String((e && e.message) || e);
+      console.warn('[feature] 自动化台账读不到：' + d.automationError);
+    }
+    return d;
+  });
   ipcMain.handle('feature:run', (e, id, actionId, inputs) => featureDesk.run(id, actionId, inputs));
   ipcMain.handle('feature:status', () => featureDesk.status());
   ipcMain.handle('feature:config:get', () => featureDesk.configGet());

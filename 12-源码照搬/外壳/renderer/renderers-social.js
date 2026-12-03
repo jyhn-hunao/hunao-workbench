@@ -102,6 +102,91 @@ renderers.channels = function (body, meta, head) {
   };
 };
 
+// ==========================================================================================
+// B站「当前视频」同步（2026-12-03 补回；原实现 2026-12-01 随渲染器分区拆分 45fc204 丢失）
+//
+//   她在生活场景看 B 站，AI 要知道主人在看哪条 —— 「总结这个视频」才有对象。
+//   只在挂 bilibili.com 的 embed 面板上跑：每 1.5s 读 webview 地址 + 标题，抽 BV 号；
+//   只在「BV / 地址 / 标题」变化时报给主进程（life:current-video:set → 场景记忆\生活\当前视频.json）。
+//
+//   ⛔ 不动 src / 不 reload / 不往页面里塞可见 DOM；⛔ 失败一律静默（同步挂了绝不影响看视频）；
+//   ⛔ 全窗只跑一个定时器（切场景重建时旧的自己停）；⛔ 不在 dom-ready 前 executeJavaScript（会刷一屏报错）。
+//   顺带补「新窗口链接」：B 站大量 a[target=_blank]，allowPopups 默认关着 ⇒ 点了没反应。
+//   这里把**站内**新窗口链接改成当前页打开；站外链接照旧交给系统浏览器（那是合理行为）。
+// ==========================================================================================
+function startBiliTrack(wv, meta) {
+  try {
+    // 1. 只认 B 站面板（按地址判断，不按面板 id —— 换 id / 多开都不影响）
+    if (!/bilibili\.com/i.test(String((meta && meta.url) || ''))) return;
+    if (window.__biliTrack && window.__biliTrack.stop) window.__biliTrack.stop();
+
+    var alive = true, timer = null, seenInDoc = false, lastKey = '', ready = false;
+
+    function stop() {
+      alive = false;
+      if (timer) { clearInterval(timer); timer = null; }
+      if (window.__biliTrack && window.__biliTrack.stop === stop) window.__biliTrack = null;
+    }
+
+    // 2. 变化才上报：主进程写盘，渲染层不拼路径（安装版数据目录与源码版不同）
+    function send(url, title) {
+      if (!alive || !url) return;
+      var bv = (/\/video\/(BV[0-9A-Za-z]+)/.exec(url) || [])[1] || null;
+      var key = String(bv) + '|' + url + '|' + String(title || '');
+      if (key === lastKey) return;
+      lastKey = key;
+      try {
+        var api = window.app && window.app.lifeConfig;
+        if (api && typeof api.setCurrentVideo === 'function') {
+          Promise.resolve(api.setCurrentVideo({ bv: bv, url: url, title: String(title || '') })).catch(function () {});
+        }
+      } catch (e) { /* 可静默：上报失败不影响看视频，下一次地址变化会再报 */ }
+    }
+
+    // 3. 每 1.5s 看一眼；页面加载中不取（取不到还会刷报错）
+    function tick() {
+      if (!alive) return;
+      var inDoc = false;
+      try { inDoc = document.body.contains(wv); } catch (e) { inDoc = false; }
+      if (inDoc) seenInDoc = true;
+      else if (seenInDoc) { stop(); return; }     // 曾经挂上 → 现在没了 ⇒ 面板销毁 / 场景切走
+      else return;                                 // 还没挂上 ⇒ 先等（别把自己判死）
+      if (!ready) return;
+      var url = '';
+      try { url = (wv.getURL && wv.getURL()) || ''; } catch (e) { url = ''; }
+      if (!url) return;
+      try {
+        Promise.resolve(wv.executeJavaScript('document.title'))
+          .then(function (t) { send(url, t); })
+          .catch(function () { send(url, ''); });
+      } catch (e) { send(url, ''); }
+    }
+
+    // 4. 站内新窗口链接 → 当前页打开（装一次就够：B 站是 SPA，document 不换）
+    var LINKFIX = '(function(){try{if(window.__dshBiliLinkFix)return "ok";window.__dshBiliLinkFix=1;'
+      + 'document.addEventListener("click",function(e){try{'
+      + 'var a=e.target&&e.target.closest?e.target.closest("a[target=_blank]"):null;if(!a)return;'
+      + 'var h=a.href||"";if(!h||h.indexOf("javascript:")===0)return;'
+      + 'if(h.indexOf("bilibili.com")<0)return;'
+      + 'e.preventDefault();location.href=h;'
+      + '}catch(_){}},true);return "ok";}catch(e){return "err";}})()';
+    function installLinkFix() {
+      if (!ready) return;
+      try { Promise.resolve(wv.executeJavaScript(LINKFIX)).catch(function () {}); } catch (e) { /* 可静默：webview 还没就绪，did-finish-load 会再装一次 */ }
+    }
+
+    // 5. 生命周期：加载完成才取标题；监听的闭包随 webview 一起被回收
+    try {
+      wv.addEventListener('dom-ready', function () { ready = true; installLinkFix(); });
+      wv.addEventListener('did-start-loading', function () { ready = false; });
+      wv.addEventListener('did-finish-load', function () { ready = true; installLinkFix(); });
+    } catch (e) { /* 可静默：webview 监听绑不上（已销毁），同步自然停，不影响看视频 */ }
+
+    timer = setInterval(tick, 1500);
+    window.__biliTrack = { stop: stop, at: Date.now() };
+  } catch (e) { /* 可静默：同步挂了绝不影响看视频 */ }
+}
+
 renderers.embed = (body, meta, head) => {  body.classList.add('embed-panel');
   let url = String(meta.url || '');
   const A = window.app && window.app.app;   // app = 宿主通用能力（开外链/定位路径），不占任何场景命名空间
@@ -218,14 +303,10 @@ renderers.embed = (body, meta, head) => {  body.classList.add('embed-panel');
     //   现在**默认不给弹窗**（浏览器不会弹，也不会跳 Edge）；确实需要弹窗的面板，在场景 json 里写 "allowPopups": true。
     if (meta.allowPopups === true) wv.setAttribute('allowpopups', '');
     wv.addEventListener('dom-ready', applyScrollCss);
-    // ⚠ 2026-12-01：startBiliTrack / startBiliProbe 的实现随渲染器分区拆分（45fc204）丢失，
-    //   当前全仓已无定义。原实现约 120 行（B站「当前视频」同步 + 点击探针），要恢复得一起补回。
-    //   在补回之前这里必须 guard —— 直接调用会抛 ReferenceError，把下面 did-finish-load / did-fail-load
-    //   那一串监听全带不出去，webview 面板就永远卡在加载态。
-    //   走 window.xxx 取：这两个是顶层 function 声明（非模块），定义回来就会自动挂到 window 上。
-    var _biliTrack = window.startBiliTrack, _biliProbe = window.startBiliProbe;
-    if (typeof _biliTrack === 'function') _biliTrack(wv, meta);   // B站场景「当前视频」同步
-    if (typeof _biliProbe === 'function') _biliProbe(wv, meta);   // 临时：点击探针
+    // 2026-12-03：startBiliTrack 已补回（见本文件 renderers.embed 之前的实现段）。
+    //   原来的点击探针（startBiliProbe）是 2026-10-19 定位「点了不跳转」的一次性工具，
+    //   该问题已由 startBiliTrack 里的 LINKFIX 正面解决，探针不再恢复。
+    if (typeof startBiliTrack === 'function') startBiliTrack(wv, meta);   // B站「当前视频」同步 + 站内新窗口链接
     wv.addEventListener('did-finish-load', () => { hideMsg(); clearCards(); stopRetry(); applyScrollCss(); });
     wv.addEventListener('did-fail-load', (e) => {
       // -3 = ERR_ABORTED：正常重载/跳转时的取消，不算故障
@@ -458,6 +539,51 @@ window.openSnowLumaConsole = function () {
   top.appendChild(cred);
   var bar = mk('div', 'sl-acts');   // 交给 embed 渲染器放「刷新 / 浏览器打开」
   top.appendChild(bar);
+  // 2.1 自动注入密码（2026-12-03）：只写不回显。在控制台里改过密码，自动注入就得用新密码。
+  var injectRow = mk('div', 'sl-cred');
+  injectRow.appendChild(mk('span', 'sl-cred-k', '自动注入'));
+  var pin = mk('input', 'sl-cred-pwd');
+  pin.type = 'password'; pin.autocomplete = 'off'; pin.spellcheck = false;
+  pin.placeholder = '改过控制台密码就填这里（只写不回显）';
+  injectRow.appendChild(pin);
+  var savePin = mk('button', 'cfg-btn', '存给自动注入');
+  savePin.type = 'button';
+  savePin.title = '写入 桥接.json 的 webuiPassword；界面不再读出来';
+  injectRow.appendChild(savePin);
+  top.appendChild(injectRow);
+  // 2.2 停止桥接（2026-12-03）：IPC 一直有，但界面上只有「启动」；卡死 / 换号时没法从这儿停。
+  // 二次点击才算数，避免误点把通道掐了。
+  var stopRow = mk('div', 'sl-cred');
+  stopRow.appendChild(mk('span', 'sl-cred-k', '进程'));
+  var stopBtn = mk('button', 'cfg-btn', '停止桥接');
+  stopBtn.type = 'button';
+  stopBtn.title = '停掉 SnowLuma（不删配置、不删登录态）；再点一次「▶ 启动」就能拉起';
+  var stopArmed = false, stopTimer = null;
+  stopBtn.addEventListener('click', function () {
+    if (!api || typeof api.snowlumaStop !== 'function') { toast('停止没接上：重启一次工作台', true); return; }
+    if (!stopArmed) {
+      stopArmed = true;
+      stopBtn.textContent = '再点一次：停止';
+      stopBtn.classList.add('is-warn');
+      stopTimer = setTimeout(function () {
+        stopArmed = false; stopBtn.textContent = '停止桥接'; stopBtn.classList.remove('is-warn');
+      }, 3000);
+      return;
+    }
+    clearTimeout(stopTimer); stopArmed = false;
+    stopBtn.textContent = '停止中…'; stopBtn.disabled = true;
+    Promise.resolve(api.snowlumaStop()).then(function (r) {
+      stopBtn.disabled = false; stopBtn.textContent = '停止桥接'; stopBtn.classList.remove('is-warn');
+      if (r && r.ok === false) { toast('停止失败：' + (r.error || r.note || '未知原因'), true); return; }
+      toast('桥接已停止：要再用点弹窗里的「▶ 启动 SnowLuma」', false, 5000);
+      fillCred();
+    }).catch(function (e) {
+      stopBtn.disabled = false; stopBtn.textContent = '停止桥接'; stopBtn.classList.remove('is-warn');
+      toast('停止失败：' + String((e && e.message) || e), true);
+    });
+  });
+  stopRow.appendChild(stopBtn);
+  top.appendChild(stopRow);
   dlg.appendChild(top);
 
   var body = mk('div', 'sl-modal-body');
@@ -472,7 +598,7 @@ window.openSnowLumaConsole = function () {
       var c = (r && r.credentials) || {};
       var v = String(c.password || (r && r.passwordHint) || '');
       if (v) { pwd.value = v; pwd.placeholder = ''; }
-      else { pwd.placeholder = '没读到：先点「▶ 启动 SnowLuma」，或到 外壳\\data\\桥接.json 写 bootstrapPassword'; }
+      else { pwd.placeholder = '没读到：先点「▶ 启动 SnowLuma」；改过密码就填到上面「自动注入」'; }
     }).catch(function (e) { wbWarn(e); pwd.placeholder = '读密码失败：' + String((e && e.message) || e); });
   }
   fillCred();
@@ -485,6 +611,22 @@ window.openSnowLumaConsole = function () {
         toast('已复制控制台密码（粘到网页登录框即可）', false, 3000);
       }).catch(function () { pwd.select(); toast('复制被拒：密码已选中，按 Ctrl+C', true, 6000); });
     } catch (e) { wbWarn(e); pwd.select(); toast('复制失败：密码已选中，按 Ctrl+C', true, 6000); }
+  });
+
+  savePin.addEventListener('click', function () {
+    var v = String(pin.value || '');
+    if (!v) { toast('先填控制台密码', true); return; }
+    if (!api || typeof api.setWebuiPassword !== 'function') { toast('保存没接上：主进程/preload 还是旧的，重启一次工作台', true); return; }
+    savePin.disabled = true;
+    Promise.resolve(api.setWebuiPassword(v)).then(function (r) {
+      savePin.disabled = false;
+      if (!r || r.ok === false) { toast('保存失败：' + ((r && r.error) || '未知原因'), true); return; }
+      pin.value = '';
+      toast('已保存：自动注入改用这个密码', false, 4000);
+    }).catch(function (e) {
+      savePin.disabled = false;
+      toast('保存失败：' + String((e && e.message) || e), true);
+    });
   });
 
   // 4. 网页：复用 embed（partition 与旧浮动窗口一致 ⇒ 登录态共用）

@@ -127,11 +127,27 @@ module.exports = function register(ctx) {
     env.DSH_WORKSPACE = process.env.DSH_WORKSPACE || WORKSPACE_DIR;
     // workbench 定制层的三处入参（bundled 引擎忽略它们，fork 引擎靠它读真源）
     env.WORKBENCH_MEMORY_ROOT = process.env.WORKBENCH_MEMORY_ROOT || path.join(DSH_HOME, '场景记忆');
+    // 共享契约包：插件只从这里 require 路径 / JSON / 版本，不再反向 require 外壳业务模块。
+    // 安装版放在 resources/共享（extraResources），源码版在 外壳/../共享；两种布局都按实际根算。
+    env.WORKBENCH_SHARED_DIR = process.env.WORKBENCH_SHARED_DIR || (PACKAGED
+      ? path.join(process.resourcesPath, '共享', 'contracts')
+      : path.join(__dirname, '..', '共享', 'contracts'));
     env.WORKBENCH_PET_SETTINGS = process.env.WORKBENCH_PET_SETTINGS || path.join(SHELL_DATA_DIR, 'pet', '设置.json');
     env.WORKBENCH_CAPABILITY_OUT = process.env.WORKBENCH_CAPABILITY_OUT || path.join(SHELL_DATA_DIR, '引擎能力.json');
     // 「现在在哪个工位」：壳在切场景时写，场景记忆插件读它决定注入哪份 §〇 + 场景卡。
     // 8 个面板共用一条会话（一个人），靠这一条区分当前工作面；不写就回落 preset 里的静态 sceneDir。
     env.WORKBENCH_SCENE_STATE = process.env.WORKBENCH_SCENE_STATE || path.join(SHELL_DATA_DIR, '当前场景.json');
+    // 股市场景：引擎插件的行情工具必须读同一份库、调同一份抓取实现，否则面板与 AI 的数字会两套。
+    // market.db 由壳的 stock-store 建；market-source.js 是壳里那一份（唯一实现，别在引擎侧再抄一遍）。
+    env.WORKBENCH_STOCK_DB = process.env.WORKBENCH_STOCK_DB || path.join(SHELL_DATA_DIR, 'market.db');
+    env.WORKBENCH_MARKET_SOURCE = process.env.WORKBENCH_MARKET_SOURCE || path.join(__dirname, 'market-source.js');
+    // 模拟下单只有一份实现（壳里 stock-store.js）：插件下单与面板下单必须同一套规则、同一个库，
+    // 否则 AI 说「买 100 股」和面板点「买入」会各算一套费用。插件按 env 拿路径 require。
+    env.WORKBENCH_STOCK_STORE = process.env.WORKBENCH_STOCK_STORE || path.join(__dirname, 'stock-store.js');
+    // 引擎根与外壳目录：workbench-market 插件靠它解析 @deepseek-ai/dsh-tools 与行情抓取实现
+    // （profile 是 pnpm 虚拟仓，裸 import 解析不到 dsh-tools，会在挂 preset 时就抛）
+    env.WORKBENCH_ENGINE_ROOT = process.env.WORKBENCH_ENGINE_ROOT || engineLaunch().dir;
+    env.WORKBENCH_SHELL_DIR = process.env.WORKBENCH_SHELL_DIR || __dirname;
     // 导出清单里的「引擎版本」要跟真跑的一致：fork 版从它自己的 package.json 读
     env.DSH_ENGINE_VERSION = process.env.DSH_ENGINE_VERSION || engineLaunch().version;
     return env;

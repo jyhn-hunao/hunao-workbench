@@ -1379,3 +1379,6 @@
 // 2026-10-20 memfix: touch
 // 2026-10-26 touch: 新场景「刷抖音」需要整页重载才能建出标签
 // 2026-10-26 第二次 touch（配合 reload 命令，触发整页重载建标签）
+// 2026-12-03 清掉 QWEN_BALANCE_PROBE：原来每启动 1.8 秒往 data\qwen-debug.json 写余额返回值，
+//            带绝对路径，是排障探针，正式包不留。查余额走「模型与提供方」弹窗。
+/* QWEN_BALANCE_PROBE_END */

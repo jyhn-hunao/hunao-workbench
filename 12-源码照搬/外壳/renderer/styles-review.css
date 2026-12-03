@@ -104,6 +104,11 @@
 .sr-doc-meta { flex: 1 1 auto; font-size: 10.5px; opacity: .55; overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap; }
 .sr-doc-acts { flex: 0 0 auto; display: flex; gap: 4px; }
+/* 自动复盘状态条（2026-12-03）：只读，不抢按键的位置；失败时变红，平时压暗 */
+.sr-auto { flex: 0 1 auto; min-width: 0; max-width: 34%; font-size: 10.5px; color: var(--text-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sr-auto.is-bad { color: var(--err); }
+html[data-theme="light"] .sr-auto { color: #4a6076; }
 .sr-md { flex: 1 1 auto; overflow: auto; min-height: 0; padding: 10px 18px 4px; font-size: 13px; line-height: 1.78; }
 .sr-md h1, .sr-md h2, .sr-md h3, .sr-md h4, .sr-md h5, .sr-md h6 {
   color: #e6efff; margin: 16px 0 8px; line-height: 1.35; font-weight: 600; }

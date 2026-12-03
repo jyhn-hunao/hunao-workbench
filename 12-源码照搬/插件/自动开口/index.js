@@ -1,5 +1,9 @@
 // 自动开口 —— DSH 引擎插件：她自己想说话时，往 agent 的 inbox 排一条「不是人说的」消息（2026-11-27）
 //
+// 2026-12-03：同一插件里加任务总线（tasks.js）——壳写 任务\收件箱，引擎用
+//   agent.followup + source.kind=task:<kind> 投递，按 messageId 收口；日记/复盘不再走
+//   session/prompt 冒充用户，也不再解 transcript。
+//
 // 为什么重做（2026-11-27）：旧做法是壳里 spawn `工具\speak.mjs`，走 HTTP `promptSession` 往独白会话
 //   发一条 prompt 等她回。那条消息的 source.kind = 'user' —— 在引擎眼里就是「人说的话」：
 //     · 会话历史被污染成「用户让 AI 说一句」（独白会话 152 条 user/message 全是这种）
@@ -33,6 +37,7 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { createTaskBus } from './tasks.js'
 
 export const name = 'self-talk'
 export const inject = ['agents', 'sessions']
@@ -42,24 +47,25 @@ const NO_SIDE_EFFECT = !!process.env.DSH_SELF_TALK_NO_SIDE_EFFECT
 
 const PERSONA = '胡闹的大肥鱼'
 
-function dshHome() {
-  const fromEnv = process.env.DSH_HOME || process.env.DSH_CUSTOMER_HOME || ''
+// 共享契约包（2026-12-03）：路径 / JSON / 版本只此一份，插件不再自己拼 dshHome/shellData。
+// 定位只做一次：env 优先；源码版与安装版各一条兜底，找不到就明确报错，不静默落到别的 home。
+function sharedDir() {
+  const fromEnv = String(process.env.WORKBENCH_SHARED_DIR || '').trim()
   if (fromEnv) return fromEnv
-  // 插件装在 <DSH_HOME>/profiles/<profile>/node_modules/dsh-self-talk ⇒ 向上四级就是 DSH_HOME
-  try { return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..') } catch { return '' }
+  const here = path.dirname(fileURLToPath(import.meta.url))
+  const candidates = [
+    path.resolve(here, '..', '..', '共享', 'contracts'),
+    path.resolve(here, '..', '..', '..', '..', '..', '..', '共享', 'contracts'),
+  ]
+  for (const p of candidates) {
+    try { if (fs.existsSync(path.join(p, 'index.js'))) return p } catch { /* 继续找下一条 */ }
+  }
+  return candidates[0]
 }
-
-function memRoot() {
-  // 同「记忆回响」：记忆根以壳给的入参为准，别写死 DSH_HOME/场景记忆
-  return process.env.WORKBENCH_MEMORY_ROOT || path.join(dshHome(), '场景记忆')
-}
-
-// DSH_HOME = <workbench>/12-源码照搬/引擎数据/.dsh ⇒ ../../外壳/data
-function shellData() {
-  const fromEnv = process.env.WORKBENCH_SHELL_DATA || process.env.DSH_SHELL_DATA || ''
-  if (fromEnv) return fromEnv
-  return path.join(dshHome(), '..', '..', '外壳', 'data')
-}
+const C = createRequire(import.meta.url)(path.join(sharedDir(), 'index.js'))
+function dshHome() { return C.paths.dshHome() }
+function memRoot() { return C.paths.memoryRoot() }
+function shellData() { return C.paths.shellData() }
 
 const PET = path.join(shellData(), 'pet')
 const SETTINGS = path.join(PET, '设置.json')
@@ -91,15 +97,10 @@ const STALE_MS = 10 * 60 * 1000   // 排了 10 分钟还没走完 ⇒ 当过期�
 
 // ---------- 小工具 ----------
 function readText(file) { try { return fs.readFileSync(file, 'utf8') } catch { return '' } }
-function readJson(file, fb) {
-  try { return JSON.parse(readText(file)) } catch { return fb }
-}
+const readJson = C.json.read
 function writeJson(file, data) {
   if (NO_SIDE_EFFECT) return
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  const tmp = file + '.tmp'
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8')
-  fs.renameSync(tmp, file)
+  C.json.write(file, data)
 }
 function fileStamp(d = new Date()) {
   const p = (n) => String(n).padStart(2, '0')
@@ -533,7 +534,7 @@ export function apply(ctx) {
             return
           case 'assistant/message': {
             if (pending.phase !== 'admitted' && pending.phase !== 'claimed') return
-            const t = blocksText(data.content)
+            const t = blocksText((data.message || data).content)
             if (t) pending.texts.push(t)
             return
           }
@@ -592,6 +593,10 @@ export function apply(ctx) {
   }
 
   note(ctx, { level: 'info', kind: 'mounted', why: '自动开口已挂载（引擎侧，source.kind=self-talk）' })
+
+  // 4. 任务总线（P1）：壳写 任务\收件箱，引擎用 agent.followup + source.kind=task:<kind> 投递，
+  //    回合结束由 tasks.js 按 messageId 收口。和「她想说话」共用同一个 agent，但队列分开。
+  createTaskBus(ctx, { C, note, blocksText })
 }
 
 /** 自检用：不经过引擎，直接验证判定与文案（selfcheck.mjs 只读这些） */

@@ -4,7 +4,8 @@
 // 手动同步小号 cookie。搬出的 3 个通道：life:config:get / life:config:save / life:account:sync
 //
 // ⚠ readJsonSafe 是 main.js 的通用 helper（23 处引用），经 ctx 传入，⛔ 不要在本文件另写一份。
-// ⚠ BILI_ACCOUNT_FILE / syncBiliAccount 归 B 站段（main.js:1757 / 1760），这里只读不改。
+// ⚠ BILI_ACCOUNT_FILE / syncBiliAccount 2026-12-03 起归 外壳\bili-account.js（main.js 只 require），
+//   这里与 B 站面板都经 ctx 拿到同一份实例。
 
 // 读不到文件时的兜底，与 工具\life-rhythm.mjs 的 DEFAULT_RHYTHM 同一口径
 const LIFE_DEFAULTS = {
@@ -70,4 +71,24 @@ module.exports = function register(ctx) {
   });
 
   ipcMain.handle('life:account:sync', () => { syncBiliAccount('面板'); return { ok: true }; });
+
+  // 当前视频（2026-12-03 补回）：生活场景 B 站面板每 1.5s 报一次地址，只在变化时调这里。
+  // 落 场景记忆\生活\当前视频.json —— AI 读它才知道主人正在看哪条，「总结这个视频」才有对象。
+  // 渲染层不拼路径（安装版数据目录不同），一律由主进程算。
+  ipcMain.handle('life:current-video:set', (e, payload) => {
+    const p = payload && typeof payload === 'object' ? payload : {};
+    const url = String(p.url || '');
+    if (!url) return { ok: false };
+    const obj = {
+      bv: p.bv ? String(p.bv) : null,
+      url: url,
+      title: String(p.title || ''),
+      at: new Date().toISOString()
+    };
+    try {
+      fs.mkdirSync(LIFE_MEM_DIR, { recursive: true });
+      fs.writeFileSync(path.join(LIFE_MEM_DIR, '当前视频.json'), JSON.stringify(obj, null, 2) + '\n', 'utf8');
+      return { ok: true };
+    } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
+  });
 };

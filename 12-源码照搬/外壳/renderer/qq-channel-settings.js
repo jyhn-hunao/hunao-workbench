@@ -194,8 +194,37 @@
       if (auto.error) box.appendChild(mk('div', 'wxs-note is-bad', auto.error));
       if (auto.targetUin && auto.selfUin && String(auto.selfUin) !== String(auto.targetUin)) {
         box.appendChild(mk('div', 'wxs-note is-warn',
-          '桥接插件的 selfUin 还是 ' + auto.selfUin + '，和要接的 ' + auto.targetUin + ' 不一致。'
-          + '换号要同步改 ~/.dsh/qq-bridge.config.json 的 selfUin，否则会把自己的消息当别人。'));
+          '桥接插件的 selfUin 还是 ' + auto.selfUin + '，和要接的 ' + auto.targetUin + ' 不一致；不同步会把自己的消息当别人。'));
+        var syncBar = mk('div', 'wxs-action-bar');
+        var bSync = mk('button', 'wxs-btn is-primary', busy === 'selfuin' ? '同步中…' : '同步 selfUin 成 ' + auto.targetUin);
+        bSync.type = 'button';
+        bSync.disabled = !!busy;
+        bSync.title = '只改 qq-bridge.config.json 的 selfUin；写前留 .bak，写完复核';
+        bSync.addEventListener('click', function () {
+          if (busy) return;
+          if (!bridgeApi || typeof bridgeApi.qqSelfUinSync !== 'function') {
+            toast('同步没接上：主进程/preload 还是旧的，重启一次工作台', true);
+            return;
+          }
+          busy = 'selfuin';
+          renderAccount();
+          Promise.resolve(bridgeApi.qqSelfUinSync(auto.targetUin)).then(function (r) {
+            busy = '';
+            if (!r || r.ok === false) {
+              toast('同步失败：' + ((r && r.error) || '未知原因'), true);
+              renderAccount();
+              return;
+            }
+            toast(r.changed ? '已把 selfUin 同步成 ' + auto.targetUin : 'selfUin 本来就是这个号', false, 4000);
+            reload();
+          }).catch(function (e) {
+            busy = '';
+            toast('同步失败：' + String((e && e.message) || e), true);
+            renderAccount();
+          });
+        });
+        syncBar.appendChild(bSync);
+        box.appendChild(syncBar);
       }
       secAccount.appendChild(box);
     }

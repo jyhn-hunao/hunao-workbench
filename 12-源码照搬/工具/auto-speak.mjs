@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// @功能台 {"name":"装自动开口","group":"社交","freq":"rare","plain":"把 插件\\自动开口 装进引擎 profile 并登记 cordis.patch.yml；--check 只查装没装、是不是最新。","why":"主动开口的机制在引擎侧（agent.followup + source.kind=self-talk），壳里的旧做法是伪造用户 prompt；装完必须重启整壳才生效。","label":"自动开口","timeout":60000}
+// @功能台 {"name":"装自动开口","group":"社交","freq":"rare","plain":"把 插件\\自动开口（含任务总线 tasks.js）装进引擎 profile 并登记 cordis.patch.yml；--check 只查装没装、是不是最新。","why":"主动开口与壳→引擎任务都走引擎侧 source.kind；装完必须重启整壳才生效。","label":"自动开口","timeout":60000}
 // auto-speak.mjs —— 把「她自己开口」这个引擎侧插件装进 DSH profile（2026-11-27）
 //
 // 为什么要有它：主动开口从「壳里 spawn 一个脚本、往会话发 prompt」改成「引擎插件在 idle 时
 //   往 agent 的 inbox 排一条 source.kind=self-talk 的消息」。插件在引擎进程里，必须装进
 //   <DSH_HOME>/profiles/<profile>/node_modules/dsh-self-talk 并在 cordis.patch.yml 登记。
+//   装到哪个 profile：默认 web（bundled 引擎）；fork 引擎的定制 profile 是 workbench，
+//   两种引擎都可能跑时两边都要 `--apply --profile ...`，装完重启整壳。
 //
 // 用法：
 //   node 12-源码照搬\工具\auto-speak.mjs --check     查：源在不在、装没装、是不是最新、patch 有没有登记
@@ -31,7 +33,7 @@ const DEST = path.join(PROFILE, 'node_modules', 'dsh-self-talk')
 const PATCH = path.join(PROFILE, 'cordis.patch.yml')
 const MARK = 'dsh-self-talk'
 /** 装机时要带上的文件（自检脚本不进 profile） */
-const FILES = ['index.js', 'package.json']
+const FILES = ['index.js', 'tasks.js', 'package.json']
 
 function patchText() { try { return fs.readFileSync(PATCH, 'utf8') } catch { return '' } }
 function sha(file) {

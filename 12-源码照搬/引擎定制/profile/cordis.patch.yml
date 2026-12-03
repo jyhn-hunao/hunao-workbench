@@ -84,7 +84,7 @@
         order: 1
         # 2026-12-01：旧描述写「能派活」—— delegation 组 2026-11-30 已删，实际没有子 agent 工具，
         # 描述与能力对不上（在引擎的 agent 选择器里点开会以为它能派活）。改成现在真实的形态。
-        description: 工作台唯一的 agent（饭团）：8 个场景共用这一只，能力随工位切换（面板与工具由壳装配）；没有子 agent，派活靠另开会话。
+        description: 工作台唯一的 agent（饭团）：9 个场景共用这一只，能力随工位切换（面板与工具由壳装配）；没有子 agent，派活靠另开会话。
         plugins:
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
@@ -126,6 +126,10 @@
             name: '@deepseek-ai/dsh-tool-web'
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
+          # 2026-12-03：股市场景的 AI 侧能力（报价快照 / 自选持仓 / K线摘要）。
+          # 全局挂（8 个工位共用一只 agent），股市场景只是把这些面板摆出来，不是只有它能调行情。
+          - id: workbench-market
+            name: '@workbench/dsh-workbench-market'
           - id: compaction
             name: cordis:group
             group: true

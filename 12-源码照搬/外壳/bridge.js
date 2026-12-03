@@ -95,20 +95,52 @@ function isAlive(pid) {
 }
 
 // 2.1 插件侧的 selfUin：换 QQ 号时要同步，否则插件会把新号当「别人」收消息
-function readPluginSelfUin() {
+function pluginConfigFile() {
   const cands = [
     path.join(os.homedir(), '.dsh', 'qq-bridge.config.json'),
     path.join(ROOT, '引擎数据', '.dsh', 'qq-bridge.config.json')
   ];
   for (const file of cands) {
-    if (!fs.existsSync(file)) continue;
-    try {
-      const j = JSON.parse(fs.readFileSync(file, 'utf8'));
-      const v = String(j.selfUin || '').replace(/\D/g, '');
-      if (v) return v;
-    } catch (e) { return ''; }       // 配置坏了就当没有，不刷面板
+    try { if (fs.existsSync(file)) return file; } catch (e) { /* 可静默：某个候选路径读不到就试下一个 */ }
   }
   return '';
+}
+
+function readPluginSelfUin() {
+  const file = pluginConfigFile();
+  if (!file) return '';
+  try {
+    const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return String(j.selfUin || '').replace(/\D/g, '');
+  } catch (e) { return ''; }       // 配置坏了就当没有，不刷面板
+}
+
+// 2.2 同步 selfUin（2026-12-03）：以前只在面板上提醒「换号要手改 qq-bridge.config.json」，
+// 现在面板给按钮，改一个字段、写前留 .bak、写完复核对不上就报错。
+function qqSelfUinSync(uinRaw) {
+  const uin = String(uinRaw == null ? '' : uinRaw).replace(/\D/g, '');
+  if (!/^\d{5,12}$/.test(uin)) return { ok: false, error: 'QQ 号要 5–12 位数字' };
+  const file = pluginConfigFile();
+  if (!file) return { ok: false, error: '找不到 qq-bridge.config.json：先让 QQ 通道跑起来一次' };
+  let data;
+  try { data = JSON.parse(fs.readFileSync(file, 'utf8')); }
+  catch (e) { return { ok: false, error: '读不动 ' + file + '：' + ((e && e.message) || e) }; }
+  const oldUin = String(data && data.selfUin != null ? data.selfUin : '').replace(/\D/g, '');
+  if (oldUin === uin) return { ok: true, file: file, selfUin: Number(uin), changed: false };
+  try { fs.copyFileSync(file, file + '.bak-' + Date.now()); } catch (e) { /* 可静默：备份失败不挡正事，写后还有复核 */ }
+  data.selfUin = Number(uin);
+  const tmp = file + '.tmp';
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8');
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch (e2) { /* 可静默：临时文件清不掉不影响结果 */ }
+    return { ok: false, error: '写不进 ' + file + '：' + ((e && e.message) || e) };
+  }
+  let after = '';
+  try { after = String(JSON.parse(fs.readFileSync(file, 'utf8')).selfUin || '').replace(/\D/g, ''); } catch (e) { /* 可静默：读回失败由下面统一报「复核对不上」 */ }
+  if (after !== uin) return { ok: false, error: '写完复核对不上：现在是 ' + (after || '空') };
+  return { ok: true, file: file, selfUin: Number(uin), changed: true, old: oldUin };
 }
 
 // 2. 剩下的旧进程：只有我们上次自己拉起的那只（pid 文件对得上）才敢收 ——
@@ -211,14 +243,14 @@ function createService() {
         passwordHint: cfg.bootstrapPassword ? String(cfg.bootstrapPassword) : '' };
     }
     if (!home) {
-      lastErr = '找不到 SnowLuma 运行时：设置 SNOWLUMA_HOME，或在 外壳\\data\\桥接.json 里写 snowlumaHome（要含 dist\\index.mjs）';
+      lastErr = '找不到 SnowLuma 运行时：到 社交 → 设置 → 桥接 填 SnowLuma 目录（要含 dist\\index.mjs），或用环境变量 SNOWLUMA_HOME';
       log('[启动失败] ' + lastErr);
       return { ok: false, running: false, error: lastErr };
     }
     fs.mkdirSync(WORK_DIR, { recursive: true });
     const nodeExe = resolveNode(cfg);
     if (!nodeExe) {
-      lastErr = '找不到 node：在 外壳\\data\\桥接.json 里写 nodeExe（例：C:\\Program Files\\nodejs\\node.exe）';
+      lastErr = '找不到 node：到 社交 → 设置 → 桥接 填 node.exe（例：C:\\Program Files\\nodejs\\node.exe）';
       log('[启动失败] ' + lastErr);
       return { ok: false, running: false, error: lastErr };
     }
@@ -330,8 +362,7 @@ function createService() {
     const selfUin = readPluginSelfUin();
     st.selfUin = selfUin;
     if (mode === 'uin' && selfUin && selfUin !== uin) {
-      st.note = 'QQ 桥接插件的 selfUin 还是 ' + selfUin + '；换号要同步改 '
-        + path.join(os.homedir(), '.dsh', 'qq-bridge.config.json') + ' 的 selfUin（改完重启整壳）';
+      st.note = 'QQ 桥接插件的 selfUin 还是 ' + selfUin + '；点「同步 selfUin」改成 ' + uin + '，不用手改文件';
     }
     return st;
   }
@@ -342,7 +373,17 @@ function createService() {
     return st;
   }
 
-  return { status, start, stop, autoStart, resolveHome, LOG_FILE, qqAutoLoadStatus, qqAutoLoadSet };
+  // 9.1 自动注入用的控制台密码（2026-12-03）：在 SnowLuma 控制台里改过密码后，自动注入拿旧密码会登不上。
+  // 面板给一个「只写不回显」的入口，写 桥接.json 的 webuiPassword；不提供读取，避免把密钥摊在界面上。
+  function setWebuiPassword(pwd) {
+    const v = String(pwd == null ? '' : pwd);
+    if (!v.trim()) return { ok: false, error: '密码不能为空' };
+    if (v.length > 200) return { ok: false, error: '密码太长（上限 200 字）' };
+    writeConfig({ webuiPassword: v });
+    return { ok: true };
+  }
+
+  return { status, start, stop, autoStart, resolveHome, LOG_FILE, qqAutoLoadStatus, qqAutoLoadSet, qqSelfUinSync, setWebuiPassword };
 }
 
 module.exports = { createService, resolveHome, resolveNode, readConfig, writeConfig, LOG_FILE };
