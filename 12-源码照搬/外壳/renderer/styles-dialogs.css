@@ -1344,6 +1344,48 @@ html[data-theme] .scene-grid > .panel.panel-expanded {
 .req-ui-drop-s { font-size: 10px; line-height: 1.5; color: var(--text-dim); opacity: .85; }
 .req-ui-btns { margin: 3px 0 0; }
 
+/* ---------- 草稿箱（2026-12-02）：管理自动保存的编辑现场 ----------
+   入口：需求记录标题栏「草稿箱 N」；右侧编辑区原地切换，不新开抽屉、不遮场景 */
+.req-drafts { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 12px 14px 14px; }
+.req-drafts-head { flex: 0 0 auto; display: flex; flex-direction: column; gap: 3px; }
+.req-drafts-title-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; }
+.req-drafts-title { font-size: 14px; font-weight: 600; color: var(--text); }
+.req-drafts-sum { font-size: 11px; color: var(--text-dim); }
+.req-drafts-sub { font-size: 10.5px; line-height: 1.6; color: var(--text-dim); }
+.req-drafts-acts { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 8px; }
+.req-drafts-orphan {
+  flex: 0 0 auto;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  margin: 0 0 8px; padding: 7px 9px;
+  border: 1px dashed var(--warn); border-radius: 8px;
+}
+.req-drafts-orphan-t { flex: 1 1 auto; min-width: 0; font-size: 11px; line-height: 1.6; color: var(--warn); }
+.req-drafts-list { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+.req-drafts-list-head {
+  display: flex; align-items: center; gap: 7px;
+  padding: 6px 2px; border-bottom: 1px solid var(--border);
+  font-size: 11px; color: var(--text-dim);
+}
+.req-drafts-head-count { margin-left: auto; }
+.req-drafts-row {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 8px 2px; border-bottom: 1px solid var(--border);
+}
+.req-drafts-row.is-active { background: var(--accent-soft); }
+.req-drafts-pick { margin-top: 3px; }
+.req-drafts-row-main { flex: 1 1 auto; min-width: 0; }
+.req-drafts-row-title { font-size: 12.5px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+.req-drafts-row-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 3px; font-size: 10.5px; color: var(--text-dim); }
+.req-drafts-row-acts { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; padding-top: 1px; }
+.req-drafts-row-acts .req-soft-btn { font-size: 10.5px; padding: 2px 7px; }
+.req-drafts-del:hover { border-color: var(--err); color: var(--err); }
+.req-drafts-tag {
+  font-size: 10px; line-height: 1.6; padding: 0 6px; border-radius: 999px;
+  border: 1px solid var(--accent); color: var(--accent);
+}
+.req-drafts-empty { padding: 22px 2px; font-size: 12px; line-height: 1.7; color: var(--text-dim); }
+.req-drafts-btn.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
 /* ---------- 统一确认框（2026-11-30 重做 UI）：替代 window.confirm 的系统灰弹窗 ----------
    入口 window.__wbConfirm；这里只管皮。只用设计令牌，浅色主题跟随主题。
    ⛔ 类名统一 wbd-*：上一版叫 wbc-*，和「客户与交付卡片墙」（.wbc-card / .wbc-title / .wbc-count）

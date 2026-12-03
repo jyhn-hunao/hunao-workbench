@@ -2033,6 +2033,244 @@ renderers.requirements = (body, meta, head) => {
     paintDraftList()
   }
 
+  function requestPurgeDrafts(keys, titleText) {
+    if (!keys || !keys.length || state.draftBusy) return
+    const picked = state.drafts.filter(function (r) { return keys.indexOf(r.key) >= 0 })
+    if (!picked.length) return
+    const bytes = picked.reduce(function (n, r) {
+      return n + (Number(r.bytes) || 0) + (Number(r.imageBytes) || 0)
+    }, 0)
+    const hasActive = picked.some(function (r) { return r.active })
+    const points = ['共 ' + picked.length + ' 条，约 ' + fmtBytes(bytes) + '（草稿文本 + 图片引用）']
+    if (hasActive) points.push('包含当前正在编辑的草稿：删完编辑区会回到已保存内容（新需求会清空）')
+    confirmDraft({
+      kind: 'danger',
+      icon: 'trash',
+      danger: true,
+      title: titleText || ('删除 ' + picked.length + ' 条草稿？'),
+      message: '删掉后不能再恢复。',
+      points: points,
+      hint: '只清自动保存的编辑现场，不动已保存的需求；草稿里没被需求引用的图片会一起清掉。',
+      okText: '删除草稿',
+      cancelText: '取消'
+    }).then(function (ok) {
+      if (ok && !disposed) doDraftPurge({ keys: keys })
+    }).catch(function (e) {
+      if (!disposed) toast('确认框没弹出来：' + ((e && e.message) || e), true)
+    })
+  }
+
+  function doDraftPurge(args) {
+    if (!A || typeof A.draftPurge !== 'function') {
+      toast('当前版本还没有草稿清理：重启一次工作台', true)
+      return
+    }
+    state.draftBusy = true
+    paintDraftActs()
+    Promise.resolve(A.draftPurge(args)).then(function (r) {
+      state.draftBusy = false
+      if (disposed) return
+      if (!r || !r.ok) {
+        toast('清理草稿失败：' + ((r && r.err) || '主进程没回话'), true)
+        paintDraftActs()
+        return
+      }
+      if (!r.removed) {
+        toast('没有可清理的草稿')
+        refreshDrafts()
+        return
+      }
+      toast('已清理 ' + r.removed + ' 条草稿（约 ' + fmtBytes(r.bytes) + '）')
+      afterDraftPurge(r.keys || [])
+      refreshDrafts()
+    }).catch(function (e) {
+      state.draftBusy = false
+      if (!disposed) {
+        toast('清理草稿失败：' + ((e && e.message) || e), true)
+        paintDraftActs()
+      }
+    })
+  }
+
+  // 删到当前编辑的草稿：编辑区回到已保存内容；没有 id 的新需求就清空（删草稿 = 放弃这次输入）
+  function resetEditorAfterDraftPurge() {
+    if (!state.draft) return
+    const id = Number(state.draft.id || 0)
+    if (state.draftTimer) { clearTimeout(state.draftTimer); state.draftTimer = 0 }
+    state.draftSavedAt = 0
+    state.dirty = false
+    if (!id) {
+      state.sel = null
+      state.draft = blankDraft()
+      state.uiFolder = newDraftFolder()
+      resetSqlUi(state.draft)
+      paintEditor()
+      return
+    }
+    Promise.resolve(A.get(id)).then(function (r) {
+      if (disposed) return
+      if (r && r.ok) {
+        state.sel = r.row
+        state.draft = rowToDraft(r.row)
+        state.uiFolder = folderFromUi(state.draft.ui) || String(r.row.code || '')
+      } else {
+        state.sel = null
+        state.draft = blankDraft()
+        state.uiFolder = newDraftFolder()
+      }
+      resetSqlUi(state.draft)
+      state.dirty = false
+      paintEditor()
+    }).catch(function (e) {
+      wbWarn(e)
+      if (!disposed) paintEditor()
+    })
+  }
+
+  function afterDraftPurge(keys) {
+    let touched = false
+    ;(keys || []).forEach(function (key) {
+      const m = String(key).match(/^req:(\d+)$/)
+      if (m) delete state.draftMarks[Number(m[1])]
+      if (state.draft && draftKeyOf(state.draft) === String(key)) touched = true
+    })
+    if (touched) resetEditorAfterDraftPurge()
+    refreshDraftMarks()
+  }
+
+  function requestOrphanPurge() {
+    const o = state.draftOrphans
+    if (!o || !o.count || state.draftBusy) return
+    confirmDraft({
+      kind: 'warn',
+      icon: 'trash',
+      title: '清理 ' + o.count + ' 个孤儿图片目录？',
+      message: '这些 草稿-* 目录没有被任何草稿或需求引用，删掉不影响正在用的图。',
+      points: ['约 ' + fmtBytes(o.bytes) + ' · ' + o.files + ' 个文件'],
+      hint: '删除后不能恢复；目录里如果还有手动放进去的文件，也会一起清掉。',
+      okText: '清理图片',
+      cancelText: '取消'
+    }).then(function (ok) {
+      if (!ok || disposed) return
+      if (!A || typeof A.draftPurgeOrphans !== 'function') {
+        toast('当前版本还没有孤儿图片清理：重启一次工作台', true)
+        return
+      }
+      state.draftBusy = true
+      paintDraftActs()
+      Promise.resolve(A.draftPurgeOrphans([state.uiFolder])).then(function (r) {
+        state.draftBusy = false
+        if (disposed) return
+        if (!r || !r.ok) {
+          toast('清理孤儿图片失败：' + ((r && r.err) || '未知'), true)
+          paintDraftActs()
+          return
+        }
+        toast('已清理 ' + r.removed + ' 个目录，释放 ' + fmtBytes(r.bytes))
+        refreshDrafts()
+      }).catch(function (e) {
+        state.draftBusy = false
+        if (!disposed) {
+          toast('清理孤儿图片失败：' + ((e && e.message) || e), true)
+          paintDraftActs()
+        }
+      })
+    }).catch(function (e) {
+      if (!disposed) toast('确认框没弹出来：' + ((e && e.message) || e), true)
+    })
+  }
+
+  // 恢复「新建未保存」草稿：直接读库铺回编辑区，**不能走 openNew()** ——
+  //   openNew 对「当前就有新需求在改」会弹「重新开始会覆盖草稿」并把 new 草稿删掉，
+  //   用户点「恢复」反而清空。这里和 openRow 同一条路：先落当前现场，再读草稿，不删任何东西。
+  function restoreNewDraftRow() {
+    // 编辑区已经就是这条草稿且动过（dirty）⇒ 以编辑区为准，直接回编辑区；
+    // 空白新需求（dirty=false）仍要从库里把内容读回来
+    if (state.draft && !state.draft.id && draftKeyOf(state.draft) === 'new' && state.dirty) {
+      closeDraftBox()
+      return
+    }
+    const askingFor = state.draft
+    flushDraft().then(function (fr) {
+      if (!fr || !fr.ok || disposed) return
+      if (state.draft !== askingFor) return   // 回执期间已切到别的条目，别把编辑区抢回来
+      return Promise.resolve(A.draftGet('new')).then(function (g) {
+        if (disposed) return
+        if (!g || !g.ok) { toast('这条草稿已经不在了', true); refreshDraftMarks(); return }
+        closeDraftBox()
+        state.sel = null
+        state.draft = blankDraft()
+        applyDraftPayload(state.draft, g.draft.payload)
+        state.draft.id = 0
+        state.uiFolder = folderFromUi(state.draft.ui) || newDraftFolder()
+        resetSqlUi(state.draft)
+        state.dirty = true
+        state.draftSavedAt = Number(g.draft.updated_at) || 0
+        paintEditor()
+        paintList()
+        toast('已恢复未保存的新需求草稿')
+      })
+    }).catch(function (e) {
+      if (!disposed) toast('恢复草稿失败：' + ((e && e.message) || e), true)
+    })
+  }
+
+  // 恢复某条草稿：需求还在就正常打开；需求被删了就按新需求铺开（内容和图片都带回来）
+  // 恢复动作真正开始才收起草稿箱 —— 中途取消（覆盖确认 / 读库失败）要留在草稿箱里
+  function restoreDraftRow(r) {
+    if (r.key === 'new') { restoreNewDraftRow(); return }
+    const id = Number(r.ref_id) || 0
+    if (!id) return
+    Promise.resolve(A.get(id)).then(function (res) {
+      if (disposed) return
+      if (res && res.ok) { openRow(id); return }
+      // 切走前先把当前编辑现场落盘；恢复孤儿草稿不能顺手丢掉正在写的内容
+      const askingFor = state.draft
+      return flushDraft().then(function (fr) {
+        if (!fr || !fr.ok) return
+        if (state.draft !== askingFor) return   // 回执期间已切到别的条目，别把编辑区抢回来
+        const restoreNow = function () {
+          closeDraftBox()
+          return Promise.resolve(A.draftGet(r.key)).then(function (g) {
+            if (disposed) return
+            if (!g || !g.ok) { toast('这条草稿已经不在了', true); refreshDraftMarks(); return }
+            state.sel = null
+            state.draft = blankDraft()
+            applyDraftPayload(state.draft, g.draft.payload)
+            state.draft.id = 0
+            state.uiFolder = folderFromUi(state.draft.ui) || newDraftFolder()
+            resetSqlUi(state.draft)
+            state.dirty = true
+            state.draftSavedAt = Number(g.draft.updated_at) || 0
+            paintEditor()
+            paintList()
+            toast('原需求已不存在，草稿已按新需求恢复')
+          })
+        }
+        // 恢复会把内容装进「新建」；库里已有新需求草稿时先问，别无声覆盖用户正在写的东西
+        if (!state.newDraftOnDisk) return restoreNow()
+        return confirmDraft({
+          kind: 'danger',
+          title: '恢复这条草稿？',
+          message: '恢复后内容会装进「新建需求」，草稿箱里那条「新建未保存」的草稿会被覆盖。',
+          hint: '原需求已删除；这条草稿本身会留在草稿箱，直到你手动删除。',
+          okText: '恢复并覆盖',
+          cancelText: '取消'
+        }).then(function (ok) {
+          if (!ok || disposed) return
+          return Promise.resolve(A.draftClear('new')).then(function () {
+            state.newDraftOnDisk = false
+            state.draftCount = Math.max(0, state.draftCount - 1)
+            paintDraftBtn()
+            return restoreNow()
+          })
+        })
+      })
+    }).catch(function (e) {
+      if (!disposed) toast('恢复草稿失败：' + ((e && e.message) || e), true)
+    })
+  }
+
   // ---------- 5. 复制成提示词 ----------
   function push(L, head, text) {
     const v = String(text || '').trim()
