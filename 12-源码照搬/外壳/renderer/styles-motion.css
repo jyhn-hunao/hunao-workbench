@@ -508,8 +508,8 @@ html[data-theme="light"] #btn-localmodel.lm-off { background: rgba(15, 23, 42, .
   box-shadow: inset 0 0 0 1px var(--border);
 }
 .tb-group > .tb-btn { width: 38px; border-radius: 999px; }
-/* 2026-10-24：已收进 ⋯ 菜单的三个按钮（远程控制 / 外观 / 序号）——
-   节点必须留着（renderer.js 的监听、applyBadges 的文字同步都绑在它身上），只在顶栏藏起来 */
+/* 2026-10-24：已收进 ⋯ 菜单的两个按钮（远程控制 / 外观）——
+   节点必须留着（renderer.js 的点击监听绑在它身上），只在顶栏藏起来 */
 .tb-moved { display: none !important; }
 html[data-theme="light"] .tb-group { background: rgba(15, 23, 42, .05); }
 

@@ -263,28 +263,6 @@ html[data-theme="light"] .grid-backdrop {
 .bd-head-acts .bd-search { flex: 0 0 auto; width: 118px; min-width: 0; padding: 3px 8px; font-size: 11px; }
 /* 标题后面的副标题（板块数量 / 当前板块名）跟着标题走，不抢占右侧工具条 */
 .panel-head > .bd-sub { margin-left: 2px; }
-.panel-badge {
-  display: inline-flex; align-items: center; gap: 5px;
-  background: linear-gradient(135deg, rgba(6,231,233,.16), rgba(6,231,233,.04));
-  border: 1px solid rgba(6,231,233,.45);
-  color: #8ff5f7;
-  font-size: 10.5px; font-weight: 700;
-  font-family: "Consolas", var(--mono);
-  letter-spacing: 1.5px;
-  padding: 1px 7px 1px 6px;
-  border-radius: 3px;
-  box-shadow: 0 0 7px rgba(6,231,233,.28), inset 0 0 5px rgba(6,231,233,.06);
-  text-shadow: 0 0 6px rgba(6,231,233,.65);
-  flex-shrink: 0;
-}
-/* 左侧发光装饰条 */
-.panel-badge::before {
-  content: '';
-  width: 3px; height: 11px;
-  background: linear-gradient(180deg, #06e7e9, rgba(6,231,233,.15));
-  border-radius: 1px;
-  box-shadow: 0 0 5px rgba(6,231,233,.8);
-}
 /* 面板拖拽手柄（四边/四角，透明热区无可见角标；热区加大便于丝滑拖拽） */
 .panel-handle { position: absolute; z-index: 6; background: transparent; transition: background .12s ease; }
 .panel-handle:hover { background: rgba(79,140,255,.10); }

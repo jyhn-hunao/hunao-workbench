@@ -138,21 +138,6 @@ html[data-theme="light"] .boot-logo { filter: none; }
   opacity: 1; visibility: visible; pointer-events: auto;
   z-index: 1;
 }
-/* 底部菜单栏 —— ⚠ 2026-09-20 起**运行时不再出现**：那条底栏的「序号」开关已被
-   renderers.js 的 moveSceneToggleToTopbar() 搬进顶栏（样式见 .tb-badges），底栏整个从 DOM 摘掉，
-   腾出的 ~50px 由 #grid（flex:1）吃掉。下面这几条规则**保留**只为兜住 index.html 里那段未删的标记，
-   别以为界面里还有这条底栏；要真删就 index.html + 这里 + renderers.js 三处一起删。 */
-#scenario-footer {
-  flex-shrink: 0; margin-top: 10px;
-  background: var(--bg-panel); border: 1px solid var(--border); border-radius: 10px;
-}
-.sf-inner { display: flex; align-items: center; gap: 10px; padding: 7px 12px; }
-.sf-label { color: var(--text-dim); font-size: 11px; font-weight: 600; }
-.sf-btn {
-  background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
-  color: var(--text); font-size: 12px; padding: 4px 12px; cursor: pointer; transition: all .15s;
-}
-.sf-btn:hover { border-color: var(--accent); color: var(--accent); }
 /* 每个场景的网格都是 .scene-grid：非活动 stage 也要保持同一套网格布局（webview 尺寸不变、切回来不重排）。
    活动那一份额外带 id="grid"，供 renderers.js 的 getElementById('grid') 找到。 */
 #grid, .scene-grid {

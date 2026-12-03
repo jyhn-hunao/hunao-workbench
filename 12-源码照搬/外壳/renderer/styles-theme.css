@@ -202,15 +202,9 @@ html[data-theme="light"] .tab.active .tab-ico-img {
 }
 html[data-theme="light"] .tab .tab-ico-img { box-shadow: 0 1px 2px rgba(15, 23, 42, .18); }
 
-/* —— 场景面板：标题栏（原 #161b27）、悬停边框、序号徽标 —— */
+/* —— 场景面板：标题栏（原 #161b27）、悬停边框 —— */
 html[data-theme="light"] .panel-head { background: #f7f9fc; }
 html[data-theme="light"] .panel:hover { border-color: #b8c3d4; }
-html[data-theme="light"] .panel-badge {
-  color: #0e7490;
-  border-color: rgba(14, 116, 144, .35);
-  background: linear-gradient(135deg, rgba(6, 231, 233, .18), rgba(6, 231, 233, .05));
-}
-html[data-theme="light"] .panel-badge::before { box-shadow: 0 0 5px rgba(6, 231, 233, .5); }
 
 /* —— 面板内部「内容窗」：浅底卡片改为白卡，边界更清楚 —— */
 html[data-theme="light"] .stat-card,

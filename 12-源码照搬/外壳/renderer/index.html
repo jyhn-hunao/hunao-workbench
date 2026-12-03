@@ -106,16 +106,6 @@
     <!-- 场景舞台：一个场景一格（renderer.js 的 loadScenario 建/切）。
          2026-11-18 起切场景只切显示、不销毁面板 ⇒ 回访不再重载 webview；活动场景的网格才带 id="grid" -->
     <div id="scene-stages"></div>
-    <!-- ⚠ 2026-09-20 起这段底栏**运行时不显示**：里面的「序号：开/关」被 renderers.js 的
-         moveSceneToggleToTopbar() 连节点一起搬进顶栏（.titlebar-controls，排在「⟳」右边），
-         这个 <footer> 整个从 DOM 摘掉，腾出的高度给 #grid（见 项目信息.md §24.6）。
-         标记保留是为了「外壳装饰一律放 renderers.js」——改这块不用重启 GUI。 -->
-    <footer id="scenario-footer">
-      <div class="sf-inner">
-        <span class="sf-label">菜单</span>
-        <button id="sf-badges" class="sf-btn" title="显示/隐藏窗口序号徽标">序号：关</button>
-      </div>
-    </footer>
   </section>
 
   <!-- 场景切换栏（独立组件）· 2026-12-02 移到窗口底部（底部 dock）。

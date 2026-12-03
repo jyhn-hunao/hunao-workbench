@@ -13,7 +13,7 @@
 const kUtils = () => window.APP_RENDER_UTILS;
 const kRender = () => window.APP_RENDERERS || {};
 const mkEl = (tag, cls, text) => kUtils().el(tag, cls, text);
-const mkPanel = (meta, idx) => kUtils().makePanel(meta, idx);
+const mkPanel = (meta) => kUtils().makePanel(meta);
 
 // ---------- 统一确认框（2026-11-30）：替代 window.confirm 的系统灰弹窗 ----------
 // 用法：window.__wbConfirm({ kind:'warn'|'danger'|'info', icon:'archive'|'trash', title, message, points:[], hint, okText, cancelText, danger })
@@ -153,8 +153,6 @@ const webview = document.getElementById('harness-webview');
 const tabsNav = document.getElementById('scenario-tabs');
 
 let currentTab = null;
-// 底部菜单栏：序号徽标显隐（模块级，loadScenario 重渲染后保持）——默认关闭
-let badgesOn = false;
 
 // ---------- 拖放兜底（防止"拖文件进来 → 窗口跳走/像闪退"）----------
 // 默认情况下，把文件拖到窗口上松开，Chromium 会导航到 file:// 那个文件，
@@ -164,11 +162,6 @@ let badgesOn = false;
 // webContents，它内部的拖放（例如把文件拖进对话框当附件）不受这里影响。
 window.addEventListener('dragover', (e) => { e.preventDefault(); }, false);
 window.addEventListener('drop', (e) => { e.preventDefault(); }, false);
-function applyBadges() {
-  document.querySelectorAll('.panel-badge').forEach(b => b.style.display = badgesOn ? '' : 'none');
-  const btn = document.getElementById('sf-badges');
-  if (btn) btn.textContent = '序号：' + (badgesOn ? '开' : '关');
-}
 
 // ---------- 左上角品牌区：悬停版本卡 ----------
 // 实现在 renderers.js 的 decorateBrand()：放那边是因为它**可热更新**（点 ⟳ 就生效），
@@ -1539,7 +1532,6 @@ function activateStage(stage) {
   stage.lastUsed = ++stageSeq;
   activeStageId = stage.id;
   setStageLife(stage, true);
-  applyBadges();
   // 场景 A⇄B：旧 stage 里的 webview 必须立刻停车（Electron guest view 不认父级的透明）
   try { if (window.__dshParkSync) window.__dshParkSync(); } catch (e) { wbWarn(e) }
   // 3. 报给主进程「现在在哪个工位」：引擎侧场景记忆照它注入场景卡 + 改读该工位的 §〇。
@@ -1892,18 +1884,15 @@ async function mountPanels(sc, stage) {
   for (let i = 0; i < panels.length; i++) {
     const p = panels[i];
     p.scenario = sc.id;   // 场景隔离：面板知道自己属于哪个场景（数据按场景分区）
-    const f = mkPanel(p, i);
+    const f = mkPanel(p);
     frames.push(f);
-    // 抽屉面板：不放进网格、也不占格子；序号徽标去掉（它不是"第几块常驻面板"）
+    // 抽屉面板：不放进网格、也不占格子
     if (p.drawer) {
-      const badge = f.head.querySelector('.panel-badge');
-      if (badge) badge.remove();
       drawers.push({ meta: p, frame: f });
       continue;
     }
     stage.grid.appendChild(f.wrap);
   }
-  applyBadges();
   // 2. 再逐块挂内容：每块一帧，挂完一块先让界面喘口气
   for (let i = 0; i < panels.length; i++) {
     if (!stage.alive) return;
@@ -2250,11 +2239,6 @@ async function init() {
       setStatus('界面渲染中…', true);
       watchHarnessReady();
     });
-  });
-  // 底部菜单栏：序号徽标显隐开关
-  safeStep('底部菜单', () => {
-    const badgesBtn = document.getElementById('sf-badges');
-    if (badgesBtn) badgesBtn.addEventListener('click', () => { badgesOn = !badgesOn; applyBadges(); });
   });
 
   // 读取场景列表：失败也要让界面活着（至少能看到标签栏与错误提示）

@@ -422,7 +422,6 @@ html[data-theme="light"] .panel:hover { border-color: rgba(15, 23, 42, .14); }
 .balance-chip,
 .stat-card,
 .stat-bar,
-.tb-badges,
 .tbs-pill,
 .tbs-pct { font-variant-numeric: tabular-nums; }
 

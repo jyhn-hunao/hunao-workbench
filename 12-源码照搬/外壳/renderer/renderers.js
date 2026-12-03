@@ -556,7 +556,7 @@ function panelHead(title) {
   return head;
 }
 
-function makePanel(meta, idx) {
+function makePanel(meta) {
   const wrap = el('section', 'panel');
   if (meta && meta.type === 'rail') wrap.classList.add('panel-rail');
   // 面板元素上挂一份 meta：拖拽结束后的「排格 + 补洞」（packAutoGrid）要按它算坐标与跨度
@@ -567,13 +567,6 @@ function makePanel(meta, idx) {
   wrap.style.gridRow = (meta.row ? meta.row + ' / span ' : 'span ') + (meta.h || 2);
   wrap.dataset.panelId = meta.id;
   const head = panelHead(meta.title);
-  // 面板序号徽标（方便用户指定要修改哪个窗口）——两位补零，配合 .panel-badge 科技感样式
-  //   窄功能条（meta.noBadge）不显示序号，避免 1 列宽时把标题挤换行。
-  if (meta.noBadge !== true) {
-    const badge = el('span', 'panel-badge', String(idx + 1).padStart(2, '0'));
-    badge.title = '面板序号';
-    head.insertBefore(badge, head.firstChild);
-  }
   // 展开按钮：AI 面板（harness）默认同时有「上下 ▲」与「左右 ◀」；别的类型想有就在场景 json 里
   // 写 "expand": true（两轴都有）或 "expandX": true（只加左右）。放标题**右边**、不居中——居中会撞上
   // 右侧的重新加载按钮 / 引擎状态字，窄面板尤其明显。
@@ -2128,51 +2121,16 @@ function widenMainHarnessView() {
 // ── 底部菜单栏收进顶栏（2026-09-20，用户要求）──────────────────────────────
 // 需求原文：「把场景下面的菜单 有个序号开关移到最顶的菜单栏，下面的菜单栏不要了以便于节省空间，
 //            最下面的窗口下边框向下扩展占满原来的下部菜单」。
-// 底部那条 `#scenario-footer`（「菜单」+「序号：开/关」）里只有一个开关，却占了一整条 40px 的横条；
-// 把开关搬到顶栏、底栏整个删掉，`#grid` 是 `flex: 1; min-height: 0`，底栏一走它自动向下撑满
-// （`#scenario-view` 的 10px 内边距保留，和左右上一致）→ 最下排面板的下边框就落到原底栏的位置。
-//
-// 为什么放 renderers.js（而不是改 index.html / renderer.js）：本文件随标题栏「⟳」重载 ⇒ **点 ⟳ 就生效，
-// 不必重启 GUI**；改 `index.html` / `renderer.js` 是外壳，必须重启。与上面 decorateBrand /
-// decorateScenarioIcons 同一个理由（renderer.js 里的注释也写着这条）。
-// ⚠ 只**搬节点**、不新建按钮：renderer.js 里 `#sf-badges` 的 click 监听绑在按钮本体上，
-//   `applyBadges()` 也是按 id 找它写文字（『序号：开/关』）——同一个节点搬过去，监听与文字更新都跟着走，
-//   renderer.js 一行都不用改（改它就等于要重启）。幂等：重复执行只是再确认一次位置。
-function moveSceneToggleToTopbar() {
-  try {
-    const btn = document.getElementById('sf-badges');
-    if (btn) {
-      const controls = document.querySelector('#titlebar .titlebar-controls');
-      if (controls && !controls.contains(btn)) {
-        btn.classList.remove('sf-btn');                       // 底栏的样式换成顶栏按钮的样式
-        btn.classList.add('tb-btn', 'tb-tools', 'tb-badges');
-        btn.title = '显示/隐藏窗口序号徽标（原底部菜单，已收进顶栏）';
-        const ref = document.getElementById('btn-refresh');   // 排在「⟳ 刷新当前场景」右边（同为场景级操作）
-        if (ref && ref.parentNode === controls) controls.insertBefore(btn, ref.nextSibling);
-        else controls.insertBefore(btn, controls.firstChild);
-        // 亮不亮跟着文字走（renderer.js 的 applyBadges 只改文字，不给状态）：开=高亮，关=普通
-        const sync = function () {
-          try { btn.dataset.on = /开/.test(btn.textContent) ? '1' : '0'; } catch (e) { wbWarn(e) }
-        };
-        sync();
-        btn.addEventListener('click', function () { setTimeout(sync, 0); });
-      }
-    }
-    const footer = document.getElementById('scenario-footer');   // 底栏整个不要了
-    if (footer && footer.parentNode) footer.parentNode.removeChild(footer);
-  } catch (e) { wbWarn(e) }
-}
-
 /**
- * 2026-10-24（宿主：「把序号外观远程控制 放在⋯里」）——
- * 把这三个顶栏按钮藏起来（**只加 class，不删节点**）：
- *   ① renderer.js 的点击监听、`applyBadges()` 的文字同步都绑在节点本身上 ⇒ 节点必须留着；
- *   ② ⋯ 菜单里那三行就是替宿主 .click() 这个隐藏按钮 ⇒ 点一次走的是原来同一套逻辑，零改动；
+ * 2026-10-24（宿主：「把外观远程控制 放在⋯里」）——
+ * 把这两个顶栏按钮藏起来（**只加 class，不删节点**）：
+ *   ① renderer.js 的点击监听绑在节点本身上 ⇒ 节点必须留着；
+ *   ② ⋯ 菜单里那两行就是替宿主 .click() 这个隐藏按钮 ⇒ 点一次走的是原来同一套逻辑，零改动；
  *   ③ 幂等：反复调用只是再确认一次 class。id 找不到（老外壳）就安静跳过。
  */
 function hideMovedTopbarButtons() {
   try {
-    ['btn-remote', 'btn-theme', 'sf-badges'].forEach(function (id) {
+    ['btn-remote', 'btn-theme'].forEach(function (id) {
       var b = document.getElementById(id);
       if (!b) return;
       b.classList.add('tb-moved');
@@ -2388,8 +2346,7 @@ function decorateShell() {
   decorateToolbarIcons();
   decorateScenarioIcons();
   decorateWebAi();          // 顶栏五个网页版 AI 图标 + 预热（⟳ 重跑幂等）
-  moveSceneToggleToTopbar();
-  hideMovedTopbarButtons(); // 2026-10-24：序号 / 外观 / 远程控制 已收进 ⋯ ⇒ 顶栏这三个按钮藏起来
+  hideMovedTopbarButtons(); // 2026-10-24：外观 / 远程控制 已收进 ⋯ ⇒ 顶栏这两个按钮藏起来
   widenMainHarnessView();
 }
 // 脚本在 </body> 前加载 → DOM 已就绪；万一以后挪进 head，这里也能补上

@@ -227,16 +227,6 @@ html[data-theme] .tb-tools {
   transition: filter var(--dur) ease, background-color var(--dur) ease;
 }
 html[data-theme] .tb-tools:hover { filter: grayscale(1) opacity(1); }
-html[data-theme] .tb-badges {
-  width: auto;
-  padding: 0 9px;
-  font-size: 11px;
-  color: var(--text-dim);
-}
-html[data-theme] .tb-badges[data-on="1"] {
-  background: var(--bg-panel-hover);
-  color: var(--text);
-}
 html[data-theme] .titlebar-controls .tb-btn.on {
   background: var(--bg-panel-hover);
   color: var(--text);
@@ -404,18 +394,6 @@ html[data-theme] .panel-sub {
   color: var(--text-dim);
   opacity: 1;
 }
-html[data-theme] .panel-badge {
-  background: transparent;
-  border: 0;
-  padding: 0;
-  color: #a3a3a3;
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: .06em;
-  box-shadow: none;
-}
-html[data-theme] .panel-badge::before { content: none; display: none; }
 html[data-theme] .panel-expand {
   width: 22px; height: 22px;
   border: 0;
@@ -453,7 +431,6 @@ html[data-theme] .grid-backdrop { display: none !important; }
 html[data-theme] .file-refresh,
 html[data-theme] .panel-head button:not(.panel-expand),
 html[data-theme] .view-acts button,
-html[data-theme] .sf-btn,
 html[data-theme] .sk-btn,
 html[data-theme] .tbs-btn,
 html[data-theme] .detach-btn,
@@ -468,7 +445,6 @@ html[data-theme] .boot-btn {
 html[data-theme] .file-refresh:hover,
 html[data-theme] .panel-head button:not(.panel-expand):hover,
 html[data-theme] .view-acts button:hover,
-html[data-theme] .sf-btn:hover,
 html[data-theme] .sk-btn:hover,
 html[data-theme] .tbs-btn:hover,
 html[data-theme] .detach-btn:hover {
@@ -568,8 +544,7 @@ html[data-theme] .tag,
 html[data-theme] .sk-chip,
 html[data-theme] .mdl-chip,
 html[data-theme] .wbc-count,
-html[data-theme] .sk-when-k,
-html[data-theme] .panel-badge {
+html[data-theme] .sk-when-k {
   border: 0;
   background: var(--bg-panel-hover);
   color: var(--text-dim);
