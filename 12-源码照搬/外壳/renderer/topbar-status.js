@@ -3,11 +3,11 @@
  * 2026-10-26：新增场景「工作台定制」（workbench-custom）的标签图标已加进 renderer.js 的 ICONS
  *            与 renderers.js 的 SCENARIO_ICONS（同一份 SVG，改一处必须同步另一处）。
  *
- *   [ 🛡 快照 ]  [ 🔔 谁在等我 ]  [ ● 压力 ]  [ ⋯ 更多 ]
- *     · 快照：立即打一份源码快照 / 列最近快照 + 一键回滚（回滚前弹原生确认框）
- *     · 谁在等我：共用定位卡 §六 未办结行 + 各场景记忆的「卡点」，说人话版
- *     · 压力：工作台各会话的上下文用量（全中文，不用术语）
- *     · ⋯ 更多：待办 / 外观 / 回退 / 环境适配 / 引擎更新 / 体检
+ *   [ 📁 文件夹 ]  [ 🧳 记忆包 ]  [ ⋯ 更多 ]  [ ● 负载 ]
+ *     · 文件夹：常用文件夹 + 最近打开（只在资源管理器里定位，不动文件）
+ *     · 记忆包：全量快照 / 核对 / 恢复 / 升版（换机与误删的兜底）
+ *     · ⋯ 更多：待办 / 外观 / 回退 / 环境适配 / 引擎更新 / 数据与迁移 / 体检
+ *     · 负载：CPU / GPU 实时读数（只在窗口有焦点时取）
  *
  * 位置：**最右边** —— 插进 .titlebar-controls（窗口按钮那一簇）里、`─ □ ✕` 前面。
  * 数据：window.app.topbar.*（压力/待办/快照，走主进程 IPC）+ 复用已有的 app.sys.disks / app.file.read / app.app.*
@@ -44,11 +44,6 @@
     } catch (e) { /* ignore */ }
     return '<工作台>';   // 兜底：搬家脚本会改写这一行
   })();
-  var INDEX_FILES = [
-    { label: '场景身份索引', file: ROOT + '\\外壳\\scenarios\\_场景身份索引.md' },
-    { label: '记忆总索引', file: ROOT + '\\引擎数据\\.dsh\\场景记忆\\_总索引.md' },
-    { label: '跨场景通知', file: ROOT + '\\引擎数据\\.dsh\\场景记忆\\_共享记忆\\_跨场景通知.md' }
-  ];
   // 常用文件夹（2026-10-21 宿主亲口指定的 6 个 + 2026-10-27 宿主加的第 7 个 `<工作台>`，别自作主张改）：
   //   1 <资料库>  2 <视频工作流>  3 <视频素材>
   //   4 <素材库>  5 <成品库>  6 <工作台>  7 <工作台>
@@ -73,22 +68,10 @@
     if (n >= 1000) return Math.round(n / 1000) + 'k';
     return String(n);
   }
-  function gb(n) { return n >= 1073741824 ? (n / 1073741824).toFixed(0) + ' GB' : Math.round(n / 1048576) + ' MB'; }
   function tstr(ms) {
     if (!ms) return '';
     var d = new Date(ms), p = function (x) { return (x < 10 ? '0' : '') + x; };
     return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
-  }
-  function today() {
-    var d = new Date(), p = function (x) { return (x < 10 ? '0' : '') + x; };
-    return '' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate());
-  }
-  // 把工程话翻译成人话
-  function plainFrom(s) {
-    if (!s) return '?';
-    if (s.indexOf('界面侧') === 0) return '界面侧（就是这边）';
-    if (s.indexOf('引擎侧') === 0) return '引擎侧（管底层的会话）';
-    return s;
   }
   function plainStatus(s) {
     var m = { '待评估': '还没定', '待界面侧评估': '等你这边定', '待引擎侧确认': '等引擎侧定', '卡点': '卡住了' };
@@ -101,10 +84,6 @@
     var cut = t.split(/[。；]/)[0];
     if (cut.length > (max || 46)) cut = cut.slice(0, max || 46) + '…';
     return cut;
-  }
-  function shortName(x) {
-    var n = (x.panel || x.title || x.scene || '会话').replace(/^AI[·.、]?/, '').replace(/^AI /, '');
-    return n.length > 9 ? n.slice(0, 9) + '…' : n;
   }
 
   var pop = null;
@@ -132,9 +111,9 @@
     setTimeout(function () { document.addEventListener('mousedown', docDown, true); }, 0);
   }
   function repaint(kind, build) { if (pop && pop.dataset.kind === kind) { pop.innerHTML = ''; build(pop); } }
-  // 2026-10-19：【修「助手折叠点不动」】助手/快照现在有两个落点 —— 自己的弹层（kind='helpers'/'snaps'）
-  //   或 ⋯ 菜单里（kind='more'）。原来的 repaint(kind) 在 ⋯ 里 kind 不匹配 ⇒ 什么都不做 ⇒ 看着像卡住。
-  //   统一走这两个分发器：**不管挂在哪都重绘**，并保持滚动位置（不然一折叠就跳回顶部）。
+  // 2026-10-19：快照有两个落点 —— 自己的弹层（kind='snaps'）或 ⋯ 菜单里（kind='more'）。
+  //   原来的 repaint(kind) 在 ⋯ 里 kind 不匹配 ⇒ 什么都不做 ⇒ 看着像卡住。
+  //   统一走这个分发器：**不管挂在哪都重绘**，并保持滚动位置（不然一折叠就跳回顶部）。
   function repaintIn(kind, build, altBuild, altKind) {
     if (!pop) return;
     var want = (pop.dataset.kind === kind) ? build : ((altKind && pop.dataset.kind === altKind) ? altBuild : null);
@@ -144,7 +123,6 @@
     want(pop);
     pop.scrollTop = st;
   }
-  function repaintHelpers() { repaintIn('helpers', buildHelpers, buildMore, 'more'); }
   function repaintSnaps() { repaintIn('snaps', buildSnaps, buildMore, 'more'); }
   var toastBox = null;
   function toast(msg, bad, ms) {
@@ -369,7 +347,7 @@
     bBadge.style.display = mine ? '' : 'none';
     if (mPill) {                                             // mPill（⋯ 胶囊）在本文件后面定义，运行到这里已存在
       if (bBadge.parentNode !== mPill) mPill.appendChild(bBadge);
-      mPill.title = '更多：待办 / 外观 / 回退 / 环境适配 / 引擎更新 / 体检'
+      mPill.title = '更多：待办 / 外观 / 回退 / 环境适配 / 引擎更新 / 数据与迁移 / 体检'
         + (mine ? ('　·　⚠ ' + mine + ' 件要你拍板') : (PEN.items.length ? ('　·　' + PEN.items.length + ' 件知悉即可') : ''));
     }
   }
@@ -882,9 +860,9 @@
       r.addEventListener('click', function () { closePop(); if (window.__tbsOpenPending) window.__tbsOpenPending(); });
       box.appendChild(r);
     })();
-    // 2026-10-19 宿主：从顶栏搬进 ⋯ 的两项（快照 / 助手）—— 放菜单最上面，展开即用，builder 直接复用。
+    // 2026-10-19 宿主：快照从顶栏搬进 ⋯ —— 放菜单最上面，展开即用，builder 直接复用。
     // 2026-10-22：启动动画预览已从 ⋯ 菜单撤掉（改到「设置 → 启动动画」插件页，见 buildMore 处的说明）
-    // 2026-10-24：序号 / 外观 / 远程控制 三项从顶栏搬进来（点一行 = 点一下那个隐藏的原按钮）
+    // 2026-10-24：外观从顶栏搬进来（点一行 = 点一下那个隐藏的原按钮）
     (function () {
       var row = function (ico, t, sub, id) {
         var r = el('div', 'tbs-row');
@@ -926,26 +904,6 @@
 
 
 
-    // 0 待办（谁在等我）—— 2026-10-16 用户要求：从顶栏胶囊收进这里，角标挂在 ⋯ 上
-    var mineN = PEN.items.filter(needYou).length;
-    if (MORE.open === 'disk') {
-      var dw = el('div', 'tbs-acc');
-      if (!DISK.rows.length) dw.appendChild(el('div', 'tbs-pop-hint', DISK.err ? ('读不到：' + DISK.err) : '读取中…'));
-      DISK.rows.forEach(function (d) {
-        var lvl = d.percent >= 88 ? 'bad' : (d.percent >= 75 ? 'warn' : 'ok');
-        var line = el('div', 'tbs-disk');
-        line.appendChild(el('span', 'tbs-disk-n', d.drive));
-        var bar = el('div', 'tbs-bar');
-        var fill = el('div', 'tbs-bar-f ' + lvl);
-        fill.style.width = Math.max(2, Math.min(100, d.percent)) + '%';
-        bar.appendChild(fill);
-        line.appendChild(bar);
-        line.appendChild(el('span', 'tbs-disk-v', '已用 ' + d.percent + '%　剩 ' + gb(d.free) + ' / 共 ' + gb(d.total)));
-        dw.appendChild(line);
-      });
-      dw.appendChild(el('div', 'tbs-pop-hint', '快满了就去「本地电脑」那个场景让它清 —— 清理的活全归它。'));
-      box.appendChild(dw);
-    }
 
     // 2 今天的体检
     // 2 体检（2026-10-16 晚 按 dg-dsh 派单完善：① 头部合成一行 ② 每类带条目数徽标 ③ 点某类展开明细 ④ 底部一行）
@@ -1011,20 +969,6 @@
     // 4 常用文件夹 —— 2026-10-16 用户要求「放出来」⇒ 已提升为顶栏一级胶囊（见 buildFolders），这里不再重复。
   }
 
-  // ---- ⋯ 里的三块数据 ----
-  var DISK = { rows: [], err: null, at: 0 };
-  function loadDisks() {
-    if (DISK.at && Date.now() - DISK.at < 10000) return;
-    DISK.at = Date.now();
-    if (!(K.sys && K.sys.disks)) { DISK.err = '这个宿主没有磁盘接口'; return; }
-    Promise.resolve().then(function () { return K.sys.disks(); }).then(function (r) {
-      var rows = (r && r.drives) || [];
-      DISK.rows = rows.filter(function (d) { return d && d.ok !== false; })
-        .map(function (d) { return { drive: d.drive, percent: d.percent, free: d.free, total: d.total }; });
-      DISK.err = rows.length ? null : '没读到分区';
-      repaint('more', buildMore);
-    }).catch(function (e) { DISK.err = String((e && e.message) || e); repaint('more', buildMore); });
-  }
   var HEALTH = { state: '', at: 0, time: '', verdict: '', ok: 0, warn: 0, bad: 0, report: '', groups: [], err: null , totals: null, sources: [], open: {} };
   // 头部/底部两行（2026-10-16 晚：头部原来在标题和卡身各写一遍 ⇒ 合成一行；底部补"共 N 项明细 · 来源 M 个子检查"）
   function healthHead() {
@@ -1066,49 +1010,8 @@
       repaint('more', buildMore);
     }).catch(function () { HEALTH.state = 'none'; repaint('more', buildMore); });
   }
-  var SEARCH = { q: '', hits: [], done: false, busy: false };
-  function runSearch() {
-    if (!SEARCH.q) return;
-    SEARCH.busy = true; SEARCH.done = false; SEARCH.hits = [];
-    repaint('more', buildMore);
-    var terms = SEARCH.q.toLowerCase().split(/\s+/).filter(Boolean);
-    var jobs = INDEX_FILES.map(function (ix) {
-      return Promise.resolve().then(function () { return K.file.read(ix.file); }).then(function (t) {
-        var s = typeof t === 'string' ? t : ((t && t.text) || '');
-        var out = [];
-        s.split(/\r?\n/).forEach(function (line) {
-          if (!line.trim()) return;
-          var low = line.toLowerCase();
-          if (terms.every(function (x) { return low.indexOf(x) >= 0; })) {
-            out.push({
-              label: ix.label, file: ix.file,
-              text: line.trim().replace(/^\|\s*/, '').replace(/\s*\|\s*$/, '').slice(0, 150)
-            });
-          }
-        });
-        return out;
-      }).catch(function () { return []; });
-    });
-    Promise.all(jobs).then(function (arrs) {
-      var all = [];
-      arrs.forEach(function (a) { all = all.concat(a); });
-      SEARCH.hits = all;
-      SEARCH.busy = false;
-      SEARCH.done = true;
-      repaint('more', buildMore);
-    });
-  }
 
-  // ============================================================ ⑤ 助手（帮手会话，2026-10-16 用户点名）
-  //   数据源：引擎侧写 `外壳\data\助手会话.json`（合同见《标准化规范》§2.13）；**压力复用 topbar:pressure 的 helpers**，不另算。
-  //   点「打开」= 切到它所属场景（帮手没有自己的面板）；切不动就退化成复制 id。
-  var HELP = { at: 0, rows: [], err: null, ready: false, noField: false };
-  var hPill = el('button', 'tbs-pill');
-  hPill.type = 'button';
-  hPill.innerHTML = '<span class="tbs-row-ico">🧑‍🤝‍🧑</span><span class="tbs-txt">助手</span>';
-  hPill.title = '各场景的帮手会话（按场景分组看，含上下文压力）';
-  hPill.addEventListener('click', function () { openPop(hPill, 'helpers', buildHelpers); loadHelpers(); });
-
+  // 复制文本（体检明细点一下复制全文）
   function copyText(t) {
     try {
       var ta = document.createElement('textarea');
@@ -1117,153 +1020,6 @@
       document.execCommand('copy'); ta.remove();
       toast('已复制：' + t);
     } catch (e) { toast('复制失败：' + ((e && e.message) || e), true); }
-  }
-  function loadHelpers() {
-    if (!TB || !TB.pressure) { HELP.err = '这个宿主还没有压力接口'; repaintHelpers(); return; }
-    Promise.resolve().then(function () { return TB.pressure(); }).then(function (r) {
-      HELP.at = Date.now();
-      HELP.ready = true;
-      HELP.err = (r && r.ok === false) ? ((r && r.error) || '读不到') : null;
-      HELP.rows = (r && r.helpers) || [];
-      HELP.noField = !!r && r.helpers === undefined;      // 老主进程（没重启）⇒ 温和提示
-      repaintHelpers();
-    }).catch(function (e) { HELP.err = String((e && e.message) || e); repaintHelpers(); });
-  }
-  function sceneIdOf(h) {
-    var want = String((h && (h.panel || h.scene)) || '');
-    var hit = (SCENES || []).filter(function (s) {
-      if (!s) return false;
-      var t = String(s.title || ''), i = String(s.id || '');
-      return (want && (t.indexOf(want) >= 0 || want.indexOf(t) >= 0 || i === want));
-    })[0];
-    return hit ? hit.id : '';
-  }
-  function pressChip(pct) {
-    var lvl = pct >= 400 ? 'bad' : (pct >= 100 ? 'warn' : 'ok');
-    return { cls: lvl, txt: pct + '%' };
-  }
-  // 2026-11-16：帮手分组头原来调 foldHead，但全仓没有这个函数（b5cfada 模板带进来就是悬空）。
-  //   这里补实现：复用 .tbs-row / .tbs-caret 既有样式；只返回元素，click 由调用方绑（折叠逻辑各在一处）。
-  function foldHead(box, open, icon, title, count, hint) {
-    var head = el('div', 'tbs-row tbs-fold');
-    head.appendChild(el('span', 'tbs-row-ico', icon));
-    var mid = el('div', 'tbs-row-mid');
-    mid.appendChild(el('div', 'tbs-row-t', title + (count != null ? '（' + count + '）' : '')));
-    if (hint) mid.appendChild(el('div', 'tbs-row-s', hint));
-    head.appendChild(mid);
-    head.appendChild(el('span', 'tbs-caret', open ? '▾' : '▸'));
-    head.title = [title, hint].filter(Boolean).join('\n');
-    return head;
-  }
-  function buildHelpers(box) {
-    var on = 0;
-    HELP.rows.forEach(function (h) { if (glowOf(h.fullId) === true) on++; });
-    box.appendChild(el('div', 'tbs-pop-h', '各场景的帮手会话 · ' + HELP.rows.length + ' 个' + (on ? ('（' + on + ' 个正在干活）') : '')));
-    box.appendChild(el('div', 'tbs-pop-sub', '帮手是各场景主会话派出去干重活的独立会话（没有自己的面板）。**亮灯 = 正在干活**（跟场景标签同一个判据）。'));
-    if (HELP.noField) {
-      box.appendChild(el('div', 'tbs-pop-hint', '⚠ 压力列要 重启一次工作台 才显示 —— 取数在主进程 main.js 里。'));
-      box.appendChild(el('div', 'tbs-pop-hint', '重启后我会复验：这批帮手每条都带上真实百分比，并跑一次 check-gui。'));
-    }
-    if (!HELP.ready) box.appendChild(el('div', 'tbs-pop-hint', '读取中…'));
-    else if (HELP.err) box.appendChild(el('div', 'tbs-pop-hint', '读不到：' + HELP.err));
-    if (HELP.ready && !HELP.rows.length && !HELP.err) {
-      box.appendChild(el('div', 'tbs-pop-hint', '还没有登记帮手。'));
-      box.appendChild(el('div', 'tbs-pop-hint', '用引擎侧 助手会话.mjs --add 登记（规矩见《标准化规范》§2.13）；目前只有<客户>有。'));
-    }
-    WORK.dots = {};
-    var order = [], groups = {};
-    HELP.rows.forEach(function (h) {
-      var head = (h.sceneName || h.scene || h.sceneId || '未指定场景') + (h.panel ? (' · ' + h.panel) : '');
-      if (!groups[head]) { groups[head] = []; order.push(head); }
-      groups[head].push(h);
-    });
-    order.forEach(function (head) {
-      var arr = groups[head];
-      var busyN = arr.filter(function (h) { return glowOf(h.fullId) === true; }).length;
-      var folded = HELP.fold && HELP.fold[head];
-      var hd = foldHead(box, !folded, '◈', head, arr.length, busyN ? (busyN + ' 个正在干活') : '点一下折叠/展开');
-      hd.addEventListener('click', function () {
-        HELP.fold = HELP.fold || {};
-        HELP.fold[head] = !HELP.fold[head];
-        repaintHelpers();
-      });
-      box.appendChild(hd);
-      if (folded) return;
-      arr.forEach(function (h) {
-        var row = el('div', 'tbs-row');
-        var dot = el('span', 'tbs-dot' + (glowOf(h.fullId) === true ? ' tbs-work' : ''));
-        dot.title = glowOf(h.fullId) === true ? '正在干活' : (glowOf(h.fullId) === false ? '闲置' : '还没测到状态');
-        WORK.dots[h.fullId] = dot;
-        row.appendChild(dot);
-        var mid = el('div', 'tbs-row-mid');
-        mid.appendChild(el('div', 'tbs-row-t', h.title || '(无标题)'));
-        var has = !(h.pct === null || h.pct === undefined);
-        mid.appendChild(el('div', 'tbs-row-s', has
-          ? ('用了 ' + humans(h.projected) + ' / 线 ' + humans(h.line) + '　·　聊了 ' + h.turns + ' 轮' + (h.since ? ('　·　' + h.since) : ''))
-          : ('压力 —（引擎还没这条会话的用量数据）' + (h.since ? ('　·　' + h.since) : ''))));
-        mid.appendChild(el('div', 'tbs-row-s', String(h.fullId)));
-        if (h.note) mid.appendChild(el('div', 'tbs-row-s', h.note));
-        row.appendChild(mid);
-        if (has) { var p = pressChip(h.pct); row.appendChild(el('span', 'tbs-pct ' + p.cls, p.txt)); }
-        else row.appendChild(el('span', 'tbs-pct', '—'));
-        var b1 = el('button', 'tbs-btn', '打开');
-        b1.type = 'button';
-        b1.addEventListener('click', function (e) {
-          e.stopPropagation();
-          var sid = sceneIdOf(h);
-          if (sid && window.__dshGotoScene && window.__dshGotoScene(sid)) { toast('已切到该场景：' + sid + '（帮手没有自己的面板，id 已复制）'); copyText(h.fullId); closePop(); }
-          else copyText(h.fullId);
-        });
-        row.appendChild(b1);
-        var b2 = el('button', 'tbs-btn', '复制 id');
-        b2.type = 'button';
-        b2.addEventListener('click', function (e) { e.stopPropagation(); copyText(h.fullId); });
-        row.appendChild(b2);
-        box.appendChild(row);
-      });
-    });
-    var foot = el('div', 'tbs-pop-f');
-    var b = el('button', 'tbs-btn', '重新读一次');
-    b.type = 'button';
-    b.addEventListener('click', function () { b.textContent = '读取中…'; loadHelpers(); setTimeout(function () { b.textContent = '重新读一次'; }, 600); });
-    foot.appendChild(b);
-    foot.appendChild(el('span', 'tbs-pop-hint', HELP.at ? ('更新于 ' + tstr(HELP.at)) : ''));
-    box.appendChild(foot);
-    WORK.root = box;
-    startWork();
-  }
-  // 2026-10-16：帮手"在工作"的灯 —— **复用场景标签那套判据**（renderers.js 的 glowReadState：
-  //   引擎状态缓存里 openStep 非空 / pendingCalls 非空 / 子代理新鲜）⇒ 不另造一套。
-  //   只在"助手弹层开着"时每 3 秒测一次，关掉就自停（不为看不见的东西白耗）。
-  var WORK = { cache: {}, timer: null, root: null, dots: {} };
-  function glowOf(sid) {
-    var c = WORK.cache[sid];
-    return (c && (Date.now() - c.at < 9000)) ? c.busy : null;
-  }
-  function workTick() {
-    if (!WORK.root || !WORK.root.isConnected) {
-      if (WORK.timer) { clearInterval(WORK.timer); WORK.timer = null; }
-      return;
-    }
-    if (typeof window.glowReadState !== 'function') return;   // 宿主没有现成判据 ⇒ 不猜，宁可没灯
-    var ids = (HELP.rows || []).map(function (h) { return h.fullId; });
-    var i = 0;
-    (function next() {
-      if (i >= ids.length) return;
-      var sid = ids[i++];
-      Promise.resolve().then(function () { return window.glowReadState(sid, false); })
-        .then(function (st) { WORK.cache[sid] = { at: Date.now(), busy: !!(st && st.busy) }; })
-        .catch(function () { WORK.cache[sid] = { at: Date.now(), busy: false }; })
-        .then(function () {
-          var d = WORK.dots[sid];
-          if (d && d.isConnected) d.classList.toggle('tbs-work', WORK.cache[sid].busy === true);
-          next();
-        });
-    })();
-  }
-  function startWork() {
-    workTick();
-    if (!WORK.timer) WORK.timer = setInterval(workTick, 3000);
   }
   // ============================================================ ⑥ 负载胶囊（CPU / GPU 实时）
   //   2026-10-19 宿主：N 卡的浮层（GPU 28% 41°C | CPU 30% 75°C）挡住界面 ⇒ 把同样的读数搬进顶栏，
@@ -1436,8 +1192,6 @@
   memPill.title = '记忆包：全量快照（含 git 不跟的归档/登记表）· 核对 · 恢复 · 升版 —— 换机与误删的兜底';
   memPill.addEventListener('click', function () { openPop(memPill, 'mempack', buildMem); refreshMem(); });
   wrap.appendChild(memPill);
-    // 2026-10-19 宿主：助手移进 ⋯ 菜单（同上，代码留着）
-  // wrap.appendChild(hPill);
   // 2026-11-27：人格待办（_待办.md）单独一块 —— 可加、可勾、可删；不参与「要你拍板」红点。
   function buildPetTodos(box) {
     var can = !!(TB && typeof TB.petTodo === 'function');
