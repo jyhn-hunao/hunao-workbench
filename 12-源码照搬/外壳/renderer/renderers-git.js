@@ -3249,7 +3249,7 @@ window.openPetSettings = function () {
       var btn = mk('button', 'psed-add', label);
       btn.type = 'button';
       btn.title = display === 'web'
-        ? '只在本工作台窗口聚焦时显示；切到别的应用约 0.8 秒后隐藏，最小化 / 关闭立即隐藏'
+        ? '只在本工作台窗口聚焦时显示；切到别的应用约 0.3 秒后隐藏，最小化 / 关闭立即隐藏'
         : '任何应用在前台都显示桌面小窗';
       btn.addEventListener('click', function () {
         if (typeof api.appearanceSet !== 'function') { toast('主进程 / preload 还是旧的，重启一次工作台', true); return; }
@@ -3266,7 +3266,7 @@ window.openPetSettings = function () {
     bShowRow.appendChild(restoreDisplayBtn('desktop', '显示桌面小窗', '已恢复桌面小窗', '当前已经是桌面小窗'));
     bShowRow.appendChild(restoreDisplayBtn('web', '仅工作台显示', '已切到仅工作台', '当前已经是仅工作台'));
     bShowWrap.appendChild(bShowRow);
-    bShowWrap.appendChild(mk('div', 'psed-note', '「仅工作台」= 只在工作台窗口聚焦时出现；切到别的应用约 0.8 秒后隐藏，最小化 / 关闭立即隐藏。'));
+    bShowWrap.appendChild(mk('div', 'psed-note', '「仅工作台」= 只在工作台窗口聚焦时出现；切到别的应用约 0.3 秒后隐藏，最小化 / 关闭立即隐藏。'));
     bodyC.appendChild(bShowWrap);
 
     // 人格 / 关系同步：工作台是唯一人格源，dsh-pet 只接 name + whisperPrompt；

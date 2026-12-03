@@ -11,6 +11,7 @@
 // ⚠ mainWindow 的主人仍是 main.js（几百处直接用），这里按 getter 现取。
 
 const { BrowserWindow } = require('electron');
+const { spawn } = require('child_process');
 
 /**
  * 导航白名单（纯函数，2026-12-02 · 审查包 P0-2）。
@@ -84,12 +85,16 @@ module.exports = function register(ctx) {
     return out;
   }
 
-  // 仅工作台：壳是「工作台窗口是否在前台」的唯一判定方；dsh-pet helper 每 400ms 读这个文件。
-  //   任一工作台窗口聚焦且未最小化 = true；全部失焦 800ms 后 false（避免桌宠自己抢焦点时闪没）；
+  // 仅工作台：壳是「工作台窗口是否在前台」的唯一判定方；dsh-pet helper 每 100ms 读这个文件。
+  //   任一工作台窗口聚焦且未最小化 = true；全部失焦 200ms 后 false（避免桌宠刚显示时自己抢焦点闪没）；
   //   最小化 / 隐藏 / 关闭立即重算。文件在 DSH_HOME\dsh-pet 下，和 dsh-pet 的配置同根。
   const WORKBENCH_VIS_FILE = ctx.DSH_HOME ? path.join(ctx.DSH_HOME, 'dsh-pet', 'workbench-visibility.json') : '';
   let workbenchVis = null;
   let workbenchVisTimer = null;
+  // Windows 上 Electron 的 isFocused()/getFocusedWindow() 在「窗口只是被 show 出来、系统前台没给它」时会误报 true。
+  // 所以 Windows 以 Win32 GetForegroundWindow 的进程归属为准；其它平台退回 Electron 焦点。
+  let nativeWorkbenchFocus = process.platform === 'win32' ? false : null;
+  let nativeFocusChild = null;
   function writeWorkbenchVis(visible) {
     if (!WORKBENCH_VIS_FILE) return;
     const next = !!visible;
@@ -101,12 +106,16 @@ module.exports = function register(ctx) {
     } catch (e) { warnOnce('window-manager', e); }
   }
   function workbenchHasFocus() {
-    return allWindows().some(function (w) {
-      try {
-        return !w.isDestroyed() && typeof w.isMinimized === 'function' && !w.isMinimized() &&
-          typeof w.isFocused === 'function' && w.isFocused();
-      } catch (e) { return false; }
-    });
+    // Windows：原生前台判定已经给出结果时，它优先级最高（Electron 焦点在后台启动时会误报）。
+    if (nativeWorkbenchFocus !== null) return nativeWorkbenchFocus;
+    try {
+      // 其它平台以 Electron 的「当前聚焦窗口」为准，而不是逐个 isFocused()。
+      const focused = BrowserWindow.getFocusedWindow();
+      if (!focused || focused.isDestroyed() || focused.isMinimized()) return false;
+      return allWindows().some(function (w) { return w === focused; });
+    } catch (e) {
+      return false;
+    }
   }
   function refreshWorkbenchVis(delay) {
     if (workbenchVisTimer) { clearTimeout(workbenchVisTimer); workbenchVisTimer = null; }
@@ -118,6 +127,80 @@ module.exports = function register(ctx) {
     }
     if (workbenchHasFocus()) { writeWorkbenchVis(true); return; }
     writeWorkbenchVis(false);
+  }
+  // Windows 原生前台监听：Electron 在「后台启动器把窗口画出来但系统没给它前台」时会误报 focused=true。
+  // 用常驻的 Windows PowerShell 读 GetForegroundWindow 的进程归属（BrowserWindow 的 HWND 属于壳主进程），
+  // 每 120ms 输出一行 1/0；只用于 workbench-visibility.json，不参与任何窗口操作。
+  function startNativeFocusWatcher() {
+    if (process.platform !== 'win32' || !WORKBENCH_VIS_FILE) return;
+    const ps = [
+      '$ErrorActionPreference = "Stop"',
+      'Add-Type -TypeDefinition @"',
+      'using System;',
+      'using System.Runtime.InteropServices;',
+      'public class DshFg {',
+      '  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();',
+      '  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);',
+      '}',
+      '"@',
+      '$target = [int]$env:DSH_SHELL_PID',
+      'while ($true) {',
+      '  $h = [DshFg]::GetForegroundWindow()',
+      '  $p = 0',
+      '  [void][DshFg]::GetWindowThreadProcessId($h, [ref]$p)',
+      '  if ($p -eq $target) { [Console]::Out.WriteLine("1") } else { [Console]::Out.WriteLine("0") }',
+      '  [Console]::Out.Flush()',
+      '  Start-Sleep -Milliseconds 120',
+      '}',
+    ].join('\r\n');
+    try {
+      nativeFocusChild = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', ps], {
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'ignore'],
+        env: Object.assign({}, process.env, { DSH_SHELL_PID: String(process.pid) }),
+      });
+    } catch (e) {
+      nativeWorkbenchFocus = null;
+      warnOnce('window-manager', e);
+      return;
+    }
+    let buf = '';
+    if (nativeFocusChild.stdout) {
+      nativeFocusChild.stdout.setEncoding('utf8');
+      nativeFocusChild.stdout.on('data', function (chunk) {
+        buf += chunk;
+        const lines = buf.split(/\r?\n/);
+        buf = lines.pop() || '';
+        for (let i = 0; i < lines.length; i++) {
+          const v = lines[i].trim();
+          if (v !== '1' && v !== '0') continue;
+          nativeWorkbenchFocus = v === '1';
+          // 原生结果是权威：清掉 Electron 焦点事件排的防抖，别让它把 false 顶回 true。
+          if (workbenchVisTimer) { clearTimeout(workbenchVisTimer); workbenchVisTimer = null; }
+          writeWorkbenchVis(nativeWorkbenchFocus);
+        }
+      });
+    }
+    nativeFocusChild.on('error', function (e) {
+      nativeWorkbenchFocus = null;
+      warnOnce('window-manager', e);
+    });
+    nativeFocusChild.on('exit', function () {
+      nativeWorkbenchFocus = null;
+      nativeFocusChild = null;
+    });
+    process.once('exit', function () { try { nativeFocusChild?.kill(); } catch (e) { warnOnce('window-manager', e); } });
+  }
+  startNativeFocusWatcher();
+
+  // 兜底轮询：原生监听没起来（非 Windows / PowerShell 失败）时退回 Electron 焦点。
+  if (WORKBENCH_VIS_FILE) {
+    const visPoller = setInterval(function () {
+      if (nativeWorkbenchFocus !== null) return;
+      if (workbenchVisTimer) return;
+      refreshWorkbenchVis(0);
+    }, 300);
+    visPoller.unref?.();
   }
 
   function broadcast(channel, payload) {
@@ -282,7 +365,7 @@ module.exports = function register(ctx) {
     // 网页版 AI 桥的派发目标：记住"最后被聚焦的窗口"——分离窗口也是一整套壳（自带 preload+渲染器+桥），
     // 任务千万不能广播（旧版本桥会抢单，界面里看到的却一直是新代码，极难排查）。
     win.on('focus', function () { setFocusedWin(win); refreshWorkbenchVis(0); });
-    win.on('blur', function () { refreshWorkbenchVis(800); });
+    win.on('blur', function () { refreshWorkbenchVis(200); });
     win.on('minimize', function () { refreshWorkbenchVis(0); });
     win.on('restore', function () { setTimeout(function () { refreshWorkbenchVis(0); }, 50); });
     win.on('show', function () { setTimeout(function () { refreshWorkbenchVis(0); }, 50); });
@@ -291,6 +374,17 @@ module.exports = function register(ctx) {
     win.setMenuBarVisibility(false);
     win.once('ready-to-show', function () {
       win.show();
+      // Windows 上从后台启动器（wscript / 快捷方式）拉起时，show() 偶尔只把窗口画出来、不把系统前台交给它；
+      // Electron 却会记成 focused=true，导致「仅工作台」一直以为在前台。临时置顶再 focus 一次，
+      // 再把置顶取消：不改变窗口层级，只把真实前台抢回来。
+      try {
+        win.focus();
+        if (process.platform === 'win32' && isMain) {
+          win.setAlwaysOnTop(true);
+          win.focus();
+          setTimeout(function () { try { win.setAlwaysOnTop(false); } catch (e) { warnOnce('window-manager', e) } }, 150);
+        }
+      } catch (e) { warnOnce('window-manager', e) }
       if (fit.maximized) { try { win.maximize(); } catch (e) { warnOnce("main", e) } }
       // 首次显示后按真实焦点写一次：show() 在 Windows 上通常会把焦点给窗口，但别假设一定发生。
       setTimeout(function () { refreshWorkbenchVis(0); }, 120);

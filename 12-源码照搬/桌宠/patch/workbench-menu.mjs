@@ -161,6 +161,20 @@ function patchDisplayMenu(text) {
   return { changed, text, note: '显示位置保留仅工作台 / 仅桌面 / 都不' };
 }
 
+function patchDisplayAction(text) {
+  const newGuard = "if (window.dshPetHost && window.dshPetHost.workbench && display === 'both') return;";
+  const oldGuard = /if \(window\.dshPetHost && window\.dshPetHost\.workbench && display !== 'desktop' && display !== 'none'\) return;/;
+  if (text.includes(newGuard)) return { changed: false, text, note: '显示位置动作已允许仅工作台' };
+  if (oldGuard.test(text)) {
+    return {
+      changed: true,
+      text: text.replace(oldGuard, newGuard),
+      note: '显示位置动作已允许仅工作台',
+    };
+  }
+  return { changed: false, text, note: '显示位置动作无需改' };
+}
+
 function patchMenu(text) {
   let changed = false;
   const notes = [];
@@ -171,6 +185,8 @@ function patchMenu(text) {
   const display = patchDisplayMenu(text);
   if (display.error) return { changed, text, error: display.error };
   if (display.changed) { text = display.text; changed = true; notes.push(display.note); }
+  const displayAction = patchDisplayAction(text);
+  if (displayAction.changed) { text = displayAction.text; changed = true; notes.push(displayAction.note); }
 
   const dialog = patchChatDialog(text);
   if (dialog.error) return { changed, text, error: dialog.error };
