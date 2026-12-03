@@ -1,11 +1,12 @@
-// workbench-menu.mjs（2026-11-27）—— 给 dsh-pet 桌面 helper 打「工作台模式」补丁
+// workbench-menu.mjs（2026-12-03）—— 给 dsh-pet 桌面 helper 打「工作台模式」补丁
 //
-// 只改 runtime/electron-helper 的两个构建产物，不改 dsh-pet 上游源码：
-//   1. preload.js：把 DSH_PET_WORKBENCH=1 与 DSH_PET_CHAT_URL 暴露成 window.dshPetHost；
+// 只改 runtime/electron-helper 的构建产物，不改 dsh-pet 上游源码：
+//   1. preload.js：把 DSH_PET_WORKBENCH=1 与 DSH_PET_CHAT_URL / DSH_PET_TODO_URL 暴露成 window.dshPetHost；
 //   2. sprite/menu.js：工作台模式下收起「打开软件 / 余额 / 待办 / 碎碎念 / 原生对话」这类
 //      工作台已有等价入口的项；再把一个「对话」入口留成**本地输入框**（弹在宠物旁，不另开窗口），
 //      提交地址改到工作台的 /pet/chat（一句话投人格主会话，回复回桌面气泡）。
-//      dsh-pet 独有的「配图 / 显示位置 / 重载配置 / 天气 / 睡觉 / 动作树 / 回到初始位置」全部保留。
+//      「显示位置」只留「仅桌面 / 都不」：工作台独立模式没有网页宿主，web / both 选下去窗口直接消失。
+//   3. sprite/input.js：工作台模式忽略 1 / 3 显示位置快捷键（web / both 同上，切了就消失）。
 //
 // 为什么打补丁而不 fork：dsh-pet 是整包 vendor（npm 包 + 构建产物），升级走 --force 整份覆盖；
 // 补丁由 工具\pet-body.mjs install 在装完依赖后自动重打，check 会核对。补丁幂等，重复跑不会叠加。
@@ -31,33 +32,30 @@ function eolOf(text) {
   return text.includes('\r\n') ? '\r\n' : '\n';
 }
 
-/** preload：把工作台标志与对话桥地址挂到 window.dshPetHost（contextBridge 只读暴露）。 */
+/** preload：把工作台标志与对话 / 待办桥地址挂到 window.dshPetHost（contextBridge 只读暴露）。 */
 function patchPreload(text) {
-  const lines = linesOf(text);
   const eol = eolOf(text);
-  const start = lines.findIndex((l) => l.includes(MARK));
-  if (start >= 0) {
-    // 旧补丁没有 chatUrl：在原块里补一行，不整块重写
-    const end = lines.findIndex((l, i) => i > start && l.trim() === '});');
-    if (end < 0) return { changed: false, text, error: 'preload 的工作台标志块找不到收口' };
-    if (lines.slice(start, end + 1).some((l) => l.includes('chatUrl:'))) {
-      return { changed: false, text, note: 'preload 已打补丁' };
-    }
-    const modeAt = lines.findIndex((l, i) => i > start && i < end && l.includes('mode:'));
-    if (modeAt < 0) return { changed: false, text, error: 'preload 工作台标志块里找不到 mode 行' };
-    lines.splice(modeAt + 1, 0, '  chatUrl: process.env.DSH_PET_CHAT_URL || \'\',');
-    return { changed: true, text: lines.join(eol), note: 'preload 已补 chatUrl' };
+  const hasHost = /exposeInMainWorld\(\s*['"]dshPetHost['"]/.test(text);
+  if (hasHost) {
+    // 已经是工作台版 preload：只补后来才加的 todoUrl，不重复 expose（重复会直接抛异常）
+    if (text.includes('todoUrl:')) return { changed: false, text, note: 'preload 已打补丁' };
+    const m = text.match(/^.*chatUrl:.*$/m);
+    if (!m) return { changed: false, text, error: 'preload 的 dshPetHost 块里找不到 chatUrl 行' };
+    const at = (m.index || 0) + m[0].length;
+    const line = "  todoUrl: process.env.DSH_PET_TODO_URL || '',";
+    return { changed: true, text: text.slice(0, at) + eol + line + text.slice(at), note: 'preload 已补 todoUrl' };
   }
   const anchor = 'const { contextBridge, ipcRenderer } = require(\'electron\');';
+  const lines = linesOf(text);
   const i = lines.findIndex((l) => l.trim() === anchor);
   if (i < 0) return { changed: false, text, error: 'preload.js 找不到 contextBridge 引入行' };
   const block = [
     '',
-    '// ' + MARK + '：工作台模式标志（壳在 spawn 时注入 DSH_PET_WORKBENCH=1；对话桥地址由 DSH_PET_CHAT_URL 注入）',
+    '// ' + MARK + '：工作台模式标志（壳在 spawn 时注入 DSH_PET_WORKBENCH=1；对话 / 待办桥地址由 DSH_PET_CHAT_URL / DSH_PET_TODO_URL 注入）',
     'contextBridge.exposeInMainWorld(\'dshPetHost\', {',
     '  workbench: process.env.DSH_PET_WORKBENCH === \'1\',',
-    '  mode: process.env.DSH_PET_OPEN_TARGET || \'web\',',
     '  chatUrl: process.env.DSH_PET_CHAT_URL || \'\',',
+    '  todoUrl: process.env.DSH_PET_TODO_URL || \'\',',
     '});',
   ];
   lines.splice(i + 1, 0, ...block);
@@ -87,12 +85,12 @@ function menuBlock() {
 
 /** menu 对话弹窗：提交地址改到工作台 /pet/chat，语音识别仍走 dsh-pet 自己的 /voice/hear。 */
 function patchChatDialog(text) {
-  const marker = '// workbench-menu-patch: 对话提交到工作台';
-  if (text.includes(marker)) return { changed: false, text, note: '对话提交地址已打补丁' };
+  if (text.includes('window.dshPetHost.chatUrl') || text.includes('workbench-chat-url')) {
+    return { changed: false, text, note: '对话提交地址已打补丁' };
+  }
   const old = '      baseUrl: BASE + \'/chat\',';
   const neu = [
-    '      ' + marker,
-    '      // 工作台注入 chatUrl 时，输入框把这句话投给工作台人格主会话；没注入就退回原生（旧行为）',
+    '      // workbench-chat-url：工作台注入 chatUrl 时，输入框把这句话投给工作台人格主会话；没注入退回壳桥 /pet/chat（旧行为）',
     '      baseUrl: (window.dshPetHost && window.dshPetHost.chatUrl) || \'http://127.0.0.1:31239/pet/chat\',',
     '      hearUrl: BASE + \'/voice/hear\',',
   ].join(eolOf(text));
@@ -114,34 +112,86 @@ function revertMenuClick(text) {
   };
 }
 
+/**
+ * 「显示位置」子菜单：工作台独立模式没有网页宿主，只留「仅桌面 / 都不」。
+ * 独立成一段、只认 S.displayMenuBranch() 调用点：不管上游菜单其它部分怎么改，这段都能单独生效。
+ */
+function patchDisplayMenu(text) {
+  const marker = 'workbench-display-filter';
+  // fork 构建产物已经有同一段过滤（inline IIFE），或本补丁已打过：都不再重复插。
+  const already =
+    text.includes('// ' + marker) ||
+    /children:\s*\(branch\.children \|\| \[\]\)\.filter\(\(leaf\) => leaf\.display === 'desktop'/.test(text);
+  if (already) return { changed: false, text, note: '显示位置已只留仅桌面 / 都不' };
+  let changed = false;
+  if (!text.includes('// ' + marker)) {
+    const anchor = 'Object.assign(PetSprite.prototype, {';
+    const i = text.indexOf(anchor);
+    if (i < 0) return { changed: false, text, error: 'menu.js 找不到 PetSprite 原型装配行，无法插入显示位置过滤' };
+    const block = [
+      '// ' + marker + '：工作台没有网页宿主，display=web 会让桌面窗口直接消失；菜单只留「仅桌面 / 都不」。',
+      'function displayBranchForHost() {',
+      '  const branch = S.displayMenuBranch();',
+      '  const host = window.dshPetHost;',
+      '  if (!host || !host.workbench) return branch;',
+      '  return Object.assign({}, branch, {',
+      "    children: branch.children.filter((item) => item.display === 'desktop' || item.display === 'none'),",
+      '  });',
+      '}',
+      '',
+    ].join(eolOf(text));
+    text = text.slice(0, i) + block + text.slice(i);
+    changed = true;
+  }
+  if (text.includes('S.displayMenuBranch(),')) {
+    text = text.replace('S.displayMenuBranch(),', 'displayBranchForHost(),');
+    changed = true;
+  } else if (!text.includes('displayBranchForHost(),')) {
+    return { changed, text, error: 'menu.js 找不到 S.displayMenuBranch() 调用点' };
+  }
+  return { changed, text, note: '显示位置只留仅桌面 / 都不' };
+}
+
 function patchMenu(text) {
+  let changed = false;
+  const notes = [];
   const revert = revertMenuClick(text);
   if (revert.error) return { changed: false, text, error: revert.error };
-  text = revert.text;
+  if (revert.changed) { text = revert.text; changed = true; notes.push('收回 clickLabel'); }
+
+  const display = patchDisplayMenu(text);
+  if (display.error) return { changed, text, error: display.error };
+  if (display.changed) { text = display.text; changed = true; notes.push(display.note); }
+
   const dialog = patchChatDialog(text);
-  if (dialog.error) return { changed: false, text, error: dialog.error };
-  text = dialog.text;
-  const lines = linesOf(text);
-  const start = lines.findIndex((l) => l.includes(MARK));
-  const anchor = lines.findIndex((l) => l.includes('// 第三方菜单项统一收在「更多」下'));
-  if (anchor < 0) return { changed: revert.changed || dialog.changed, text, error: 'menu.js 找不到「更多」锚点' };
-  const eol = eolOf(text);
-  const block = menuBlock();
-  if (start >= 0) {
-    // 已是最新补丁就不重复写，避免 install 每次报 changed。
-    if (lines.slice(start, start + block.length).join('\n') === block.join('\n')) {
-      return { changed: revert.changed || dialog.changed, text, note: 'menu 补丁已是最新' };
-    }
-    // 升级已有补丁：从 MARK 行到 if 块的收口 `    }`（4 空格缩进）整段替换，保留其余菜单项。
-    // ⛔ 不能用 trim() === '}' 找收口：内层 for 的 `      }` 也会命中，会把尾巴留在文件里。
-    let end = start;
-    while (end < lines.length && lines[end] !== '    }') end += 1;
-    if (end >= lines.length) return { changed: false, text, error: 'menu.js 的旧补丁块找不到收口' };
-    lines.splice(start, end - start + 1, ...block);
-    return { changed: true, text: lines.join(eol), note: 'menu 补丁已升级' };
+  if (dialog.error) return { changed, text, error: dialog.error };
+  if (dialog.changed) { text = dialog.text; changed = true; notes.push(dialog.note); }
+
+  // 当前运行版已经用 action 白名单收起重复入口（HIDDEN_ON_WORKBENCH），不要再插一套 label 版
+  if (!text.includes('HIDDEN_ON_WORKBENCH') && !text.includes('WORKBENCH_DROP') && !text.includes('// ' + MARK + '：只收')) {
+    const lines = linesOf(text);
+    const anchor = lines.findIndex((l) => l.includes('// 第三方菜单项统一收在「更多」下'));
+    if (anchor < 0) return { changed, text, error: 'menu.js 找不到「更多」锚点' };
+    lines.splice(anchor, 0, ...menuBlock());
+    text = lines.join(eolOf(text));
+    changed = true;
+    notes.push('菜单已收起重复入口');
   }
-  lines.splice(anchor, 0, ...block);
-  return { changed: true, text: lines.join(eol), note: 'menu 已打补丁' };
+  return { changed, text, note: notes.length ? notes.join('；') : '菜单补丁已是最新' };
+}
+
+/** input：工作台模式忽略 1 / 3 键——web / both 会让桌面窗口直接消失。 */
+function patchInput(text) {
+  const marker = 'workbench-display-hotkey';
+  if (text.includes('// ' + marker)) return { changed: false, text, note: '显示位置快捷键已打补丁' };
+  const anchor = '      this.setPetDisplay(display);';
+  if (!text.includes(anchor)) return { changed: false, text, error: 'input.js 找不到 setPetDisplay(display) 调用点' };
+  const neu = [
+    '      // ' + marker + '：工作台没有网页宿主，1 / 3 键切到 web / both 会让窗口消失，直接忽略。',
+    "      if (window.dshPetHost && window.dshPetHost.workbench && (display === 'web' || display === 'both')) return;",
+    anchor,
+  ].join(eolOf(text));
+  return { changed: true, text: text.replace(anchor, neu), note: '显示位置快捷键已加工作台保护' };
 }
 
 /**
@@ -157,6 +207,7 @@ export function applyWorkbenchPatch(vendorDir, opts) {
   const targets = [
     { file: path.join(dir, 'runtime', 'electron-helper', 'preload.js'), name: 'preload 工作台标志', fn: patchPreload },
     { file: path.join(dir, 'runtime', 'electron-helper', 'sprite', 'menu.js'), name: '桌面菜单收敛', fn: patchMenu },
+    { file: path.join(dir, 'runtime', 'electron-helper', 'sprite', 'input.js'), name: '显示位置快捷键保护', fn: patchInput },
   ];
   let changed = false;
   let ok = true;

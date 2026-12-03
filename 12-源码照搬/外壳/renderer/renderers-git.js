@@ -3202,7 +3202,7 @@ window.openPetSettings = function () {
     // 只借身体：渲染/动画/物理/气泡由它做；人格、路由、待批准、记忆仍归本场景。
     // 本仓个性化形象（Cubism / 预烘焙动作包）已于 2026-11-23 移除，桌面只用 dsh-pet 原生「蓝毛小女仆」。
     var bodyC = section('body', 9, '桌面身体（dsh-pet 0.4.9）',
-      '桌面形象由 dsh-pet 原生形象渲染；工作台默认把 main 当「胡闹的大肥鱼」的皮肤，dsh-pet 自己的多宠保留；显示位置工作台只给「桌面小窗 / 不显示」（没有 DSH 网页宿主，选了也不会出现第二个窗口）。额外宠物在 dsh-pet 设置页管理。默认由外壳托管独立模式（不需要引擎装插件）；保存后自动重启身体。人格、路由、待批准、记忆仍归本场景。素材许可见 说明\\第三方素材署名.md');
+      '桌面形象由 dsh-pet 原生形象渲染；工作台默认把 main 当「胡闹的大肥鱼」的皮肤，dsh-pet 自己的多宠保留；显示位置工作台只给「桌面小窗 / 不显示」（没有 DSH 网页宿主；旧配置里的 web 不会出桌面小窗，选「桌面小窗」保存即可恢复）。额外宠物在 dsh-pet 设置页管理。默认由外壳托管独立模式（不需要引擎装插件）；保存后自动重启身体。人格、路由、待批准、记忆仍归本场景。素材许可见 说明\\第三方素材署名.md');
     navBtn('body', '桌面身体');
     var bCfg = s.body || {};
     var bOn = chk(bodyC, 'b-enable', '启用桌面身体（桌面常驻；不影响人格派发）', bCfg.enabled !== false);
@@ -3596,8 +3596,9 @@ window.openPetAppearance = function () {
     return n;
   }
   function displayText(v) {
-    // 工作台没有 DSH 网页宿主：历史配置里的 web / both 实际只落到桌面窗，按桌面小窗显示。
-    if (v === 'web' || v === 'both') return '桌面小窗（历史配置）';
+    // 工作台没有 DSH 网页宿主：历史配置里的 web 不会出桌面小窗（选了就消失），必须如实报；both 仍含桌面窗。
+    if (v === 'web') return '不显示（历史配置 web）';
+    if (v === 'both') return '桌面小窗（历史配置 both）';
     return { desktop: '桌面小窗', none: '不显示' }[v] || String(v || '未设置');
   }
   function jsonText(v) {
