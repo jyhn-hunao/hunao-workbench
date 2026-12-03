@@ -1089,6 +1089,18 @@ var WEB_AI = [
   { key: 'snowluma', name: 'SnowLuma 桥接', icon: 'assets/webai/snowluma.png', fallback: 'S',
     url: 'http://127.0.0.1:5099/', noWarm: true, hidden: true,
     tip: 'QQ 个人号桥接控制台（本机 5099，随工作台启动）' },
+  // ---- 模型平台控制台（2026-12-03）----
+  // 入口：顶栏「工具」弹窗 + 底部余额悬浮卡；hidden ⇒ 不占顶栏图标位，noWarm ⇒ 用到才加载。
+  // 登录态落在各自 persist:webai-<key> 分区，与对话那条链路隔离；首次登录后可长期复用。
+  { key: 'ds-platform', name: 'DeepSeek 开放平台', icon: 'assets/webai/deepseek.png', fallback: 'D',
+    url: 'https://platform.deepseek.com/usage', userAgent: 'chrome', noWarm: true, hidden: true,
+    tip: '余额 / 充值 / API 密钥' },
+  { key: 'qwen-console', name: '千问 · 阿里云百炼', icon: 'assets/webai/tongyi.png', fallback: '千',
+    url: 'https://bailian.console.aliyun.com/', userAgent: 'chrome', noWarm: true, hidden: true,
+    tip: '充值 / 余额 / API Key' },
+  { key: 'ark-console', name: '火山方舟控制台', icon: 'assets/webai/doubao.png', fallback: '火',
+    url: 'https://console.volcengine.com/ark', userAgent: 'chrome', noWarm: true, hidden: true,
+    tip: '接入 / 充值 / 余额 / API Key' },
 ];
 
 // ★状态为什么挂在 window 上★ ⟳ 会**重新求值本文件**却**不重建 DOM**（同一个页面上下文）：
@@ -1428,6 +1440,24 @@ function webAiToggle(key, forceShow) {
 // 为什么挂 window 而不是让画布直接调 webAiToggle：⟳ 会**重新求值整个文件**（页面上下文不变），
 //   挂 window 上每次重跑都会被新函数覆盖、不会留旧闭包；画布那边取不到时**当场出提示**，不会静默失败。
 window.__kunWebAiOpen = webAiToggle;
+// ★模型平台控制台入口（2026-12-03）★
+// 「工具」弹窗 / 「模型与提供方」弹窗 / 底部余额悬浮卡共用：key 取 WEB_AI 里的 console 站点，
+// url 为空 = 站点首页，带 url = 直接落到充值 / 密钥页（窗口已开着就原地导航）。
+// 返回 false = 站点表中没有这个 key（调用方退系统浏览器，不静默失败）。
+window.__dshOpenModelConsole = function (key, url) {
+  var site = WEB_AI.filter(function (s) { return s.key === key; })[0];
+  if (!site) return false;
+  var o = webAiEnsure(key, 'show');
+  if (!o) return false;
+  var target = String(url || '');
+  if (target && o.wv) {
+    try { o.wv.loadURL(target); }
+    catch (e) {
+      try { o.wv.setAttribute('src', target); } catch (err) { wbWarn(err); }
+    }
+  }
+  return true;
+};
 // ---- 打开/展开「当前场景里的某个面板」（2026-11-17：SnowLuma 控制台从浮动窗改成面板）----
 // 面板元素由 makePanel 打上 data-panel-id；这里只找**当前场景**里的那一个。
 // ⚠ 找不到就返回 false，由调用方提示"先切到社交场景"——不偷偷切场景（切场景会重建整个 grid，
@@ -2188,7 +2218,9 @@ async function glowHome() {
   } catch (e) { wbWarn(e) }
   return GLOW_HOME_FALLBACK;
 }
-var GLOW_READ_WINDOW_S = 900;   // 状态文件 15 分钟没动过的会话连读都不读（一步不可能开 15 分钟）
+// ⚠ 这个文件是引擎的「节流检查点」，不是实时心跳（见 08-升级与改造清单\四道边界-落地评估 §9.1）。
+//   超过窗口没写盘 ⇒ 判不出（busy:null），不得当成「空闲」——「我没看到」不等于「它没在跑」。
+var GLOW_READ_WINDOW_S = 900;   // 状态文件 15 分钟没动过的会话不再读，状态记未知
 
 function glowTabEl(sceneId) {
   var bar = document.getElementById('scenario-tabs');
@@ -2213,13 +2245,15 @@ async function glowMapRefresh(S) {
   if (Object.keys(map).length) { S.sidByScene = map; S.mapAt = Date.now(); }
 }
 // 读一条会话的状态文件 ⇒ {busy, kids}
-//   busy：openStep 非空（有一步开着）/ pendingCalls 非空（工具在飞）；**只有文件够新时才认**
+//   busy 三态：true = 有一步开着 / 工具在飞；false = 文件新鲜且确定没在跑；null = 判不出（不存在 / 太旧 / 解析失败）
+//   ⚠ null 不等于空闲：这是「没看到」，渲染层不得把它显示成「不忙」。
+//   true/false 的判据：openStep 非空（有一步开着）/ pendingCalls 非空（工具在飞）；**只有文件够新时才认**
 //   子代理兜底：它自己是子代理（rows.subagent.identity 有值）且状态文件 ≤20 秒前刚写过 ⇒ 也算在跑
 //     （子代理两步之间的缝隙可能既没 openStep 也没 pendingCalls，纯靠上面两条会闪）
 //   kids：父会话记录里 subagentCatalog.val.head.values[].childId = 它派出去的子会话 id
 //     ⚠ 即使父会话文件已经"不新"也要采 catalog —— 子代理长时间在跑时父会话自己是不写盘的
 async function glowReadState(sid, wantCatalog) {
-  var out = { busy: false, kids: [] };
+  var out = { busy: null, kids: [] };
   if (!(window.app && window.app.file && window.app.file.stat)) return out;
   var p = (await glowHome()) + '\\storages\\session_projcache\\sessions\\' + sid + '.json';
   var ageS = Infinity;
@@ -2274,18 +2308,30 @@ async function glowTick() {
     seen[sid] = 1;
     var st = await glowReadState(sid, false), busy = st.busy;
     var kids = S.kids[sid] || [];
-    for (var i = 0; i < kids.length && !busy; i++) busy = await busyOf(kids[i], seen);
+    for (var i = 0; i < kids.length && busy !== true; i++) {
+      var kb = await busyOf(kids[i], seen);
+      if (kb === true) busy = true;
+      else if (kb === null && busy === false) busy = null;   // 子会话说"判不出" ⇒ 聚合也判不出
+    }
     cache[sid] = busy;
     return busy;
   }
   var ids = Object.keys(S.sidByScene || {});
   for (var n = 0; n < ids.length; n++) {
     var sids = S.sidByScene[ids[n]] || [], busy = false;
-    for (var k = 0; k < sids.length && !busy; k++) busy = await busyOf(sids[k], {});
+    for (var k = 0; k < sids.length && busy !== true; k++) {
+      var b2 = await busyOf(sids[k], {});
+      if (b2 === true) busy = true;
+      else if (b2 === null && busy === false) busy = null;   // 任一判不出 ⇒ 场景状态未知，不谎称空闲
+    }
     var tab = glowTabEl(ids[n]);
     if (!tab) continue;                                    // 标签还没建出来 / 独立窗口里没有它
-    if (busy === tab.classList.contains('tab-working')) continue;
-    tab.classList.toggle('tab-working', busy);             // 只有状态变了才写 DOM，平时零开销
+    // 三态落到 DOM：只有 true 才亮；null 记在 dataset 上供诊断（视觉不额外打扰）
+    var on = tab.classList.contains('tab-working');
+    if (busy === true) { if (!on) tab.classList.add('tab-working'); }
+    else if (on) tab.classList.remove('tab-working');
+    var wantGlow = busy === true ? 'busy' : (busy === null ? 'unknown' : 'idle');
+    if (tab.dataset.glow !== wantGlow) tab.dataset.glow = wantGlow;   // 状态没变就不碰 DOM
   }
 }
 // 幂等启动：状态与计时器挂 window.__dshSceneGlow ⇒ ⟳ 热更新后旧计时器跑的是新代码，永远只有一个计时器
