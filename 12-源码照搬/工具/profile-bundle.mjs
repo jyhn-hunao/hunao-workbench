@@ -8,9 +8,10 @@
  *   - 记忆包（memory-bundle.mjs）解决「同机全量兜底」，**含项目记忆**
  *   - 个性化包（本工具）解决「换机还是原来那个她」，**不含项目记忆**（换机后项目不同，搬过去是幽灵数据）
  *
- * 带：场景记忆（去项目记忆 / 去项目登记）、人格设置、关系情绪、聊天档案（按会话合并）、
- *     记忆机制配置、界面个性化、技能、规范、AGENTS.md、表情包；生图配置脱敏（去 apiKey）。
- * 不带：项目记忆、需求库、引擎会话、通道账号、密钥、日志、机器配置。
+ * 带：场景记忆（去项目记忆 / 去项目登记 / 去索引与会话映射）、人格设置、桌宠身体与独立记忆、
+ *     关系情绪与社交回复口径、记忆机制配置（含自动维护）、界面与通道偏好、安全闸门（去本机代理段）、
+ *     技能与技能进化经验、规范、AGENTS.md、表情包、聊天档案（按会话合并）；生图配置脱敏（去 apiKey）。
+ * 不带：项目记忆、需求库、引擎会话、通道账号、密钥与本机审批授权、日志、机器配置、派生索引。
  *
  * 用法：
  *   node profile-bundle.mjs 导出 [--到 <目录>] [--不压缩] [--json]
@@ -33,7 +34,7 @@ const DSH = process.env.DSH_HOME || path.join(ROOT, '引擎数据', '.dsh')
 const DATA = process.env.DSH_SHELL_DATA || path.join(ROOT, '外壳', 'data')
 const OUT = path.join(ROOT, '发布', '个性化包')
 const ARCHIVE = path.join(DSH, '社交档案', 'chat-archive.db')
-const SCHEMA_VERSION = 2
+const SCHEMA_VERSION = 3
 const APP_VERSION = (() => {
   try { return JSON.parse(fs.readFileSync(path.join(ROOT, '外壳', 'package.json'), 'utf8')).version || '' } catch { return '' }
 })()
@@ -43,12 +44,24 @@ const GROUPS = [
   {
     id: 'scene-memory', label: '场景记忆', base: path.join(DSH, '场景记忆'), prefix: '场景记忆',
     // ⛔ 项目记忆与项目登记不进包：换机后项目不同
-    skip: (rel) => /(^|\/)项目记忆(\/|$)/.test(rel) || rel === '_共享记忆/项目.json',
+    // ⛔ 镜像索引 / 会话映射 / 状态 / 日志不进包：换机必重建，带过去只会注入失效映射
+    skip: (rel) => /(^|\/)项目记忆(\/|$)/.test(rel)
+      || rel === '_共享记忆/项目.json'
+      || /^_共享记忆\/(索引\.(json|md)|记忆地图\.json|场景目录\.json|聊天档案-状态\.json|社交策略-状态\.json|社交会话\.json|社交回复\.json|微信会话\.json|_召回\.log)$/.test(rel),
   },
-  { id: 'pet', label: '人格与场景设置', base: path.join(DATA, 'pet'), prefix: '设置/pet', only: ['设置.json', '定时.json', '劲儿.json', '自主记忆.json'] },
-  { id: 'social', label: '关系与情绪', base: DATA, prefix: '设置', only: ['社交关系.json', '社交情绪.json', '社交会话.json'] },
-  { id: 'memory-config', label: '记忆机制配置', base: DATA, prefix: '设置', only: ['记忆代谢.json', '记忆整理.json'] },
-  { id: 'ui', label: '界面个性化', base: DATA, prefix: '设置', only: ['scene-tab-order.json', '工具策略.json'] },
+  // 人格本体：persona / body / speak / quiet / routes / approval 都在这一个 json 里
+  { id: 'pet', label: '人格与场景设置', base: path.join(DATA, 'pet'), prefix: '设置/pet',
+    only: ['设置.json', '定时.json', '劲儿.json', '自主记忆.json', '自主记忆游标.json'] },
+  // 桌宠身体：外观 / 物理 / 动画权重 / 字体 / 内置人格 prompt + 自定义动作 + 它的独立记忆
+  { id: 'pet-body', label: '桌宠身体', base: path.join(DSH, 'dsh-pet'), prefix: '桌宠',
+    skip: (rel) => /^(logs\.txt|standalone-runtime\.json|上游监控\.json)$/.test(rel) || /\.before-appearance$/.test(rel) || /^voice-cache\//.test(rel) },
+  // 社交会话.json 不带：key 是本机 sessionId，通道身份已在 数据/聊天档案.db 的 chats 里
+  { id: 'social', label: '关系与情绪', base: DATA, prefix: '设置', only: ['社交关系.json', '社交情绪.json', '社交回复.json'] },
+  { id: 'memory-config', label: '记忆机制配置', base: DATA, prefix: '设置', only: ['记忆代谢.json', '记忆整理.json', '自动维护.json'] },
+  { id: 'ui', label: '界面与通道偏好', base: DATA, prefix: '设置', only: ['scene-tab-order.json', '工具策略.json', '通道优先级.json', '自动换会话.json'] },
+  // 技能进化：只带开关；待复盘是带本机 sessionId 的轨迹转储，轨迹 / 版本 / 回收站同理，恢复后自己重新积累
+  { id: 'skill-evo', label: '技能进化', base: path.join(DSH, '技能进化'), prefix: '技能进化',
+    skip: (rel) => rel !== '设置.json' },
   { id: 'skill', label: '技能', base: path.join(DSH, 'skills'), prefix: '技能' },
   { id: 'standard', label: '规范', base: path.join(DSH, 'standards'), prefix: '规范' },
   { id: 'rule', label: '规则入口', base: DSH, prefix: '', only: ['AGENTS.md'] },
@@ -58,12 +71,13 @@ const GROUPS = [
 const EXCLUDED = [
   '项目记忆（场景记忆\\*\\项目记忆\\**）与项目登记（_共享记忆\\项目.json）——换机后项目不同',
   '引擎会话（.dsh\\sessions）与附件（.dsh\\attachments）——聊天原文另存 数据\\聊天档案.db，那个带',
-  '会话绑定（会话归属.json / 当前场景.json / windows.json / sidebar-state.json）',
-  '通道账号（微信通道.json / QQ能力.json / QQ群聊.json / 桥接.json）',
-  '密钥（.credentials.yaml；生图配置已剔除 apiKey）',
+  '会话绑定（会话归属.json / 社交会话.json / 当前场景.json / windows.json / sidebar-state.json）——key 是本机 sessionId，通道身份在 聊天档案.db 的 chats 里',
+  '通道账号（微信通道.json / QQ能力.json / QQ群聊.json / 桥接.json / bili-account.json）——换机要重新扫码登录',
+  '密钥与授权（.credentials.yaml；生图配置已剔除 apiKey；安全资产.json 是本机审批指纹，带过去等于继承授权）',
   '工作数据（需求库.db / 需求附件 / 历史 / 主会话备份）',
-  '运行态（logs / crash-* / 自动维护.log / 定时-已跑.json / 开口-立刻.json / 待批准.json）',
-  '机器配置（机器配置.json：路径 / 端口 / 项目登记）',
+  '运行态（logs / crash-* / 自动维护.log / 定时-已跑.json / 开口-立刻.json / 待批准.json / 巡检.json / 通道游标.json）',
+  '引擎派生（profiles / storages / llm-deepseek 缓存 / 语音缓存；恢复时 memory-echo --apply 会重装 profiles）',
+  '机器配置（机器配置.json：路径 / 端口 / 引擎形态 / 项目登记）',
 ]
 
 /** 某组当前该带的文件（白名单优先，其次递归 + skip + 垃圾过滤） */
@@ -113,6 +127,38 @@ function cmdExport() {
         entries.push({ p: '设置/qwen-image.json', sha256: sha256(t), size: fs.statSync(t).size, class: 'social', redacted: 'apiKey' })
         counts.social = (counts.social || 0) + 1
       } catch { missing.push('生图配置（读不动，跳过）') }
+    }
+
+    // 功能台偏好：只带 ui（confirmAgain / showWhy）与参数，last 是执行记录不进包
+    const ftFile = path.join(DATA, '功能台.json')
+    if (exists(ftFile)) {
+      try {
+        const j = JSON.parse(fs.readFileSync(ftFile, 'utf8'))
+        const keep = {}
+        if (j.ui && Object.keys(j.ui).length) keep.ui = j.ui
+        if (j.params && Object.keys(j.params).length) keep.params = j.params
+        if (Object.keys(keep).length) {
+          const t = path.join(pkg, '设置', '功能台.json')
+          fs.mkdirSync(path.dirname(t), { recursive: true })
+          fs.writeFileSync(t, JSON.stringify(keep, null, 2) + '\n', 'utf8')
+          entries.push({ p: '设置/功能台.json', sha256: sha256(t), size: fs.statSync(t).size, class: 'ui', redacted: 'last' })
+          counts.ui = (counts.ui || 0) + 1
+        }
+      } catch { missing.push('功能台偏好（读不动，跳过）') }
+    }
+
+    // 安全闸门：带对外拦截口径与兜底话术；qq 段是本机代理端口，不进包
+    const gateFile = path.join(DATA, '安全闸门.json')
+    if (exists(gateFile)) {
+      try {
+        const j = JSON.parse(fs.readFileSync(gateFile, 'utf8'))
+        delete j.qq
+        const t = path.join(pkg, '设置', '安全闸门.json')
+        fs.mkdirSync(path.dirname(t), { recursive: true })
+        fs.writeFileSync(t, JSON.stringify(j, null, 2) + '\n', 'utf8')
+        entries.push({ p: '设置/安全闸门.json', sha256: sha256(t), size: fs.statSync(t).size, class: 'safety', redacted: 'qq' })
+        counts.safety = (counts.safety || 0) + 1
+      } catch { missing.push('安全闸门（读不动，跳过）') }
     }
 
     // 聊天档案：VACUUM INTO 出快照（直接拷 .db 会丢 -wal 里未落盘的消息，实测 0.94 MB 在 wal）
@@ -179,10 +225,11 @@ function noteOf(m, counts, missing) {
 内容：${Object.keys(counts).map((k) => k + ' ' + counts[k]).join(' · ')}（共 ${m.entries.length} 个文件）
 ${missing.length ? '\n没有内容、已跳过：' + missing.join('、') + '\n' : ''}
 ## 里面是什么
-- \`场景记忆\\\`：人格卡、各场景 §〇 交接、决策/坑/通知、日记、近期、索引、_共享记忆
-- \`设置\\pet\\\`：persona / routes / 审批 / 定时 / 劲儿 / 自主记忆
-- \`设置\\\`：社交关系 / 社交情绪 / 社交会话 / 记忆代谢 / 记忆整理 / 场景顺序 / 工具策略 / 生图配置（已去 apiKey）
-- \`技能\\\`、\`规范\\\`、\`AGENTS.md\`
+- \`场景记忆\\\`：人格卡、各场景 §〇 交接、决策/坑/通知、日记、近期、定稿、_共享记忆（只带内容，不带索引/会话映射）
+- \`设置\\pet\\\`：persona / routes / 审批 / 定时 / 劲儿 / 自主记忆 + 学习游标
+- \`桌宠\\\`：外观 / 物理 / 字体 / 语音 / 内嵌人格 prompt + 自定义动作 + 它的独立记忆与待办
+- \`设置\\\`：社交关系 / 社交情绪 / 社交回复 / 记忆代谢 / 记忆整理 / 自动维护 / 场景顺序 / 工具策略 / 通道优先级 / 自动换会话 / 功能台偏好 / 安全闸门（去本机代理段）/ 生图配置（去 apiKey）
+- \`技能\\\`、\`技能进化\\\`（开关 + 待复盘）、\`规范\\\`、\`AGENTS.md\`
 - \`素材\\表情包\\\`
 - \`数据\\聊天档案.db\`：聊天原文 + 回复状态（SQLite 快照，已合并 -wal；恢复时按会话合并，不覆盖本机同步游标）
 
@@ -234,7 +281,6 @@ function cmdCheck() {
     for (const g of GROUPS) {
       for (const f of filesOf(g)) live.set((g.prefix ? g.prefix + '/' : '') + f.rel, f.p)
     }
-    live.set('设置/qwen-image.json', path.join(DATA, 'qwen-image.json'))
     for (const e of m.entries) {
       // 聊天档案不比 sha（VACUUM 重写过文件），比会话数与消息条数
       if (e.class === 'chat-archive') {
@@ -247,9 +293,14 @@ function cmdCheck() {
         }
         continue
       }
+      // 脱敏条目（apiKey / last / qq 段）：只核目标文件在不在，不比 sha
+      if (e.redacted) {
+        const t = targetOf(DSH, DATA, e.p)
+        if (t && exists(t)) same++; else missing.push(e.p)
+        continue
+      }
       const cur = live.get(e.p)
       if (!cur || !exists(cur)) { missing.push(e.p); continue }
-      if (e.redacted) { same++; live.delete(e.p); continue }   // 脱敏条目不比 sha
       if (sha256(cur) !== e.sha256) changed.push(e.p)
       else same++
       live.delete(e.p)
@@ -321,6 +372,32 @@ function cmdRestore() {
           fs.writeFileSync(t, JSON.stringify(Object.assign({}, dst, src), null, 2) + '\n', 'utf8')
           n++
         } catch (err) { warnings.push('生图配置合并失败：' + err.message) }
+        continue
+      }
+      // 6.3b 功能台偏好：只并非 ui / params，本机的 last 执行记录保留
+      if (e.p === '设置/功能台.json') {
+        try {
+          const src = JSON.parse(fs.readFileSync(path.join(dir, ...e.p.split('/')), 'utf8'))
+          const dst = exists(t) ? JSON.parse(fs.readFileSync(t, 'utf8')) : {}
+          if (src.ui) dst.ui = Object.assign({}, dst.ui || {}, src.ui)
+          if (src.params) dst.params = Object.assign({}, dst.params || {}, src.params)
+          fs.mkdirSync(path.dirname(t), { recursive: true })
+          fs.writeFileSync(t, JSON.stringify(dst, null, 2) + '\n', 'utf8')
+          n++
+        } catch (err) { warnings.push('功能台偏好合并失败：' + err.message) }
+        continue
+      }
+      // 6.3c 安全闸门：包的拦截口径生效，但本机 qq 代理段必须留着，否则通道断
+      if (e.p === '设置/安全闸门.json') {
+        try {
+          const src = JSON.parse(fs.readFileSync(path.join(dir, ...e.p.split('/')), 'utf8'))
+          const dst = exists(t) ? JSON.parse(fs.readFileSync(t, 'utf8')) : {}
+          const merged = Object.assign({}, dst, src)
+          if (dst.qq) merged.qq = dst.qq
+          fs.mkdirSync(path.dirname(t), { recursive: true })
+          fs.writeFileSync(t, JSON.stringify(merged, null, 2) + '\n', 'utf8')
+          n++
+        } catch (err) { warnings.push('安全闸门合并失败：' + err.message) }
         continue
       }
       if (mode === '合并' && exists(t)) { skipped++; continue }

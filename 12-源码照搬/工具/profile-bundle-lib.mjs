@@ -45,6 +45,8 @@ export function targetOf(dsh, data, rel) {
   const kind = parts[0]
   const rest = parts.slice(1)
   if (kind === '场景记忆') return path.join(dsh, '场景记忆', ...rest)
+  if (kind === '桌宠') return path.join(dsh, 'dsh-pet', ...rest)
+  if (kind === '技能进化') return path.join(dsh, '技能进化', ...rest)
   if (kind === '技能') return path.join(dsh, 'skills', ...rest)
   if (kind === '规范') return path.join(dsh, 'standards', ...rest)
   if (kind === '设置') {
