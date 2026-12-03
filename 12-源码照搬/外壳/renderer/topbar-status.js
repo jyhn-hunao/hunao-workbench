@@ -7,7 +7,7 @@
  *     · 快照：立即打一份源码快照 / 列最近快照 + 一键回滚（回滚前弹原生确认框）
  *     · 谁在等我：共用定位卡 §六 未办结行 + 各场景记忆的「卡点」，说人话版
  *     · 压力：工作台各会话的上下文用量（全中文，不用术语）
- *     · ⋯ 更多：磁盘余量 / 今天体检 / 搜文件脚本 / 打开常用文件夹
+ *     · ⋯ 更多：待办 / 外观 / 回退 / 环境适配 / 引擎更新 / 体检
  *
  * 位置：**最右边** —— 插进 .titlebar-controls（窗口按钮那一簇）里、`─ □ ✕` 前面。
  * 数据：window.app.topbar.*（压力/待办/快照，走主进程 IPC）+ 复用已有的 app.sys.disks / app.file.read / app.app.*
@@ -369,7 +369,7 @@
     bBadge.style.display = mine ? '' : 'none';
     if (mPill) {                                             // mPill（⋯ 胶囊）在本文件后面定义，运行到这里已存在
       if (bBadge.parentNode !== mPill) mPill.appendChild(bBadge);
-      mPill.title = '更多：待办 / 磁盘余量 / 今天体检 / 搜文件脚本 / 打开常用文件夹'
+      mPill.title = '更多：待办 / 外观 / 回退 / 环境适配 / 引擎更新 / 体检'
         + (mine ? ('　·　⚠ ' + mine + ' 件要你拍板') : (PEN.items.length ? ('　·　' + PEN.items.length + ' 件知悉即可') : ''));
     }
   }
@@ -456,196 +456,6 @@
     box.appendChild(foot);
   }
 
-  // ============================================================ ④ ⋯ 更多
-  var MORE = { open: '' };
-  var mPill = el('button', 'tbs-pill');
-  mPill.type = 'button';
-  mPill.innerHTML = '<span class="tbs-more">⋯</span>';
-  mPill.title = '更多：磁盘余量 / 今天体检 / 搜文件脚本 / 打开常用文件夹';
-  mPill.addEventListener('click', function () { MORE.open = ''; openPop(mPill, 'more', buildMore); });
-
-  function accHead(box, key, icon, title, hint, onOpen) {
-    var head = el('div', 'tbs-row');
-    head.appendChild(el('span', 'tbs-row-ico', icon));
-    var mid = el('div', 'tbs-row-mid');
-    mid.appendChild(el('div', 'tbs-row-t', title));
-    if (hint) mid.appendChild(el('div', 'tbs-row-s', hint));
-    head.appendChild(mid);
-    head.appendChild(el('span', 'tbs-caret', MORE.open === key ? '▾' : '▸'));
-    head.title = [title, hint].filter(Boolean).join('\n');
-    head.addEventListener('click', function () {
-      MORE.open = (MORE.open === key) ? '' : key;
-      if (MORE.open === key && onOpen) onOpen();
-      repaint('more', buildMore);
-    });
-    box.appendChild(head);
-  }
-  function buildMore(box) {
-    // 2026-11-20：待办入口常驻在 ⋯ 菜单第一行 —— 不再只有角标、没有文字入口。
-    (function () {
-      var mineN2 = PEN.items.filter(needYou).length;
-      var r = el('div', 'tbs-row');
-      var mid = el('div', 'tbs-row-mid');
-      mid.appendChild(el('div', 'tbs-row-t', '待办 / 谁在等我'));
-      mid.appendChild(el('div', 'tbs-row-s', '共 ' + PEN.items.filter(function (x) { return x.kind !== 'pet-todo'; }).length + ' 件'
-        + (mineN2 ? ('　·　⚠ ' + mineN2 + ' 件要你拍板') : '　·　没有要你拍板的')));
-      r.appendChild(el('span', 'tbs-row-ico', '🔔'));
-      r.appendChild(mid);
-      r.addEventListener('click', function () { closePop(); if (window.__tbsOpenPending) window.__tbsOpenPending(); });
-      box.appendChild(r);
-    })();
-    // 2026-10-19 宿主：从顶栏搬进 ⋯ 的两项（快照 / 助手）—— 放菜单最上面，展开即用，builder 直接复用。
-    // 2026-10-22（宿主）：启动动画预览**从 ⋯ 菜单撤掉**，统一收到「设置 → 启动动画」那个插件页里
-    //   （插件点「预览」→ 写 外壳\data\boot-preview.json → renderers.js 的 bootPreviewWatch 捞到就播）。
-    // 2026-10-24（宿主：「把序号外观远程控制 放在⋯里」）——
-    //   三个按钮本体还留在 DOM 里（renderer.js 的监听/文字同步都绑在它们身上），只是被 renderers.js 的
-    //   hideMovedTopbarButtons() 加了 .tb-moved 藏起来；这里点一行 = 替宿主点一下那个隐藏按钮 ⇒ 逻辑零改动。
-    (function () {
-      var row = function (ico, t, sub, id) {
-        var r = el('div', 'tbs-row');
-        r.appendChild(el('div', 'tbs-row-ico', ico));
-        var mid = el('div', 'tbs-row-mid');
-        mid.appendChild(el('div', 'tbs-row-t', t));
-        mid.appendChild(el('div', 'tbs-row-s', sub));
-        r.appendChild(mid);
-        r.addEventListener('click', function () {
-          closePop();
-          var b = document.getElementById(id);
-          if (b) b.click();
-        });
-        box.appendChild(r);
-      };
-      var badges = document.getElementById('sf-badges');
-      var seqTxt = badges ? String(badges.textContent || '').replace(/^序号[:：]\s*/, '') : '';
-      row('🌙', '外观', '深色 / 浅色 / 跟随系统（点一下切换）', 'btn-theme');
-      row('#', '序号' + (seqTxt ? '：' + seqTxt : ''), '窗口标题上的两位序号徽标，显示/隐藏', 'sf-badges');
-    })();
-    accHead(box, 'rollback', '↩', '回退（界面 / 引擎）', '界面坏了→界面回退；配置起不来→引擎回退；源码坏了走 git', function () { refreshEngine(); refreshSnaps(); });
-    if (MORE.open === 'rollback') {
-      var rw = el('div', 'tbs-acc');
-      // 2026-10-24 宿主「字太多了」⇒ 判断口诀收进悬停提示，界面上只留两块操作
-    rw.title = '坑的判断：① 界面/按钮/面板坏 → 界面回退；② 引擎起不来/配置改坏 → 引擎回退；③ 源码或构建坏了 → 两个都不够，走 engine-before + git';
-      buildSnaps(rw);
-      buildEngine(rw);
-      box.appendChild(rw);
-    }
-    accHead(box, 'helpers', '🧑‍🤝‍🧑', '助手', '各场景派出去干重活的帮手（带「在工作」灯）', loadHelpers);
-    if (MORE.open === 'helpers') { var hw2 = el('div', 'tbs-acc'); buildHelpers(hw2); box.appendChild(hw2); }
-
-
-
-    // 0 待办（谁在等我）—— 2026-10-16 用户要求：从顶栏胶囊收进这里，角标挂在 ⋯ 上
-    var mineN = PEN.items.filter(needYou).length;
-    if (MORE.open === 'disk') {
-      var dw = el('div', 'tbs-acc');
-      if (!DISK.rows.length) dw.appendChild(el('div', 'tbs-pop-hint', DISK.err ? ('读不到：' + DISK.err) : '读取中…'));
-      DISK.rows.forEach(function (d) {
-        var lvl = d.percent >= 88 ? 'bad' : (d.percent >= 75 ? 'warn' : 'ok');
-        var line = el('div', 'tbs-disk');
-        line.appendChild(el('span', 'tbs-disk-n', d.drive));
-        var bar = el('div', 'tbs-bar');
-        var fill = el('div', 'tbs-bar-f ' + lvl);
-        fill.style.width = Math.max(2, Math.min(100, d.percent)) + '%';
-        bar.appendChild(fill);
-        line.appendChild(bar);
-        line.appendChild(el('span', 'tbs-disk-v', '已用 ' + d.percent + '%　剩 ' + gb(d.free) + ' / 共 ' + gb(d.total)));
-        dw.appendChild(line);
-      });
-      dw.appendChild(el('div', 'tbs-pop-hint', '快满了就去「本地电脑」那个场景让它清 —— 清理的活全归它。'));
-      box.appendChild(dw);
-    }
-
-    // 2 今天的体检
-    // 2 体检（2026-10-16 晚 按 dg-dsh 派单完善：① 头部合成一行 ② 每类带条目数徽标 ③ 点某类展开明细 ④ 底部一行）
-    accHead(box, 'health', '🩺', '体检', healthHead(), loadHealth);
-    if (MORE.open === 'health') {
-      var hw = el('div', 'tbs-acc');
-      if (HEALTH.state === 'loading') hw.appendChild(el('div', 'tbs-pop-hint', '读取中…'));
-      else if (HEALTH.state === 'none') {
-        hw.appendChild(el('div', 'tbs-pop-hint', '还没跑过体检（现在改成每周日 12:30 自动跑一次）。'));
-        hw.appendChild(el('div', 'tbs-pop-hint', '想现在跑：让任意会话执行 `全量标准化体检.mjs`，回来点「重新读一次」即可。'));
-      } else if (HEALTH.state === 'error') hw.appendChild(el('div', 'tbs-pop-hint', '读不到：' + HEALTH.err));
-      else {
-        (HEALTH.groups || []).forEach(function (g, gi) {
-          var st = (g && g.status) || 'ok';
-          var cls = st === 'ok' ? 'ok' : (st === 'warn' ? 'warn' : 'bad');
-          var ct = g && g.counts;
-          var key = String((g && g.name) || ('group' + gi));
-          var open = !!HEALTH.open[key];
-          var row = el('div', 'tbs-row tbs-fold');
-          row.appendChild(el('span', 'tbs-arrow', open ? '▾' : '▸'));
-          row.appendChild(el('span', 'tbs-row-ico', (g && g.icon) || '•'));
-          var mid = el('div', 'tbs-row-mid');
-          mid.appendChild(el('div', 'tbs-row-t', (g && g.name) || ''));
-          if (g && g.note) mid.appendChild(el('div', 'tbs-row-s', String(g.note).slice(0, 70)));
-          row.appendChild(mid);
-          // 条目数徽标：⛔ 优先 → ⚠ → 全 ok 显示 ✓N；老快照没有 counts 就退回原来的 ✓/⚠/⛔ 单字
-          if (ct) {
-            var bcls = ct.bad ? 'bad' : (ct.warn ? 'warn' : 'ok');
-            row.appendChild(el('span', 'tbs-pct ' + bcls, (ct.bad ? ('⛔' + ct.bad) : (ct.warn ? ('⚠' + ct.warn) : ('✓' + ct.ok)))));
-          } else row.appendChild(el('span', 'tbs-pct ' + cls, st === 'ok' ? '✓' : (st === 'warn' ? '⚠' : '⛔')));
-          row.addEventListener('click', function () { HEALTH.open[key] = !HEALTH.open[key]; repaint('more', buildMore); });
-          hw.appendChild(row);
-          if (!open) return;                                    // ← 折叠状态记得住（HEALTH.open）
-          var items = Array.isArray(g && g.items) ? g.items : null;
-          if (!items) { hw.appendChild(el('div', 'tbs-pop-hint', '　这一类没有逐项明细（老快照只有摘要，下次体检后就有）。')); return; }
-          var bad = items.filter(function (it) { return it && it.status && it.status !== 'ok'; });
-          if (!bad.length) { hw.appendChild(el('div', 'tbs-pop-hint', '　✅ ' + items.length + ' 项全过')); return; }
-          bad.sort(function (a, b) { return (a.status === 'bad' ? 0 : 1) - (b.status === 'bad' ? 0 : 1); });
-          var MAXI = 8;    // dg-dsh 建议：每类最多 8 条，超出打一行指到报告
-          bad.slice(0, MAXI).forEach(function (it) {
-            var iw = el('div', 'tbs-hd-item');
-            iw.appendChild(el('div', 'tbs-hd-name', (it.status === 'bad' ? '⛔ ' : '⚠ ') + (it.name || '(无名)')));
-            var dt = el('div', 'tbs-hd-detail', String(it.detail || ''));
-            dt.title = '点一下复制全文';
-            dt.addEventListener('click', function (e) { e.stopPropagation(); copyText(String(it.detail || '')); });
-            iw.appendChild(dt);
-            hw.appendChild(iw);
-          });
-          if (bad.length > MAXI) hw.appendChild(el('div', 'tbs-pop-hint', '　还有 ' + (bad.length - MAXI) + ' 条 —— 见 说明\\体检报告.md（§' + ((g && g.name) || '') + ' 那一节）'));
-        });
-        if (HEALTH.report) {
-          var hb = el('button', 'tbs-btn', '打开报告全文');
-          hb.type = 'button';
-          hb.addEventListener('click', function () { if (K.app && K.app.openPath) K.app.openPath(HEALTH.report); });
-          hw.appendChild(hb);
-        }
-        hw.appendChild(el('div', 'tbs-pop-hint', healthFoot()));
-      }
-      box.appendChild(hw);
-    }
-
-    // 3 搜文件 / 脚本
-    accHead(box, 'search', '🔍', '搜文件 / 脚本', '在索引里找（比翻目录快）', null);
-    if (MORE.open === 'search') {
-      var sw = el('div', 'tbs-acc');
-      var inp = el('input', 'tbs-input');
-      inp.placeholder = '输入关键词，回车搜索（可空格分词）';
-      inp.value = SEARCH.q || '';
-      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { SEARCH.q = inp.value.trim(); runSearch(); } });
-      sw.appendChild(inp);
-      if (SEARCH.busy) sw.appendChild(el('div', 'tbs-pop-hint', '搜索中…'));
-      else if (SEARCH.done) {
-        sw.appendChild(el('div', 'tbs-pop-hint', SEARCH.hits.length
-          ? ('找到 ' + SEARCH.hits.length + ' 处（搜的是索引文件，不是全盘）· 点一行用默认程序打开')
-          : '没找到。换个词，或让那个场景把新东西登记进索引。'));
-        SEARCH.hits.slice(0, 24).forEach(function (h) {
-          var r0 = el('div', 'tbs-row');
-          r0.appendChild(el('span', 'tbs-dot'));
-          var mid = el('div', 'tbs-row-mid');
-          mid.appendChild(el('div', 'tbs-row-t', h.text));
-          mid.appendChild(el('div', 'tbs-row-s', h.label));
-          r0.appendChild(mid);
-          r0.addEventListener('click', function () { if (K.app && K.app.openPath) K.app.openPath(h.file); });
-          sw.appendChild(r0);
-        });
-      }
-      box.appendChild(sw);
-      setTimeout(function () { try { inp.focus(); } catch (e) { /* ignore */ } }, 0);
-    }
-
-    // 4 常用文件夹 —— 2026-10-16 用户要求「放出来」⇒ 已提升为顶栏一级胶囊（见 buildFolders），这里不再重复。
-  }
 
   // ---- ⋯ 里的三块数据 ----
   var DISK = { rows: [], err: null, at: 0 };
@@ -1079,7 +889,7 @@
     bBadge.style.display = mine ? '' : 'none';
     if (mPill) {                                             // mPill（⋯ 胶囊）在本文件后面定义，运行到这里已存在
       if (bBadge.parentNode !== mPill) mPill.appendChild(bBadge);
-      mPill.title = '更多：待办 / 磁盘余量 / 今天体检 / 搜文件脚本 / 打开常用文件夹'
+      mPill.title = '更多：待办 / 外观 / 回退 / 环境适配 / 引擎更新 / 体检'
         + (mine ? ('　·　⚠ ' + mine + ' 件要你拍板') : (PEN.items.length ? ('　·　' + PEN.items.length + ' 件知悉即可') : ''));
     }
   }
@@ -1559,10 +1369,7 @@
   var mPill = el('button', 'tbs-pill');
   mPill.type = 'button';
   mPill.innerHTML = '<span class="tbs-more">⋯</span>';
-  mPill.title = '更多：磁盘余量 / 今天体检 / 搜文件脚本 / 打开常用文件夹';
-
-  var MORE = { open: '' };
-
+  mPill.title = '更多：待办 / 外观 / 回退 / 环境适配 / 引擎更新 / 体检';
   mPill.addEventListener('click', function () { MORE.open = ''; openPop(mPill, 'more', buildMore); });
 
   function accHead(box, key, icon, title, hint, onOpen) {
@@ -1613,10 +1420,7 @@
         });
         box.appendChild(r);
       };
-      var badges = document.getElementById('sf-badges');
-      var seqTxt = badges ? String(badges.textContent || '').replace(/^序号[:：]\s*/, '') : '';
       row('🌙', '外观', '深色 / 浅色 / 跟随系统（点一下切换）', 'btn-theme');
-      row('#', '序号' + (seqTxt ? '：' + seqTxt : ''), '窗口标题上的两位序号徽标，显示/隐藏', 'sf-badges');
     })();
     accHead(box, 'rollback', '↩', '回退（界面 / 引擎）', '界面坏了→界面回退；配置起不来→引擎回退；源码坏了走 git', function () { refreshEngine(); refreshSnaps(); });
     if (MORE.open === 'rollback') {
@@ -1627,8 +1431,6 @@
       buildEngine(rw);
       box.appendChild(rw);
     }
-    accHead(box, 'helpers', '🧑‍🤝‍🧑', '助手', '各场景派出去干重活的帮手（带「在工作」灯）', loadHelpers);
-    if (MORE.open === 'helpers') { var hw2 = el('div', 'tbs-acc'); buildHelpers(hw2); box.appendChild(hw2); }
     // 2026-11-12：环境适配（整台工作台的属性，不属于任何场景）
     if (TB && typeof TB.envCheck === 'function') {
       accHead(box, 'env', '🧭', '环境适配', envHead(), function () { refreshEnv(function () { return TB.envCheck(); }); });
@@ -1725,34 +1527,6 @@
       box.appendChild(hw);
     }
 
-    // 3 搜文件 / 脚本
-    accHead(box, 'search', '🔍', '搜文件 / 脚本', '在索引里找（比翻目录快）', null);
-    if (MORE.open === 'search') {
-      var sw = el('div', 'tbs-acc');
-      var inp = el('input', 'tbs-input');
-      inp.placeholder = '输入关键词，回车搜索（可空格分词）';
-      inp.value = SEARCH.q || '';
-      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { SEARCH.q = inp.value.trim(); runSearch(); } });
-      sw.appendChild(inp);
-      if (SEARCH.busy) sw.appendChild(el('div', 'tbs-pop-hint', '搜索中…'));
-      else if (SEARCH.done) {
-        sw.appendChild(el('div', 'tbs-pop-hint', SEARCH.hits.length
-          ? ('找到 ' + SEARCH.hits.length + ' 处（搜的是索引文件，不是全盘）· 点一行用默认程序打开')
-          : '没找到。换个词，或让那个场景把新东西登记进索引。'));
-        SEARCH.hits.slice(0, 24).forEach(function (h) {
-          var r0 = el('div', 'tbs-row');
-          r0.appendChild(el('span', 'tbs-dot'));
-          var mid = el('div', 'tbs-row-mid');
-          mid.appendChild(el('div', 'tbs-row-t', h.text));
-          mid.appendChild(el('div', 'tbs-row-s', h.label));
-          r0.appendChild(mid);
-          r0.addEventListener('click', function () { if (K.app && K.app.openPath) K.app.openPath(h.file); });
-          sw.appendChild(r0);
-        });
-      }
-      box.appendChild(sw);
-      setTimeout(function () { try { inp.focus(); } catch (e) { /* ignore */ } }, 0);
-    }
 
     // 4 常用文件夹 —— 2026-10-16 用户要求「放出来」⇒ 已提升为顶栏一级胶囊（见 buildFolders），这里不再重复。
   }
