@@ -1,446 +1,376 @@
-// ipc/market.js —— 由 工具\ipc-split.mjs 从 main.js 搬出（2026-11-27 · M2 第四刀）
+// ipc/market.js —— 股市场景的 IPC 通道（42 个）
 //
-// 只负责「把 IPC 通道接到 service 上」；service 实例、常量、日志一律经 ctx 进来，
-// ⛔ 不 require('../main')（会循环），⛔ 不在这里 new 任何 service（退出清理要拿同一个对象）。
-// 搬出的 45 个通道：stock:mem:add stock:mem:list stock:mem:update stock:mem:delete stock:chat:create stock:chat:list stock:chat:messages stock:chat:send stock:chat:delete stock:chat:rename stock:watch:set stock:watch:list stock:watch:remove stock:pos:set stock:pos:list stock:pos:update stock:pos:remove stock:trade:buy stock:trade:sell stock:trade:close stock:trade:list stock:trade:stats stock:fee:get stock:fee:set stock:quote:cache stock:quote:latest stock:kline:cache stock:kline:latest stock:sector:daily:set stock:sector:daily:get stock:sector:daily:history stock:acct:init stock:acct:cash stock:acct:account stock:acct:set-total stock:acct:set-cash stock:acct:adjust stock:acct:snapshot stock:acct:snapshots stock:script:run stock:quote:realtime stock:kline:history stock:kline:batch stock:market:rank stock:market:rankCached
+// 只负责「把通道接到 store / 抓取层」；service 实例、常量、日志一律经 ctx 进来，
+// ⛔ 不 require('../main')（会循环），⛔ 不在这里 new service（退出清理要拿同一个对象）。
+//
+// 2026-12-03 收回来的口径（相对旧版 45 个）：
+//   ✗ stock:mem:*  4 个 —— 记忆归引擎（一条主会话 + 场景记忆），这里再存一套就是双份真相
+//   ✗ stock:chat:* 6 个 —— 同上，会话归引擎
+//   ✗ stock:script:run 1 个 —— 让渲染层 spawn Python 跑任意脚本，是一个后门面，不再提供
+//   ✓ 其余 34 个保留：自选 / 持仓 / 成交 / 费率 / 报价 / K线 / 板块 / 账户 / 榜单
+//   ＋ 8 个模拟盘：账户 / 开户 / 入金 / 出金 / 重置 / 试算 / 下单 / 成交记录
+//
+// 抓取全部走 ../market-source.js（壳与引擎插件共用一份实现），本文件不再拼 Python 代码。
+'use strict';
 
 module.exports = function register(ctx) {
-  const ipcMain = ctx.ipcMain
-  const stockStore = ctx.stockStore;
-  const normScenario = ctx.normScenario;
-  const { spawn } = require('child_process');
+  const ipcMain = ctx.ipcMain;
+  const store = ctx.stockStore;
+  const source = ctx.marketSource;
   const warnOnce = ctx.warnOnce;
-  const PYTHON = ctx.PYTHON;
   const klineCacheFresh = ctx.klineCacheFresh;
-  // ↓↓↓ 以下语句从 main.js 原样搬出，改动请回原注释核对语义
-  ipcMain.handle('stock:mem:add', (e, m) => stockStore.addMemory(Object.assign({}, m || {}, { scenario: normScenario(m && m.scenario) })));
-  ipcMain.handle('stock:mem:list', (e, kind, scenario) => stockStore.listMemories(kind, normScenario(scenario)));
-  ipcMain.handle('stock:mem:update', (e, id, patch) => stockStore.updateMemory(id, patch));
-  ipcMain.handle('stock:mem:delete', (e, id) => stockStore.deleteMemory(id));
-  ipcMain.handle('stock:chat:create', (e, scenario, title) => stockStore.createSession(normScenario(scenario), title));
-  ipcMain.handle('stock:chat:list', (e, scenario) => stockStore.listSessions(normScenario(scenario)));
-  ipcMain.handle('stock:chat:messages', (e, sid) => stockStore.getMessages(sid));
-  ipcMain.handle('stock:chat:send', (e, sid, role, content) => stockStore.addMessage(sid, role, content));
-  ipcMain.handle('stock:chat:delete', (e, sid) => stockStore.deleteSession(sid));
-  ipcMain.handle('stock:chat:rename', (e, sid, title) => stockStore.renameSession(sid, title));
-  ipcMain.handle('stock:watch:set', (e, code, name) => stockStore.setWatch(code, name));
-  ipcMain.handle('stock:watch:list', () => stockStore.listWatch());
-  ipcMain.handle('stock:watch:remove', (e, code) => stockStore.removeWatch(code));
-  ipcMain.handle('stock:pos:set', (e, code, name, shares, cost) => stockStore.setPosition(code, name, shares, cost));
-  ipcMain.handle('stock:pos:list', () => stockStore.listPositions());
-  ipcMain.handle('stock:pos:update', (e, code, patch) => stockStore.updatePosition(code, patch));
-  ipcMain.handle('stock:pos:remove', (e, code) => stockStore.removePosition(code));
-  ipcMain.handle('stock:trade:buy', (e, code, name, shares, price) => stockStore.buyStock(code, name, shares, price));
-  ipcMain.handle('stock:trade:sell', (e, code, name, shares, price) => stockStore.sellStock(code, name, shares, price));
-  ipcMain.handle('stock:trade:close', (e, code, price) => stockStore.closePosition(code, price));
-  ipcMain.handle('stock:trade:list', (e, limit) => stockStore.listTrades(limit));
-  ipcMain.handle('stock:trade:stats', () => stockStore.tradeStats());
-  ipcMain.handle('stock:fee:get', () => stockStore.getFeeConfig());
-  ipcMain.handle('stock:fee:set', (e, patch) => stockStore.setFeeConfig(patch));
-  ipcMain.handle('stock:quote:cache', (e, code, payload) => stockStore.cacheQuote(code, payload));
-  ipcMain.handle('stock:quote:latest', (e, code) => stockStore.latestQuote(code));
-  ipcMain.handle('stock:kline:cache', (e, code, period, payload) => stockStore.cacheKline(code, period, payload));
-  ipcMain.handle('stock:kline:latest', (e, code, period) => stockStore.latestKline(code, period));
-  ipcMain.handle('stock:sector:daily:set', (e, market, date, snapshots) => {
-    // snapshots = { sectorId: { avg, up, down, quotes } }
-    if (!snapshots || typeof snapshots !== 'object') return { ok: false };
-    Object.keys(snapshots).forEach(sid => {
-      try { stockStore.cacheSectorDaily(market, date, sid, snapshots[sid]); } catch (ex) { warnOnce("main", ex) }
-    });
-    return { ok: true, n: Object.keys(snapshots).length };
-  });
-  ipcMain.handle('stock:sector:daily:get', (e, market, date) => stockStore.getSectorDaily(market, date));
-  ipcMain.handle('stock:sector:daily:history', (e, market, sectorId, limit) => stockStore.listSectorDaily(market, sectorId, limit));
-  ipcMain.handle('stock:acct:init', (e, amount) => stockStore.initCash(amount));
-  ipcMain.handle('stock:acct:cash', () => stockStore.getCash());
-  ipcMain.handle('stock:acct:account', () => stockStore.getAccount());
-  ipcMain.handle('stock:acct:set-total', (e, amount) => stockStore.setTotalAsset(amount));
-  ipcMain.handle('stock:acct:set-cash', (e, amount) => stockStore.setCash(amount));
-  ipcMain.handle('stock:acct:adjust', (e, delta) => stockStore.adjustCash(delta));
-  ipcMain.handle('stock:acct:snapshot', (e, snap) => stockStore.addAssetSnapshot(snap));
-  ipcMain.handle('stock:acct:snapshots', (e, limit) => stockStore.listAssetSnapshots(limit));
-  ipcMain.handle('stock:script:run', (e, script) => new Promise((resolve) => {
-    if (!script || typeof script !== 'string') return resolve({ ok: false, out: '', err: '脚本为空' });
-    // 用 utf-8 环境变量避免中文乱码
-    const env = Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' });
-    const proc = spawn(PYTHON, ['-c', script], { env, windowsHide: true });
-    let out = '', err = '';
-    proc.stdout.on('data', d => { out += String(d); });
-    proc.stderr.on('data', d => { err += String(d); });
-    const timer = setTimeout(() => { proc.kill(); resolve({ ok: false, out, err: err + '\n[超时 30s 已终止]' }); }, 30000);
-    proc.on('close', code => {
-      clearTimeout(timer);
-      resolve({ ok: code === 0, out, err });
-    });
-    proc.on('error', ex => {
-      clearTimeout(timer);
-      resolve({ ok: false, out, err: String(ex && ex.message || ex) });
-    });
-  }));
-  ipcMain.handle('stock:quote:realtime', (e, codes) => new Promise((resolve) => {
-    const list = Array.isArray(codes) ? codes.filter(c => typeof c === 'string' && c) : [];
-    if (!list.length) return resolve({ ok: true, quotes: {} });
-    const script = `
-  import json, requests, concurrent.futures
-  def conv(code):
-      code = str(code).strip().upper()
-      if code.endswith('.SH'): return 'sh' + code[:-3]
-      if code.endswith('.SZ'): return 'sz' + code[:-3]
-      if code.isdigit():
-          return ('sh' if code[0] in '569' else 'sz') + code
-      if code.startswith('US'): return 'us' + code[2:]   # 美股：qt.gtimg.cn 要求 usAAPL（代码保持大写）
-      if code.startswith('HK'): return 'hk' + code[2:]
-      if code.startswith(('SH','SZ')): return code.lower()
-      return 'us' + code
-  codes = [conv(c) for c in "__CODES__"]
-  H = {'User-Agent': 'Mozilla/5.0'}
-  def fetch(batch):
-      url = 'https://qt.gtimg.cn/q=' + ','.join(batch)
-      r = requests.get(url, timeout=8, headers=H)
-      r.encoding = 'gbk'
-      out = {}
-      for line in r.text.strip().split(';'):
-          if '=' not in line: continue
-          sym = line.split('=')[0].strip()
-          if sym.startswith('v_'): sym = sym[2:]
-          parts = line.split('=')[1].strip().strip('"').split('~')
-          if len(parts) > 45:
-              out[sym] = {
-                  'name': parts[1], 'price': parts[3], 'preclose': parts[4],
-                  'open': parts[5], 'chg': parts[31], 'pct': parts[32],
-                  'high': parts[33], 'low': parts[34],
-                  'vol': parts[36], 'amount': parts[37], 'turn': parts[38],
-                  'mcap': parts[45],
-                  'bid': [[parts[9+2*k], parts[10+2*k]] for k in range(5)],
-                  'ask': [[parts[19+2*k], parts[20+2*k]] for k in range(5)]
-              }
-      return out
-  batches = [codes[i:i+60] for i in range(0, len(codes), 60)]
-  out = {}
-  with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
-      for r in ex.map(fetch, batches):
-          out.update(r)
-  print(json.dumps({'ok': True, 'quotes': out}, ensure_ascii=False))
-  `;
-    const env = Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' });
-    const proc = spawn(PYTHON, ['-c', script.replace('"__CODES__"', JSON.stringify(list))], { env, windowsHide: true });
-    let out = '', err = '';
-    proc.stdout.on('data', d => { out += String(d); });
-    proc.stderr.on('data', d => { err += String(d); });
-    const timer = setTimeout(() => { proc.kill(); resolve({ ok: false, quotes: {}, err: err + '\n[超时 15s]' }); }, 15000);
-    proc.on('close', () => {
-      clearTimeout(timer);
-      try {
-        const data = JSON.parse(out.trim().split('\n').pop());
-        resolve(data);
-      } catch (ex) {
-        resolve({ ok: false, quotes: {}, err: out + err });
-      }
-    });
-    proc.on('error', ex => {
-      clearTimeout(timer);
-      resolve({ ok: false, quotes: {}, err: String(ex && ex.message || ex) });
-    });
-  }));
-  ipcMain.handle('stock:kline:history', (e, code, period, count, force) => new Promise((resolve) => {
+
+  // ---- 自选 ----
+  ipcMain.handle('stock:watch:set', (e, code, name) => store.setWatch(code, name));
+  ipcMain.handle('stock:watch:list', () => store.listWatch());
+  ipcMain.handle('stock:watch:remove', (e, code) => store.removeWatch(code));
+
+  // ---- 持仓 ----
+  ipcMain.handle('stock:pos:set', (e, code, name, shares, cost) => store.setPosition(code, name, shares, cost));
+  ipcMain.handle('stock:pos:list', () => store.listPositions());
+  ipcMain.handle('stock:pos:update', (e, code, patch) => store.updatePosition(code, patch));
+  ipcMain.handle('stock:pos:remove', (e, code) => store.removePosition(code));
+
+  // ---- 交易 ----
+  ipcMain.handle('stock:trade:buy', (e, code, name, shares, price) => store.buyStock(code, name, shares, price));
+  ipcMain.handle('stock:trade:sell', (e, code, name, shares, price) => store.sellStock(code, name, shares, price));
+  ipcMain.handle('stock:trade:close', (e, code, price) => store.closePosition(code, price));
+  ipcMain.handle('stock:trade:list', (e, limit) => store.listTrades(limit));
+  ipcMain.handle('stock:trade:stats', () => store.tradeStats());
+
+  // ---- 模拟盘：先取报价再试算/成交（抓取与面板同一个实现）----
+  async function simQuote(code) {
     const sym = String(code || '').trim();
-    if (!sym) return resolve({ ok: false, err: 'empty code' });
-    const per = ['day', 'week', 'month'].includes(period) ? period : 'day';
-    const cnt = Math.max(10, Math.min(500, Number(count) || 120));
-    // 1) 先读本地持久缓存（分时周期 force=true 强制拉最新：分时只在当天有效）
-    const cached = stockStore.latestKline(sym, per);
-    if (!force && klineCacheFresh(cached)) {
-      // 分时只在当天有效，缓存里有则带上；没有则置空由前端重取
-      return resolve(cached);
-    }
-    // 2) 未命中 → 请求腾讯接口
-    // 代码转腾讯格式：600519 -> sh600519；000001.SH -> sh000001；美股 AAPL -> usAAPL
-    let tk = sym.toUpperCase();
-    if (tk.endsWith('.SH')) tk = 'sh' + tk.slice(0, -3);
-    else if (tk.endsWith('.SZ')) tk = 'sz' + tk.slice(0, -3);
-    else if (/^\d+$/.test(tk)) tk = (tk[0] === '6' || tk[0] === '9' ? 'sh' : 'sz') + tk;
-    else if (/^(SH|SZ|HK)\d+/.test(tk)) tk = tk.toLowerCase();   // 已带 A股/港股前缀(如 SH600519)
-    else tk = 'us' + tk;   // 纯字母美股 ticker（SHOP/USB 等以 sh/us 开头也是美股）
-    const fq = 'qfq';   // 前复权
-    const script = `
-  import json, requests
-  # tk 已由 Node 侧转成腾讯格式（sh600519 / usAAPL），这里不再二次转换
-  # （之前 conv() 会把小写转大写，腾讯接口大小写敏感导致 K线永远拉空）
-  sym = '${tk}'
-  H = {'User-Agent': 'Mozilla/5.0'}
-  out = {'ok': True, 'code': sym, 'kline': [], 'minute': None, 'date': None}
-  try:
-      # 日/周/月 K 线（前复权）。主域名偶发 501 反爬（返回 JS 跳转页 → json() 抛错），
-      # 自动换备用域名 proxy.finance.qq.com 重试（接口路径一致，返回结构相同）
-      host = 'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get'
-      fallback = 'https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get'
-      node = {}
-      for u in [host, fallback]:
-          try:
-              url = '%s?param=%s,%s,,,%d,%s' % (u, sym, '${per}', ${cnt}, '${fq}')
-              d = requests.get(url, timeout=8, headers=H).json()
-              node = d.get('data', {}).get(sym, {})
-              if isinstance(node, dict) and node:
-                  break
-              node = {}
-          except Exception:
-              node = {}
-      if isinstance(node, dict):
-          key = 'qfq%s' % '${per}' if 'qfq%s' % '${per}' in node else '${per}'
-          out['kline'] = node.get(key, [])
-  except Exception as ex:
-      out['err'] = str(ex)[:200]
-  try:
-      # 当日分时（data.data 才是数组，data.date 是日期）
-      u2 = 'https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=%s' % sym
-      m = requests.get(u2, timeout=8, headers=H).json()
-      node2 = m.get('data', {}).get(sym, {})
-      if isinstance(node2, dict):
-          inner = node2.get('data', {})
-          if isinstance(inner, dict):
-              out['minute'] = inner.get('data', [])
-              out['date'] = inner.get('date', '')
-  except Exception as ex:
-      out['minute'] = None
-  print(json.dumps(out, ensure_ascii=False))
-  `;
-    const env = Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' });
-    const proc = spawn(PYTHON, ['-c', script], { env, windowsHide: true });
-    let out = '', err = '';
-    proc.stdout.on('data', d => { out += String(d); });
-    proc.stderr.on('data', d => { err += String(d); });
-    const timer = setTimeout(() => { proc.kill(); resolve({ ok: false, err: err + '\n[超时 12s]' }); }, 12000);
-    proc.on('close', () => {
-      clearTimeout(timer);
-      try {
-        const data = JSON.parse(out.trim().split('\n').pop());
-        // 3) 成功后写入持久缓存（kline 非空才写）
-        if (data && data.ok && data.kline && data.kline.length) {
-          try { stockStore.cacheKline(sym, per, data); } catch (ex) { warnOnce("main", ex) }
-        }
-        resolve(data);
+    if (!sym) return { error: '代码为空' };
+    let quote = null;
+    try {
+      const r = await source.fetchQuotes([sym]);
+      if (r && r.ok) quote = (r.quotes || {})[source.toTencentCode(sym)] || null;
+      if (quote) { try { store.cacheQuote(source.toTencentCode(sym), quote); } catch (ex) { warnOnce('market', ex); } }
+    } catch (ex) { warnOnce('market', ex); }
+    let from = 'live';
+    if (!quote) { quote = store.latestQuote(source.toTencentCode(sym)); from = 'cache'; }
+    if (!quote) return { error: '取不到 ' + sym + ' 的报价（代码不对 / 停牌 / 接口没响应）' };
+    return Object.assign({}, quote, { _from: from });
+  }
+  ipcMain.handle('stock:sim:account', () => store.simAccount());
+  ipcMain.handle('stock:sim:open', (e, initial) => store.simOpen(initial));
+  ipcMain.handle('stock:sim:deposit', (e, amount) => store.simTransfer(Math.abs(Number(amount) || 0)));
+  ipcMain.handle('stock:sim:withdraw', (e, amount) => store.simTransfer(-Math.abs(Number(amount) || 0)));
+  ipcMain.handle('stock:sim:reset', () => store.simReset());
+  ipcMain.handle('stock:sim:orders', (e, limit) => store.listSimTrades(limit));
+  ipcMain.handle('stock:sim:preview', async (e, order) => {
+    const q = await simQuote(order && order.code);
+    if (q.error) return { ok: false, error: q.error };
+    return store.simCalc(order, q);
+  });
+  ipcMain.handle('stock:sim:order', async (e, order) => {
+    const q = await simQuote(order && order.code);
+    if (q.error) return { error: q.error };
+    const r = store.simOrder(order, q);
+    if (r && r.ok) autoSnapshot();   // 成交后立刻刷新当天快照；不 await，别让下单卡在行情上
+    return r;
+  });
+
+  // ---- 资产快照：壳自己记，不依赖用户打开哪个面板 ----
+  // 为什么放主进程：渲染层只在「持仓」面板打开时才写；用户只开盯盘、或当天没进股市场景，
+  // 那天就没有记录点，曲线会缺口。这里壳启动 8 秒后补当天一条，之后每 30 分钟刷新，
+  // 下单成功立刻再补一次。同一天只有一行（主键是 ts=日期），值取最后一次。
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+  function snapDay() {
+    const d = new Date();
+    return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+  }
+  function dayOfTs(ts) {
+    const d = new Date(ts);
+    if (isNaN(d.getTime())) return String(ts || '').slice(0, 10);
+    return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+  }
+  async function autoSnapshot() {
+    try {
+      const acct = store.simAccount();
+      if (!acct || !acct.opened) return null;
+      const positions = store.listPositions();
+      let mkt = 0;
+      let day = 0;
+      if (positions.length) {
+        const r = await source.fetchQuotes(positions.map((p) => p.code));
+        const q = (r && r.quotes) || {};
+        const today = snapDay();
+        positions.forEach((p) => {
+          const x = q[source.toTencentCode(p.code)] || {};
+          const price = Number(x.price) || Number(p.cost) || 0;
+          mkt += price * Number(p.shares);
+          // 当天新买的按成本算当日盈亏；隔夜仓按昨收
+          const base = dayOfTs(p.opened_at) === today ? Number(p.cost) : price - Number(x.chg);
+          day += (price - base) * Number(p.shares);
+        });
       }
-      catch (ex) { resolve({ ok: false, err: out + err }); }
+      const total = acct.cash + mkt;
+      const dayPct = total - day > 0 ? day / (total - day) * 100 : 0;
+      return store.addAssetSnapshot({
+        ts: snapDay(), cash: acct.cash, mkt_value: mkt, total: r2(total), day_pnl: r2(day), day_pct: r2(dayPct),
+      });
+    } catch (ex) {
+      warnOnce('market', ex);
+      return null;
+    }
+  }
+
+  // ---- 开机回填：关机期间缺的交易日，用当天真实收盘价重建资产 ----
+  // 用户关机不等于行情停：历史收盘价客观存在。这里按「当前持仓/现金 → 倒推某天收盘时点」
+  // 补出缺的日子，曲线就不会缺一段，也不会把价格冻在关机那天。
+  // 需要:成交记录(可倒推股数与现金) + 出入金流水(sim_cash_log) + 每只票的历史日K。
+  const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+  async function backfillSnapshots() {
+    try {
+      const acct = store.simAccount();
+      if (!acct || !acct.opened) return { filled: 0 };
+      const openDay = dayOfTs(acct.openedAt);
+      const today = snapDay();
+      if (openDay >= today) return { filled: 0 };   // 今天才开户：没有要补的日子，别白抓一次日历
+      const cal = await source.fetchKline('000001.SH', 'day', 600);   // 上证日K = 交易日历
+      const days = ((cal && cal.kline) || []).map((b) => String(b[0]).slice(0, 10))
+        .filter((d) => d >= openDay && d < today);
+      if (!days.length) return { filled: 0 };
+      const had = new Set(store.listAssetSnapshots(400).map((s) => String(s.ts).slice(0, 10)));
+      const missing = days.filter((d) => !had.has(d));
+      if (!missing.length) return { filled: 0 };
+
+      const trades = store.listSimTrades(2000).slice().reverse();
+      const logs = (typeof store.listCashLog === 'function' ? store.listCashLog(2000) : []).slice().reverse();
+      const posNow = {};
+      store.listPositions().forEach((p) => { posNow[p.code] = Number(p.shares) || 0; });
+      const codes = Array.from(new Set(trades.map((t) => t.code).concat(Object.keys(posNow))));
+      const closes = {};
+      for (const code of codes) {
+        try {
+          const k = await source.fetchKline(code, 'day', 600);
+          const m = {};
+          ((k && k.kline) || []).forEach((b) => { m[String(b[0]).slice(0, 10)] = Number(b[2]) || 0; });
+          closes[code] = m;
+        } catch (ex) { closes[code] = {}; }
+      }
+      // 某天收盘价：取 ≤ 当天的最近一个收盘（停牌/长假不掉 0）
+      const closeOn = (code, d) => {
+        const m = closes[code] || {};
+        let px = 0;
+        Object.keys(m).forEach((k) => { if (k <= d && m[k] > 0) px = m[k]; });
+        return px;
+      };
+      // 起点：缺的第一天之前最后一个快照；没有就用开户本金
+      const before = store.listAssetSnapshots(400)
+        .filter((s) => String(s.ts).slice(0, 10) < missing[0])
+        .sort((a, b) => (String(a.ts) < String(b.ts) ? -1 : 1));
+      let prevTotal = before.length ? Number(before[before.length - 1].total) : Number(acct.initial);
+      let filled = 0;
+      for (const d of missing) {
+        // 1) 从当前现金/持仓倒推：把这天之后发生的成交和出入金全部撤掉
+        let cash = Number(acct.cash) || 0;
+        const sh = Object.assign({}, posNow);
+        trades.forEach((t) => {
+          if (dayOfTs(t.created_at) <= d) return;
+          const q = Number(t.shares) || 0;
+          if (t.side === 'buy') {
+            cash += (Number(t.amount) || 0) + (Number(t.fee) || 0);
+            sh[t.code] = (sh[t.code] || 0) - q;
+          } else {
+            cash -= (Number(t.amount) || 0) - (Number(t.fee) || 0);
+            sh[t.code] = (sh[t.code] || 0) + q;
+          }
+        });
+        logs.forEach((l) => { if (dayOfTs(l.ts) > d) cash -= Number(l.delta) || 0; });
+        // 2) 市值按当天收盘价
+        let mkt = 0;
+        Object.keys(sh).forEach((code) => {
+          const q = sh[code];
+          if (q > 1e-9) mkt += q * closeOn(code, d);
+        });
+        cash = r2(cash); mkt = r2(mkt);
+        const total = r2(cash + mkt);
+        const pnl = r2(total - prevTotal);
+        const pct = prevTotal > 0 ? r2(pnl / prevTotal * 100) : 0;
+        store.addAssetSnapshot({
+          ts: d, cash, mkt_value: mkt, total, day_pnl: pnl, day_pct: pct,
+          payload: { backfill: true, basis: 'close' },
+        });
+        prevTotal = total;
+        filled++;
+      }
+      try { console.info('[stock] 回填 ' + filled + ' 天快照（按收盘价）'); } catch (ex) { warnOnce('market', ex); }
+      return { filled };
+    } catch (ex) {
+      warnOnce('market', ex);
+      return { filled: 0 };
+    }
+  }
+
+  // ---- 回看：假设 N 天前按当天收盘价买入这只票，一路拿到今天，到底赚没赚 ----
+  // 只算不改账户：给「几个月的数据够不够判断」用，不碰现金、不写成交。
+  ipcMain.handle('stock:sim:replay', async (e, code, amount, days) => {
+    const sym = String(code || '').trim();
+    if (!sym) return { error: '代码为空' };
+    const amt = Math.max(1000, Number(amount) || 50000);
+    const n = Math.min(1200, Math.max(20, Number(days) || 90));
+    let bars = [];
+    try {
+      const k = await source.fetchKline(sym, 'day', n + 40);
+      bars = ((k && k.kline) || []).filter((b) => Number(b[2]) > 0);
+    } catch (ex) { warnOnce('market', ex); }
+    if (bars.length < 3) return { error: '取不到 ' + sym + ' 的日K' };
+    // 1) 起点 = 想要的 N 天前那根（不够就给最早一根）
+    const start = bars[Math.max(0, bars.length - n)];
+    const startDay = String(start[0]).slice(0, 10);
+    const px = Number(start[2]);
+    const rule = store.lotOf(sym);
+    const feeOf = (side, a) => Number(store.calcFees(side, a).total) || 0;
+    // 2) 整手买：一手成本 = 价 × 手数 + 买入费
+    const unit = px * rule.lot + feeOf('buy', px * rule.lot);
+    const qty = Math.floor(amt / unit) * rule.lot;
+    if (!qty) return { error: '这笔钱连一手（' + rule.lot + ' 股）都买不到' };
+    const buyAmt = r2(px * qty);
+    const buyFee = feeOf('buy', buyAmt);
+    const cash = r2(amt - buyAmt - buyFee);
+    // 3) 每天按收盘价估值
+    const series = [];
+    bars.forEach((b) => {
+      const d = String(b[0]).slice(0, 10);
+      if (d < startDay) return;
+      series.push({ d: d, total: r2(cash + qty * Number(b[2])) });
     });
-    proc.on('error', ex => {
-      clearTimeout(timer);
-      resolve({ ok: false, err: String(ex && ex.message || ex) });
-    });
-  }));
-  ipcMain.handle('stock:kline:batch', (e, codes, count) => new Promise((resolve) => {
-    const list = (Array.isArray(codes) ? codes : []).filter(c => typeof c === 'string' && /^[\w.\-]+$/.test(c)).slice(0, 24);
-    if (!list.length) return resolve({ ok: false, data: {} });
+    if (!series.length) return { error: '区间内没有收盘价' };
+    const last = series[series.length - 1];
+    const pnl = r2(last.total - amt);
+    const pct = r2(pnl / amt * 100);
+    // 4) 同期上证
+    let idxPct = null;
+    let bench = [];
+    try {
+      const ik = await source.fetchKline('000001.SH', 'day', n + 40);
+      bench = ((ik && ik.kline) || []).filter((b) => Number(b[2]) > 0)
+        .map((b) => ({ d: String(b[0]).slice(0, 10), c: Number(b[2]) }));
+      let b0 = null, b1 = null;
+      bench.forEach((b) => { if (b.d <= startDay) b0 = b; if (b.d <= last.d) b1 = b; });
+      if (b0 && b1 && b0.c > 0) idxPct = r2((b1.c / b0.c - 1) * 100);
+    } catch (ex) { warnOnce('market', ex); }
+    return {
+      ok: true, code: sym, days: series.length, startDay: startDay, startPrice: px,
+      lot: rule.lot, qty: qty, amount: amt, cost: r2(buyAmt + buyFee),
+      pnl: pnl, pct: pct, idxPct: idxPct, series: series,
+      bench: bench.filter((b) => b.d >= startDay),
+    };
+  });
+
+  // ---- 费率 ----
+  ipcMain.handle('stock:fee:get', () => store.getFeeConfig());
+  ipcMain.handle('stock:fee:set', (e, patch) => store.setFeeConfig(patch));
+
+  // ---- 报价缓存（渲染层算出来的快照也能回写）----
+  ipcMain.handle('stock:quote:cache', (e, code, payload) => store.cacheQuote(code, payload));
+  ipcMain.handle('stock:quote:latest', (e, code) => store.latestQuote(code));
+
+  // ---- 实时报价：抓 → 缓存 → 返回（按腾讯符号 keyed，与旧版一致）----
+  ipcMain.handle('stock:quote:realtime', async (e, codes) => {
+    const r = await source.fetchQuotes(codes);
+    if (r.ok) {
+      Object.keys(r.quotes).forEach((sym) => {
+        try { store.cacheQuote(sym, r.quotes[sym]); } catch (ex) { warnOnce('market', ex); }
+      });
+    }
+    return r;
+  });
+
+  // ---- K线缓存 ----
+  ipcMain.handle('stock:kline:cache', (e, code, period, payload) => store.cacheKline(code, period, payload));
+  ipcMain.handle('stock:kline:latest', (e, code, period) => store.latestKline(code, period));
+
+  // ---- K线历史：先看当日缓存，不新鲜再回源 ----
+  ipcMain.handle('stock:kline:history', async (e, code, period, count, force) => {
+    const sym = String(code || '').trim();
+    if (!sym) return { ok: false, err: 'empty code' };
+    const per = ['day', 'week', 'month'].includes(period) ? period : 'day';
+    // 1) 缓存命中：分时只在当天有效，force 时强制回源
+    const cached = store.latestKline(sym, per);
+    if (!force && cached && klineCacheFresh(cached)) return cached;
+    // 2) 回源
+    const data = await source.fetchKline(sym, per, count);
+    if (data && data.ok && data.kline && data.kline.length) {
+      try { store.cacheKline(sym, per, data); } catch (ex) { warnOnce('market', ex); }
+    }
+    return data;
+  });
+
+  // ---- K线批量（选股打分用）：只要日线，缓存要够长且新鲜 ----
+  ipcMain.handle('stock:kline:batch', async (e, codes, count) => {
+    const list = (Array.isArray(codes) ? codes : []).filter((c) => typeof c === 'string' && /^[\w.\-]+$/.test(c)).slice(0, 24);
+    if (!list.length) return { ok: false, data: {} };
     const cnt = Math.max(30, Math.min(180, Number(count) || 120));
     const out = {};
     const need = [];
-    list.forEach(code => {
-      const cached = stockStore.latestKline(code, 'day');
-      // ★2026-10-15：批量路径也要判时效 —— 这里喂的是选股器打分（超跌反弹 / 波段启动的均线、60 日位置），
-      //   原来只要求"≥40 根"就算命中 ⇒ 拿到几天前的K线照算，特征全是旧的。
+    // 1) 缓存够 40 根且是当日才算命中（否则均线/60 日位置全是旧的）
+    list.forEach((code) => {
+      const cached = store.latestKline(code, 'day');
       if (cached && cached.kline && cached.kline.length >= 40 && klineCacheFresh(cached)) out[code] = cached.kline;
       else need.push(code);
     });
-    if (!need.length) return resolve({ ok: true, data: out, fromCache: true });
-    const tks = need.map(code => {
-      let tk = String(code).toUpperCase();
-      if (tk.endsWith('.SH')) tk = 'sh' + tk.slice(0, -3);
-      else if (tk.endsWith('.SZ')) tk = 'sz' + tk.slice(0, -3);
-      else if (/^\d+$/.test(tk)) tk = (tk[0] === '6' || tk[0] === '9' ? 'sh' : 'sz') + tk;
-      else if (/^(SH|SZ|HK)\d+/.test(tk)) tk = tk.toLowerCase();
-      else tk = 'us' + tk;
-      return tk;
+    if (!need.length) return { ok: true, data: out, fromCache: true };
+    // 2) 回源：一次 6 只，别把上游打爆
+    for (let i = 0; i < need.length; i += 6) {
+      const batch = need.slice(i, i + 6);
+      const got = await Promise.all(batch.map((code) => source.fetchKline(code, 'day', cnt)));
+      got.forEach((r, k) => {
+        const code = batch[k];
+        if (r && r.ok && r.kline && r.kline.length) {
+          out[code] = r.kline;
+          try { store.cacheKline(code, 'day', { ok: true, code: r.code, kline: r.kline, minute: [], date: '' }); } catch (ex) { warnOnce('market', ex); }
+        }
+      });
+    }
+    return { ok: true, data: out };
+  });
+
+  // ---- 板块每日快照 ----
+  ipcMain.handle('stock:sector:daily:set', (e, market, date, snapshots) => {
+    // snapshots = { sectorId: { avg, up, down, quotes } }
+    if (!snapshots || typeof snapshots !== 'object') return { ok: false };
+    Object.keys(snapshots).forEach((sid) => {
+      try { store.cacheSectorDaily(market, date, sid, snapshots[sid]); } catch (ex) { warnOnce('market', ex); }
     });
-    const script = `
-  import json, requests, concurrent.futures
-  H = {'User-Agent': 'Mozilla/5.0'}
-  TKS = ${JSON.stringify(tks)}
-  CNT = ${cnt}
-  def fetch(tk):
-      # 主域名偶发 501 反爬 → 自动换备用域名重试（2026-09-18）
-      hosts = ['https://web.ifzq.gtimg.cn/appstock/app/fqkline/get',
-               'https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get']
-      for u in hosts:
-          try:
-              url = '%s?param=%s,day,,,%d,qfq' % (u, tk, CNT)
-              d = requests.get(url, timeout=8, headers=H).json()
-              node = d.get('data', {}).get(tk, {})
-              if isinstance(node, dict):
-                  k = node.get('qfqday') or node.get('day') or []
-                  if k:
-                      return (tk, k)
-          except Exception:
-              pass
-      return (tk, [])
-  with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
-      raw = dict(ex.map(fetch, TKS))
-  print(json.dumps(raw, ensure_ascii=False))
-  `;
-    const env = Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' });
-    const proc = spawn(PYTHON, ['-c', script], { env, windowsHide: true });
-    let outp = '', errs = '';
-    proc.stdout.on('data', d => { outp += String(d); });
-    proc.stderr.on('data', d => { errs += String(d); });
-    const timer = setTimeout(() => { proc.kill(); resolve({ ok: false, data: out, err: errs + ' [batch超时]' }); }, 15000);
-    proc.on('close', () => {
-      clearTimeout(timer);
-      try {
-        const raw = JSON.parse(outp.trim().split('\n').pop());
-        Object.keys(raw).forEach((tk, i) => {
-          const code = need[i];
-          if (raw[tk] && raw[tk].length) {
-            out[code] = raw[tk];
-            try { stockStore.cacheKline(code, 'day', { ok: true, code: tk, kline: raw[tk], minute: [], date: '' }); } catch (ex) { warnOnce("main", ex) }
-          }
-        });
-        resolve({ ok: true, data: out });
-      } catch (ex) { resolve({ ok: false, data: out, err: String(ex && ex.message || ex) }); }
-    });
-    proc.on('error', ex => { clearTimeout(timer); resolve({ ok: false, data: out, err: String(ex && ex.message || ex) }); });
-  }));
-  ipcMain.handle('stock:market:rank', (e, opts) => new Promise((resolve) => {
-    // type: up|down（今日涨跌幅方向）；sort: 'pct'（默认，按今日涨跌幅）| 'r60'（按 60 日涨跌幅）
+    return { ok: true, n: Object.keys(snapshots).length };
+  });
+  ipcMain.handle('stock:sector:daily:get', (e, market, date) => store.getSectorDaily(market, date));
+  ipcMain.handle('stock:sector:daily:history', (e, market, sectorId, limit) => store.listSectorDaily(market, sectorId, limit));
+
+  // ---- 账户 ----
+  ipcMain.handle('stock:acct:init', (e, amount) => store.initCash(amount));
+  ipcMain.handle('stock:acct:cash', () => store.getCash());
+  ipcMain.handle('stock:acct:account', () => store.getAccount());
+  ipcMain.handle('stock:acct:set-total', (e, amount) => store.setTotalAsset(amount));
+  ipcMain.handle('stock:acct:set-cash', (e, amount) => store.setCash(amount));
+  ipcMain.handle('stock:acct:adjust', (e, delta) => store.adjustCash(delta));
+  ipcMain.handle('stock:acct:snapshot', (e, snap) => store.addAssetSnapshot(snap));
+  ipcMain.handle('stock:acct:snapshots', (e, limit) => store.listAssetSnapshots(limit));
+
+  // ---- 全市场榜单：抓不到就用缓存（12 小时内的）----
+  ipcMain.handle('stock:market:rank', async (e, opts) => {
     const o = Object.assign({ type: 'down', pages: 2, sort: 'pct' }, opts || {});
-    // ★ 2026-09-21 字段勘误（实测东财 clist，fltt=2）：
-    //   f24 = 60 日涨跌幅（百分比，如 -56.68 即 -56.68%），与腾讯日K实算 60 日涨跌幅 24/25 只精确吻合 → 「超跌」必须用它；
-    //   f22 ≠ 60 日涨跌幅（多数标的恒为 0，全市场极值仅 ±2%），旧代码用 f22 且再乘 100，
-    //      导致「60日 -11%」实际是 -0.11%，超跌反弹引擎的「超跌深度」从根上就是假的。
-    //   fltt=2 已返回百分比，禁止再乘 100。
-    const fields = 'f12,f14,f2,f3,f4,f5,f6,f8,f9,f10,f15,f16,f17,f18,f20,f21,f23,f24,f25,f62';
-    // 已移除 f22：它常被误当成"60日涨跌幅"，实测多数标的恒为 0、全市场极值仅 ±2%，无用。
-    // f15 = 当日最高价（用于判定"是否封在涨停板上"，见下方 atLimit）
-    // 排序方向由服务端 po 参数决定：po=1 降序 / po=0 升序
-    // 注意：之前恒用 po=1，导致"跌幅榜"实际返回的是涨幅榜，超跌反弹引擎拿到错误数据。
-    // 东财对极简 UA（Mozilla/5.0）会直接断连，必须用完整浏览器 UA + 重试
-    const byR60 = o.sort === 'r60';
-    const sort = byR60 ? 'f24' : 'f3';
-    // 按 60 日排序时：永远取"跌得最深"的一批（升序），与 up/down 无关
-    const order = byR60 ? 'asc' : (o.type === 'up' ? 'desc' : 'asc');
-    const po = byR60 ? '0' : (o.type === 'up' ? '1' : '0');
-    // 缓存键带上排序维度，避免两种榜单互相覆盖
-    const cacheKey = byR60 ? 'r60' : String(o.type || 'down');
-    const script = `
-  import json, requests, concurrent.futures, time
-  H = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<IP> Safari/537.36',
-       'Referer': 'https://quote.eastmoney.com/',
-       'Accept': '*/*', 'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-       'Connection': 'keep-alive'}
-  FIELDS = '${fields}'
-  # 东财会对部分入口域名直接断连（push2 实测 RemoteDisconnected）→ 多域名依次重试，任一可用即可
-  HOSTS = ['push2.eastmoney.com', 'push2delay.eastmoney.com', '82.push2.eastmoney.com']
-  def fetch(page):
-      for host in HOSTS:
-          url = ('https://%s/api/qt/clist/get?pn=%d&pz=60&po=${po}&np=1&fltt=2&invt=2'
-                 '&fid=%s&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23&fields=%s') % (host, page, '${sort}', FIELDS)
-          # ★2026-10-16：东财被 WAF 掐时是**秒断**（实测 3 个域名各 ~0.4s 就 RemoteDisconnected），
-          #   而这里原来"每域名重试 2 次 + 每次 sleep 1 秒 + 逐页串行"⇒ pages=4 的 60 日榜必然跑满
-          #   外层 20 秒超时，面板就一直显示「⏳ 扫描中…」（用户截图里就是这个状态）。
-          #   现改成：每域名只试一次、sleep 0.2、**多页并行** ⇒ 东财不通时 ~1 秒就返回空、立刻走新浪兜底。
-          for attempt in range(1):
-              try:
-                  r = requests.get(url, timeout=6, headers=H)
-                  diff = (r.json().get('data') or {}).get('diff', []) or []
-                  if diff:
-                      return diff
-              except Exception:
-                  pass
-              time.sleep(0.2)
-      return []
-  with concurrent.futures.ThreadPoolExecutor(max_workers=4) as _ex:
-      pages = list(_ex.map(fetch, range(1, ${Math.max(1, o.pages || 2)} + 1)))
-  rows = []
-  for pg in pages:
-      for d in pg:
-          code = d.get('f12') or ''
-          if not code: continue
-          try:
-              price = float(d.get('f2') if d.get('f2') not in (None, '-') else 0)
-          except Exception: price = 0
-          try:
-              pct = float(d.get('f3') if d.get('f3') not in (None, '-') else 0)
-          except Exception: pct = 0
-          try:
-              # f24 = 60日涨跌幅，fltt=2 下已是百分比数值（-56.68 即 -56.68%），不可再乘 100
-              r60 = float(d.get('f24') if d.get('f24') not in (None, '-') else 0)
-          except Exception: r60 = 0
-          try:
-              mv = float(d.get('f62')) if d.get('f62') not in (None, '-') else 0
-          except Exception:
-              mv = 0
-          try:
-              hi = float(d.get('f15') if d.get('f15') not in (None, '-') else 0)
-          except Exception: hi = 0
-          # 涨停识别：涨跌幅上限随板块不同（主板 10% / 创业板·科创板 20% / 北交所 30% / **ST 5%**），
-          # 用固定 9.8% 一刀切会把 20% 限制板上的 +11% 误判成"已封板买不进"。
-          # ★2026-10-15 补 ST 分支：mkt-fallback.py 的 limit_pct() 早就有 ST=5%，两边口径必须一致
-          #   （否则同一只 ST 票在主通道与兜底通道下 atLimit/分档 会不一样）。
-          _nm = str(d.get('f14') or '')
-          lim = 5.0 if ('ST' in _nm.upper() or '退' in _nm) else (30.0 if code[:2] in ('43', '83', '87', '92') else (20.0 if code[:3] in ('300', '301', '688', '689') else 10.0))
-          # price == high 即"当前价即当日最高"（封在板上 / 或最高价回落前的高点），10 元股容差约 0.03%
-          atLimit = bool(hi > 0 and price >= hi * 0.9997 and pct >= lim * 0.92)
-          rows.append({
-              'code': code, 'name': d.get('f14') or '', 'price': price, 'pct': pct,
-              'chg': d.get('f4'), 'vol': d.get('f5'), 'amount': d.get('f6'),
-              'turn': d.get('f8'), 'mcap': d.get('f20'), 'r60': r60,
-              'high': hi, 'limitPct': lim, 'atLimit': atLimit,
-              'high52': d.get('f15'), 'low52': d.get('f16'),
-              'main': mv
-          })
-  # 本地二次排序（接口已排序，但保险）：按 r60 时以 60 日涨跌幅升序
-  if '${byR60 ? 'r60' : order}' == 'r60':
-      rows.sort(key=lambda x: x['r60'])
-  elif '${order}' == 'asc':
-      rows.sort(key=lambda x: x['pct'])
-  else:
-      rows.sort(key=lambda x: x['pct'], reverse=True)
-  print(json.dumps({'ok': True, 'type': '${o.type}', 'list': rows, 'ts': __import__('time').time()}, ensure_ascii=False))
-  `;
-    const env = Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' });
-    const proc = spawn(PYTHON, ['-c', script], { env, windowsHide: true });
-    let out = '', err = '';
-    proc.stdout.on('data', d => { out += String(d); });
-    proc.stderr.on('data', d => { err += String(d); });
-    const timer = setTimeout(() => {
-      proc.kill();
-      // 超时：回退到本地缓存（避免接口限流时白屏）
-      const cached = stockStore.latestRank(cacheKey);
-      if (cached && cached.list && cached.list.length) {
-        resolve(Object.assign({ ok: true, fromCache: true }, cached));
-      } else {
-        resolve({ ok: false, list: [], err: err + '\n[超时 20s]' });
-      }
-    }, 20000);
-    proc.on('close', () => {
-      clearTimeout(timer);
-      try {
-        const data = JSON.parse(out.trim().split('\n').pop());
-        if (data.ok && data.list && data.list.length) {
-          try { stockStore.cacheRank(cacheKey, { list: data.list, ts: data.ts }); } catch (ex) { warnOnce("main", ex) }
-        } else {
-          // 拉取失败但缓存有 → 用缓存
-          const cached = stockStore.latestRank(cacheKey);
-          if (cached && cached.list && cached.list.length) {
-            return resolve(Object.assign({ ok: true, fromCache: true }, cached));
-          }
-        }
-        resolve(data);
-      } catch (ex) {
-        const cached = stockStore.latestRank(cacheKey);
-        if (cached && cached.list && cached.list.length) {
-          resolve(Object.assign({ ok: true, fromCache: true }, cached));
-        } else {
-          resolve({ ok: false, list: [], err: out + err });
-        }
-      }
-    });
-    proc.on('error', ex => {
-      clearTimeout(timer);
-      const cached = stockStore.latestRank(cacheKey);
-      if (cached && cached.list && cached.list.length) {
-        resolve(Object.assign({ ok: true, fromCache: true }, cached));
-      } else {
-        resolve({ ok: false, list: [], err: String(ex && ex.message || ex) });
-      }
-    });
-  }));
-  ipcMain.handle('stock:market:rankCached', (e, type) => stockStore.latestRank(type));
+    const cacheKey = o.sort === 'r60' ? 'r60' : String(o.type || 'down');
+    const data = await source.fetchRank(o);
+    if (data && data.ok && data.list && data.list.length) {
+      try { store.cacheRank(cacheKey, { list: data.list, ts: data.ts }); } catch (ex) { warnOnce('market', ex); }
+      return data;
+    }
+    const cached = store.latestRank(cacheKey);
+    if (cached && cached.list && cached.list.length) {
+      return Object.assign({ ok: true, fromCache: true }, cached);
+    }
+    return data;
+  });
+  ipcMain.handle('stock:market:rankCached', (e, type) => store.latestRank(type));
+
+  // ---- 每天自动记一条资产快照（见 autoSnapshot）：启动先回填缺的交易日 + 补当天，之后半小时刷新 ----
+  setTimeout(() => {
+    backfillSnapshots().then(() => autoSnapshot()).catch(() => autoSnapshot());
+  }, 8000);
+  setInterval(() => { autoSnapshot(); }, 30 * 60 * 1000);
 };

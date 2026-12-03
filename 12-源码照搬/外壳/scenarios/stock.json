@@ -1,0 +1,88 @@
+{
+  "id": "stock",
+  "name": "股市",
+  "description": "股市：自选盯盘、K线、模拟账户与模拟下单（开户→入金→下单→成交→T+1→卖出，规则照 A 股，不连券商）",
+  "layout": "grid",
+  "theme": "dark",
+  "cols": 24,
+  "panels": [
+    {
+      "id": "st-rail",
+      "title": "设置",
+      "type": "rail",
+      "noBadge": true,
+      "col": 24,
+      "row": 1,
+      "w": 1,
+      "h": 12,
+      "items": [
+        {
+          "kind": "call",
+          "label": "新对话",
+          "icon": "plus",
+          "open": "newMainConversation",
+          "title": "新建一条对话：所有场景一起换到新会话；旧对话保留"
+        },
+        {
+          "kind": "call",
+          "label": "能力",
+          "icon": "sparkles",
+          "open": "scene-abil:stock",
+          "title": "这个场景现在能干什么：面板 / 按钮 / 常用命令（点开就是功能地图）"
+        }
+      ]
+    },
+    {
+      "id": "st-watch",
+      "title": "行情 · 自选与榜单",
+      "type": "st-watch",
+      "col": 1,
+      "row": 1,
+      "w": 7,
+      "h": 6
+    },
+    {
+      "id": "st-pos",
+      "title": "持仓与收益",
+      "type": "st-pos",
+      "col": 1,
+      "row": 7,
+      "w": 7,
+      "h": 6
+    },
+    {
+      "id": "st-trade",
+      "title": "模拟下单",
+      "type": "st-trade",
+      "col": 8,
+      "row": 1,
+      "w": 8,
+      "h": 12
+    },
+    {
+      "id": "st-kline",
+      "title": "K线",
+      "type": "st-kline",
+      "col": 16,
+      "row": 1,
+      "w": 8,
+      "h": 6
+    },
+    {
+      "id": "st-ai",
+      "title": "股市",
+      "type": "harness",
+      "sessionRail": false,
+      "sessionTitle": "胡闹的大肥鱼-对话-1201-1523",
+      "sessionId": "session-957d3631-f8be-4d05-b465-ebbaeb69a600",
+      "pinTarget": [
+        "股市"
+      ],
+      "col": 16,
+      "row": 7,
+      "w": 8,
+      "h": 6
+    }
+  ],
+  "first": false
+}
