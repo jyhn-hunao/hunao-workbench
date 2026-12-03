@@ -1783,11 +1783,33 @@ function flipNav(nav, mutate) {
   });
 }
 
-/** 收起 / 展开：激活的、鼠标悬停的、正在拖的**始终展开**，其余只留图标。 */
-function applyTabCollapse(nav, keepOpen) {
+/** 底部场景栏当前高度（px）。2026-12-02 场景栏从窗口顶部挪到了底部：
+ *  凡"贴鼠标 / 贴按钮向下弹"的浮层，可用底边都得减掉栏高 —— 否则菜单最后几项
+ *  正好落进栏的区域，看着像被栏切掉。分离窗口（body.solo）栏不显示 ⇒ 返回 0。 */
+function wbScenebarH() {
+  var bar = document.getElementById('scenebar');
+  if (!bar || bar.offsetParent === null) return 0;   // display:none（solo / 分离窗口）
+  return bar.offsetHeight || 0;
+}
+
+/** 浮层 top 的夹取：场景栏以上、视口以内。y 是期望的顶边，h 是浮层高度。 */
+function wbMenuTop(y, h) {
+  var barH = wbScenebarH();
+  return Math.max(8, Math.min(y, window.innerHeight - barH - h - 8));
+}
+
+/** 2026-12-02（用户）：场景标签**一律只显示图标**，文字改成悬浮提示（data-tip → 全局 .wb-tip）。
+ *  不再按 active / hover / dragging 展开；keepOpen 参数只为兼容旧调用点保留。
+ *  data-tip 从建标签时的 .tab-label 读一次（标签重建后会重新补）。 */
+function applyTabCollapse(nav) {
   tabListOf(nav).forEach(function (t) {
-    var open = t === keepOpen || t.classList.contains('active') || t.classList.contains('tab-dragging');
-    t.classList.toggle('tab-collapsed', !open);
+    t.classList.add('tab-collapsed');
+    if (!t.dataset.tip) {
+      var lab = t.querySelector('.tab-label');
+      if (lab) t.dataset.tip = String(lab.textContent || '').trim();
+    }
+    // 只有图标 ⇒ 屏幕阅读器靠 aria-label 认场景（label 是 display:none，读不到）
+    if (!t.getAttribute('aria-label') && t.dataset.tip) t.setAttribute('aria-label', t.dataset.tip);
   });
 }
 
@@ -1831,18 +1853,8 @@ function initScenarioTabBar(opts) {
   };
   var drag = null, suppressClick = false, suppressTimer = null;
 
-  // ---- 悬停丝滑展开（事件委托：标签重建也不用重绑）----
-  nav.addEventListener('mouseover', function (e) {
-    var t = e.target && e.target.closest ? e.target.closest('.tab') : null;
-    if (t && t.parentNode === nav) applyTabCollapse(nav, t);
-  });
-  nav.addEventListener('mouseout', function (e) {
-    var t = e.target && e.target.closest ? e.target.closest('.tab') : null;
-    if (!t || t.parentNode !== nav) return;
-    var to = e.relatedTarget;
-    if (to && t.contains(to)) return;      // 在标签内部挪动不算移出
-    applyTabCollapse(nav);
-  });
+  // 2026-12-02（用户）：不再悬停展开标签 —— 文字只走悬浮提示（见文件末尾的全局 .wb-tip）。
+  // 原来这里绑的 mouseover/mouseout 展开已删除；标签宽度固定，旧监听即使还在也只会切 class、不改宽度。
 
   // ---- 拖动换位 ----
   var beginDrag = function () {

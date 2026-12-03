@@ -109,10 +109,11 @@ html[data-theme="light"] .term-line.agent { color: #2563eb; }
 html[data-theme="light"] .site-wv,
 html[data-theme="light"] .set-wv { background: #ffffff; }
 
-/* —— 场景栏（「工作台」这一栏）：原为硬编码深色玻璃 —— */
+/* —— 场景栏（底部 dock，2026-12-02 起在窗口底部；左侧「工作台」标签已去掉）：原为硬编码深色玻璃 —— */
 html[data-theme="light"] #scenebar {
   background: rgba(255, 255, 255, 0.88);
-  border-bottom-color: #e4e9f1;
+  border-top-color: #e4e9f1;
+  border-bottom-color: transparent;
 }
 html[data-theme="light"] .tab:hover { background: rgba(15, 23, 42, 0.05); }
 html[data-theme="light"] .tab.active {

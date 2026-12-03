@@ -36,6 +36,10 @@ const GLOBALS = {
   SECTOR_DATA: 'readonly',
   US_SECTOR_DATA: 'readonly',
   POP: 'readonly',
+  // 2026-12-02：场景栏移到底部后，浮层定位要拿"栏高"当可用底边 —— 定义在 renderers.js 顶层，
+  //   renderers-git.js / renderers-devfiles.js 这些后加载的分区直接用（和 wbWarn 同一类跨文件入口）
+  wbScenebarH: 'readonly',
+  wbMenuTop: 'readonly',
   // 2026-11-27：渲染器按类型拆到 renderer/renderers-<type>.js，这些分区文件只往 renderers 上挂 type，
   //   对象本身由 renderers.js 先建（index.html 按序加载），单文件分析看不到
   renderers: 'readonly',

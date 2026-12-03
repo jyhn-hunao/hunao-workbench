@@ -3,45 +3,42 @@
    ⚠ 加载顺序就是语义：本文件里的规则会覆盖前面文件里的同名选择器，
      顺序颠倒界面直接变样 —— 顺序由 index.html 与 样式分区.json 保证，别单改一处。 */
 
-/* ---------- 场景切换栏（独立组件） ---------- */
+/* ---------- 场景切换栏（独立组件） ----------
+   2026-12-02：从窗口顶部挪到**底部 dock**（index.html 里它已排在所有视图之后）。
+   高度收进 --scenebar-h：右下角 toast 靠它避让（styles-radar.css 的 .tbs-toasts），别再写死 52。
+   同日：去掉最左侧「工作台」标签与竖线，场景标签在栏内**居中**；右侧余额/状态改为脱流贴右，
+         --scenebar-side 是给它预留的单侧宽度（标签区 max-width 用它挡，窄窗口不重叠）。 */
+:root { --scenebar-h: 52px; --scenebar-side: 280px; }
 #scenebar {
-  height: 52px;
+  height: var(--scenebar-h);
   flex-shrink: 0;
   display: flex;
   align-items: center;
   background: rgba(14, 17, 25, 0.85);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border-bottom: 1px solid rgba(35, 42, 58, 0.8);
+  border-top: 1px solid rgba(35, 42, 58, 0.8);
   position: relative;
   z-index: 20;
 }
 .scenebar-inner {
+  position: relative;          /* 右侧状态区绝对定位的参照 */
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 12px;
   width: 100%;
   padding: 0 14px;
 }
-.scenebar-label {
-  color: var(--text-dim);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.scenebar-sep {
-  width: 1px;
-  height: 18px;
-  background: var(--border);
-  flex-shrink: 0;
-}
 #scenario-tabs {
   display: flex;
   align-items: center;
+  justify-content: center;
+  justify-content: safe center;   /* 标签超宽要滚动时退回左对齐，别把第一个标签裁到滚不到 */
   gap: 4px;
   flex: 1;
+  min-width: 0;
+  max-width: calc(100% - 2 * var(--scenebar-side));
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -50,8 +47,12 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 14px;
+  justify-content: center;
+  gap: 0;
+  padding: 7px;
+  /* 2026-12-02（用户）：场景标签一律只显示图标，名称改成悬浮提示（data-tip）；
+     宽度固定成 --tab-cw，不再随文字展开。 */
+  width: var(--tab-cw, 33px);
   border-radius: 9px;
   background: transparent;
   color: var(--text-dim);
@@ -81,11 +82,11 @@
 .tab.active::after {
   content: '';
   position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: -1px;
+  left: 9px;
+  right: 9px;
+  top: 0;                       /* 底部 dock：选中线画在标签上缘（朝内容区那一侧） */
   height: 2px;
-  border-radius: 2px 2px 0 0;
+  border-radius: 0 0 2px 2px;
   background: var(--accent);
   box-shadow: 0 0 8px rgba(79, 140, 255, 0.7);
 }
@@ -96,20 +97,12 @@
    拖拽用"脱流标签 + 占位格 + 其它标签 FLIP"，见 .tab-dragging / .tab-placeholder。 */
 #scenario-tabs { position: relative; }          /* 拖拽时被拖标签是 absolute，参照物是它 */
 .tab {
-  flex: 0 0 auto;                                /* 宽度由变量决定，别被 flex 拉伸 */
-  width: var(--tab-w, auto);
-  transition: color .15s ease, background .15s ease, border-color .15s ease,
-              width .24s cubic-bezier(.2, .8, .2, 1);
+  flex: 0 0 auto;                                /* 宽度固定按 --tab-cw，别被 flex 拉伸 */
+  transition: color .15s ease, background .15s ease, border-color .15s ease;
 }
-.tab .tab-label {
-  display: inline-block;
-  overflow: hidden;
-  white-space: nowrap;
-  max-width: var(--label-w, none);
-  transition: max-width .24s cubic-bezier(.2, .8, .2, 1), opacity .16s ease,
-              transform .24s cubic-bezier(.2, .8, .2, 1);
-}
-/* 收起态（未激活 + 没悬停 + 没在拖）＝ 只留图标；gap 归零才能让图标正好居中 */
+/* 2026-12-02（用户）：标签文字不出现在栏里 —— 名称只在悬浮提示里显示（.wb-tip / data-tip）。 */
+.tab .tab-label { display: none; }
+/* 收起态（现在所有标签都按这个形态显示）：宽度固定，图标居中 */
 .tab.tab-collapsed {
   width: var(--tab-cw, 33px);
   padding-left: 7px;
@@ -117,8 +110,6 @@
   gap: 0;
   justify-content: center;
 }
-.tab.tab-collapsed .tab-label { max-width: 0; opacity: 0; transform: translateX(-4px); }
-.tab.tab-collapsed .tab-detach { opacity: 0; pointer-events: none; width: 0; padding: 0; margin: 0; overflow: hidden; }
 .tab[data-movable="1"] { cursor: grab; }
 .tab[data-movable="1"]:active { cursor: grabbing; }
 /* 正在拖的标签：脱流、抬起、跟手 */
@@ -144,22 +135,31 @@
               border-color .15s ease, width .24s cubic-bezier(.2, .8, .2, 1);
 }
 
-/* ---- 场景分离（多窗口）：标签上的「⧉ 在新窗口打开」 + 已在独立窗口的标记 ---- */
+/* ---- 场景分离（多窗口）：标签上的「⧉ 在新窗口打开」 + 已在独立窗口的标记 ----
+   2026-12-02：标签只有 33px 宽，⧉ 改成右上角小角标 —— 默认隐身，悬停才出现，不挤图标。 */
 .tab .tab-detach {
-  margin-left: 2px;
+  position: absolute;
+  top: 0;
+  right: 0;
   padding: 0 2px;
-  font-size: 12px;
-  line-height: 1;
-  opacity: .35;
+  font-size: 10px;
+  line-height: 12px;
+  opacity: 0;
+  pointer-events: none;
+  border: 1px solid var(--border);
   border-radius: 4px;
+  background: var(--bg-panel);
   transition: opacity .15s ease, background .15s ease, color .15s ease;
 }
-.tab:hover .tab-detach { opacity: .8; }
+.tab:hover .tab-detach { opacity: .9; pointer-events: auto; }
 .tab .tab-detach:hover { opacity: 1; background: rgba(79,140,255,.22); color: #fff; }
 .tab.detached { border-color: rgba(61,220,132,.35); }
-.tab.detached .tab-detach { opacity: .95; color: #3ddc84; }
+.tab.detached .tab-detach { opacity: .95; color: #3ddc84; pointer-events: auto; }
 /* 分离窗口：一个窗口只放一个场景 → 没有场景标签栏，腾出的高度全给面板 */
 body.solo #scenebar { display: none; }
+/* 分离窗口没有场景栏 ⇒ 栏高变量归零（toast / 初始化横幅不再空出 48px）。
+   用 html body.solo 提高特异性，压过皮肤层 html[data-theme] 的 48px。 */
+html body.solo { --scenebar-h: 0px; }
 /* 「该场景正在独立窗口里运行」占位卡 */
 .detach-card {
   grid-column: 1 / -1;
@@ -196,6 +196,11 @@ body.solo #scenebar { display: none; }
   color: #fff;
 }
 .scenebar-right {
+  position: absolute;          /* 脱流贴右：不参与居中计算，场景标签才能在栏内真正居中 */
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;                  /* 窄窗口下压在标签之上，余额/刷新对话始终可点 */
   display: flex;
   align-items: center;
   gap: 8px;

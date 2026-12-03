@@ -7,9 +7,10 @@
 .view { display: none; flex: 1; min-height: 0; }
 .view.active { display: flex; }
 
-/* 初始化失败横幅：界面出问题时给出可见线索（避免"空白窗口不知道为啥"） */
+/* 初始化失败横幅：界面出问题时给出可见线索（避免"空白窗口不知道为啥"）
+   2026-12-02 场景栏在底部 ⇒ 横幅抬到栏上方，别把场景标签盖住（失败时还能切本地场景）。 */
 .init-error {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 9999;
+  position: fixed; left: 0; right: 0; bottom: var(--scenebar-h, 52px); z-index: 9999;
   padding: 7px 14px; font-size: 11.5px; line-height: 1.6;
   color: #ffd7d7; background: rgba(120, 24, 32, .94);
   border-top: 1px solid rgba(239, 93, 109, .7);

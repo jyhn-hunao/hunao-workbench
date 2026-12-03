@@ -1426,7 +1426,8 @@ renderers.git = function (body, meta) {
     menu.style.display = 'block';
     var w = menu.offsetWidth || 190, h = menu.offsetHeight || 150;
     menu.style.left = Math.min(x, window.innerWidth - w - 8) + "px";
-    menu.style.top = Math.min(y, window.innerHeight - h - 8) + "px";
+    // 2026-12-02：场景栏在窗口底部 —— 用 wbMenuTop 夹取，菜单底边停在栏上方
+    menu.style.top = wbMenuTop(y, h) + "px";
   }
   async function checkoutRev(c) {
     var a = api();
@@ -1760,7 +1761,7 @@ renderers.git = function (body, meta) {
     menu.style.display = 'block';
     var w = menu.offsetWidth || 200, h = menu.offsetHeight || 160;
     menu.style.left = Math.min(x, window.innerWidth - w - 8) + 'px';
-    menu.style.top = Math.min(y, window.innerHeight - h - 8) + 'px';
+    menu.style.top = wbMenuTop(y, h) + 'px';
   }
 
   /* ---------- 分支选择（IDEA 的 branch 下拉） ---------- */
@@ -1821,7 +1822,7 @@ renderers.git = function (body, meta) {
     menu.style.display = 'block';
     var w = menu.offsetWidth || 200, h = menu.offsetHeight || 120;
     menu.style.left = Math.min(x, window.innerWidth - w - 8) + 'px';
-    menu.style.top = Math.min(y, window.innerHeight - h - 8) + 'px';
+    menu.style.top = wbMenuTop(y, h) + 'px';
   }
 
   function openPop() {
@@ -2185,7 +2186,8 @@ renderers.git = function (body, meta) {
     menu.style.display = 'block';
     var w = menu.offsetWidth || w0 || 200, h = menu.offsetHeight || h0 || 160;
     menu.style.left = Math.min(x, window.innerWidth - w - 8) + 'px';
-    menu.style.top = Math.min(y, window.innerHeight - h - 8) + 'px';
+    // 2026-12-02：组头 / 分支 / 冲突这些「⋯」菜单同样避开底部场景栏
+    menu.style.top = wbMenuTop(y, h) + 'px';
   }
   function openMenuAtEl(anchor, w0, h0) {
     var r = anchor.getBoundingClientRect();

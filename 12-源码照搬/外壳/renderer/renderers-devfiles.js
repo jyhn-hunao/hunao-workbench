@@ -270,9 +270,15 @@ renderers['file'] = (body, meta, head) => {
       // 贴着鼠标弹；右下贴边时翻到鼠标左侧 / 上方（菜单不滚动，宁可翻过去）
       var w = box.offsetWidth, h = box.offsetHeight;
       var winW = window.innerWidth || 1200, winH = window.innerHeight || 800;
+      // 2026-12-02：场景栏在窗口底部 —— 可用底边要减掉栏高，否则菜单最后几项正好落进栏里
+      var bottom = winH - (typeof wbScenebarH === 'function' ? wbScenebarH() : 0) - 8;
+      if (h > bottom - 8) {          // 菜单比可用高度还高 ⇒ 收紧，内部滚动（不压栏）
+        box.style.maxHeight = Math.max(120, bottom - 8) + 'px';
+        h = box.offsetHeight;
+      }
       var x = ev.clientX, y = ev.clientY;
       if (x + w + 8 > winW) x = Math.max(8, x - w);
-      if (y + h + 8 > winH) y = Math.max(8, winH - h - 8);
+      if (y + h > bottom) y = Math.max(8, bottom - h);
       box.style.left = Math.round(x) + 'px';
       box.style.top = Math.round(y) + 'px';
       ctxEl = box;
@@ -1347,9 +1353,7 @@ renderers['review-files'] = function (body, meta, head) {
     var acts = el('div', 'file-head-acts sr-head-acts');
     acts.appendChild(bRoot); acts.appendChild(bUp); acts.appendChild(bRe); acts.appendChild(bCp);
     acts.appendChild(bNew); acts.appendChild(bTrash); acts.appendChild(bOpenDir);
-    // 副标题（镜像根路径）与标题行上的完整路径重复 —— 整条收掉，否则它 flex:1 1 100% 会硬占第二排
-    var headSub = head.querySelector('.panel-sub');
-    if (headSub) { headSub.textContent = ''; headSub.style.display = 'none'; }
+    // 2026-12-02（用户）：面板标题行不放文字说明 —— 原来的 .panel-sub 已由 makePanel 停掉，不再处理。
     // 插到**标题之后**（同 makePanel 里 AI 面板「展开」箭头的写法）：徽标 → 标题 → 路径 → 提示 → 按键
     var titleEl = head.querySelector('.panel-title');
     if (titleEl) { head.insertBefore(fpath, titleEl.nextSibling); head.insertBefore(acts, fpath.nextSibling); }
@@ -1761,19 +1765,16 @@ renderers['review-doc'] = function (body, meta, head) {
   acts.appendChild(bRe); acts.appendChild(bEdit); acts.appendChild(bOut); acts.appendChild(bRev); acts.appendChild(bCp); acts.appendChild(bClose);
   bEdit.disabled = true;
 
-  // 功能按键并进面板标题行（跟窗口二 .sr-head-acts 同一套做法）：标题「文档预览」→ 文件名 → 靠右的按键，
-  // 全在一排；「完整路径 · 大小 · 时间」走标题行下面那行副标题（原来面板的那句提示语只在没打开文档时显示）。
-  // 这样内容区只剩 md 正文，不再被横条吃掉一行。拿不到 head 时退回旧横条（.sr-doc-bar），单独渲染也不会瞎。
-  var headSub = head ? head.querySelector('.panel-sub') : null;
+  // 功能按键并进面板标题行（跟窗口二 .sr-head-acts 同一套做法）：标题「文档预览」→ 文件名 → 靠右的按键。
+  // 2026-12-02（用户）：标题行不再放文字说明 ——「完整路径 · 大小 · 时间」那排副标题整条去掉；
+  //   文件名（当前看的是哪份）是数据，保留。拿不到 head 时退回旧横条（.sr-doc-bar），单独渲染也不会瞎。
   var SUB_HINT = '单击右上的文件即可在此预览（✎ 直接编辑，🖥 用系统程序打开）';
-  function subText(t) { if (headSub) headSub.textContent = t; else if (fmeta) fmeta.textContent = (t === SUB_HINT ? '' : t); }
+  // 无 head 的兜底横条里才显示路径/大小/时间；标题行模式不显示（fmeta 不挂 DOM）
+  function subText(t) { if (fmeta) fmeta.textContent = (t === SUB_HINT ? '' : t); }
   if (head) {
-    // sr-head-doc：窗口一专用类 —— 文件名 + 路径·大小·时间 + 按键全部挤进标题这一排（见 styles.css）
+    // sr-head-doc：文件名 + 按键并进标题这一排（见 styles.css）
     head.classList.add('sr-head', 'sr-head-doc');
     acts.classList.add('sr-head-acts');
-    if (!headSub) { headSub = el('span', 'panel-sub', ''); head.appendChild(headSub); }
-    // 必须插在**标题之后、副标题之前**：副标题是 flex:1 1 100% 独占一排，
-    // 排到它后面的东西会被顶到第三排（窗口二已经踩过一次，见项目信息 §23.5）。
     var titleEl = head.querySelector('.panel-title');
     if (titleEl) { head.insertBefore(fname, titleEl.nextSibling); head.insertBefore(acts, fname.nextSibling); }
     else { head.appendChild(fname); head.appendChild(acts); }

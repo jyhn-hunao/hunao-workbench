@@ -73,20 +73,6 @@
     </div>
   </header>
 
-  <!-- 场景切换栏（独立组件） -->
-  <header id="scenebar">
-    <div class="scenebar-inner">
-      <span class="scenebar-label">工作台</span>
-      <div class="scenebar-sep"></div>
-      <nav id="scenario-tabs"></nav>
-      <div class="scenebar-right">
-        <button id="balance-chip" class="balance-chip" title="DeepSeek 余额 · 点击打开用量页">¥ …</button>
-        <span id="status-dot" class="status-dot"></span>
-        <span id="status-text">连接中…</span>
-      </div>
-    </div>
-  </header>
-
   <!-- 场景 0：内嵌 DSH 引擎（默认初始界面） -->
   <section id="harness-view" class="view active">
     <webview id="harness-webview"
@@ -131,6 +117,20 @@
       </div>
     </footer>
   </section>
+
+  <!-- 场景切换栏（独立组件）· 2026-12-02 移到窗口底部（底部 dock）。
+       body 是 flex column ⇒ DOM 顺序 = 视觉顺序；但必须留在所有 <script> 之前 ——
+       renderer.js 同步执行时按 id 取 #scenario-tabs，放它后面会取到 null（标签栏直接空掉）。 -->
+  <header id="scenebar">
+    <div class="scenebar-inner">
+      <nav id="scenario-tabs"></nav>
+      <div class="scenebar-right">
+        <button id="balance-chip" class="balance-chip" title="DeepSeek 余额 · 点击打开用量页">¥ …</button>
+        <span id="status-dot" class="status-dot"></span>
+        <span id="status-text">连接中…</span>
+      </div>
+    </div>
+  </header>
 
   <!-- 插件 / 模型 弹窗 -->
   <div id="modal-mask" class="modal-mask" style="display:none">

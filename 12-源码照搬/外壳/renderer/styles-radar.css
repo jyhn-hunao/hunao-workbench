@@ -74,7 +74,8 @@
 .tbs-env-t { font-size: 12px; color: var(--text); }
 .tbs-env-s { font-size: 11px; color: var(--text-dim); line-height: 1.5; word-break: break-all; }
 .tbs-env-foot { display: flex; gap: 6px; align-items: center; padding: 6px 8px 2px; flex-wrap: wrap; }
-.tbs-toasts { position: fixed; right: 14px; bottom: 14px; z-index: 99999; display: flex; flex-direction: column; gap: 8px; }
+/* 2026-12-02 场景栏在底部 ⇒ toast 抬高一个栏高，别压在场景标签上（--scenebar-h 见 styles-scene.css / styles-skin.css） */
+.tbs-toasts { position: fixed; right: 14px; bottom: calc(var(--scenebar-h, 52px) + 14px); z-index: 99999; display: flex; flex-direction: column; gap: 8px; }
 .tbs-toast {
   background: #12161f; border: 1px solid var(--border); border-left: 3px solid #3fb950; border-radius: 8px;
   padding: 8px 12px; font-size: 12px; color: var(--text); box-shadow: 0 10px 26px rgba(0,0,0,.45);
@@ -312,7 +313,7 @@ button, .tab, .file-refresh, .panel-expand, .tbs-btn, .tbs-pill, .panel-head but
 
 /* ---- ⑥ 场景标签：选中更亮、未选更安静、图标与文字同轴 ---- */
 .tab { align-items: center; }                 /* 只对齐，不动宽高 */
-.tab.active { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+.tab.active { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 2px 0 var(--accent); }
 .tab:not(.active) { opacity: .78; }
 .tab:not(.active):hover { opacity: 1; }
 .tab .tab-ico, .tab .tab-ico-img { align-self: center; }
@@ -345,13 +346,14 @@ body {
     inset 0 1px 0 rgba(255, 255, 255, .045),
     inset 0 0 0 1px rgba(255, 255, 255, .030);
 }
-/* ---- ③ 顶栏：去掉常驻模糊，换半透明 + 细描边 + 底部内高光（和内容分层但不割裂）---- */
+/* ---- ③ 场景栏（2026-12-02 起在窗口底部）：分隔线换到上沿，内高光同理 ---- */
 #scenebar {
   background: rgba(13, 16, 24, .80) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  border-bottom-color: rgba(255, 255, 255, .06) !important;
-  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .030);
+  border-top-color: rgba(255, 255, 255, .06) !important;
+  border-bottom-color: transparent !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .030);
 }
 /* ---- ④ 面板阵列那块区域：极淡径向光，让面板"浮"在底上（只加背景，不改留白尺寸）---- */
 #grid, .scene-grid {
@@ -370,7 +372,8 @@ html[data-theme="light"] body {
 }
 html[data-theme="light"] #scenebar {
   background: rgba(255, 255, 255, .86) !important;
-  border-bottom-color: rgba(15, 23, 42, .08) !important;
+  border-top-color: rgba(15, 23, 42, .08) !important;
+  border-bottom-color: transparent !important;
 }
 html[data-theme="light"] #grid, html[data-theme="light"] .scene-grid {
   background: radial-gradient(1200px 640px at 50% 0%, rgba(37, 99, 235, .045), transparent 70%);
