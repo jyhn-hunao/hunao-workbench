@@ -430,6 +430,23 @@ function platformStateText(p) {
   return p.keySet ? 'Key 已配' : '未接入';
 }
 
+function moneySym(c) {
+  if (c === 'CNY') return '¥';
+  if (c === 'USD') return '$';
+  return c ? c + ' ' : '';
+}
+
+function platformBrief(p) {
+  if (!p) return '';
+  if (p.id === 'deepseek') return '内置对话引擎';
+  if (p.engineIntegrated) return '对话引擎已接入';
+  if (p.id === 'qwen') {
+    if (p.keySet && p.note && p.note.indexOf('表情包生图') >= 0) return 'Key 已配 · 表情包生图';
+    return p.keySet ? 'Key 已配 · 未接入对话' : '未接入 · 可用 Key 接入';
+  }
+  return p.keySet ? 'Key 已配 · 未接入引擎' : '未接入 · 预留';
+}
+
 // 打开平台网页：优先内嵌 webview（登录态留在工作台）；内嵌不可用再退系统浏览器。
 function openModelPlatform(id, which) {
   var url = modelPlatformUrl(id, which);
@@ -495,14 +512,15 @@ function renderPlatformCards(container, opts) {
   container.appendChild(grid);
 }
 
-// 余额悬浮卡：平台状态 + DeepSeek 实时余额 + 每个平台的「充值 / 控制台 / 密钥」
+// 余额面板：底部胶囊点开 / 悬停预览；DeepSeek 做主余额，其它平台做二级入口，API 细节折叠。
 var BALANCE_POP = null;
+var BALANCE_POP_HIDE = null;
 function ensureBalancePop() {
   if (BALANCE_POP && BALANCE_POP.isConnected) return BALANCE_POP;
   var pop = document.createElement('div');
   pop.className = 'balance-pop';
   pop.setAttribute('role', 'dialog');
-  pop.setAttribute('aria-label', '模型平台余额与 API 接入');
+  pop.setAttribute('aria-label', '账户余额与模型平台');
   pop.hidden = true;
   document.body.appendChild(pop);
   BALANCE_POP = pop;
@@ -512,109 +530,252 @@ function ensureBalancePop() {
 function positionBalancePop(pop, chip) {
   try {
     var r = chip.getBoundingClientRect();
-    var w = pop.offsetWidth || 400;
-    var h = pop.offsetHeight || 320;
-    var left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
-    var top = Math.max(8, r.top - h - 8);
+    var w = pop.offsetWidth || 420;
+    var h = pop.offsetHeight || 380;
+    var left = Math.max(10, Math.min(r.right - w, window.innerWidth - w - 10));
+    var top = Math.max(10, r.top - h - 10);
     pop.style.left = Math.round(left) + 'px';
     pop.style.top = Math.round(top) + 'px';
+    var arrow = Math.max(18, Math.min(w - 18, r.left + r.width / 2 - left));
+    pop.style.setProperty('--bp-arrow', Math.round(arrow) + 'px');
   } catch (e) { wbWarn(e); }
 }
 
-// 只改 DeepSeek 这一行的数值 / 说明：10 秒一次刷新不重建整张卡（按钮不会在鼠标底下被换掉）
+function bpAction(label, cls, title, fn) {
+  var b = mkEl('button', cls, label);
+  if (title) b.title = title;
+  b.addEventListener('click', function (e) { e.stopPropagation(); fn(); });
+  return b;
+}
+
+function platformBadge(p) {
+  var cls = (p.id === 'deepseek' || p.engineIntegrated) ? 'ok' : (p.keySet ? 'warn' : 'off');
+  return mkEl('span', 'bp-badge ' + cls, platformStateText(p));
+}
+
+function platformLogo(p) {
+  var txt = p.id === 'deepseek' ? 'D' : (p.id === 'qwen' ? '千' : '火');
+  return mkEl('span', 'bp-logo bp-logo-' + p.id, txt);
+}
+
+function openDeepseekUsage() {
+  if (modelPlatformOf('deepseek') && openModelPlatform('deepseek', 'console')) return;
+  if (window.app && window.app.balance) window.app.balance.open();
+}
+
+function refreshBalancePanel() {
+  if (!window.app || !window.app.balance) return;
+  Promise.resolve(window.app.balance.refresh()).then(function (v) {
+    if (typeof window.__dshPaintBalance === 'function') window.__dshPaintBalance(v);
+    return loadModelPlatforms(true).then(function () {
+      if (!BALANCE_POP || BALANCE_POP.hidden) return;
+      renderBalancePop(BALANCE_POP, v);
+      if (BALANCE_POP._chip) positionBalancePop(BALANCE_POP, BALANCE_POP._chip);
+    });
+  }).catch(function (e) { wbWarn(e); });
+}
+
+// 只改 DeepSeek 主卡里的数字：10 秒一次刷新不重建整张面板（按钮不会在鼠标底下被换掉）
 function fillBalanceRow(pop, b) {
-  var val = pop._dsVal, meta = pop._dsMeta;
-  if (!val || !meta) return false;
+  var val = pop._dsVal;
+  if (!val) return false;
   val.className = 'bp-value';
-  meta.className = 'bp-meta';
+  if (pop._dsUnit) pop._dsUnit.textContent = (b && b.ok && b.currency) ? b.currency : 'CNY';
+  function part(n, txt, cls) {
+    var el = pop['_ds' + n];
+    if (!el) return;
+    el.textContent = txt;
+    el.className = 'bp-split-v' + (cls ? ' ' + cls : '');
+  }
   if (!b) {
     val.textContent = '¥ …';
-    meta.textContent = '';
+    part('Topped', '—'); part('Granted', '—'); part('Status', '读取中', 'dim');
+    if (pop._dsNote) { pop._dsNote.hidden = true; pop._dsNote.textContent = ''; }
     return true;
   }
   if (b.ok) {
-    var sym = b.currency === 'CNY' ? '¥' : (b.currency === 'USD' ? '$' : (b.currency || '') + ' ');
+    var sym = moneySym(b.currency);
     val.textContent = sym + b.total;
-    val.classList.add('ok');
-    meta.textContent = '充值 ' + b.toppedUp + ' · 赠送 ' + b.granted + (b.isAvailable ? '' : ' · ⚠ 余额不足');
+    part('Topped', sym + (b.toppedUp || '0.00'));
+    part('Granted', sym + (b.granted || '0.00'));
+    var low = Number(b.total) <= 5;
+    part('Status', b.isAvailable ? (low ? '偏低' : '可用') : '不足', b.isAvailable && !low ? 'ok' : 'warn');
+    if (pop._dsNote) {
+      pop._dsNote.hidden = !!b.isAvailable;
+      pop._dsNote.className = 'bp-hero-note' + (b.isAvailable ? '' : ' warn');
+      pop._dsNote.textContent = b.isAvailable ? '' : '余额不足，可能影响 DeepSeek 对话';
+    }
     return true;
   }
   val.textContent = '获取失败';
   val.classList.add('err');
-  if (b.err) {
-    meta.textContent = b.err;
-    meta.classList.add('err');
+  part('Topped', '—'); part('Granted', '—'); part('Status', '失败', 'err');
+  if (pop._dsNote) {
+    pop._dsNote.hidden = false;
+    pop._dsNote.className = 'bp-hero-note err';
+    pop._dsNote.textContent = b.err || '余额读取失败';
   }
   return true;
 }
 
 function renderBalancePop(pop, balance) {
-  var keepTop = pop.scrollTop || 0;     // 10 秒一次余额刷新会重画内容：别把用户滚到的位置弹回顶部
+  var keepTop = pop._scroll ? (pop._scroll.scrollTop || 0) : 0;
+  var apiOpen = !!pop._apiOpen;
   pop.innerHTML = '';
-  pop._dsVal = null;
-  pop._dsMeta = null;
+  pop._scroll = null;
+  pop._dsVal = null; pop._dsUnit = null;
+  pop._dsTopped = null; pop._dsGranted = null; pop._dsStatus = null; pop._dsNote = null;
+
+  var scroll = mkEl('div', 'bp-scroll');
+  pop.appendChild(scroll);
+  pop._scroll = scroll;
+
   var head = mkEl('div', 'bp-head');
-  head.appendChild(mkEl('span', 'bp-title', '模型平台'));
-  head.appendChild(mkEl('span', 'bp-sub', '余额 / 充值 / API 接入'));
-  var rf = mkEl('button', 'bp-refresh', '⟳');
-  rf.title = '立即刷新 DeepSeek 余额';
-  rf.addEventListener('click', function (e) {
-    e.preventDefault(); e.stopPropagation();
-    if (!window.app.balance) return;
-    Promise.resolve(window.app.balance.refresh()).then(function (v) {
-      if (typeof window.__dshPaintBalance === 'function') window.__dshPaintBalance(v);
-    }).catch(function () { /* 失败由 paint 显示 */ });
-  });
-  head.appendChild(rf);
-  pop.appendChild(head);
+  var hmain = mkEl('div', 'bp-head-main');
+  hmain.appendChild(mkEl('div', 'bp-title', '账户余额'));
+  hmain.appendChild(mkEl('div', 'bp-sub', '模型平台 · 充值 / 用量 / API 接入'));
+  head.appendChild(hmain);
+  head.appendChild(bpAction('⟳', 'bp-icon', '刷新余额与平台状态', refreshBalancePanel));
+  head.appendChild(bpAction('✕', 'bp-icon bp-close', '关闭（Esc）', function () {
+    if (typeof BALANCE_POP_HIDE === 'function') BALANCE_POP_HIDE(true);
+    else { pop.hidden = true; pop.classList.remove('on'); }
+  }));
+  scroll.appendChild(head);
 
   var list = MODEL_PLATFORMS || [];
   if (!list.length) {
-    pop.appendChild(mkEl('div', 'bp-empty', '平台控制台需要重启一次工作台（主进程接口未加载）'));
+    var empty = mkEl('div', 'bp-empty');
+    empty.appendChild(mkEl('div', 'bp-empty-t', '模型平台还没加载'));
+    empty.appendChild(mkEl('div', 'bp-empty-s', '主进程的 models:consoles 没注册：重启一次工作台再开。'));
+    scroll.appendChild(empty);
   }
-  list.forEach(function (p) {
-    var row = mkEl('div', 'bp-row');
-    var top = mkEl('div', 'bp-top');
-    top.appendChild(mkEl('span', 'bp-dot ' + (p.engineIntegrated ? 'ok' : (p.keySet ? 'warn' : 'off'))));
-    top.appendChild(mkEl('span', 'bp-name', p.name));
-    top.appendChild(mkEl('span', 'bp-badge ' + (p.engineIntegrated ? 'ok' : 'warn'), platformStateText(p)));
-    row.appendChild(top);
 
-    if (p.id === 'deepseek') {
-      var val = mkEl('div', 'bp-value');
-      row.appendChild(val);
-      var metaEl = mkEl('div', 'bp-meta');
-      row.appendChild(metaEl);
-      pop._dsVal = val;
-      pop._dsMeta = metaEl;
-      fillBalanceRow(pop, balance);
-    }
+  var ds = list.filter(function (p) { return p.id === 'deepseek'; })[0] || null;
+  if (ds) {
+    var hero = mkEl('div', 'bp-hero');
+    var top = mkEl('div', 'bp-hero-top');
+    var brand = mkEl('div', 'bp-brand');
+    brand.appendChild(platformLogo(ds));
+    var bt = mkEl('div', 'bp-brand-txt');
+    bt.appendChild(mkEl('div', 'bp-name', 'DeepSeek'));
+    bt.appendChild(mkEl('div', 'bp-brand-sub', platformBrief(ds)));
+    brand.appendChild(bt);
+    top.appendChild(brand);
+    top.appendChild(platformBadge(ds));
+    hero.appendChild(top);
 
-    row.appendChild(mkEl('div', 'bp-api', p.apiBase || ''));
-    var meta = p.note || '';
-    if (p.keySet && p.keyFrom) meta += (meta ? ' · ' : '') + '密钥：' + p.keyFrom;
-    else if (!p.keySet) meta += (meta ? ' · ' : '') + '密钥未配置（' + p.keyEnv + '）';
-    row.appendChild(mkEl('div', 'bp-note', meta));
+    var amount = mkEl('div', 'bp-amount');
+    var val = mkEl('span', 'bp-value', '¥ …');
+    amount.appendChild(val);
+    var unit = mkEl('span', 'bp-unit', 'CNY');
+    amount.appendChild(unit);
+    hero.appendChild(amount);
 
-    var acts = mkEl('div', 'bp-acts');
-    var b1 = mkEl('button', 'bp-btn primary', '充值');
-    b1.title = '打开 ' + p.name + ' 的充值 / 费用页';
-    b1.addEventListener('click', function (e) { e.stopPropagation(); openModelPlatform(p.id, 'recharge'); });
-    acts.appendChild(b1);
-    var b2 = mkEl('button', 'bp-btn', '控制台');
-    b2.title = '打开 ' + p.name + ' 控制台';
-    b2.addEventListener('click', function (e) { e.stopPropagation(); openModelPlatform(p.id, 'console'); });
-    acts.appendChild(b2);
-    var b3 = mkEl('button', 'bp-btn', '密钥');
-    b3.title = '打开 ' + p.name + ' 的 API 密钥页';
-    b3.addEventListener('click', function (e) { e.stopPropagation(); openModelPlatform(p.id, 'key'); });
-    acts.appendChild(b3);
-    row.appendChild(acts);
-    pop.appendChild(row);
-  });
+    var sp = mkEl('div', 'bp-split');
+    var c1 = mkEl('div', 'bp-split-cell');
+    c1.appendChild(mkEl('div', 'bp-split-k', '充值'));
+    var v1 = mkEl('div', 'bp-split-v', '—');
+    c1.appendChild(v1);
+    sp.appendChild(c1);
+    var c2 = mkEl('div', 'bp-split-cell');
+    c2.appendChild(mkEl('div', 'bp-split-k', '赠送'));
+    var v2 = mkEl('div', 'bp-split-v', '—');
+    c2.appendChild(v2);
+    sp.appendChild(c2);
+    var c3 = mkEl('div', 'bp-split-cell');
+    c3.appendChild(mkEl('div', 'bp-split-k', '状态'));
+    var v3 = mkEl('div', 'bp-split-v dim', '读取中');
+    c3.appendChild(v3);
+    sp.appendChild(c3);
+    hero.appendChild(sp);
 
-  pop.appendChild(mkEl('div', 'bp-foot', 'DeepSeek 余额每 10 秒自动刷新 · 首次登录后保持登录态'));
-  pop.scrollTop = keepTop;
+    var note = mkEl('div', 'bp-hero-note');
+    note.hidden = true;
+    hero.appendChild(note);
+
+    var acts = mkEl('div', 'bp-hero-acts');
+    acts.appendChild(bpAction('充值', 'bp-btn primary', '打开 DeepSeek 充值页', function () { openModelPlatform('deepseek', 'recharge'); }));
+    acts.appendChild(bpAction('用量明细', 'bp-btn', '打开 DeepSeek 用量页', openDeepseekUsage));
+    acts.appendChild(bpAction('API 密钥', 'bp-btn ghost', '打开 DeepSeek API 密钥页', function () { openModelPlatform('deepseek', 'key'); }));
+    hero.appendChild(acts);
+    scroll.appendChild(hero);
+
+    pop._dsVal = val; pop._dsUnit = unit;
+    pop._dsTopped = v1; pop._dsGranted = v2; pop._dsStatus = v3; pop._dsNote = note;
+    fillBalanceRow(pop, balance);
+  }
+
+  var others = list.filter(function (p) { return p.id !== 'deepseek'; });
+  if (others.length) {
+    var sec = mkEl('div', 'bp-section');
+    var sh = mkEl('div', 'bp-sec-head');
+    sh.appendChild(mkEl('span', 'bp-sec-t', '其他平台'));
+    sh.appendChild(mkEl('span', 'bp-sec-s', '余额在控制台查看'));
+    sec.appendChild(sh);
+    others.forEach(function (p) {
+      var row = mkEl('div', 'bp-platform');
+      var left = mkEl('div', 'bp-p-left');
+      left.appendChild(platformLogo(p));
+      var txt = mkEl('div', 'bp-p-txt');
+      var nm = mkEl('div', 'bp-p-name');
+      nm.appendChild(mkEl('span', 'bp-name', p.name));
+      nm.appendChild(platformBadge(p));
+      txt.appendChild(nm);
+      txt.appendChild(mkEl('div', 'bp-p-sub', platformBrief(p)));
+      left.appendChild(txt);
+      row.appendChild(left);
+      var acts = mkEl('div', 'bp-p-acts');
+      acts.appendChild(bpAction('控制台', 'bp-mini primary', '打开 ' + p.name + ' 控制台', function () { openModelPlatform(p.id, 'console'); }));
+      acts.appendChild(bpAction('充值', 'bp-mini', '打开 ' + p.name + ' 充值 / 费用页', function () { openModelPlatform(p.id, 'recharge'); }));
+      row.appendChild(acts);
+      sec.appendChild(row);
+    });
+    scroll.appendChild(sec);
+  }
+
+  if (list.length) {
+    var det = mkEl('details', 'bp-api-box');
+    var sum = mkEl('summary', 'bp-api-sum');
+    sum.appendChild(mkEl('span', 'bp-api-sum-t', 'API 接入信息'));
+    var keyed = list.filter(function (p) { return p.keySet; }).length;
+    sum.appendChild(mkEl('span', 'bp-api-sum-s', keyed + '/' + list.length + ' 个 Key 已配置'));
+    det.appendChild(sum);
+    var box = mkEl('div', 'bp-api-list');
+    list.forEach(function (p) {
+      var row = mkEl('div', 'bp-api-row');
+      row.appendChild(mkEl('span', 'bp-api-name', p.name));
+      row.appendChild(mkEl('span', 'bp-api-key ' + (p.keySet ? 'ok' : 'off'), p.keySet ? '已配置' : '未配置'));
+      var url = mkEl('code', 'bp-api-url', p.apiBase || '—');
+      url.title = p.apiBase || '';
+      row.appendChild(url);
+      row.appendChild(mkEl('span', 'bp-api-env', p.keyEnv || ''));
+      box.appendChild(row);
+    });
+    det.appendChild(box);
+    det.open = apiOpen;
+    det.addEventListener('toggle', function () {
+      pop._apiOpen = det.open;
+      setTimeout(function () {
+        if (BALANCE_POP && !BALANCE_POP.hidden && BALANCE_POP._chip) positionBalancePop(BALANCE_POP, BALANCE_POP._chip);
+      }, 0);
+    });
+    scroll.appendChild(det);
+  }
+
+  var foot = mkEl('div', 'bp-foot');
+  var fl = mkEl('div', 'bp-foot-l');
+  fl.appendChild(mkEl('span', 'bp-foot-dot'));
+  fl.appendChild(mkEl('span', '', 'DeepSeek 每 10 秒刷新'));
+  foot.appendChild(fl);
+  var fr = mkEl('div', 'bp-foot-r');
+  fr.appendChild(bpAction('用量', 'bp-foot-link', '打开 DeepSeek 用量明细', openDeepseekUsage));
+  fr.appendChild(bpAction('平台设置', 'bp-foot-link', '打开工具里的模型平台卡片', function () {
+    if (typeof BALANCE_POP_HIDE === 'function') BALANCE_POP_HIDE(true);
+    if (typeof showTools === 'function') showTools();
+  }));
+  foot.appendChild(fr);
+  scroll.appendChild(foot);
+  scroll.scrollTop = keepTop;
 }
 
 // ---------- 工具面板（2026-10-21）：引擎原有 + 新增工具，位置 + 大白话 ----------
