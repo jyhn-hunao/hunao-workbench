@@ -407,6 +407,223 @@ async function showSkills() {
   });
 }
 
+// ---------- 模型平台控制台（2026-12-03）：千问 / 火山方舟 / DeepSeek 的充值、余额与 API 接入 ----------
+// 一份数据（models:consoles）+ 一个卡片渲染器：顶栏「工具」、「模型与提供方」、底部余额悬浮卡共用。
+// 网页本身走 renderers.js 的 WEB_AI 浮动窗口（webview 内嵌，登录态持久），失败才退系统浏览器。
+var MODEL_PLATFORMS = null;
+var MODEL_CONSOLE_WEB_KEY = { deepseek: 'ds-platform', qwen: 'qwen-console', ark: 'ark-console' };
+
+function loadModelPlatforms(force) {
+  if (MODEL_PLATFORMS && !force) return Promise.resolve(MODEL_PLATFORMS);
+  if (!window.app || !window.app.models || !window.app.models.consoles) return Promise.resolve(null);
+  return Promise.resolve(window.app.models.consoles()).then(function (r) {
+    MODEL_PLATFORMS = (r && r.platforms) || [];
+    return MODEL_PLATFORMS;
+  }).catch(function () { return null; });
+}
+
+function modelPlatformOf(id) {
+  return (MODEL_PLATFORMS || []).filter(function (p) { return p.id === id; })[0] || null;
+}
+
+function modelPlatformUrl(id, which) {
+  var p = modelPlatformOf(id);
+  if (!p) return '';
+  return which === 'recharge' ? p.rechargeUrl : (which === 'key' ? p.keyUrl : p.consoleUrl);
+}
+
+function platformStateText(p) {
+  if (p.id === 'deepseek' || p.engineIntegrated) return '已接入';
+  return p.keySet ? 'Key 已配' : '未接入';
+}
+
+// 打开平台网页：优先内嵌 webview（登录态留在工作台）；内嵌不可用再退系统浏览器。
+function openModelPlatform(id, which) {
+  var url = modelPlatformUrl(id, which);
+  var key = MODEL_CONSOLE_WEB_KEY[id];
+  if (key && typeof window.__dshOpenModelConsole === 'function') {
+    try {
+      if (window.__dshOpenModelConsole(key, url)) {
+        if (typeof BALANCE_POP !== 'undefined' && BALANCE_POP) { BALANCE_POP.hidden = true; BALANCE_POP.classList.remove('on'); }
+        closeModal();
+        return true;
+      }
+    } catch (e) { wbWarn(e); }
+  }
+  if (window.app && window.app.models && window.app.models.openConsole) {
+    window.app.models.openConsole(id, which || 'console');
+    closeModal();
+    return true;
+  }
+  return false;
+}
+
+// 平台卡片（工具 / 模型弹窗共用）：状态点 + API 基址 + 接入说明 + 三个动作
+function renderPlatformCards(container, opts) {
+  var list = MODEL_PLATFORMS || [];
+  if (!list.length) {
+    container.appendChild(mkEl('div', 'stat-sub', '模型平台未加载：主进程接口没起来（重启一次工作台再开）'));
+    return;
+  }
+  var compact = !!(opts && opts.compact);
+  var head = mkEl('div', 'plt-head');
+  head.appendChild(mkEl('span', 'plt-head-t', '模型平台'));
+  head.appendChild(mkEl('span', 'plt-head-s', compact ? '充值 / 余额 / API 接入' : '控制台内嵌打开 · 登录一次后保持登录态'));
+  container.appendChild(head);
+  var grid = mkEl('div', 'plt-grid' + (compact ? ' compact' : ''));
+  list.forEach(function (p) {
+    var card = mkEl('div', 'plt-card' + (p.engineIntegrated ? '' : ' idle'));
+    var top = mkEl('div', 'plt-top');
+    top.appendChild(mkEl('span', 'plt-dot ' + (p.engineIntegrated ? 'ok' : (p.keySet ? 'warn' : 'off'))));
+    top.appendChild(mkEl('span', 'plt-name', p.name));
+    top.appendChild(mkEl('span', 'plt-state ' + (p.engineIntegrated ? 'ok' : 'warn'), platformStateText(p)));
+    card.appendChild(top);
+    card.appendChild(mkEl('div', 'plt-api', p.apiBase || ''));
+    var meta = p.note || '';
+    if (p.keySet && p.keyFrom) meta += (meta ? ' · ' : '') + '密钥：' + p.keyFrom;
+    else if (!p.keySet) meta += (meta ? ' · ' : '') + '密钥未配置（' + p.keyEnv + '）';
+    card.appendChild(mkEl('div', 'plt-note', meta));
+    var acts = mkEl('div', 'plt-acts');
+    var b1 = mkEl('button', 'plt-btn primary', '充值 / 余额');
+    b1.title = '内嵌打开 ' + p.name + ' 的充值 / 余额页（首次需登录）';
+    b1.addEventListener('click', function () { openModelPlatform(p.id, 'recharge'); });
+    acts.appendChild(b1);
+    var b2 = mkEl('button', 'plt-btn', '控制台');
+    b2.title = '内嵌打开 ' + p.name + ' 控制台';
+    b2.addEventListener('click', function () { openModelPlatform(p.id, 'console'); });
+    acts.appendChild(b2);
+    var b3 = mkEl('button', 'plt-btn', 'API 密钥');
+    b3.title = '打开 ' + p.name + ' 的 API 密钥页';
+    b3.addEventListener('click', function () { openModelPlatform(p.id, 'key'); });
+    acts.appendChild(b3);
+    card.appendChild(acts);
+    grid.appendChild(card);
+  });
+  container.appendChild(grid);
+}
+
+// 余额悬浮卡：平台状态 + DeepSeek 实时余额 + 每个平台的「充值 / 控制台 / 密钥」
+var BALANCE_POP = null;
+function ensureBalancePop() {
+  if (BALANCE_POP && BALANCE_POP.isConnected) return BALANCE_POP;
+  var pop = document.createElement('div');
+  pop.className = 'balance-pop';
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-label', '模型平台余额与 API 接入');
+  pop.hidden = true;
+  document.body.appendChild(pop);
+  BALANCE_POP = pop;
+  return pop;
+}
+
+function positionBalancePop(pop, chip) {
+  try {
+    var r = chip.getBoundingClientRect();
+    var w = pop.offsetWidth || 400;
+    var h = pop.offsetHeight || 320;
+    var left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+    var top = Math.max(8, r.top - h - 8);
+    pop.style.left = Math.round(left) + 'px';
+    pop.style.top = Math.round(top) + 'px';
+  } catch (e) { wbWarn(e); }
+}
+
+// 只改 DeepSeek 这一行的数值 / 说明：10 秒一次刷新不重建整张卡（按钮不会在鼠标底下被换掉）
+function fillBalanceRow(pop, b) {
+  var val = pop._dsVal, meta = pop._dsMeta;
+  if (!val || !meta) return false;
+  val.className = 'bp-value';
+  meta.className = 'bp-meta';
+  if (!b) {
+    val.textContent = '¥ …';
+    meta.textContent = '';
+    return true;
+  }
+  if (b.ok) {
+    var sym = b.currency === 'CNY' ? '¥' : (b.currency === 'USD' ? '$' : (b.currency || '') + ' ');
+    val.textContent = sym + b.total;
+    val.classList.add('ok');
+    meta.textContent = '充值 ' + b.toppedUp + ' · 赠送 ' + b.granted + (b.isAvailable ? '' : ' · ⚠ 余额不足');
+    return true;
+  }
+  val.textContent = '获取失败';
+  val.classList.add('err');
+  if (b.err) {
+    meta.textContent = b.err;
+    meta.classList.add('err');
+  }
+  return true;
+}
+
+function renderBalancePop(pop, balance) {
+  var keepTop = pop.scrollTop || 0;     // 10 秒一次余额刷新会重画内容：别把用户滚到的位置弹回顶部
+  pop.innerHTML = '';
+  pop._dsVal = null;
+  pop._dsMeta = null;
+  var head = mkEl('div', 'bp-head');
+  head.appendChild(mkEl('span', 'bp-title', '模型平台'));
+  head.appendChild(mkEl('span', 'bp-sub', '余额 / 充值 / API 接入'));
+  var rf = mkEl('button', 'bp-refresh', '⟳');
+  rf.title = '立即刷新 DeepSeek 余额';
+  rf.addEventListener('click', function (e) {
+    e.preventDefault(); e.stopPropagation();
+    if (!window.app.balance) return;
+    Promise.resolve(window.app.balance.refresh()).then(function (v) {
+      if (typeof window.__dshPaintBalance === 'function') window.__dshPaintBalance(v);
+    }).catch(function () { /* 失败由 paint 显示 */ });
+  });
+  head.appendChild(rf);
+  pop.appendChild(head);
+
+  var list = MODEL_PLATFORMS || [];
+  if (!list.length) {
+    pop.appendChild(mkEl('div', 'bp-empty', '平台控制台需要重启一次工作台（主进程接口未加载）'));
+  }
+  list.forEach(function (p) {
+    var row = mkEl('div', 'bp-row');
+    var top = mkEl('div', 'bp-top');
+    top.appendChild(mkEl('span', 'bp-dot ' + (p.engineIntegrated ? 'ok' : (p.keySet ? 'warn' : 'off'))));
+    top.appendChild(mkEl('span', 'bp-name', p.name));
+    top.appendChild(mkEl('span', 'bp-badge ' + (p.engineIntegrated ? 'ok' : 'warn'), platformStateText(p)));
+    row.appendChild(top);
+
+    if (p.id === 'deepseek') {
+      var val = mkEl('div', 'bp-value');
+      row.appendChild(val);
+      var metaEl = mkEl('div', 'bp-meta');
+      row.appendChild(metaEl);
+      pop._dsVal = val;
+      pop._dsMeta = metaEl;
+      fillBalanceRow(pop, balance);
+    }
+
+    row.appendChild(mkEl('div', 'bp-api', p.apiBase || ''));
+    var meta = p.note || '';
+    if (p.keySet && p.keyFrom) meta += (meta ? ' · ' : '') + '密钥：' + p.keyFrom;
+    else if (!p.keySet) meta += (meta ? ' · ' : '') + '密钥未配置（' + p.keyEnv + '）';
+    row.appendChild(mkEl('div', 'bp-note', meta));
+
+    var acts = mkEl('div', 'bp-acts');
+    var b1 = mkEl('button', 'bp-btn primary', '充值');
+    b1.title = '打开 ' + p.name + ' 的充值 / 费用页';
+    b1.addEventListener('click', function (e) { e.stopPropagation(); openModelPlatform(p.id, 'recharge'); });
+    acts.appendChild(b1);
+    var b2 = mkEl('button', 'bp-btn', '控制台');
+    b2.title = '打开 ' + p.name + ' 控制台';
+    b2.addEventListener('click', function (e) { e.stopPropagation(); openModelPlatform(p.id, 'console'); });
+    acts.appendChild(b2);
+    var b3 = mkEl('button', 'bp-btn', '密钥');
+    b3.title = '打开 ' + p.name + ' 的 API 密钥页';
+    b3.addEventListener('click', function (e) { e.stopPropagation(); openModelPlatform(p.id, 'key'); });
+    acts.appendChild(b3);
+    row.appendChild(acts);
+    pop.appendChild(row);
+  });
+
+  pop.appendChild(mkEl('div', 'bp-foot', 'DeepSeek 余额每 10 秒自动刷新 · 首次登录后保持登录态'));
+  pop.scrollTop = keepTop;
+}
+
 // ---------- 工具面板（2026-10-21）：引擎原有 + 新增工具，位置 + 大白话 ----------
 async function showTools() {
   openModal('工具（Tools）', async (body) => {
@@ -431,6 +648,8 @@ async function showTools() {
       acts.appendChild(foldAll);
       bar.appendChild(acts);
       body.appendChild(bar);
+      // 模型平台控制台：充值 / 余额 / API 接入的常驻入口（千问 / 火山方舟 / DeepSeek）
+      if (await loadModelPlatforms(true)) renderPlatformCards(body);
       if (r && r.missing) body.appendChild(mkEl('div', 'stat-sub', r.hint || '本模板未附工具清单'));
       else if (r && r.error) body.appendChild(mkEl('div', 'stat-sub', '读取失败：' + r.error));
 
@@ -770,6 +989,8 @@ async function showModels() {
       const info = mkEl('div', 'modal-note');
       info.appendChild(mkEl('div', 'modal-note-line', '📁 配置存储：' + r.settingsPath + '（项目文件夹，未落 C 盘）'));
       body.appendChild(info);
+      // 平台控制台：和「工具」弹窗同一份卡片（千问 / 火山方舟 / DeepSeek）
+      if (await loadModelPlatforms(true)) renderPlatformCards(body);
       // 当前默认模型
       const def = mkEl('div', 'mdl-default');
       def.appendChild(mkEl('div', 'mdl-def-label', '当前默认模型'));
@@ -934,33 +1155,96 @@ function initTheme() {
 
 // ---------- 余额实时显示（DeepSeek 平台；密钥只在主进程，渲染层只拿数值） ----------
 // 显示在场景栏状态点旁（标题栏那份已按需求移除）
+// 2026-12-03：悬停余额胶囊 → 平台悬浮卡（DeepSeek 余额 + 千问 / 火山方舟 API 接入状态 + 充值入口）。
 function initBalance() {
   const chips = Array.from(document.querySelectorAll('.balance-chip'));
   if (!chips.length || !window.app.balance) return;
+  let lastView = null;
+  let hideTimer = null;
+  let hovering = false;
+  let activeChip = null;
+  const pop = ensureBalancePop();
+
   const paint = (v) => {
+    lastView = v;
     chips.forEach((chip) => {
       chip.classList.remove('ok', 'low', 'err');
-      if (!v) { chip.textContent = '¥ …'; chip.title = 'DeepSeek 余额 · 加载中'; return; }
+      // 2026-12-03：原生 title 会让悬浮卡和浏览器 tooltip 叠两层，改 aria-label；
+      // 悬浮内容统一由 .balance-pop 显示。
+      chip.removeAttribute('title');
+      if (!v) {
+        chip.textContent = '¥ …';
+        chip.setAttribute('aria-label', 'DeepSeek 余额 · 加载中');
+        return;
+      }
       if (v.ok) {
         const sym = v.currency === 'CNY' ? '¥' : (v.currency === 'USD' ? '$' : (v.currency || '') + ' ');
         chip.textContent = sym + v.total;
         chip.classList.add('ok');
         if (Number(v.total) <= 5) chip.classList.add('low');
-        chip.title = 'DeepSeek 余额 ' + sym + v.total + '（充值 ' + v.toppedUp + ' · 赠送 ' + v.granted + '）'
-          + (v.isAvailable ? '' : '\n⚠ 账户余额不足')
-          + '\n点击查看余额明细';
+        chip.setAttribute('aria-label', 'DeepSeek 余额 ' + sym + v.total
+          + '（充值 ' + v.toppedUp + ' · 赠送 ' + v.granted + '）'
+          + (v.isAvailable ? '' : ' · 账户余额不足')
+          + ' · 悬停查看全部平台');
       } else {
         chip.textContent = '¥ --';
         chip.classList.add('err');
-        chip.title = '余额获取失败：' + (v.err || '未知错误') + '\n点击查看余额明细';
+        chip.setAttribute('aria-label', '余额获取失败：' + (v.err || '未知错误') + ' · 悬停查看全部平台');
       }
     });
+    if (pop && !pop.hidden) {
+      if (!fillBalanceRow(pop, lastView)) renderBalancePop(pop, lastView);
+    }
   };
+  window.__dshPaintBalance = paint;
+
+  const showPop = (chip) => {
+    if (!pop) return;
+    activeChip = chip;
+    hovering = true;
+    clearTimeout(hideTimer);
+    loadModelPlatforms().then(function () {
+      if (!hovering) return;                 // 取数期间鼠标已经离开：不再把卡片弹出来
+      pop.hidden = false;
+      pop.style.visibility = 'hidden';
+      renderBalancePop(pop, lastView);
+      positionBalancePop(pop, chip);
+      pop.style.visibility = '';
+      pop.classList.add('on');
+    }).catch(function (e) { wbWarn(e); });
+  };
+  const scheduleHide = () => {
+    hovering = false;
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(function () {
+      if (!pop) return;
+      if (pop.contains(document.activeElement)) return;   // 键盘焦点还在卡里：先别收
+      pop.hidden = true;
+      pop.classList.remove('on');
+    }, 220);
+  };
+
   const onClick = () => {
     window.app.balance.open();
     Promise.resolve(window.app.balance.refresh()).then(paint).catch(() => { /* ignore */ });
   };
-  chips.forEach((chip) => chip.addEventListener('click', onClick));
+  chips.forEach((chip) => {
+    chip.addEventListener('click', onClick);
+    chip.addEventListener('mouseenter', () => showPop(chip));
+    chip.addEventListener('mouseleave', scheduleHide);
+    chip.addEventListener('focus', () => showPop(chip));
+    chip.addEventListener('blur', scheduleHide);
+  });
+  if (pop) {
+    pop.addEventListener('mouseenter', function () { hovering = true; clearTimeout(hideTimer); });
+    pop.addEventListener('mouseleave', scheduleHide);
+    pop.addEventListener('focusout', function () { setTimeout(scheduleHide, 0); });   // 焦点离开卡片再收
+  }
+  // 窗口缩放 / 滚动时还开着就重新贴回胶囊（底部 dock 高度会变）
+  const reposition = () => {
+    if (pop && !pop.hidden && (activeChip || chips[0])) positionBalancePop(pop, activeChip || chips[0]);
+  };
+  window.addEventListener('resize', reposition);
   if (window.app.balance.onUpdate) window.app.balance.onUpdate(paint);
   Promise.resolve(window.app.balance.get()).then(paint).catch(() => paint(null));
 }
