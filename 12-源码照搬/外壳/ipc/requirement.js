@@ -83,6 +83,10 @@ module.exports = function register(ctx) {
   ipcMain.handle('req:draft-get', wrap((e, key) => reqSvc.draftGet(key)))
   ipcMain.handle('req:draft-state', wrap(() => reqSvc.draftState()))
   ipcMain.handle('req:draft-clear', wrap((e, key) => reqSvc.draftClear(key)))
+  // 草稿箱：一次拿全列表与占用；批量清理（含压库）；清孤儿草稿图片目录
+  ipcMain.handle('req:draft-list', wrap(() => reqSvc.draftList()))
+  ipcMain.handle('req:draft-purge', wrap((e, args) => reqSvc.draftPurge(args || {})))
+  ipcMain.handle('req:draft-purge-orphans', wrap((e, keepFolders) => reqSvc.draftPurgeOrphans(keepFolders)))
 
   // ---- UI 参考图（可选字段）----
   // 1. 选图：系统对话框（多选，只认图片）→ 复制进附件目录 → 返回带缩略图的条目

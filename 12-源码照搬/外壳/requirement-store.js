@@ -620,22 +620,45 @@ function createService(ctx) {
     d.prepare('INSERT INTO draft_state (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run('active', String(key || ''))
   }
 
-  // 丢掉「新需求」草稿时，草稿文件夹里的图只属于这条草稿，顺手清掉，不在 需求附件 里留孤儿
-  // keepFiles=true 用于「刚落库」的场合：图可能因挪动失败还留在草稿目录，需求正引用着，不能删
+  // 丢掉草稿时，草稿里的图顺手清掉，不在 需求附件 里留孤儿
+  // keepFiles=true 用于「刚落库 / 刚保存」的场合：图已经归需求所有，不能删
   function dropDraftFiles(payloadText) {
     try {
       const payload = JSON.parse(payloadText || '{}')
       removeImageFiles(normUi(payload && payload.ui))
-    } catch (e) { /* 坏草稿：不动文件，避免误删 */ }
+    } catch (e) { /* 可静默：坏草稿不动文件，避免误删 */ }
+  }
+
+  // 某条已保存需求的草稿：只删「草稿里有、正式需求没引用」的图（编辑中加过但没保存的那些）
+  function dropReqDraftFiles(d, key, payloadText) {
+    try {
+      const rid = Number(String(key || '').replace(/^req:/, '')) || 0
+      const row = rid ? d.prepare('SELECT ui_json FROM requirements WHERE id = ?').get(rid) : null
+      const keep = {}
+      normUi(row && row.ui_json).forEach(function (e) {
+        if (e.rel) keep[e.rel] = true
+        if (e.thumb_rel) keep[e.thumb_rel] = true
+      })
+      const payload = JSON.parse(payloadText || '{}')
+      const drop = []
+      normUi(payload && payload.ui).forEach(function (e) {
+        if (e.rel && !keep[e.rel]) drop.push({ rel: e.rel })
+        if (e.thumb_rel && !keep[e.thumb_rel]) drop.push({ rel: e.thumb_rel })
+      })
+      removeImageFiles(drop)
+    } catch (e) { log('[req] 清需求草稿图失败（保留文件）：' + String((e && e.message) || e)) }
   }
 
   function clearDraft(d, key, keepFiles) {
     const k = String(key || '')
     if (!k) return
-    if (k === 'new' && !keepFiles) {
+    if (!keepFiles) {
       try {
         const row = d.prepare('SELECT payload FROM drafts WHERE key = ?').get(k)
-        if (row) dropDraftFiles(row.payload)
+        if (row) {
+          if (k === 'new') dropDraftFiles(row.payload)
+          else if (k.indexOf('req:') === 0) dropReqDraftFiles(d, k, row.payload)
+        }
       } catch (e) { log('[req] 清草稿图失败（保留文件）：' + String((e && e.message) || e)) }
     }
     d.prepare('DELETE FROM drafts WHERE key = ?').run(k)
@@ -696,6 +719,215 @@ function createService(ctx) {
     return { ok: true }
   }
 
+  // ---------- 草稿箱：列表 / 占用 / 批量清理 / 孤儿图片 ----------
+  function activeDraftKey(d) {
+    const act = d.prepare('SELECT v FROM draft_state WHERE k = ?').get('active')
+    return act && act.v ? String(act.v) : ''
+  }
+
+  function draftPayloadOf(text) {
+    try { return JSON.parse(text || '{}') } catch (e) { return {} }
+  }
+
+  // 一组 UI 图的文件占用；seen 用于跨草稿去重（同一张图可能同时被需求与草稿引用）
+  function sumUiBytes(entries, seen) {
+    let bytes = 0
+    ;(entries || []).forEach(function (e) {
+      const rel = e && e.rel
+      if (!rel || (seen && seen[rel])) return
+      if (seen) seen[rel] = true
+      const p = pathOf(rel)
+      try {
+        const st = fs.statSync(p)
+        if (st.isFile()) bytes += st.size
+      } catch (err) { /* 可静默：文件不在了就不计入占用 */ }
+    })
+    return bytes
+  }
+
+  function dirStats(dir) {
+    let bytes = 0
+    let files = 0
+    try {
+      fs.readdirSync(dir, { withFileTypes: true }).forEach(function (it) {
+        const p = path.join(dir, it.name)
+        if (it.isDirectory()) {
+          const sub = dirStats(p)
+          bytes += sub.bytes
+          files += sub.files
+        } else if (it.isFile()) {
+          files++
+          try { bytes += fs.statSync(p).size } catch (err) { /* 可静默：读不到大小就不计 */ }
+        }
+      })
+    } catch (e) { /* 可静默：目录不存在 / 没权限 */ }
+    return { bytes: bytes, files: files }
+  }
+
+  // 孤儿图片：需求附件下 草稿-* 目录，既没被任何草稿引用、也没被任何需求引用。
+  // 只在原始 JSON 文本里按目录名找引用（名字带随机串，撞车概率极低），坏 JSON 也不会误删。
+  function draftOrphans(d) {
+    const root = imgDir('')
+    let ents = []
+    try { ents = fs.readdirSync(root, { withFileTypes: true }) } catch (e) { ents = [] }
+    const names = ents.filter(function (it) {
+      return it.isDirectory() && /^草稿-/.test(it.name)
+    }).map(function (it) { return it.name })
+    if (!names.length) return { count: 0, bytes: 0, files: 0, dirs: [] }
+    const refs = []
+    try {
+      d.prepare('SELECT payload FROM drafts').all().forEach(function (r) { refs.push(String(r.payload || '')) })
+    } catch (e) { /* 可静默：草稿表还没建，按没有引用处理 */ }
+    try {
+      d.prepare('SELECT ui_json FROM requirements').all().forEach(function (r) { refs.push(String(r.ui_json || '')) })
+    } catch (e) { /* 可静默：需求表还没建，按没有引用处理 */ }
+    const text = refs.join('\n')
+    const out = []
+    names.forEach(function (name) {
+      if (text.indexOf(name) >= 0) return
+      const st = dirStats(path.join(root, name))
+      out.push({ name: name, bytes: st.bytes, files: st.files })
+    })
+    return {
+      count: out.length,
+      bytes: out.reduce(function (n, it) { return n + it.bytes }, 0),
+      files: out.reduce(function (n, it) { return n + it.files }, 0),
+      dirs: out
+    }
+  }
+
+  // 草稿箱一次拿全：每条草稿的标题 / 来源 / 占用 / 是否当前编辑，外加孤儿图片摘要
+  function draftList() {
+    const d = open()
+    const act = activeDraftKey(d)
+    const reqMap = {}
+    d.prepare('SELECT id, code, title FROM requirements').all().forEach(function (r) {
+      reqMap[Number(r.id)] = r
+    })
+    const rows = d.prepare('SELECT key, kind, ref_id, payload, updated_at FROM drafts ORDER BY updated_at DESC').all()
+    const seenImg = {}
+    const items = []
+    let textBytes = 0
+    rows.forEach(function (r) {
+      const payload = draftPayloadOf(r.payload)
+      const ui = normUi(payload && payload.ui)
+      const refId = Number(r.ref_id) || 0
+      const hit = r.kind === 'req' && refId ? reqMap[refId] : null
+      ui.forEach(function (e) {
+        const rel = e && e.rel
+        if (rel && !seenImg[rel]) seenImg[rel] = true
+      })
+      const text = Buffer.byteLength(String(r.payload || ''), 'utf8')
+      textBytes += text
+      items.push({
+        key: String(r.key),
+        kind: r.kind === 'new' ? 'new' : 'req',
+        ref_id: refId,
+        updated_at: Number(r.updated_at) || 0,
+        bytes: text,
+        imageBytes: sumUiBytes(ui, null),
+        imageCount: ui.length,
+        title: str(payload && payload.title, 300).replace(/\s+/g, ' ').trim() || (hit ? String(hit.title || '') : ''),
+        code: hit ? String(hit.code || '') : '',
+        ref_title: hit ? String(hit.title || '') : '',
+        missing: r.kind === 'req' && !hit,
+        active: String(r.key) === act
+      })
+    })
+    const imageBytes = Object.keys(seenImg).reduce(function (n, rel) {
+      const p = pathOf(rel)
+      try {
+        const st = fs.statSync(p)
+        return n + (st.isFile() ? st.size : 0)
+      } catch (e) { /* 可静默：文件不在了 */ return n }
+    }, 0)
+    return {
+      ok: true,
+      rows: items,
+      totals: {
+        count: items.length,
+        textBytes: textBytes,
+        imageBytes: imageBytes,
+        imageFiles: Object.keys(seenImg).length
+      },
+      orphans: draftOrphans(d)
+    }
+  }
+
+  // 批量删草稿：keys 精确删 / before 删某时间之前 / all 全删。
+  // keepActive=true 时跳过当前正在编辑的那条（「清理 7 天前」不碰用户正开着的现场）。
+  function draftPurge(args) {
+    const a = args || {}
+    const d = open()
+    const keys = Array.isArray(a.keys) ? a.keys.map(function (k) { return String(k) }) : []
+    const before = Math.max(0, Number(a.before) || 0)
+    const all = !!a.all
+    const keepActive = !!a.keepActive
+    const act = activeDraftKey(d)
+    const rows = d.prepare('SELECT key, payload, updated_at FROM drafts').all()
+    const pick = rows.filter(function (r) {
+      const key = String(r.key)
+      if (all) return true
+      if (keys.length) return keys.indexOf(key) >= 0
+      if (before) return (Number(r.updated_at) || 0) < before && (!keepActive || key !== act)
+      return false
+    })
+    if (!pick.length) return { ok: true, removed: 0, bytes: 0, keys: [], dbFreed: 0 }
+    const sizeFile = function () {
+      try { return fs.statSync(dbFile()).size } catch (e) { return 0 }
+    }
+    const dbBefore = sizeFile()
+    const seen = {}
+    let bytes = 0
+    pick.forEach(function (r) {
+      const payload = draftPayloadOf(r.payload)
+      bytes += Buffer.byteLength(String(r.payload || ''), 'utf8')
+      normUi(payload && payload.ui).forEach(function (e) {
+        const rel = e && e.rel
+        if (!rel || seen[rel]) return
+        seen[rel] = true
+        const p = pathOf(rel)
+        try {
+          const st = fs.statSync(p)
+          if (st.isFile()) bytes += st.size
+        } catch (err) { /* 可静默：文件不在了就不计 */ }
+      })
+      clearDraft(d, String(r.key))
+    })
+    // 草稿里可能存过大段 SQL：删完压一次库，文件才会真的变小
+    try { d.exec('VACUUM') } catch (e) { log('[req] 草稿清理后压库失败（不影响删除）：' + String((e && e.message) || e)) }
+    return {
+      ok: true,
+      removed: pick.length,
+      bytes: bytes,
+      keys: pick.map(function (r) { return String(r.key) }),
+      dbFreed: Math.max(0, dbBefore - sizeFile())
+    }
+  }
+
+  // 清孤儿图片目录：只动 需求附件 下以 草稿- 开头、且此刻没人引用的目录（keepFolders 再兜一层）
+  function draftPurgeOrphans(keepFolders) {
+    const d = open()
+    const keep = (Array.isArray(keepFolders) ? keepFolders : []).map(function (s) { return String(s || '') }).filter(Boolean)
+    const o = draftOrphans(d)
+    const root = path.resolve(imgDir(''))
+    let removed = 0
+    let bytes = 0
+    o.dirs.forEach(function (it) {
+      if (keep.indexOf(it.name) >= 0) return
+      const full = path.resolve(path.join(root, it.name))
+      if (full.indexOf(root + path.sep) !== 0) return
+      try {
+        fs.rmSync(full, { recursive: true, force: true })
+        removed++
+        bytes += it.bytes
+      } catch (e) {
+        log('[req] 清孤儿草稿图失败：' + full + ' · ' + String((e && e.message) || e))
+      }
+    })
+    return { ok: true, removed: removed, bytes: bytes }
+  }
+
   function create(payload) {
     const p = cleanPayload(payload || {})
     if (!p.title) return { ok: false, err: '标题必填：先用一句话说清要做什么' }
@@ -734,7 +966,7 @@ function createService(ctx) {
         p.background, p.goal, p.out_scope, p.features, p.acceptance, p.dod, p.impact, p.invariants,
         p.risk, p.note, p.changes, p.tables_json, p.tables_sql, p.migration_sql, p.rollback_sql,
         uiJson, ts, id)
-    clearDraft(d, 'req:' + id)
+    clearDraft(d, 'req:' + id, true)   // 已保存：草稿里的图都归需求，别按草稿路径删
     return { ok: true, id: id }
   }
 
@@ -850,6 +1082,7 @@ function createService(ctx) {
 
   return {
     dbFile, list, get, create, save, remove, stats, analytics, meta, draftSave, draftGet, draftState, draftClear,
+    draftList, draftPurge, draftPurgeOrphans,
     pathOf, uiEntryOf, importImages, importBuffer, addImages, imageDir: imgDir
   }
 }
