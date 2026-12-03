@@ -8,9 +8,9 @@
  *   - 记忆包（memory-bundle.mjs）解决「同机全量兜底」，**含项目记忆**
  *   - 个性化包（本工具）解决「换机还是原来那个她」，**不含项目记忆**（换机后项目不同，搬过去是幽灵数据）
  *
- * 带：场景记忆（去项目记忆 / 去项目登记）、人格设置、关系情绪、记忆机制配置、
- *     界面个性化、技能、规范、AGENTS.md、表情包；生图配置脱敏（去 apiKey）。
- * 不带：项目记忆、会话正文、会话绑定、通道账号、密钥、需求库、日志、机器配置。
+ * 带：场景记忆（去项目记忆 / 去项目登记）、人格设置、关系情绪、聊天档案（按会话合并）、
+ *     记忆机制配置、界面个性化、技能、规范、AGENTS.md、表情包；生图配置脱敏（去 apiKey）。
+ * 不带：项目记忆、需求库、引擎会话、通道账号、密钥、日志、机器配置。
  *
  * 用法：
  *   node profile-bundle.mjs 导出 [--到 <目录>] [--不压缩] [--json]
@@ -23,7 +23,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath as __f2u } from 'node:url'
-import { sha256, exists, stamp, walk, junk, targetOf, openPack, readManifest, verifyPack } from './profile-bundle-lib.mjs'
+import { sha256, exists, stamp, walk, junk, targetOf, openPack, readManifest, verifyPack, vacuumInto, mergeChatArchive, chatArchiveCounts } from './profile-bundle-lib.mjs'
 
 // 1. 根与路径（--root > env > 工具上一级）；一律绝对路径，子进程 cwd 与 env 不会叠成两层
 const flag = (name) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : '' }
@@ -32,7 +32,8 @@ const ROOT = path.resolve(flag('--root') || process.env.DSH_WORKBENCH_ROOT || pa
 const DSH = process.env.DSH_HOME || path.join(ROOT, '引擎数据', '.dsh')
 const DATA = process.env.DSH_SHELL_DATA || path.join(ROOT, '外壳', 'data')
 const OUT = path.join(ROOT, '发布', '个性化包')
-const SCHEMA_VERSION = 1
+const ARCHIVE = path.join(DSH, '社交档案', 'chat-archive.db')
+const SCHEMA_VERSION = 2
 const APP_VERSION = (() => {
   try { return JSON.parse(fs.readFileSync(path.join(ROOT, '外壳', 'package.json'), 'utf8')).version || '' } catch { return '' }
 })()
@@ -56,7 +57,7 @@ const GROUPS = [
 
 const EXCLUDED = [
   '项目记忆（场景记忆\\*\\项目记忆\\**）与项目登记（_共享记忆\\项目.json）——换机后项目不同',
-  '会话正文（.dsh\\sessions）与附件（.dsh\\attachments）',
+  '引擎会话（.dsh\\sessions）与附件（.dsh\\attachments）——聊天原文另存 数据\\聊天档案.db，那个带',
   '会话绑定（会话归属.json / 当前场景.json / windows.json / sidebar-state.json）',
   '通道账号（微信通道.json / QQ能力.json / QQ群聊.json / 桥接.json）',
   '密钥（.credentials.yaml；生图配置已剔除 apiKey）',
@@ -112,6 +113,18 @@ function cmdExport() {
         entries.push({ p: '设置/qwen-image.json', sha256: sha256(t), size: fs.statSync(t).size, class: 'social', redacted: 'apiKey' })
         counts.social = (counts.social || 0) + 1
       } catch { missing.push('生图配置（读不动，跳过）') }
+    }
+
+    // 聊天档案：VACUUM INTO 出快照（直接拷 .db 会丢 -wal 里未落盘的消息，实测 0.94 MB 在 wal）
+    if (exists(ARCHIVE)) {
+      try {
+        const t = path.join(pkg, '数据', '聊天档案.db')
+        fs.mkdirSync(path.dirname(t), { recursive: true })
+        vacuumInto(ARCHIVE, t)
+        const c = chatArchiveCounts(t) || { chats: 0, messages: 0 }
+        entries.push({ p: '数据/聊天档案.db', sha256: sha256(t), size: fs.statSync(t).size, class: 'chat-archive', counts: c })
+        counts['chat-archive'] = 1
+      } catch (e) { missing.push('聊天档案（读不动：' + String(e.message).slice(0, 60) + '）') }
     }
 
     const manifest = {
@@ -171,6 +184,7 @@ ${missing.length ? '\n没有内容、已跳过：' + missing.join('、') + '\n' 
 - \`设置\\\`：社交关系 / 社交情绪 / 社交会话 / 记忆代谢 / 记忆整理 / 场景顺序 / 工具策略 / 生图配置（已去 apiKey）
 - \`技能\\\`、\`规范\\\`、\`AGENTS.md\`
 - \`素材\\表情包\\\`
+- \`数据\\聊天档案.db\`：聊天原文 + 回复状态（SQLite 快照，已合并 -wal；恢复时按会话合并，不覆盖本机同步游标）
 
 ## 里面没有什么（换机不该带的）
 ${m.excluded.map((x) => '- ' + x).join('\n')}
@@ -222,6 +236,17 @@ function cmdCheck() {
     }
     live.set('设置/qwen-image.json', path.join(DATA, 'qwen-image.json'))
     for (const e of m.entries) {
+      // 聊天档案不比 sha（VACUUM 重写过文件），比会话数与消息条数
+      if (e.class === 'chat-archive') {
+        const c = chatArchiveCounts(ARCHIVE)
+        if (!c) missing.push(e.p)
+        else {
+          const pk = e.counts || {}
+          if (c.messages !== pk.messages) changed.push(e.p + '（本机 ' + c.messages + ' 条 / 包 ' + pk.messages + ' 条）')
+          else same++
+        }
+        continue
+      }
       const cur = live.get(e.p)
       if (!cur || !exists(cur)) { missing.push(e.p); continue }
       if (e.redacted) { same++; live.delete(e.p); continue }   // 脱敏条目不比 sha
@@ -253,11 +278,16 @@ function cmdRestore() {
     const backed = []
     for (const e of m.entries) {
       const t = targetOf(DSH, DATA, e.p)
-      if (!t || !exists(t)) continue
-      const b = path.join(backup, ...e.p.split('/'))
-      fs.mkdirSync(path.dirname(b), { recursive: true })
-      fs.copyFileSync(t, b)
-      backed.push(e.p)
+      if (!t) continue
+      // 聊天档案要连 -wal / -shm 一起快照，只备份 .db 回滚会缺最近消息
+      const suffixes = e.class === 'chat-archive' ? ['', '-wal', '-shm'] : ['']
+      for (const suf of suffixes) {
+        if (!exists(t + suf)) continue
+        const b = path.join(backup, ...(e.p + suf).split('/'))
+        fs.mkdirSync(path.dirname(b), { recursive: true })
+        fs.copyFileSync(t + suf, b)
+        backed.push(e.p + suf)
+      }
     }
     if (backed.length) console.log('· 恢复前已快照 ' + backed.length + ' 个将被覆盖的文件 → ' + backup)
 
@@ -267,7 +297,21 @@ function cmdRestore() {
     for (const e of m.entries) {
       const t = targetOf(DSH, DATA, e.p)
       if (!t) { warnings.push('未知条目（跳过）：' + e.p); continue }
-      // 6.2 生图配置：只并非密钥字段，目标机的 apiKey 保留
+      // 6.2 聊天档案：目标没有就直接放；有就按会话合并（不换文件，引擎在跑也安全）
+      if (e.class === 'chat-archive') {
+        const src = path.join(dir, ...e.p.split('/'))
+        try {
+          if (!exists(t)) {
+            fs.mkdirSync(path.dirname(t), { recursive: true })
+            fs.copyFileSync(src, t)
+          } else {
+            warnings.push('聊天档案合并：' + mergeChatArchive(src, t).join(' · '))
+          }
+          n++
+        } catch (err) { warnings.push('聊天档案没并成：' + err.message + '（退出工作台后再导入一次）') }
+        continue
+      }
+      // 6.3 生图配置：只并非密钥字段，目标机的 apiKey 保留
       if (e.p === '设置/qwen-image.json') {
         try {
           const src = JSON.parse(fs.readFileSync(path.join(dir, ...e.p.split('/')), 'utf8'))
@@ -287,7 +331,7 @@ function cmdRestore() {
     console.log('✓ 已恢复 ' + n + ' 个文件（' + mode + '模式），跳过 ' + skipped + ' 个已存在')
     if (warnings.length) { console.log('\n⚠ 注意：'); warnings.forEach((w) => console.log('  ' + w)) }
 
-    // 6.3 结构闸：best effort，失败只提示不阻断
+    // 6.4 结构闸：best effort，失败只提示不阻断
     const check = spawnSync(process.execPath, [path.join(__HERE, 'scene-memory.mjs'), 'check', '--all'], {
       cwd: ROOT, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024,
       env: Object.assign({}, process.env, { DSH_WORKBENCH_ROOT: ROOT }),
@@ -298,7 +342,7 @@ function cmdRestore() {
       console.log('⚠ 场景记忆结构闸未过（exit ' + check.status + '）：' + (out ? '\n  ' + out.split(/\r?\n/).slice(-6).join('\n  ') : '无输出（多为场景目录还没建，重启整壳后再跑一次 check --all）'))
     }
 
-    // 6.4 记忆回响：包不带 profiles，按本机引擎形态重装一次
+    // 6.5 记忆回响：包不带 profiles，按本机引擎形态重装一次
     const echo = path.join(__HERE, 'memory-echo.mjs')
     if (exists(echo)) {
       const echoArgs = ['--apply']

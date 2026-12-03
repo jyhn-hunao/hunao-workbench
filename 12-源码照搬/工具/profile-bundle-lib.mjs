@@ -7,6 +7,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
+
+// node:sqlite 是实验特性，顶层 import 会连带打出 ExperimentalWarning；只在真用到时加载
+const sqlite = () => createRequire(import.meta.url)('node:sqlite')
 
 export const sha256 = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')
 export const exists = (p) => { try { return fs.existsSync(p) } catch { return false } }
@@ -48,6 +52,7 @@ export function targetOf(dsh, data, rel) {
     return path.join(data, ...rest)
   }
   if (kind === '素材' && rest[0] === '表情包') return path.join(data, 'stickers', ...rest.slice(1))
+  if (rel === '数据/聊天档案.db') return path.join(dsh, '社交档案', 'chat-archive.db')
   if (rel === 'AGENTS.md') return path.join(dsh, 'AGENTS.md')
   return null
 }
@@ -98,4 +103,80 @@ export function verifyPack(dir, m) {
     if (sha256(p) !== e.sha256) bad.push('校验不符：' + rel)
   }
   return bad
+}
+
+/** 表有哪些列；表不存在返回 [] */
+function colsOf(db, schema, table) {
+  try {
+    return db.prepare('SELECT name FROM pragma_table_info(?, ?)').all(table, schema).map((c) => c.name)
+  } catch { return [] }
+}
+
+/**
+ * 聊天档案：把包里的库合并进本机库（不替换文件，引擎在跑也安全）。
+ * - chats 按 chat_key upsert（补 display_name / 计数 / 最后时间）
+ * - messages 按 dedup_key 去重，全文索引由 messages_ai 触发器自动维护
+ * - summaries 按 (chat_key,kind,day) 去重；memories / deleted_ranges 按内容去重
+ * - sync_state 一律不动：那是本机同步游标，覆盖会重拉或漏拉
+ * 返回每张表的增量，给人看。
+ */
+export function mergeChatArchive(pkgDb, dstDb) {
+  const { DatabaseSync } = sqlite()
+  const db = new DatabaseSync(dstDb, { timeout: 8000 })
+  const report = []
+  try {
+    db.exec("ATTACH DATABASE '" + String(pkgDb).replaceAll("'", "''") + "' AS pkg")
+    const plan = [
+      { t: 'chats', conflict: 'chat_key', update: true },
+      { t: 'messages', conflict: 'dedup_key', skip: ['id'] },
+      { t: 'summaries', conflict: 'chat_key,kind,day', skip: ['id'] },
+      { t: 'memories', notExists: ['scope', 'chat_key', 'text'], skip: ['id'] },
+      { t: 'deleted_ranges', notExists: ['chat_key', 'from_ts', 'to_ts'], skip: ['id'] },
+    ]
+    for (const p of plan) {
+      const src = colsOf(db, 'pkg', p.t)
+      const dst = colsOf(db, 'main', p.t)
+      if (!src.length || !dst.length) { report.push(p.t + ' 跳过（一边缺表）'); continue }
+      const cols = src.filter((c) => dst.includes(c) && !(p.skip || []).includes(c))
+      if (!cols.length) continue
+      const list = cols.map((c) => '"' + c + '"').join(',')
+      let sql
+      if (p.conflict) {
+        const keys = p.conflict.split(',')
+        const upsert = p.update
+          ? ' ON CONFLICT(' + p.conflict + ') DO UPDATE SET ' + cols.filter((c) => !keys.includes(c)).map((c) => '"' + c + '"=excluded."' + c + '"').join(',')
+          : ' ON CONFLICT(' + p.conflict + ') DO NOTHING'
+        sql = 'INSERT INTO main."' + p.t + '"(' + list + ') SELECT ' + list + ' FROM pkg."' + p.t + '" WHERE 1' + upsert
+      } else {
+        const cond = p.notExists.map((c) => 'm."' + c + '"=s."' + c + '"').join(' AND ')
+        sql = 'INSERT INTO main."' + p.t + '"(' + list + ') SELECT ' + list + ' FROM pkg."' + p.t + '" s'
+          + ' WHERE NOT EXISTS (SELECT 1 FROM main."' + p.t + '" m WHERE ' + cond + ')'
+      }
+      const r = db.prepare(sql).run()
+      report.push(p.t + ' +' + (r.changes || 0))
+    }
+    db.exec('DETACH pkg')
+    return report
+  } finally { db.close() }
+}
+
+/** 库里有几个会话 / 几条消息（核对用，不依赖 sha） */
+export function chatArchiveCounts(dbPath) {
+  if (!exists(dbPath)) return null
+  const { DatabaseSync } = sqlite()
+  const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 4000 })
+  try {
+    return {
+      chats: db.prepare('SELECT count(*) c FROM chats').get().c,
+      messages: db.prepare('SELECT count(*) c FROM messages').get().c,
+    }
+  } catch { return null } finally { db.close() }
+}
+
+/** 生成一致快照：直接拷 .db 会丢 -wal 里未落盘的数据，VACUUM INTO 一步合干净 */
+export function vacuumInto(srcDb, dstDb) {
+  const { DatabaseSync } = sqlite()
+  if (exists(dstDb)) fs.rmSync(dstDb, { force: true })
+  const db = new DatabaseSync(srcDb, { readOnly: true, timeout: 8000 })
+  try { db.exec("VACUUM INTO '" + String(dstDb).replaceAll("'", "''") + "'") } finally { db.close() }
 }

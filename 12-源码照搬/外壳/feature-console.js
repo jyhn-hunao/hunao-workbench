@@ -301,7 +301,7 @@ const BASE_FEATURES = [
   },
   {
     id: 'profile-export', group: 'data', name: '个性化包 · 导出（换机搬人格与记忆）',
-    plain: '把人格设置、场景记忆（不含项目记忆）、关系情绪、记忆机制配置、界面个性化、技能、规范、表情包打成一个 .tar.gz；换机导入后还是原来那个她。',
+    plain: '把人格设置、场景记忆（不含项目记忆）、关系情绪、聊天档案、记忆机制配置、界面个性化、技能、规范、表情包打成一个 .tar.gz；换机导入后还是原来那个她。',
     why: '安装包装程序、记忆包连项目记忆一起搬；换机器后项目不同，需要一份只带通用部分的包。',
     script: '工具\\profile-bundle.mjs', timeout: 300000,
     actions: [
@@ -310,7 +310,7 @@ const BASE_FEATURES = [
   },
   {
     id: 'profile-import', group: 'data', name: '个性化包 · 导入（先快照再落盘）',
-    plain: '选一个 .tar.gz：先核对，再按「合并 / 覆盖」落盘；覆盖前自动快照当前数据，恢复后提示重启整壳。',
+    plain: '选一个 .tar.gz：先核对，再按「合并 / 覆盖」落盘；覆盖前自动快照当前数据。聊天档案不换文件、按会话合并，恢复后提示重启整壳。',
     why: '换机导入的唯一入口；默认合并只补缺，不会把新机器已有设置冲掉。',
     script: '工具\\profile-bundle.mjs', timeout: 300000,
     actions: [
@@ -824,6 +824,7 @@ const ADOPT_FILE = path.join(CFG_DIR, '功能台自动.json');
 // 内部模块 / 已有面板入口 / 后台定时活：不登记也不算漏，未登记清单里标出来，不催人收进
 const INTERNAL = [
   'machine-config.mjs', 'engine-token.mjs', 'dispatch-common.mjs', 'plugin-common.mjs', '_shared-scene-memory.mjs', 'handoff-gate.mjs',
+  'profile-bundle-lib.mjs',   // 个性化包的共享零件：被 profile-bundle.mjs import，没有自己的卡片
   'dispatch.mjs', 'receipt.mjs', 'wait-receipt.mjs', 'watchdog.mjs', 'handoff-switch-session.mjs',
   'sync-bridge-route.mjs', 'message-flow.mjs', 'auto-memory-organize.mjs',
   // 壳维护 / 面板按钮 / 调试用：入口在顶栏或场景里，不重复占功能台
