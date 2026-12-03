@@ -454,7 +454,8 @@ function openModelPlatform(id, which) {
   if (key && typeof window.__dshOpenModelConsole === 'function') {
     try {
       if (window.__dshOpenModelConsole(key, url)) {
-        if (typeof BALANCE_POP !== 'undefined' && BALANCE_POP) { BALANCE_POP.hidden = true; BALANCE_POP.classList.remove('on'); }
+        if (typeof BALANCE_POP_HIDE === 'function') BALANCE_POP_HIDE(true);
+        else if (typeof BALANCE_POP !== 'undefined' && BALANCE_POP) { BALANCE_POP.hidden = true; BALANCE_POP.classList.remove('on'); }
         closeModal();
         return true;
       }
@@ -1308,93 +1309,148 @@ function initTheme() {
 }
 
 // ---------- 余额实时显示（DeepSeek 平台；密钥只在主进程，渲染层只拿数值） ----------
-// 显示在场景栏状态点旁（标题栏那份已按需求移除）
-// 2026-12-03：悬停余额胶囊 → 平台悬浮卡（DeepSeek 余额 + 千问 / 火山方舟 API 接入状态 + 充值入口）。
+// 显示在底部场景栏右侧；点击打开「账户余额」面板，悬停只作快速预览。
+// 2026-12-03 改版：胶囊加上「余额」标签与展开箭头；面板按「DeepSeek 主余额 / 其他平台 / API 折叠」分层。
 function initBalance() {
   const chips = Array.from(document.querySelectorAll('.balance-chip'));
   if (!chips.length || !window.app.balance) return;
   let lastView = null;
   let hideTimer = null;
   let hovering = false;
+  let pinned = false;
   let activeChip = null;
+  let openSeq = 0;
+  let focusGuard = false;
   const pop = ensureBalancePop();
+
+  const setChipText = (chip, txt) => {
+    const v = chip.querySelector('.bc-v');
+    if (v) v.textContent = txt;
+    else chip.textContent = txt;
+  };
 
   const paint = (v) => {
     lastView = v;
     chips.forEach((chip) => {
       chip.classList.remove('ok', 'low', 'err');
-      // 2026-12-03：原生 title 会让悬浮卡和浏览器 tooltip 叠两层，改 aria-label；
-      // 悬浮内容统一由 .balance-pop 显示。
-      chip.removeAttribute('title');
+      chip.removeAttribute('title');   // 原生 tooltip 会和面板叠两层
       if (!v) {
-        chip.textContent = '¥ …';
-        chip.setAttribute('aria-label', 'DeepSeek 余额 · 加载中');
+        setChipText(chip, '¥ …');
+        chip.setAttribute('aria-label', '账户余额加载中 · 点击打开模型平台面板');
         return;
       }
       if (v.ok) {
-        const sym = v.currency === 'CNY' ? '¥' : (v.currency === 'USD' ? '$' : (v.currency || '') + ' ');
-        chip.textContent = sym + v.total;
+        const sym = moneySym(v.currency);
+        setChipText(chip, sym + v.total);
         chip.classList.add('ok');
         if (Number(v.total) <= 5) chip.classList.add('low');
         chip.setAttribute('aria-label', 'DeepSeek 余额 ' + sym + v.total
           + '（充值 ' + v.toppedUp + ' · 赠送 ' + v.granted + '）'
           + (v.isAvailable ? '' : ' · 账户余额不足')
-          + ' · 悬停查看全部平台');
+          + ' · 点击打开模型平台面板');
       } else {
-        chip.textContent = '¥ --';
+        setChipText(chip, '--');
         chip.classList.add('err');
-        chip.setAttribute('aria-label', '余额获取失败：' + (v.err || '未知错误') + ' · 悬停查看全部平台');
+        chip.setAttribute('aria-label', '余额获取失败：' + (v.err || '未知错误') + ' · 点击打开模型平台面板');
       }
     });
     if (pop && !pop.hidden) {
       if (!fillBalanceRow(pop, lastView)) renderBalancePop(pop, lastView);
+      if (pop._chip) positionBalancePop(pop, pop._chip);   // 错误提示出现/消失会改高度，重新贴回胶囊
     }
   };
   window.__dshPaintBalance = paint;
 
-  const showPop = (chip) => {
+  const openPanel = (chip, pin) => {
     if (!pop) return;
     activeChip = chip;
+    pop._chip = chip;
+    if (pin) pinned = true;
     hovering = true;
     clearTimeout(hideTimer);
+    const seq = ++openSeq;
     loadModelPlatforms().then(function () {
-      if (!hovering) return;                 // 取数期间鼠标已经离开：不再把卡片弹出来
+      if (seq !== openSeq) return;                 // 后一次打开已经接管：旧结果作废
+      if (!pinned && !hovering) return;            // 取数期间鼠标已经离开：不再弹出来
       pop.hidden = false;
       pop.style.visibility = 'hidden';
       renderBalancePop(pop, lastView);
       positionBalancePop(pop, chip);
       pop.style.visibility = '';
       pop.classList.add('on');
+      pop.classList.toggle('pinned', pinned);
+      chips.forEach((c) => {
+        c.classList.toggle('open', c === chip);
+        c.setAttribute('aria-expanded', c === chip ? 'true' : 'false');
+      });
     }).catch(function (e) { wbWarn(e); });
   };
+
+  const closePop = (force) => {
+    if (!force && pinned) return;
+    pinned = false;
+    hovering = false;
+    clearTimeout(hideTimer);
+    if (!pop) return;
+    pop.hidden = true;
+    pop.classList.remove('on', 'pinned');
+    chips.forEach((c) => {
+      c.classList.remove('open');
+      c.setAttribute('aria-expanded', 'false');
+    });
+  };
+  BALANCE_POP_HIDE = function (force) { closePop(force === true); };
+
   const scheduleHide = () => {
+    if (pinned) return;
     hovering = false;
     clearTimeout(hideTimer);
     hideTimer = setTimeout(function () {
-      if (!pop) return;
-      if (pop.contains(document.activeElement)) return;   // 键盘焦点还在卡里：先别收
-      pop.hidden = true;
-      pop.classList.remove('on');
-    }, 220);
+      if (!pop || pop.contains(document.activeElement)) return;   // 键盘焦点还在面板里：先别收
+      if (!pinned) closePop(false);
+    }, 240);
   };
 
-  const onClick = () => {
-    window.app.balance.open();
-    Promise.resolve(window.app.balance.refresh()).then(paint).catch(() => { /* ignore */ });
+  const onClick = (chip) => {
+    if (pop.hidden) openPanel(chip, true);
+    else if (!pinned) {                         // 悬停预览中点了胶囊：钉住，别一移开就没了
+      pinned = true;
+      pop.classList.add('pinned');
+    } else closePop(true);
   };
+
   chips.forEach((chip) => {
-    chip.addEventListener('click', onClick);
-    chip.addEventListener('mouseenter', () => showPop(chip));
+    chip.addEventListener('click', function () { onClick(chip); });
+    chip.addEventListener('mouseenter', function () { if (!pinned) openPanel(chip, false); });
     chip.addEventListener('mouseleave', scheduleHide);
-    chip.addEventListener('focus', () => showPop(chip));
+    chip.addEventListener('focus', function () { if (!focusGuard && !pinned && pop.hidden) openPanel(chip, false); });
     chip.addEventListener('blur', scheduleHide);
   });
+
   if (pop) {
     pop.addEventListener('mouseenter', function () { hovering = true; clearTimeout(hideTimer); });
     pop.addEventListener('mouseleave', scheduleHide);
-    pop.addEventListener('focusout', function () { setTimeout(scheduleHide, 0); });   // 焦点离开卡片再收
+    pop.addEventListener('focusout', function () { setTimeout(scheduleHide, 0); });   // 焦点离开面板再收
   }
-  // 窗口缩放 / 滚动时还开着就重新贴回胶囊（底部 dock 高度会变）
+
+  // 点面板外 / Esc 收起（pinned 也一起收）
+  document.addEventListener('mousedown', function (e) {
+    if (!pop || pop.hidden) return;
+    if (pop.contains(e.target)) return;
+    if (chips.some(function (c) { return c.contains(e.target); })) return;
+    closePop(true);
+  }, true);
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || !pop || pop.hidden) return;
+    closePop(true);
+    if (activeChip) {
+      focusGuard = true;
+      activeChip.focus();
+      setTimeout(function () { focusGuard = false; }, 300);
+    }
+  });
+
+  // 窗口缩放时还开着就重新贴回胶囊（底部 dock 高度会变）
   const reposition = () => {
     if (pop && !pop.hidden && (activeChip || chips[0])) positionBalancePop(pop, activeChip || chips[0]);
   };
