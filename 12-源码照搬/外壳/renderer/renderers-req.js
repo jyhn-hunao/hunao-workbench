@@ -55,7 +55,20 @@ renderers.requirements = (body, meta, head) => {
     insightKpis: null,
     grainBox: null,
     resetBtn: null,
-    insightToggle: null
+    insightToggle: null,
+    // 草稿箱（2026-12-02）：管理自动保存的编辑现场，别让旧草稿白占空间又找不到地方清
+    draftBox: false,     // true = 右侧显示草稿箱，编辑表单收起
+    drafts: [],          // 草稿列表（标题 / 来源 / 占用 / 是否当前编辑）
+    draftTotals: null,   // 文本 + 图片总占用
+    draftOrphans: null,  // 没人引用的 草稿-* 图片目录
+    draftSel: {},        // key → true（批量勾选）
+    draftCount: 0,       // 标题栏「草稿箱 N」的角标
+    newDraftOnDisk: false, // 「new」草稿是否已经在库里（自动保存 / 新建时维护角标）
+    draftBtn: null,
+    draftPane: null,
+    draftActsBox: null,
+    draftListBox: null,
+    draftBusy: false
   }
 
   function statusList() {
@@ -107,6 +120,15 @@ renderers.requirements = (body, meta, head) => {
     const d = new Date(t)
     return String(d.getFullYear()).slice(2) + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-'
       + String(d.getDate()).padStart(2, '0')
+  }
+
+  // 草稿箱里的占用：只给人看数量级，不追求精确到字节
+  function fmtBytes(n) {
+    const v = Math.max(0, Number(n) || 0)
+    if (v < 1024) return Math.round(v) + ' B'
+    if (v < 1048576) return (v / 1024).toFixed(v < 10240 ? 1 : 0) + ' KB'
+    if (v < 1073741824) return (v / 1048576).toFixed(1) + ' MB'
+    return (v / 1073741824).toFixed(2) + ' GB'
   }
 
   function statusTone(s) {
@@ -183,8 +205,12 @@ renderers.requirements = (body, meta, head) => {
   const main = el('div', 'req-main')
   const form = el('div', 'req-form')
   const foot = el('div', 'req-foot')
+  const draftsPane = el('div', 'req-drafts')
+  draftsPane.style.display = 'none'
+  state.draftPane = draftsPane
   main.appendChild(form)
   main.appendChild(foot)
+  main.appendChild(draftsPane)
   wrap.appendChild(side)
   wrap.appendChild(main)
   body.appendChild(insight)
@@ -240,6 +266,9 @@ renderers.requirements = (body, meta, head) => {
         if (row.kind === 'req' && row.ref_id) marks[row.ref_id] = row.updated_at
       })
       state.draftMarks = marks
+      state.newDraftOnDisk = (ds.rows || []).some(function (row) { return row.key === 'new' })
+      state.draftCount = (ds.rows || []).length
+      paintDraftBtn()
       paintList()
     }).catch(function (e) { wbWarn(e) })
   }
@@ -630,7 +659,9 @@ renderers.requirements = (body, meta, head) => {
   function paintList() {
     listBox.innerHTML = ''
     if (!state.rows.length) {
-      listBox.appendChild(el('div', 'req-side-empty', '还没有需求：点右上「＋ 新建」'))
+      listBox.appendChild(el('div', 'req-side-empty', state.draftCount
+        ? '还没有需求：点右上「＋ 新建」；未保存的草稿在「草稿箱」'
+        : '还没有需求：点右上「＋ 新建」'))
       return
     }
     state.rows.forEach(function (r) {
@@ -714,7 +745,9 @@ renderers.requirements = (body, meta, head) => {
   }
 
   // 自动保存草稿：输入后 700ms 落一次盘；切条目 / 关窗再兜一次
-  // 只在「脏」的时候写：保存成功后 dirty=false，迟到的定时器不能再造出一条幽灵草稿
+  // dirty 的语义是「正式需求还有没点保存的改动」，自动保存草稿**不清它**——
+  //   清了底栏会把没保存的修改显示成「已保存」；「＋ 新建」也就不会再拦一次覆盖确认。
+  //   草稿落盘时间走 draftSavedAt，底栏显示「未保存 · 草稿已存 HH:MM」。
   function saveDraftNow() {
     if (!state.draft || !state.dirty) return Promise.resolve({ ok: true })
     const d = state.draft
@@ -724,7 +757,14 @@ renderers.requirements = (body, meta, head) => {
       if (r && r.ok) {
         state.draftErr = false
         state.draftSavedAt = Number(r.updated_at) || Date.now()
-        if (d.id) state.draftMarks[d.id] = state.draftSavedAt
+        if (d.id) {
+          if (!state.draftMarks[d.id]) state.draftCount++
+          state.draftMarks[d.id] = state.draftSavedAt
+        } else if (!state.newDraftOnDisk) {
+          state.newDraftOnDisk = true
+          state.draftCount++
+        }
+        paintDraftBtn()
         paintFoot()
       } else if (!state.draftErr) {
         state.draftErr = true
@@ -766,6 +806,7 @@ renderers.requirements = (body, meta, head) => {
   function openRow(id) {
     flushDraft().then(function (r) {
       if (!r || !r.ok) return
+      closeDraftBox()
       Promise.resolve(A.get(id)).then(function (row) {
         if (disposed) return
         if (!row || !row.ok) { toast('打不开这条需求：' + ((row && row.err) || '未知'), true); load(); return }
@@ -785,6 +826,11 @@ renderers.requirements = (body, meta, head) => {
             resetSqlUi(state.draft)
             state.dirty = true
             state.draftSavedAt = Number(g.draft.updated_at) || 0
+            if (!state.draftMarks[Number(id)]) {
+              state.draftMarks[Number(id)] = state.draftSavedAt || Date.now()
+              state.draftCount++
+              paintDraftBtn()
+            }
             toast('已恢复未保存的草稿（' + fmtTime(g.draft.updated_at) + '）')
           }
           paintEditor()
@@ -802,8 +848,16 @@ renderers.requirements = (body, meta, head) => {
     if (cur && !cur.id && state.dirty) {
       const discard = function () {
         if (state.draftTimer) { clearTimeout(state.draftTimer); state.draftTimer = 0 }
-        state.dirty = false
-        return Promise.resolve(A.draftClear('new')).then(function () { openNew(true) }).catch(function (e) {
+        // 先删成功再改状态：删失败就保持「未保存」，别让底栏骗人、也别丢最后的输入
+        return Promise.resolve(A.draftClear('new')).then(function () {
+          state.dirty = false
+          if (state.newDraftOnDisk) {
+            state.newDraftOnDisk = false
+            state.draftCount = Math.max(0, state.draftCount - 1)
+            paintDraftBtn()
+          }
+          openNew(true)
+        }).catch(function (e) {
           wbWarn(e)
           if (!disposed) toast('清空旧草稿失败：' + ((e && e.message) || e), true)
         })
@@ -827,6 +881,7 @@ renderers.requirements = (body, meta, head) => {
       return
     }
     const go = function () {
+      closeDraftBox()
       state.sel = null
       state.draft = blankDraft()
       state.uiFolder = newDraftFolder()
@@ -849,6 +904,11 @@ renderers.requirements = (body, meta, head) => {
           resetSqlUi(state.draft)
           state.dirty = true
           state.draftSavedAt = Number(g.draft.updated_at) || 0
+          if (!state.newDraftOnDisk) {
+            state.newDraftOnDisk = true
+            state.draftCount++
+            paintDraftBtn()
+          }
           toast('已恢复未保存的新需求草稿（' + fmtTime(g.draft.updated_at) + '）')
         }
         paintEditor()
@@ -1631,11 +1691,15 @@ renderers.requirements = (body, meta, head) => {
       }
       const id = Number(r.id || d.id)
       const key = draftKeyOf(d)
+      const hadDraft = d.id ? !!state.draftMarks[d.id] : !!state.newDraftOnDisk
       if (state.draftTimer) { clearTimeout(state.draftTimer); state.draftTimer = 0 }
       if (r.code) d.code = r.code
       state.dirty = false
       state.draftSavedAt = 0
       if (d.id) delete state.draftMarks[d.id]
+      else state.newDraftOnDisk = false
+      if (hadDraft) state.draftCount = Math.max(0, state.draftCount - 1)
+      paintDraftBtn()
       Promise.resolve(A.draftClear(key)).catch(function (e) { wbWarn(e) })
       toast('已保存 ' + (d.code || ''))
       Promise.resolve(A.get(id)).then(function (g) {
@@ -1674,11 +1738,299 @@ renderers.requirements = (body, meta, head) => {
       state.sel = null
       state.dirty = false
       state.draftSavedAt = 0
-      delete state.draftMarks[id]
+      if (state.draftMarks[id]) {
+        delete state.draftMarks[id]
+        state.draftCount = Math.max(0, state.draftCount - 1)
+        paintDraftBtn()
+      }
       toast('已删除')
       paintEditor()
       load()
     }).catch(function (e) { if (!disposed) toast('删除失败：' + ((e && e.message) || e), true) })
+  }
+
+  // ---------- 4.1 草稿箱：看占用 / 恢复现场 / 清理（2026-12-02） ----------
+  function paintDraftBtn() {
+    const b = state.draftBtn
+    if (!b) return
+    const n = Number(state.draftCount) || 0
+    b.textContent = state.draftBox ? '返回编辑' : ('草稿箱' + (n ? ' ' + n : ''))
+    b.classList.toggle('on', !!state.draftBox)
+    b.title = state.draftBox
+      ? '收起草稿箱，回到编辑区'
+      : ('草稿箱：管理自动保存的草稿' + (n ? '（' + n + ' 条）' : '（暂无）'))
+  }
+
+  // 确认框：优先用工作台统一样式，老壳退回系统 confirm（文案不丢）
+  function confirmDraft(opts) {
+    if (typeof window.__wbConfirm === 'function') return window.__wbConfirm(opts)
+    const lines = [opts.title || '请确认', opts.message || ''].concat(opts.points || [])
+    return Promise.resolve(window.confirm(lines.filter(Boolean).join('\n')))
+  }
+
+  function openDraftBox() {
+    if (state.draftBox) return
+    // 先把编辑现场落盘：草稿箱一打开，当前输入就不能再只挂在内存里
+    const askingFor = state.draft
+    flushDraft().then(function (r) {
+      if (!r || !r.ok || disposed || state.draftBox) return
+      // 等回执期间用户可能已经切到别的条目 / 新建：草稿箱不抢编辑区的焦点
+      if (state.draft !== askingFor) return
+      state.draftBox = true
+      state.draftSel = {}
+      form.style.display = 'none'
+      foot.style.display = 'none'
+      draftsPane.style.display = ''
+      paintDraftBtn()
+      refreshDrafts()
+    })
+  }
+
+  function closeDraftBox() {
+    if (!state.draftBox) return
+    state.draftBox = false
+    draftsPane.style.display = 'none'
+    form.style.display = ''
+    foot.style.display = ''
+    paintDraftBtn()
+  }
+
+  function paintDraftLoading() {
+    const box = state.draftPane
+    if (!box) return
+    box.innerHTML = ''
+    box.appendChild(el('div', 'req-drafts-title', '草稿箱'))
+    box.appendChild(el('div', 'req-drafts-empty', '读取草稿…'))
+  }
+
+  function paintDraftsError(text) {
+    const box = state.draftPane
+    if (!box) return
+    box.innerHTML = ''
+    box.appendChild(el('div', 'req-drafts-title', '草稿箱'))
+    box.appendChild(el('div', 'req-drafts-empty', text))
+    const retry = el('button', 'req-btn req-btn-ghost', '重新读取')
+    retry.type = 'button'
+    retry.addEventListener('click', refreshDrafts)
+    box.appendChild(retry)
+  }
+
+  function refreshDrafts() {
+    if (!state.draftBox || disposed) return
+    if (!A || typeof A.draftList !== 'function') {
+      paintDraftsError('当前版本还没有草稿箱：重启一次工作台（主进程 / preload 未更新）')
+      return
+    }
+    state.draftBusy = true
+    paintDraftLoading()
+    Promise.resolve(A.draftList()).then(function (r) {
+      state.draftBusy = false
+      if (disposed) return
+      if (!r || !r.ok) {
+        paintDraftsError('草稿箱读取失败：' + ((r && r.err) || '主进程没回话'))
+        return
+      }
+      state.drafts = r.rows || []
+      state.draftTotals = r.totals || null
+      state.draftOrphans = r.orphans || null
+      // 「当前编辑」以编辑区实际打开的为准；没有编辑现场时才信库里记的活动草稿（重启会恢复它）
+      const curKey = state.draft ? draftKeyOf(state.draft) : ''
+      if (curKey) {
+        state.drafts.forEach(function (row) { row.active = row.key === curKey })
+      }
+      state.draftCount = state.drafts.length
+      const keep = {}
+      state.drafts.forEach(function (row) {
+        // 当前正在编辑的草稿不参与批量勾选；刷新后已消失的 key 顺手丢掉
+        if (state.draftSel[row.key] && !row.active) keep[row.key] = true
+      })
+      state.draftSel = keep
+      paintDraftBtn()
+      renderDrafts()
+    }).catch(function (e) {
+      state.draftBusy = false
+      if (!disposed) paintDraftsError('草稿箱读取失败：' + ((e && e.message) || e))
+    })
+  }
+
+  function draftSelectable(r) { return !r.active }
+
+  function draftSelectedKeys() {
+    return state.drafts.filter(function (r) {
+      return state.draftSel[r.key] && draftSelectable(r)
+    }).map(function (r) { return r.key })
+  }
+
+  function draftSummary() {
+    const t = state.draftTotals || { count: 0, textBytes: 0, imageBytes: 0, imageFiles: 0 }
+    return '共 ' + state.drafts.length + ' 条 · 文本 ' + fmtBytes(t.textBytes)
+      + ' · 图片 ' + fmtBytes(t.imageBytes) + (t.imageFiles ? '（' + t.imageFiles + ' 张）' : '')
+  }
+
+  function paintDraftActs() {
+    const box = state.draftActsBox
+    if (!box) return
+    box.innerHTML = ''
+    const cutoff = Date.now() - 7 * 86400000
+    const oldCount = state.drafts.filter(function (r) {
+      return !r.active && r.updated_at && r.updated_at < cutoff
+    }).length
+    const selected = draftSelectedKeys()
+
+    const oldBtn = el('button', 'req-btn req-btn-ghost', '清理 7 天前的草稿' + (oldCount ? '（' + oldCount + '）' : ''))
+    oldBtn.type = 'button'
+    oldBtn.disabled = !oldCount || state.draftBusy
+    oldBtn.title = oldCount ? '删掉 7 天没动过的草稿；当前正在编辑的不会清' : '没有 7 天前的草稿'
+    oldBtn.addEventListener('click', function () {
+      const keys = state.drafts.filter(function (r) {
+        return !r.active && r.updated_at && r.updated_at < cutoff
+      }).map(function (r) { return r.key })
+      requestPurgeDrafts(keys, '清理 ' + keys.length + ' 条旧草稿？')
+    })
+    box.appendChild(oldBtn)
+
+    const selBtn = el('button', 'req-btn', '删除选中' + (selected.length ? '（' + selected.length + '）' : ''))
+    selBtn.type = 'button'
+    selBtn.disabled = !selected.length || state.draftBusy
+    selBtn.title = '删掉列表里勾选的草稿'
+    selBtn.addEventListener('click', function () { requestPurgeDrafts(draftSelectedKeys()) })
+    box.appendChild(selBtn)
+
+    const allBtn = el('button', 'req-btn req-btn-danger', '清空全部')
+    allBtn.type = 'button'
+    allBtn.disabled = !state.drafts.length || state.draftBusy
+    allBtn.title = '删掉所有自动保存的草稿（包括当前正在编辑的那条）'
+    allBtn.addEventListener('click', function () {
+      requestPurgeDrafts(state.drafts.map(function (r) { return r.key }), '清空全部 ' + state.drafts.length + ' 条草稿？')
+    })
+    box.appendChild(allBtn)
+
+    const refresh = el('button', 'req-btn req-btn-ghost', state.draftBusy ? '读取中…' : '刷新')
+    refresh.type = 'button'
+    refresh.disabled = state.draftBusy
+    refresh.addEventListener('click', refreshDrafts)
+    box.appendChild(refresh)
+  }
+
+  function draftRowNode(r) {
+    const row = el('div', 'req-drafts-row' + (r.active ? ' is-active' : ''))
+    const pick = el('input', 'req-f-req req-drafts-pick')
+    pick.type = 'checkbox'
+    pick.checked = !!state.draftSel[r.key]
+    pick.disabled = !draftSelectable(r)
+    pick.title = r.active ? '当前正在编辑的草稿，不参与批量勾选；可用右侧「删除」单条清理' : '勾选后可批量删除'
+    pick.addEventListener('change', function () {
+      if (pick.checked) state.draftSel[r.key] = true
+      else delete state.draftSel[r.key]
+      paintDraftList()
+      paintDraftActs()
+    })
+    row.appendChild(pick)
+
+    const main = el('div', 'req-drafts-row-main')
+    const title = el('div', 'req-drafts-row-title', r.title || '（未填标题）')
+    title.title = r.title || ''
+    main.appendChild(title)
+    const meta = el('div', 'req-drafts-row-meta')
+    meta.appendChild(el('span', 'req-meta-t', r.kind === 'new'
+      ? '新建未保存'
+      : (r.missing ? '原需求已删除' : (r.code || ('需求 #' + r.ref_id)))))
+    if (r.kind === 'req' && !r.missing && r.ref_title && r.ref_title !== r.title) {
+      const ref = el('span', 'req-meta-t', '已存标题：' + r.ref_title)
+      ref.title = r.ref_title
+      meta.appendChild(ref)
+    }
+    meta.appendChild(el('span', 'req-meta-t', '改于 ' + (fmtTime(r.updated_at) || '-')))
+    const size = el('span', 'req-meta-t', '约 ' + fmtBytes((Number(r.bytes) || 0) + (Number(r.imageBytes) || 0)))
+    size.title = '草稿文本 ' + fmtBytes(r.bytes) + ' · 图片 ' + fmtBytes(r.imageBytes)
+      + '（图片若已被正式需求引用，不会随草稿删除）'
+    meta.appendChild(size)
+    if (r.imageCount) meta.appendChild(el('span', 'req-meta-t', r.imageCount + ' 张图'))
+    if (r.active) meta.appendChild(el('span', 'req-drafts-tag', '当前编辑'))
+    main.appendChild(meta)
+    row.appendChild(main)
+
+    const acts = el('div', 'req-drafts-row-acts')
+    const back = el('button', 'req-soft-btn', '恢复')
+    back.type = 'button'
+    back.title = '回到这条草稿的编辑现场'
+    back.addEventListener('click', function () { restoreDraftRow(r) })
+    acts.appendChild(back)
+    const del = el('button', 'req-soft-btn req-drafts-del', '删除')
+    del.type = 'button'
+    del.title = '删除这条草稿（不动已保存的需求）'
+    del.addEventListener('click', function () { requestPurgeDrafts([r.key]) })
+    acts.appendChild(del)
+    row.appendChild(acts)
+    return row
+  }
+
+  function paintDraftList() {
+    const box = state.draftListBox
+    if (!box) return
+    const top = box.scrollTop
+    box.innerHTML = ''
+    if (!state.drafts.length) {
+      box.appendChild(el('div', 'req-drafts-empty', '没有草稿。编辑需求时离开、关窗或还没点保存的内容，会自动存到这里。'))
+      return
+    }
+    const head = el('div', 'req-drafts-list-head')
+    const all = el('input', 'req-f-req req-drafts-pick')
+    all.type = 'checkbox'
+    const selectable = state.drafts.filter(draftSelectable)
+    const chosen = draftSelectedKeys().length
+    all.checked = !!selectable.length && chosen === selectable.length
+    all.indeterminate = chosen > 0 && chosen < selectable.length
+    all.disabled = !selectable.length
+    all.title = '全选可清理的草稿（当前编辑中的草稿不参与批量勾选）'
+    all.addEventListener('change', function () {
+      state.draftSel = {}
+      if (all.checked) selectable.forEach(function (r) { state.draftSel[r.key] = true })
+      paintDraftList()
+      paintDraftActs()
+    })
+    head.appendChild(all)
+    head.appendChild(el('span', '', '全选'))
+    const count = el('span', 'req-drafts-head-count', '共 ' + state.drafts.length + ' 条')
+    head.appendChild(count)
+    box.appendChild(head)
+    state.drafts.forEach(function (r) { box.appendChild(draftRowNode(r)) })
+    box.scrollTop = top
+  }
+
+  function renderDrafts() {
+    const box = state.draftPane
+    if (!box) return
+    box.innerHTML = ''
+    const head = el('div', 'req-drafts-head')
+    const line = el('div', 'req-drafts-title-line')
+    line.appendChild(el('div', 'req-drafts-title', '草稿箱'))
+    line.appendChild(el('div', 'req-drafts-sum', draftSummary()))
+    head.appendChild(line)
+    head.appendChild(el('div', 'req-drafts-sub',
+      '自动保存的编辑现场：切换条目 / 关窗都会留一份。恢复会回到当时的内容；删除只清草稿，不动已保存的需求。'))
+    box.appendChild(head)
+
+    state.draftActsBox = el('div', 'req-drafts-acts')
+    box.appendChild(state.draftActsBox)
+    paintDraftActs()
+
+    const o = state.draftOrphans
+    if (o && o.count) {
+      const bar = el('div', 'req-drafts-orphan')
+      bar.appendChild(el('span', 'req-drafts-orphan-t',
+        '孤儿图片：' + o.count + ' 个目录 · ' + o.files + ' 个文件 · ' + fmtBytes(o.bytes)))
+      const clean = el('button', 'req-soft-btn', '清理孤儿图片')
+      clean.type = 'button'
+      clean.title = '这些 草稿-* 目录已经没有任何草稿或需求引用'
+      clean.addEventListener('click', requestOrphanPurge)
+      bar.appendChild(clean)
+      box.appendChild(bar)
+    }
+
+    state.draftListBox = el('div', 'req-drafts-list')
+    box.appendChild(state.draftListBox)
+    paintDraftList()
   }
 
   // ---------- 5. 复制成提示词 ----------
@@ -1830,6 +2182,15 @@ renderers.requirements = (body, meta, head) => {
   if (head) {
     head.classList.add('file-head')
     const acts = el('div', 'file-head-acts')
+    const draftBtn = el('button', 'file-refresh req-drafts-btn', '草稿箱')
+    draftBtn.type = 'button'
+    draftBtn.title = '草稿箱：管理自动保存的草稿（看占用、恢复现场、清理）'
+    draftBtn.addEventListener('click', function () {
+      if (state.draftBox) closeDraftBox()
+      else openDraftBox()
+    })
+    state.draftBtn = draftBtn
+    acts.appendChild(draftBtn)
     const tplBtn = el('button', 'file-refresh', '模板')
     tplBtn.type = 'button'
     tplBtn.title = '复制一份空白需求模板（7 段）'
@@ -1854,7 +2215,11 @@ renderers.requirements = (body, meta, head) => {
 
   // 每次打开抽屉都重读一次（别拿旧列表糊弄人）；项目 chips 也重读，刚接入的项目不用重启才出现
   const drawerWrap = body.closest ? body.closest('.panel-drawer') : null
-  const onOpen = function () { load(); loadProjects() }
+  const onOpen = function () {
+    load()
+    loadProjects()
+    if (state.draftBox) refreshDrafts()
+  }
   if (drawerWrap) drawerWrap.addEventListener('drawer-open', onOpen)
 
   // 关窗 / 切后台的最后一把兜底：用 send 不等回执（主进程侧同步写 SQLite）
