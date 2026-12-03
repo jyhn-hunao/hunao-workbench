@@ -170,6 +170,7 @@ const MECHANISMS = {
     '新脚本头部写 @功能台 声明，没声明的落「未登记脚本」并报 warning',
     '自动维护卡改开关 / 阈值 / 周期，staging 与 rollback 下次启动生效',
     '右侧按钮也有 DSH 工具：策略 / 维护 / 能力 → workbench_scene；跑一次整理 / 巡检 → workbench_ops；新对话 → workbench_conversation',
+    '模型平台控制台（2026-12-03）：顶栏「工具」与「模型与提供方」弹窗、底部余额悬浮卡共用 外壳\\model-platforms.js 的平台表；DeepSeek / 千问（阿里云百炼）/ 火山方舟 一键内嵌控制台（充值、余额、API 密钥），登录态落 persist:webai-<平台> 分区；密钥状态由 models:consoles 现查环境变量 / .credentials.yaml / 表情包生图配置，不写第二份；内嵌打不开时退系统浏览器（models:open-console）',
     '引擎这一摊：引擎引导（装/下载）、引擎更新、引擎快照、打包引擎、引擎契约自检都在 工具\\，整目录替换前先跑契约自检'
   ],
 };

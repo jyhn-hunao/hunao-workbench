@@ -128,6 +128,45 @@ html[data-theme="light"] .modal-body::-webkit-scrollbar-thumb:hover { background
 }
 .mdl-chip.dim { color: var(--text-dim); opacity: .7; }
 
+/* ---------- 模型平台控制台卡（工具 / 模型弹窗共用 · 2026-12-03）----------
+   千问 / 火山方舟 / DeepSeek：状态点 + API 基址 + 接入说明 + 充值 / 控制台 / 密钥。 */
+.plt-head { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 7px; }
+.plt-head-t { font-size: 12.5px; font-weight: 700; }
+.plt-head-s { font-size: 10.5px; color: var(--text-dim); }
+.plt-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 820px) { .plt-grid { grid-template-columns: minmax(0, 1fr); } }
+.plt-card {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0;
+  padding: 10px 11px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+}
+.plt-card.idle { opacity: .92; }
+.plt-top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.plt-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-dim); flex-shrink: 0; }
+.plt-dot.ok { background: var(--ok); }
+.plt-dot.warn { background: var(--warn); }
+.plt-dot.off { opacity: .5; }
+.plt-name { font-size: 12.5px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plt-state { margin-left: auto; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.plt-state.ok { color: var(--ok); }
+.plt-state.warn { color: var(--warn); }
+.plt-api {
+  font-family: var(--mono); font-size: 10px; color: var(--text-dim);
+  word-break: break-all; padding: 3px 6px;
+  background: var(--bg-panel); border: 1px solid var(--border); border-radius: 5px;
+}
+.plt-note { font-size: 10.5px; color: var(--text-dim); line-height: 1.5; min-height: 2.2em; }
+.plt-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; }
+.plt-btn {
+  height: 24px; padding: 0 9px;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: transparent; color: var(--text);
+  font-size: 11px; cursor: pointer;
+}
+.plt-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.plt-btn.primary { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.plt-btn.primary:hover { background: rgba(79, 140, 255, .22); }
+
 /* ---------- AI 分析助手（窗口6 · 单会话；引擎状态与清空按钮在标题栏，对话区清爽） ---------- */
 .panel-body.dsh-single-body { display: flex; }
 .stock-chat-single {
