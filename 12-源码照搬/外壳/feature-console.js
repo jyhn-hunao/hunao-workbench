@@ -221,6 +221,29 @@ const BASE_FEATURES = [
     ],
   },
   {
+    id: 'persona-diary', group: 'memory', name: '写日记 / 读日记',
+    plain: '让「胡闹的大肥鱼」写今天或补写某天的日记（默认只给自己看、不进开场注入）；也能读某天或最近几篇。',
+    why: '每晚 23:00 自动写，漏了要能手动补；自动登记只给一个不带子命令的「跑一遍」，点下去只回一行用法。',
+    script: '工具\\diary.mjs', timeout: 960000,
+    actions: [
+      { id: 'recent', label: '读最近 7 篇', args: () => ['读', '--最近', '7'] },
+      {
+        id: 'read', label: '读某天',
+        inputs: [{ key: 'day', label: '日期', kind: 'text', hint: 'YYYY-MM-DD；留空 = 今天' }],
+        args: (v) => ['读', '--天', v.day || ''],
+      },
+      { id: 'write', label: '写今天', danger: 'write', args: () => ['写'] },
+      {
+        id: 'writeDay', label: '补写某天', danger: 'write',
+        inputs: [
+          { key: 'day', label: '日期', kind: 'text', required: true, hint: 'YYYY-MM-DD' },
+          { key: 'over', label: '已有日记时', kind: 'select', def: 'no', options: [{ v: 'no', t: '不覆盖（默认）' }, { v: 'yes', t: '覆盖重写' }] },
+        ],
+        args: (v) => ['写', '--日', v.day].concat(v.over === 'yes' ? ['--覆盖'] : []),
+      },
+    ],
+  },
+  {
     id: 'channel-mem', group: 'memory', name: '通道记忆（QQ / 飞书）',
     plain: '从引擎转录里把带通道前缀的往来捞出来，配成「他说 → 她答」写进人格的对话记忆。',
     why: '桥接插件只负责投消息，不会替她记；隔天再开口就只剩上下文里那点残影。',
@@ -965,6 +988,7 @@ const CFG = {
   },
   'recent-mem': { kind: 'none', noWhy: '按场景一次性生成，没有跨次策略可配' },
   'persona-mem': { kind: 'none', noWhy: '记忆条目按次写入，没有跨次策略可配' },
+  'persona-diary': { kind: 'none', noWhy: '日记按天落 Markdown，没有开关；写不写由「自动维护」的 23:00 定时决定' },
   'channel-mem': { kind: 'none', noWhy: '按条数一次性捞取，无持久配置' },
   'scene-mem-check': { kind: 'none', noWhy: '只读体检，没有可配项' },
   'scene-mem-index': { kind: 'none', noWhy: '重建索引是一次性动作，无持久配置' },
@@ -1012,7 +1036,7 @@ const POLICY_RANGE = {
 //    daily = 每次开工/写记忆/烧 token 时；weekly = 每周或发布前；rare = 只有出问题才想起来（默认折叠）
 const FREQ = {
   'usage-ledger': 'daily', 'scene-mem-maint': 'daily', 'send-msg': 'daily',
-  'pet-runtime': 'daily', 'recent-mem': 'daily',
+  'pet-runtime': 'daily', 'recent-mem': 'daily', 'persona-diary': 'daily',
   'channel-mem': 'daily', 'scene-mem-check': 'daily',
   'publish-check': 'weekly', 'shell-test': 'weekly',
   'mem-recall': 'weekly', 'token-guard': 'weekly', 'token-switch': 'weekly',

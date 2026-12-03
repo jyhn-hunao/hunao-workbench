@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @功能台 {"name":"写日记","group":"社交","freq":"daily","plain":"让「胡闹的大肥鱼」写今天或某天的日记；默认只给自己看、不进开场注入。","why":"她要像个独立虚拟人，得有自己过日子的痕迹；每天 23:00 自动写，漏了可手动补。","label":"写日记","timeout":960000}
+// @功能台 {"name":"写日记","group":"memory","freq":"daily","plain":"让「胡闹的大肥鱼」写今天或某天的日记；默认只给自己看、不进开场注入。","why":"她要像个独立虚拟人，得有自己过日子的痕迹；每天 23:00 自动写，漏了可手动补。","label":"写日记","timeout":960000}
 // diary.mjs —— 「胡闹的大肥鱼」每晚写日记（2026-11-25）
 //
 // 为什么要有它：她要像个独立的虚拟人，就得有「自己的日子」——每天睡前把今天写给自己看，
@@ -24,7 +24,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  DSH_HOME, loadSessions, resolveSession, transcriptOf, readEvents,
+  DSH_HOME, SHELL, loadSessions, resolveSession, transcriptOf, readEvents,
   finalTextOf, getCookie, promptSession, nowStamp
 } from './dispatch-common.mjs';
 
@@ -66,6 +66,21 @@ function readText(file) {
 function ensureDirs() {
   fs.mkdirSync(DIARY_DIR, { recursive: true });
   if (!fs.existsSync(IDX)) fs.writeFileSync(IDX, '# 日记索引\n\n> 一行一条：日期 · 首行。只追加。\n\n', 'utf8');
+}
+
+// 3.0 认她「此刻」的会话：pet.json 的 pet-ai 是面板真身，标题只是备份。
+//   2026-12-02 修：主会话换过之后，旧会话仍叫「胡闹的大肥鱼」且已归档（投进去必然 blocked），
+//   只按标题认会一直投到那条死会话上 —— 日记连续一周 exit 1 就是这个原因。
+function personaSession(sessions) {
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(SHELL, 'scenarios', 'pet.json'), 'utf8'));
+    const p = (Array.isArray(j.panels) ? j.panels : []).find((x) => x && x.id === 'pet-ai');
+    const sid = String((p && p.sessionId) || '');
+    if (sid && (sessions.has(sid) || transcriptOf(sid))) {
+      return sessions.get(sid) || { id: sid, title: String(p.sessionTitle || PERSONA) };
+    }
+  } catch (e) { /* 场景文件读不了就按标题兜底 */ }
+  return resolveSession(sessions, PERSONA);
 }
 
 // 1. 收集素材：默认今天，也可指定补写日期；对话 / 记忆索引里只要含这一天，各限 12 行
@@ -201,8 +216,8 @@ async function cmdWrite() {
   }
 
   const sessions = loadSessions();
-  const to = resolveSession(sessions, PERSONA);
-  if (!to) { say('✗ 找不到会话「' + PERSONA + '」：先在工作台开着她，或引擎没在跑'); return 2; }
+  const to = personaSession(sessions);
+  if (!to) { say('✗ 找不到她的面板会话（pet.json 的 pet-ai）：先在工作台开着她，或引擎没在跑'); return 2; }
 
   say('日记：投给「' + (to.title || to.id) + '」写 ' + d + ' 的日记');
   const cookie = await getCookie();
