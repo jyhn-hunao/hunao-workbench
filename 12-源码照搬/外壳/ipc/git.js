@@ -9,10 +9,13 @@
 // 为什么放主进程：渲染层没有 Node、也不该自己拼 shell。这里一律 execFile('git', [...])，不经 shell。
 // 只读为主：不自动 add / commit / push —— 提交仍由会话按项目的 doc\提交准则.md 走。
 //
-// ⚠ 本段只依赖 fs / path / os / execFile / log / warnOnce / SHELL_DATA_DIR，无窗口与启动期状态，
-//   所以整段搬走不改一行实现（仅整体加两格缩进）。
+// ⚠ 本段只依赖 fs / path / os / crypto / execFile / log / warnOnce / SHELL_DATA_DIR，无窗口与启动期状态。
+//   crypto 必须在本模块自己 require：main.js 里那份是模块作用域，搬出来以后裸写 crypto 会落到
+//   Node 的全局 WebCrypto（只有 subtle/randomUUID，没有 createHash）⇒ 双击看改动直接
+//   TypeError: crypto.createHash is not a function（2026-12-04 宿上报的就是这个）。
 
 const os = require('os');
+const crypto = require('crypto');
 
 module.exports = function register(ctx) {
   const ipcMain = ctx.ipcMain;

@@ -7,6 +7,9 @@
 //   ③ 通道 kun:file:toPdf —— 只接受**绝对路径**，不夹目录（预览面板本来就能浏览任意盘）。
 //
 // ⚠ __dirname 在 ipc/ 下是 外壳\ipc → 用 ctx.shellDir 拼 scripts\office2pdf.ps1。
+// ⚠ crypto 必须本模块 require：裸 crypto 会拿到全局 WebCrypto，没有 createHash（缓存键算不出来）。
+
+const crypto = require('crypto');
 
 module.exports = function register(ctx) {
   const ipcMain = ctx.ipcMain;
