@@ -1109,6 +1109,11 @@ renderers.harness = (body, meta, head) => {
   let followTimer = null; // 会话带项目走：2s 一拍读「本分区当前会话」（只对写了 sessionProjectFollow 的面板开）
   let cssDone = false;    // 本页样式只插一次（换页 dom-ready 复位）
   let fixDone = false;    // 本页 fix/pin 脚本只装一次（之后只取轻量状态，不再每轮重投 25KB）
+  // 2026-12-03：首轮注入失败计数。webview 刚挂上时 guest 还没就绪，HARNESS_FIX_JS 会抛
+  //   「GUEST_VIEW_MANAGER_CALL: Script failed to execute」——下一轮本来就会重试，不必按错误刷日志；
+  //   连续失败 3 次才说明脚本真坏了，报一次（injectWarned）不刷屏。
+  let injectFails = 0;
+  let injectWarned = false;
   // 2026-12-02：重载去重必须放在 injectFix 外 —— 原来它是 injectFix 的局部变量，每 2.5 秒重进都归零，
   //   同一个 needReloadAt 会被反复触发（日志里一次启动 4~5 条 `[pin] reload panel`，expected 与 stored 还相等）。
   let lastPinReloadAt = 0;
@@ -2000,7 +2005,7 @@ renderers.harness = (body, meta, head) => {
             tip = document.createElement('div');
             tip.className = 'pin-need-refresh';
             tip.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:9999;max-width:420px;padding:10px 14px;' +
-              'border:1px solid rgba(251,191,36,.65);background:rgba(32,24,8,.96);color:#fde68a;border-radius:10px;' +
+              'border:1px solid rgba(251,191,36,.65);background:rgba(32,24,8,.96);color:#fde68a;border-radius:var(--r-md, 10px);' +
               'font:13px/1.55 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.45);cursor:pointer';
             tip.textContent = '⚠ 会话还没钉上（目标已写入，需刷新一次生效）· 点这里手动刷新';
             tip.title = '不会再自动刷新；点一下才刷新';
@@ -2397,10 +2402,16 @@ renderers.harness = (body, meta, head) => {
       try {
         if (FOLLOW.files && window.__kunFiles && window.__kunFiles[FOLLOW.files]) window.__kunFiles[FOLLOW.files].open(row.cwd);
       } catch (e) { wbWarn(e) }
-      // Git 只在后端真写了 repo 时才换（项目根不是 git 仓库时后端按规矩不动，界面也别硬挪）
+      // Git 只在后端真写了 repo 时才换（项目根不是 git 仓库 / 伞目录还没选子仓时后端按规矩不动）。
+      // 没换也要让 Git 面板重读「当前项目」：它要在顶部显示「未选（grape 有 3 个仓）」并给出选择入口。
       const gitRoot = (sw.git && sw.git.changed) ? String(sw.git.root || '') : '';
       try {
-        if (gitRoot && FOLLOW.git && window.__kunGit && window.__kunGit[FOLLOW.git]) window.__kunGit[FOLLOW.git].setRepo(gitRoot);
+        if (gitRoot && FOLLOW.git && window.__kunGit && window.__kunGit[FOLLOW.git]) {
+          window.__kunGit[FOLLOW.git].setRepo(gitRoot);
+        } else if (FOLLOW.git && window.__kunGit && window.__kunGit[FOLLOW.git]
+          && typeof window.__kunGit[FOLLOW.git].refreshProject === 'function') {
+          window.__kunGit[FOLLOW.git].refreshProject();
+        }
       } catch (e) { wbWarn(e) }
       // 4b. 面板重建（⟳）是按 meta 重画的 ⇒ 内存里的 meta 一起跟上，否则用户点一次 ⟳
       //     Git 又回到旧仓库 / AI 面板又按旧 pinTarget 认项目（磁盘上的场景 json 已经是新的了）。
@@ -2414,10 +2425,14 @@ renderers.harness = (body, meta, head) => {
       } catch (e) { wbWarn(e) }
       // 4c. 项目已切过去 ⇒ seat 的 pin 换成项目正名（记忆回响据此挂项目薄卡 / 项目记忆）
       await seatSession(sid, (sw.project && sw.project.name) || row.dir);
-      // 项目根不是 git 仓库时后端不动 Git 面板（warnings 里记一条）—— 提示里说清楚，别让人以为全跟了
-      const noGit = (sw.warnings || []).some((w) => String(w).indexOf('不是 git 仓库') >= 0);
+      // 项目根不是 git 仓库 / 伞目录还没选子仓时后端不动 Git 面板（warnings 里记一条）—— 说清楚，别让人以为全跟了
+      const noGit = (sw.warnings || []).some((w) => /不是 git 仓库|还没选用哪个/.test(String(w)));
+      const gitRepos = (sw.git && Array.isArray(sw.git.repos)) ? sw.git.repos : [];
+      const gitNote = !noGit ? '' : (gitRepos.length > 1
+        ? '（Git 面板没跟：项目有 ' + gitRepos.length + ' 个仓，去 Git 面板顶部选一个）'
+        : '（Git 面板没跟：不是 git 仓库）');
       window.__tbsToast('已跟着会话切到项目：' + ((sw.project && sw.project.name) || row.dir || row.cwd)
-        + (noGit ? '（Git 面板没跟：不是 git 仓库）' : ''), false, noGit ? 7000 : 4000);
+        + gitNote, false, noGit ? 8000 : 4000);
     } finally {
       followBusy = false;
     }
@@ -2460,13 +2475,21 @@ renderers.harness = (body, meta, head) => {
         r = await wv.executeJavaScript(LIGHT_STATUS_JS);
       }
       let info = null;
-      try { info = JSON.parse(r); } catch (e) { wbWarn(e) }
+      // r 可能是 undefined（guest 侧脚本返回空）：JSON.parse(undefined) 只会刷一条无意义的报错
+      if (r) { try { info = JSON.parse(r); } catch (e) { wbWarn(e) } }
+      injectFails = 0;   // 这一轮注入成功，连续失败计数清零（injectWarned 保留：真坏过只报一次）
       if (info && info.found) simplify = '精简 ✓';
       else if (info) simplify = '等界面…';
       // 铺满实测（例 `铺满 1列 1576/1592px`）：两者只差十几像素（我们留的那 16px）就是铺开了；
       // 还差几百像素说明页面里没有 [data-chat-flow]（引擎换版了）——见文件上方「会话列铺满」。
       if (info && info.wide) { simplify += (simplify ? ' · ' : '') + '铺满 ' + info.wide; wideTxt = info.wide; }
-    } catch (e) { wbWarn(e) }
+    } catch (e) {
+      // 首轮/换页首轮：guest 还没就绪，下一轮会重试 ⇒ 记 debug 不报 warn；
+      // 连续 3 次都失败才按真错误报一次（之后不再刷）。
+      injectFails += 1;
+      if (injectFails >= 3 && !injectWarned) { injectWarned = true; wbWarn(e); }
+      else if (injectFails < 3) { try { console.debug('[wv:inject] 首轮注入未就绪，稍后重试：' + ((e && e.message) || e)); } catch (err) { /* 可静默：调试输出本身失败，无副作用 */ } }
+    }
     // 钉会话诊断：HARNESS_PIN_JS 每次注入都会刷新 window.__pinDiag，这里读回来显示在面板标题行
     let pinTxt = '钉会话: 检测中…';
     try {
@@ -2535,7 +2558,8 @@ renderers.harness = (body, meta, head) => {
       //   把「本面板此刻的会话」记到全局，供派发弹窗取「派发方」。
       //   场景 json 里的 sessionId 是静态绑定值，用户切过会话后它就不代表现状了；
       //   派发若回退到静态值，回执会送到主会话而不是用户手上这条（见 ipc/dispatch.js 注释）。
-      try { (window.__panelSession || (window.__panelSession = {}))[meta.id] = String(d.stored || ''); } catch (e) { wbWarn(e) }
+      // d 可能是 null（guest 还没写出 __pinDiag）：这行在 if 块外，必须自带守卫，否则每轮刷 “reading 'stored'”
+      try { (window.__panelSession || (window.__panelSession = {}))[meta.id] = String((d && d.stored) || ''); } catch (e) { wbWarn(e) }
     } catch (e) { wbWarn(e) }
     // 2026-12-01：标题行只留「真异常」；精简 / 铺满 / 已钉 / 气泡 全部进 ⋯ 菜单的诊断块。
     diagDetail = '状态：' + pinTxt + (diag.title ? '\n' + diag.title : '');
@@ -2741,22 +2765,46 @@ renderers['dispatch-board'] = (body, meta, head) => {
     const scanBtn = el('button', 'file-refresh', '↻ 立即巡检');
     scanBtn.title = '马上扫一遍派发单（只读，不改单、不投消息）';
     scanBtn.addEventListener('click', (ev) => { ev.stopPropagation(); refresh(true); });
+    // 审批级别没有独立设置页，就挂在桌宠设置的第 5 段；这里给一条文字入口，
+    // 免得「待批准」里的人只看到批准按钮、找不到「为什么先问我」在哪改（2026-12-03 用户实报）。
+    const apBtn = el('button', 'file-refresh', '审批设置');
+    apBtn.title = '改「对外发消息 / 改代码」这些要不要先问我（打开桌宠设置 · 审批段）';
+    apBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (window.openPetSettings) window.openPetSettings('ap');
+      else if (window.__tbsToast) window.__tbsToast('审批设置入口没接上：重启一次工作台', true, 8000);
+    });
     acts.appendChild(note);
     acts.appendChild(newBtn);
+    acts.appendChild(apBtn);
     acts.appendChild(scanBtn);
     head.appendChild(acts);
   }
+
+  // 0. 两个页签：派发台账（原样） / 工单（2026-12-03 · P0 只读影子层）
+  let tab = 'dispatch';
+  const tabs = el('div', 'dg-tabs');
+  const tabD = el('button', 'dg-tab is-on', '派发台账');
+  const tabT = el('button', 'dg-tab', '工单');
+  tabD.type = 'button'; tabT.type = 'button';
+  tabD.title = '原有的派发巡检：待批准 / 定时触发 / 超时未回执';
+  tabT.title = '工单表：谁在拿、做到哪、换了几次手（P0 只记录，不投递）';
+  tabs.appendChild(tabD); tabs.appendChild(tabT);
+  const paneD = el('div', 'dg-pane');
+  const paneT = el('div', 'dg-pane');
+  paneT.style.display = 'none';
+  body.appendChild(tabs); body.appendChild(paneD); body.appendChild(paneT);
 
   const counts = el('div', 'dg-counts');
   const appr = el('div', 'dg-appr');
   const timers = el('div', 'dg-timers');
   const list = el('div', 'dg-list');
   const foot = el('div', 'dg-foot');
-  body.appendChild(appr);
-  body.appendChild(timers);
-  body.appendChild(counts);
-  body.appendChild(list);
-  body.appendChild(foot);
+  paneD.appendChild(appr);
+  paneD.appendChild(timers);
+  paneD.appendChild(counts);
+  paneD.appendChild(list);
+  paneD.appendChild(foot);
 
   // 1. 判定 → 徽标：文案短、颜色走令牌；完整原因进 tooltip / 详情行
   function badgeOf(t) {
@@ -2818,11 +2866,12 @@ renderers['dispatch-board'] = (body, meta, head) => {
     appr.innerHTML = '';
     if (!items.length) { appr.style.display = 'none'; return; }
     appr.style.display = '';
-    appr.appendChild(el('div', 'dg-sec-t', '待批准 ' + items.length + ' 条 —— 点「批准」就当场派出去'));
+    appr.appendChild(el('div', 'dg-sec-t', '待批准 ' + items.length + ' 条 —— 点「批准」就当场执行（派发 / 发送）'));
     items.forEach((a) => {
+      const outbound = a.to === '__outbound__';
       const row = el('div', 'dg-row dg-warn');
       const top = el('div', 'dg-row-t');
-      top.appendChild(el('span', 'dg-badge warn', '待批准'));
+      top.appendChild(el('span', 'dg-badge warn', outbound ? '待发送' : '待批准'));
       top.appendChild(el('span', 'dg-to', a.toTitle || a.to || '?'));
       row.appendChild(top);
       const sub = el('div', 'dg-row-sub');
@@ -2830,17 +2879,17 @@ renderers['dispatch-board'] = (body, meta, head) => {
       const acts = el('div', 'dg-row-acts');
 
       const okBtn = el('button', 'dg-btn', '批准');
-      okBtn.title = '当场派出这条任务（等同在聊天里点头）';
+      okBtn.title = outbound ? '批准后按通道优先级把这句话发出去' : '当场派出这条任务（等同在聊天里点头）';
       okBtn.addEventListener('click', async (ev) => {
         ev.stopPropagation();
         okBtn.disabled = true;
         let r = null;
         try { r = await D.approve(a.id); } catch (e) { console.warn('[dispatch] 批准失败', e); r = null; }
-        if (window.__tbsToast) window.__tbsToast(r && r.ok ? '已批准并派出' : ('批准没成：' + ((r && r.err) || '未知')), !(r && r.ok), 8000);
+        if (window.__tbsToast) window.__tbsToast(r && r.ok ? (outbound ? '已批准并发出' : '已批准并派出') : ('批准没成：' + ((r && r.err) || '未知')), !(r && r.ok), 8000);
         refresh(true);
       });
       const noBtn = el('button', 'dg-btn dg-btn-ghost', '忽略');
-      noBtn.title = '不派这条，从待批准队列删掉';
+      noBtn.title = outbound ? '不发这条，从待批准队列删掉' : '不派这条，从待批准队列删掉';
       noBtn.addEventListener('click', async (ev) => {
         ev.stopPropagation();
         noBtn.disabled = true;
@@ -3054,6 +3103,110 @@ renderers['dispatch-board'] = (body, meta, head) => {
     }
   }
 
+  // 3b. 工单页签（2026-12-03 · P0 影子层）：只读列表，不提供开单 / 持有 / 交接按钮
+  const tkNote = el('div', 'dg-detail', 'P0 影子层：只记录，不投递');
+  const tkCounts = el('div', 'dg-counts');
+  const tkList = el('div', 'dg-list');
+  paneT.appendChild(tkNote);
+  paneT.appendChild(tkCounts);
+  paneT.appendChild(tkList);
+
+  const TK_STATE = { observed: '观察', queued: '排队', running: '在跑', waiting: '待人', done: '已结', failed: '失败', cancelled: '作废', timeout: '超时' };
+  const TK_END = { done: 1, failed: 1, cancelled: 1, timeout: 1 };
+
+  function tkBadge(t) {
+    if (t.state === 'done') return { cls: 'ok', txt: '已结' };
+    if (t.state === 'failed' || t.state === 'timeout') return { cls: 'err', txt: TK_STATE[t.state] };
+    if (t.state === 'running' && t.stale) return { cls: 'err', txt: '掉线' };
+    if (t.state === 'running') return { cls: 'warn', txt: '在跑' };
+    if (t.state === 'waiting') return { cls: 'warn', txt: '待人' };
+    if (t.state === 'queued') return { cls: 'warn', txt: '排队' };
+    return { cls: 'mute', txt: '观察' };
+  }
+
+  function tkRowOf(t) {
+    const b = tkBadge(t);
+    const row = el('div', 'dg-row' + (b.cls && b.cls !== 'mute' ? ' dg-' + b.cls : ''));
+    const top = el('div', 'dg-row-t');
+    top.appendChild(el('span', 'dg-badge ' + b.cls, b.txt));
+    top.appendChild(el('span', 'dg-to', t.title || t.id));
+    top.appendChild(el('span', 'dg-age', t.state === 'running' && t.ageMin >= 0 ? t.ageMin + ' 分' : (t.project || '—')));
+    row.appendChild(top);
+
+    const h = t.holder || {};
+    const holder = h.sessionId ? ((h.kind || '?') + '·' + (h.title || String(h.sessionId).slice(-8))) : '没人拿';
+    const sub = el('div', 'dg-row-sub');
+    sub.appendChild(el('span', 'dg-detail', ((t.source && t.source.id) || '—') + ' → ' + holder + ' · ' + t.id + (t.stale ? ' · 心跳断了' : '')));
+    const acts = el('div', 'dg-row-acts');
+    const openBtn = el('button', 'dg-btn dg-btn-ghost', '单子');
+    openBtn.title = '用系统程序打开这张工单的 JSON';
+    openBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (D && D.ticketOpen) D.ticketOpen(t.id);
+    });
+    acts.appendChild(openBtn);
+    sub.appendChild(acts);
+    row.appendChild(sub);
+    row.title = (t.mandate || '') + (t.handoff && t.handoff.next ? '\n下一步：' + t.handoff.next : '');
+    return row;
+  }
+
+  async function refreshTickets(manual) {
+    if (!D || !D.tickets) {
+      tkList.innerHTML = '';
+      tkList.appendChild(el('div', 'dg-empty', '工单接口没接上：重启一次工作台'));
+      return;
+    }
+    let r = null;
+    try { r = await D.tickets(); } catch (e) { console.warn('[dispatch] 工单读取失败', e); r = null; }
+    if (disposed) return;
+    if (!r || !r.ok) {
+      tkCounts.innerHTML = '';
+      tkList.innerHTML = '';
+      tkList.appendChild(el('div', 'dg-empty', '读不到工单：' + ((r && r.err) || '未知原因')));
+      return;
+    }
+    const rows = r.tickets || [];
+    const open = rows.filter((t) => !TK_END[t.state]);
+    const closed = rows.filter((t) => TK_END[t.state]);
+    const c = (r.summary && r.summary.counts) || {};
+    const pol = r.policy || {};
+    tkCounts.innerHTML = '';
+    tkCounts.appendChild(el('span', 'dg-k', '观察 ' + (c.observed || 0)));
+    tkCounts.appendChild(el('span', 'dg-k', '排队 ' + (c.queued || 0)));
+    tkCounts.appendChild(el('span', 'dg-k' + (c.running ? ' dg-k-bad' : ''), '在跑 ' + (c.running || 0)));
+    tkCounts.appendChild(el('span', 'dg-k', '待人 ' + (c.waiting || 0)));
+    tkCounts.appendChild(el('span', 'dg-k', '已结 ' + ((c.done || 0) + (c.failed || 0) + (c.cancelled || 0) + (c.timeout || 0))));
+    tkNote.textContent = 'P0 影子层：只记录，不投递 · 总闸 ' + (pol.mode || 'observe')
+      + ' · 并发 ' + (pol.concurrency || 3) + ' · 源 ' + Object.keys(pol.sources || {}).length
+      + ' 个（点「单子」看原始 JSON）';
+
+    tkList.innerHTML = '';
+    if (!rows.length) {
+      tkList.appendChild(el('div', 'dg-empty', '还没有工单。外部事件进来时会按策略记一张；想先看效果，让 AI「试一条影子事件」。'));
+      return;
+    }
+    if (open.length) {
+      tkList.appendChild(el('div', 'dg-sec-t', '未结 ' + open.length + ' 张'));
+      open.forEach((t) => tkList.appendChild(tkRowOf(t)));
+    }
+    if (closed.length) {
+      tkList.appendChild(el('div', 'dg-sec-t', '已结 ' + closed.length + ' 张（只列最近 20）'));
+      closed.slice(0, 20).forEach((t) => tkList.appendChild(tkRowOf(t)));
+    }
+  }
+
+  function setTab(next) {
+    tab = next;
+    tabD.classList.toggle('is-on', next === 'dispatch');
+    tabT.classList.toggle('is-on', next === 'tickets');
+    paneD.style.display = next === 'dispatch' ? '' : 'none';
+    paneT.style.display = next === 'tickets' ? '' : 'none';
+    if (next === 'tickets') refreshTickets(true);
+  }
+  tabD.addEventListener('click', (ev) => { ev.stopPropagation(); setTab('dispatch'); });
+  tabT.addEventListener('click', (ev) => { ev.stopPropagation(); setTab('tickets'); });
+
   // 3. 刷新：默认只看未闭环；已闭环只报个数，不占地方
   async function refresh(manual) {
     if (disposed || !D || !D.dog) { note.textContent = '巡检不可用'; return; }
@@ -3094,6 +3247,7 @@ renderers['dispatch-board'] = (body, meta, head) => {
 
     foot.innerHTML = '';
     foot.appendChild(el('span', 'dg-foot-t', '上次巡检 ' + (d.checkedAt || '—')));
+    if (tab === 'tickets') refreshTickets(false);
   }
 
   refresh(false);
@@ -3118,8 +3272,8 @@ window.openDispatchBoard = function () {
   var dlg = mk('div', 'psed-dlg cfg-dlg dg-modal');
   var head = mk('div', 'cfg-head');
   var hw = mk('div', 'cfg-hw');
-  hw.appendChild(mk('div', 'cfg-title', '派发巡检'));
-  hw.appendChild(mk('div', 'cfg-sub', '待批准 / 定时触发 / 超时未回执 / 补投回执；每 60 秒自动扫，批准与补投都要你点按钮。'));
+  hw.appendChild(mk('div', 'cfg-title', '派发台账 / 工单'));
+  hw.appendChild(mk('div', 'cfg-sub', '派发：待批准 / 定时触发 / 超时未回执 / 补投回执；工单：谁在拿、做到哪（P0 只记录，不投递）。每 60 秒自动扫。'));
   var x = mk('button', 'cfg-x', '✕'); x.title = '关闭（Esc）'; x.type = 'button';
   head.appendChild(hw); head.appendChild(x);
   var bar = mk('div', 'dg-modal-bar');
