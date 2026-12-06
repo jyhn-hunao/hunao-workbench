@@ -3,20 +3,24 @@
    ⚠ 加载顺序就是语义：本文件里的规则会覆盖前面文件里的同名选择器，
      顺序颠倒界面直接变样 —— 顺序由 index.html 与 样式分区.json 保证，别单改一处。 */
 
-/* ---------- ① 设计令牌：一处定义，全站引用 ---------- */
+/* ---------- ① 设计令牌：兜底值（真源已改成可切换皮肤） ---------- */
+/* ⚠ 2026-12-03 起：配色的真源是 renderer/skins.js（三套皮肤 × 深/浅，运行时写到 <html>
+   内联样式上，优先级高于本文件）。这里保留「雾墨」一整套值，只负责 skins.js 没加载时的兜底，
+   ⛔ 不要再在这里加皮肤或改主色 —— 改了也不会生效，还会误导下一个人。
+   表面色兜底在 styles-surface.css；切皮肤请改 skins.js 的 core。 */
 :root,
 html[data-theme="dark"] {
-  --bg: #000000;
-  --bg-panel: #0a0a0a;
-  --bg-panel-hover: #171717;
-  --border: rgba(255, 255, 255, .09);
-  --text: #ededed;
-  --text-dim: #a1a1a1;
-  --accent: #7aa2ff;
-  --accent-soft: rgba(122, 162, 255, .12);
-  --ok: #3ecf8e;
-  --warn: #f5a524;
-  --err: #ff6369;
+  --bg: #171614;
+  --bg-panel: #1e1d1a;
+  --bg-panel-hover: #252420;
+  --border: rgba(255, 246, 230, .09);
+  --text: #d3cdc2;
+  --text-dim: #918b80;
+  --accent: #86a2c0;
+  --accent-soft: rgba(134, 162, 192, .13);
+  --ok: #7ea98b;
+  --warn: #c9a264;
+  --err: #cf837e;
   --sans: "Inter", "Segoe UI Variable Text", "Segoe UI", -apple-system, "PingFang SC",
           "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
   --mono: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, "Courier New", monospace;
@@ -32,90 +36,92 @@ html[data-theme="dark"] {
   --fs-sm: 12.5px;
   --fs-md: 13.5px;
   --fs-lg: 16px;
-  --sh-1: 0 1px 1px rgba(0, 0, 0, .40), 0 0 0 1px rgba(255, 255, 255, .075);
-  --sh-2: 0 2px 6px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .10);
-  --sh-3: 0 28px 72px -16px rgba(0, 0, 0, .85), 0 0 0 1px rgba(255, 255, 255, .10);
-  --line-1: rgba(255, 255, 255, .07);
-  --line-2: rgba(255, 255, 255, .09);
-  --ring: rgba(122, 162, 255, .55);
+  --sh-1: 0 1px 2px rgba(8, 6, 3, .45), 0 10px 26px -18px rgba(8, 6, 3, .80);
+  --sh-2: 0 2px 8px rgba(8, 6, 3, .40), 0 20px 48px -24px rgba(8, 6, 3, .85);
+  --sh-3: 0 28px 72px -16px rgba(8, 6, 3, .85), 0 0 0 1px rgba(255, 246, 230, .06);
+  --line-1: rgba(255, 246, 230, .05);
+  --line-2: rgba(255, 246, 230, .085);
+  --ring: rgba(134, 162, 192, .55);
   --dur: 150ms;
-  --scroll-thumb: rgba(255, 255, 255, .16);
-  --scroll-thumb-hover: rgba(255, 255, 255, .28);
+  --scroll-thumb: rgba(255, 246, 230, .14);
+  --scroll-thumb-hover: rgba(255, 246, 230, .24);
   /* 场景内部通用（第 ⑮ 节，2026-11-12）：遮罩 / 查看器 / 连线 / 涨跌 / 各语义色的柔光与描线 */
-  --mask: rgba(0, 0, 0, .62);
-  --viewer-bg: #0a0a0a;
-  --wire: rgba(255, 255, 255, .22);
-  --up: #ff6369;            /* A 股：红涨 */
-  --down: #3ecf8e;          /* A 股：绿跌 */
-  --up-line: rgba(255, 99, 105, .35);
-  --down-line: rgba(62, 207, 142, .35);
-  --ok-soft: rgba(62, 207, 142, .10);
-  --ok-line: rgba(62, 207, 142, .32);
-  --warn-soft: rgba(245, 165, 36, .10);
-  --warn-line: rgba(245, 165, 36, .38);
-  --err-soft: rgba(255, 99, 105, .10);
-  --err-line: rgba(255, 99, 105, .32);
-  --accent-line: rgba(122, 162, 255, .40);
+  --mask: rgba(10, 9, 7, .62);
+  --viewer-bg: #1b1a17;
+  --wire: rgba(255, 246, 230, .20);
+  --up: #cc7f78;            /* A 股：红涨 */
+  --down: #7ea98b;          /* A 股：绿跌 */
+  --up-line: rgba(204, 127, 120, .35);
+  --down-line: rgba(126, 169, 139, .35);
+  --ok-soft: rgba(126, 169, 139, .10);
+  --ok-line: rgba(126, 169, 139, .30);
+  --warn-soft: rgba(201, 162, 100, .10);
+  --warn-line: rgba(201, 162, 100, .32);
+  --err-soft: rgba(207, 131, 126, .10);
+  --err-line: rgba(207, 131, 126, .30);
+  --accent-line: rgba(134, 162, 192, .34);
   /* 测试代码标记色（git 面板「测试」胶囊 + 测试文件名）：绿，直接跟 --ok 同值，别两处各写一份 */
   --test-tone: var(--ok);
-  --site-accent: #06e7e9;
-  --site-accent-soft: rgba(6, 231, 233, .10);
-  --site-accent-line: rgba(6, 231, 233, .35);
-  /* 实心主按钮（Vercel 的反相按钮）：浅色=黑底白字，深色=白底黑字 */
-  --btn-solid: #ededed;
-  --btn-solid-fg: #0a0a0a;
+  --site-accent: #6fb0a6;
+  --site-accent-soft: rgba(111, 176, 166, .10);
+  --site-accent-line: rgba(111, 176, 166, .30);
+  /* 实心主按钮（反相按钮）：深色=浅墨底深字 */
+  --btn-solid: #d9d3c6;
+  --btn-solid-fg: #1b1a17;
+  --on-solid: #1b1a17;   /* 实心强调底（accent/err/ok）上的字：深色主题下反相 */
   color-scheme: dark;
 }
 
 html[data-theme="light"] {
-  --bg: #fafafa;
-  --bg-panel: #ffffff;
-  --bg-panel-hover: #f4f4f5;
-  --border: rgba(0, 0, 0, .07);
-  --text: #171717;
-  --text-dim: #6b6b6b;
-  --accent: #0070f3;
-  --accent-soft: rgba(0, 112, 243, .07);
-  --ok: #12805c;
-  --warn: #b45309;
-  --err: #d1242f;
-  --sh-1: 0 1px 2px rgba(16, 24, 40, .04), 0 0 0 1px rgba(16, 24, 40, .045);
-  --sh-2: 0 2px 6px rgba(16, 24, 40, .05), 0 14px 30px -14px rgba(16, 24, 40, .16),
-          0 0 0 1px rgba(16, 24, 40, .06);
-  --sh-3: 0 32px 80px -24px rgba(16, 24, 40, .28), 0 0 0 1px rgba(16, 24, 40, .07);
-  --line-1: rgba(0, 0, 0, .055);
-  --line-2: rgba(0, 0, 0, .075);
-  --ring: rgba(0, 112, 243, .5);
-  --scroll-thumb: rgba(0, 0, 0, .16);
-  --scroll-thumb-hover: rgba(0, 0, 0, .28);
+  /* 浅色同源：暖灰纸面 + 墨色正文 + 雾蓝强调，别用纯白与纯黑拉开对比 */
+  --bg: #e9e6df;
+  --bg-panel: #f8f5ef;
+  --bg-panel-hover: #f1ede5;
+  --border: rgba(60, 52, 40, .12);
+  --text: #34312b;
+  --text-dim: #6e6960;
+  --accent: #4c6b8a;
+  --accent-soft: rgba(76, 107, 138, .09);
+  --ok: #46705a;
+  --warn: #94622a;
+  --err: #a64a48;
+  --sh-1: 0 1px 2px rgba(70, 58, 40, .05), 0 0 0 1px rgba(70, 58, 40, .03);
+  --sh-2: 0 6px 18px -8px rgba(70, 58, 40, .12), 0 0 0 1px rgba(70, 58, 40, .04);
+  --sh-3: 0 28px 64px -16px rgba(70, 58, 40, .20), 0 0 0 1px rgba(70, 58, 40, .06);
+  --line-1: rgba(60, 52, 40, .06);
+  --line-2: rgba(60, 52, 40, .10);
+  --ring: rgba(76, 107, 138, .45);
+  --scroll-thumb: rgba(60, 52, 40, .16);
+  --scroll-thumb-hover: rgba(60, 52, 40, .26);
   /* 场景内部通用（第 ⑮ 节，2026-11-12） */
-  --mask: rgba(16, 24, 40, .32);
-  --viewer-bg: #171717;
-  --wire: rgba(0, 0, 0, .22);
-  --up: #d1242f;
-  --down: #12805c;
-  --up-line: rgba(209, 36, 47, .28);
-  --down-line: rgba(18, 128, 92, .28);
-  --ok-soft: rgba(18, 128, 92, .10);
-  --ok-line: rgba(18, 128, 92, .28);
-  --warn-soft: rgba(180, 83, 9, .10);
-  --warn-line: rgba(180, 83, 9, .28);
-  --err-soft: rgba(209, 36, 47, .08);
-  --err-line: rgba(209, 36, 47, .28);
-  --accent-line: rgba(0, 112, 243, .28);
+  --mask: rgba(45, 38, 26, .32);
+  --viewer-bg: #e6e2da;
+  --wire: rgba(60, 52, 40, .20);
+  --up: #a64a48;
+  --down: #46705a;
+  --up-line: rgba(166, 74, 72, .28);
+  --down-line: rgba(70, 112, 90, .28);
+  --ok-soft: rgba(70, 112, 90, .10);
+  --ok-line: rgba(70, 112, 90, .28);
+  --warn-soft: rgba(148, 98, 42, .10);
+  --warn-line: rgba(148, 98, 42, .28);
+  --err-soft: rgba(166, 74, 72, .08);
+  --err-line: rgba(166, 74, 72, .28);
+  --accent-line: rgba(76, 107, 138, .28);
   /* 测试代码标记色（git 面板「测试」胶囊 + 测试文件名）：绿，直接跟 --ok 同值，别两处各写一份 */
   --test-tone: var(--ok);
-  --site-accent: #0e7490;
-  --site-accent-soft: rgba(14, 116, 144, .10);
-  --site-accent-line: rgba(14, 116, 144, .28);
-  --btn-solid: #171717;
-  --btn-solid-fg: #ffffff;
+  --site-accent: #2f6f6a;
+  --site-accent-soft: rgba(47, 111, 106, .10);
+  --site-accent-line: rgba(47, 111, 106, .28);
+  --btn-solid: #34312b;
+  --btn-solid-fg: #f8f5ef;
+  --on-solid: #fbf8f1;
   color-scheme: light;
 }
 
 /* ---------- ② 全局底座：画布 / 字体 / 选中 / 焦点 / 滚动条 ---------- */
 html[data-theme] body {
-  background: var(--bg) !important;
+  background-color: var(--bg) !important;
   color: var(--text);
   font-family: var(--sans);
   font-size: 13px;
@@ -136,7 +142,7 @@ html[data-theme] ::-webkit-scrollbar-thumb {
   background: var(--scroll-thumb);
   border: 2px solid transparent;
   background-clip: content-box;
-  border-radius: 8px;
+  border-radius: var(--r-md, 8px);
 }
 html[data-theme] ::-webkit-scrollbar-thumb:hover {
   background: var(--scroll-thumb-hover);
@@ -231,16 +237,16 @@ html[data-theme] .titlebar-controls .tb-btn.on {
   background: var(--bg-panel-hover);
   color: var(--text);
 }
-html[data-theme] .tb-close:hover { background: var(--err); color: #fff; }
+html[data-theme] .tb-close:hover { background: var(--err); color: var(--on-solid); }
 /* 顶栏那排网页版 AI 商标（DeepSeek / 豆包 / 通义 / 智谱 / Kimi）：
    默认去色压到 60%，悬停才还原品牌色 —— 平时安静、要认人的时候一眼认得出。 */
 html[data-theme] .webai-btn {
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--r-sm, 7px);
   transition: background-color var(--dur) ease;
 }
 html[data-theme] .webai-btn img {
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   filter: grayscale(1);
   opacity: .60;
   transition: filter var(--dur) ease, opacity var(--dur) ease;
@@ -264,7 +270,7 @@ html[data-theme] .scenebar-inner { padding: 0 14px; gap: 8px; }
 html[data-theme] #scenario-tabs { gap: 2px; }
 html[data-theme] .tab {
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--r-sm, 7px);
   /* 2026-12-02：标签只有图标（33px 宽）⇒ 左右内边距收成 7px，17px 图标才放得下并居中 */
   padding: 6px 7px;
   font-size: 12.5px;
@@ -293,7 +299,7 @@ html[data-theme] .tab:not(.active) .tab-ico-img {
 }
 html[data-theme] .tab .tab-ico-img {
   width: 16px; height: 16px;
-  border-radius: 4px;
+  border-radius: var(--r-xs, 4px);
   box-shadow: 0 0 0 1px var(--line-2);
 }
 html[data-theme] .tab.active .tab-ico-img { box-shadow: 0 0 0 1px var(--line-2); }
@@ -314,7 +320,7 @@ html[data-theme] .tab-dragging {
 }
 html[data-theme] .tab-placeholder {
   border: 1px dashed var(--line-2);
-  border-radius: 7px;
+  border-radius: var(--r-sm, 7px);
   background: var(--accent-soft);
 }
 html[data-theme] .tab .tab-detach:hover { background: var(--bg-panel-hover); color: var(--text); }
@@ -325,7 +331,7 @@ html[data-theme] .tbs-pill {
   height: 24px;
   padding: 0 10px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--r-pill, 999px);
   background: var(--bg-panel);
   box-shadow: 0 0 0 1px var(--line-2);
   color: var(--text-dim);
@@ -369,12 +375,12 @@ html[data-theme] .view { background: transparent; }
 html[data-theme] .panel {
   background: var(--bg-panel);
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--r-lg, 12px);
   box-shadow: var(--sh-1);
 }
 html[data-theme] .panel:hover {
-  border: 0;
-  box-shadow: var(--sh-2);
+  border-color: var(--line-2);
+  box-shadow: inset 0 1px 0 var(--hi-line), var(--sh-1);
 }
 html[data-theme] .panel-head {
   background: transparent;
@@ -520,7 +526,7 @@ html[data-theme] .pc-drive-card,
 html[data-theme] .mdl-default,
 html[data-theme] .modal-note {
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--r-md, 10px);
   background: var(--bg-panel);
   box-shadow: var(--sh-1);
 }
@@ -549,17 +555,15 @@ html[data-theme] .sk-when-k {
   background: var(--bg-panel-hover);
   color: var(--text-dim);
 }
-html[data-theme] .tag.ok { background: rgba(18, 128, 92, .10); color: var(--ok); }
-html[data-theme] .tag.warn { background: rgba(180, 83, 9, .10); color: var(--warn); }
+html[data-theme] .tag.ok { background: var(--ok-soft); color: var(--ok); }
+html[data-theme] .tag.warn { background: var(--warn-soft); color: var(--warn); }
 html[data-theme] .sk-when-k { color: var(--accent); background: var(--accent-soft); }
 
 /* ---------- ⑦ 浮层：弹窗 / 菜单 / 顶栏弹层 / 右键菜单 ---------- */
 html[data-theme] .modal-mask {
-  background: rgba(15, 23, 42, .32);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
+  background: var(--mask);
 }
-html[data-theme="dark"] .modal-mask { background: rgba(0, 0, 0, .55); }
+html[data-theme="dark"] .modal-mask { background: var(--mask); }
 html[data-theme] .modal {
   background: var(--bg-panel);
   border: 0;
@@ -708,7 +712,7 @@ html[data-theme] .view-ta:focus-visible {
 html[data-theme] .file-col {
   background: var(--bg-panel);
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--r-md, 10px);
   box-shadow: var(--sh-1);
 }
 html[data-theme] .file-cols { gap: 10px; }
@@ -743,7 +747,7 @@ html[data-theme] .view-open-input { border: 0; box-shadow: inset 0 0 0 1px var(-
 /* 空态卡片（场景里没有面板时的兜底） */
 html[data-theme] .detach-card {
   border: 1px dashed var(--line-2);
-  border-radius: 12px;
+  border-radius: var(--r-lg, 12px);
   background: var(--bg-panel);
   box-shadow: var(--sh-1);
 }
@@ -768,7 +772,7 @@ html[data-theme] .boot-card {
   box-shadow: none !important;
   gap: 10px;
 }
-html[data-theme] .boot-logo { border-radius: 14px; animation: none !important; filter: none !important; }
+html[data-theme] .boot-logo { border-radius: var(--r-lg, 14px); animation: none !important; filter: none !important; }
 html[data-theme] .boot-title {
   font-size: 15px;
   font-weight: 600;
@@ -778,23 +782,23 @@ html[data-theme] .boot-title {
 html[data-theme] .boot-stage { font-size: 12px; color: var(--text-dim); }
 html[data-theme] .boot-bar {
   height: 4px;
-  border-radius: 999px;
+  border-radius: var(--r-pill, 999px);
   background: var(--line-2) !important;
   box-shadow: none !important;
   overflow: hidden;
 }
 html[data-theme] .boot-bar-in {
-  border-radius: 999px;
+  border-radius: var(--r-pill, 999px);
   background: var(--text) !important;
   box-shadow: none !important;
   animation: none !important;
 }
 html[data-theme] .boot-meta { font-size: 10.5px; color: var(--text-dim); }
 html[data-theme] .boot-hint { font-size: 10.5px; color: var(--text-dim); opacity: .8; }
-html[data-theme] .boot-btn { border-radius: 999px; padding: 6px 16px; }
+html[data-theme] .boot-btn { border-radius: var(--r-pill, 999px); padding: 6px 16px; }
 html[data-theme] .boot-retry {
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--r-pill, 999px);
   background: transparent;
   color: var(--accent);
   box-shadow: 0 0 0 1px var(--line-2);
@@ -827,3 +831,56 @@ html[data-theme="light"] .sr-md h6 { color: var(--text); }
 html[data-theme="light"] .sr-cut { color: var(--warn); }
 html[data-theme="light"] .init-error { color: var(--err); }
 
+
+/* ---------- ⑨ 皮肤切换器（2026-12-03）：顶栏 🎨，整套材质切换 ----------
+   入口由 skins.js 挂在「外观」按钮左边；色卡里的三个圆点是当前皮肤的
+   画布 / 卡片 / 强调色，颜色是从 skins.js 的 core 直接读的（动态数据，不是写死样式）。 */
+.skin-pop {
+  position: fixed;
+  z-index: 2200;
+  width: 252px;
+  padding: 8px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line-3);
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-3);
+  color: var(--text);
+  font-family: var(--sans);
+}
+.skin-pop-hd {
+  padding: 4px 8px 6px;
+  font-size: 11.5px;
+  letter-spacing: .08em;
+  color: var(--text-dim);
+}
+.skin-list { display: flex; flex-direction: column; gap: 2px; }
+.skin-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+.skin-item:hover { background: var(--bg-panel-hover); }
+.skin-item.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.skin-swatch { display: flex; flex: none; }
+.skin-dot { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line-3); }
+.skin-dot + .skin-dot { margin-left: -4px; }
+.skin-meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.skin-name { font-size: 12.5px; font-weight: 600; line-height: 1.3; }
+.skin-desc { font-size: 11px; color: var(--text-dim); line-height: 1.3; }
+.skin-tick { flex: none; width: 14px; text-align: center; color: var(--accent); font-size: 12px; }
+.skin-pop-foot {
+  margin-top: 4px;
+  padding: 7px 8px 2px;
+  border-top: 1px solid var(--line-1);
+  font-size: 11px;
+  color: var(--text-dim);
+}
