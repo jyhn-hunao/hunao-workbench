@@ -508,6 +508,8 @@ const ALLOWED_FILES = [
   'qwen-image.js', 'reload-channel.js', 'scene-tabs.js', 'session-ownership.js', 'session-rotate.js',
   'session-scope.js', 'site-server.js', 'start-guard.js', 'sticker-service.js', 'timer-tick.js',
   'topbar-service.js', 'webai-bridge.js', 'window-manager.js',
+  // 2026-12-03 ~ 12-04：工单存储/策略、B 站入站、git worker 线程（漏登记，回滚会丢）
+  'ticket-store.js', 'ticket-policy.js', 'bili-inbox.js', 'git-worker.js',
 ];
 // 这些名字出现在 GUI 根目录 = 放错地方（技能/插件属于引擎侧，见 §18）
 const WRONG_PLACE_DIRS = ['skills', 'skill', 'plugins', 'plugin', 'extensions', 'extension',

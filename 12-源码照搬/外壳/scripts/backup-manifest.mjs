@@ -22,6 +22,8 @@ export const FILES = [
   'qwen-image.js', 'reload-channel.js', 'scene-tabs.js', 'session-ownership.js', 'session-rotate.js',
   'session-scope.js', 'site-server.js', 'start-guard.js', 'sticker-service.js', 'stock-store.js',
   'timer-tick.js', 'topbar-service.js', 'webai-bridge.js', 'window-manager.js',
+  // 2026-12-03 ~ 12-04：工单存储/策略、B 站入站、git worker 线程（漏登记，回滚会丢）
+  'ticket-store.js', 'ticket-policy.js', 'bili-inbox.js', 'git-worker.js',
   // 配置与入口
   'package.json', 'package-lock.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
   'start.vbs', 'icon.ico', 'icon.png', 'installer.nsh', 'engine-source.json',
