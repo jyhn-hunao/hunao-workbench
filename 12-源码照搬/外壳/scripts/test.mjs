@@ -406,7 +406,10 @@ function checkRenderers(used) {
   const called = new Set();
   for (const t of reg) {
     const esc = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (new RegExp('renderers\\.' + esc + '\\s*\\(').test(src)) called.add(t);
+    // 两种调用写法都要认：renderers.foo(...) 和 renderers['foo'](...)。
+    // 后半种是 hyphen 类型唯一能用的写法（mem-ledger 里复用 mem-entries / mem-decay 就是这样），
+    // 以前只认点号，会把这种内部复用误报成「注册了没人用」（2026-12-04 记忆台账合并时补）。
+    if (new RegExp('renderers\\.' + esc + '\\s*\\(|renderers\\s*\\[\\s*[\'"]' + esc + '[\'"]\\s*\\]\\s*\\(').test(src)) called.add(t);
   }
   let reserved = new Set();
   try {

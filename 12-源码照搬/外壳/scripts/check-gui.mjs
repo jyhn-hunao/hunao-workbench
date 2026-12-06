@@ -54,7 +54,13 @@ const moduleFiles = (() => {
 const ipcFiles = (() => {
   try { return fs.readdirSync(ROOT + '/ipc').filter((f) => f.endsWith('.js')) } catch (e) { return [] }
 })();
-const implSources = main + '\n' +
+// 2026-12-03：main.js 又拆出 35 个顶层模块（engine-lifecycle / window-manager / crash / webai-bridge …）。
+// 只扫 main.js + scripts/ + ipc/ 会把「搬走」误判成「没实现 / 护栏丢了」⇒ 顶层 .js 一并并入实现源。
+const topModules = (() => {
+  try { return fs.readdirSync(ROOT).filter((f) => f.endsWith('.js') && f !== 'main.js' && f !== 'preload.js') } catch (e) { return [] }
+})();
+const topModuleSrc = topModules.map((f) => read(f)).join('\n');
+const implSources = main + '\n' + topModuleSrc + '\n' +
   moduleFiles.map((f) => read('scripts/' + f)).join('\n') + '\n' +
   ipcFiles.map((f) => read('ipc/' + f)).join('\n');
 const declared = new Set(), handled = new Set();
@@ -255,6 +261,9 @@ if (!nsBad) ok('所有渲染器只访问自己场景的命名空间');
 
 // ---------- 7) 稳定性护栏（防"改完打不开"） ----------
 head('7. 稳定性护栏');
+// 2026-12-03：主进程护栏已随拆分搬进顶层模块（crash.js 的异常兜底 / window-manager.js 的窗口控制），
+// 只读 main.js 会把「搬走」判成「丢了」⇒ 主进程类护栏在 main.js + 顶层模块里找。
+const guardSrcOf = (file) => (file === 'main.js' ? (main + '\n' + topModuleSrc) : read(file));
 const GUARDS = [
   ['main.js', /uncaughtException/, '主进程未捕获异常兜底'],
   ['main.js', /unhandledRejection/, '主进程 Promise 拒绝兜底'],
@@ -265,8 +274,8 @@ const GUARDS = [
 ];
 for (const [file, re, label] of GUARDS) {
   if (!exists(file)) { warn(file + ' 不存在'); continue; }
-  if (re.test(read(file))) ok(label);
-  else bad(file + ' 缺少护栏：' + label);
+  if (re.test(guardSrcOf(file))) ok(label);
+  else bad(file + '（含顶层模块）缺少护栏：' + label);
 }
 
 // 7.x 拖出文件必须先 preventDefault 再调主进程 startDrag
@@ -300,7 +309,8 @@ else bad('renderer.js 缺少全局 drop 兜底：把文件拖进窗口会把界�
 {
   // 2026-11-27：窗口 IPC 已搬到 ipc/window.js，护栏扫描必须连 ipc/ 一起扫，
   // 否则「搬走」会被误判成「护栏丢了」（拆 main.js 时要防的第一类假红）。
-  const mjs = read('main.js') + '\n' + ipcFiles.map((f) => read('ipc/' + f)).join('\n');
+  // 2026-12-03：窗口控制本身也已搬到 window-manager.js（顶层模块），一并扫。
+  const mjs = read('main.js') + '\n' + topModuleSrc + '\n' + ipcFiles.map((f) => read('ipc/' + f)).join('\n');
   const MW = [
     [/function windowOfEvent\(/, '按 webContents 找窗口（每个窗口各管各的）'],
     [/function broadcast\(/, '全窗口广播（余额 / 启动进度 / 引擎就绪）'],
@@ -353,8 +363,12 @@ for (const r of new Set(reqs)) {
 if (!reqBad) ok('main.js 的 ' + new Set(reqs).size + ' 个相对 require 全部存在');
 
 // 8.3 main.js 必须在 BrowserWindow 里指向 preload.js，且文件存在
-if (/preload:\s*path\.join\(__dirname,\s*'preload\.js'\)/.test(mainSrc)) ok('BrowserWindow 已挂 preload.js');
-else bad('main.js 里找不到 preload.js 的挂载（window.app 会缺失）');
+// 2026-12-03：BrowserWindow 创建已搬进 window-manager.js ⇒ 合并源里找
+{
+  const winSrc = mainSrc + '\n' + topModuleSrc;
+  if (/preload:\s*path\.join\(__dirname,\s*'preload\.js'\)/.test(winSrc)) ok('BrowserWindow 已挂 preload.js');
+  else bad('main.js（含顶层模块）里找不到 preload.js 的挂载（window.app 会缺失）');
+}
 if (exists('preload.js')) ok('preload.js 存在');
 else bad('preload.js 缺失');
 
@@ -486,12 +500,23 @@ const ALLOWED_FILES = [
   'memory-metabolism.js',   // 2026-11-30：记忆代谢数据面（面板 mem-decay 读）
   'requirement-store.js',     // 2026-11-30：需求库数据面（需求面板读写）
   'requirement-sql.js',    // 2026-11-30：需求库 SQL 视图 / 查询
+  // 2026-12-01：main.js 按域拆出的顶层模块（main.js 8352→1433 行那一刀；漏登记会让这里每次报 30 条假红）
+  'auto-maintenance.js', 'auto-review.js', 'base-utils.js', 'bili-account.js', 'boot-recover.js',
+  'cache-hint.js', 'dispatch-tools.js', 'engine-download.js', 'engine-http.js', 'engine-lifecycle.js',
+  'engine-update.js', 'external-links.js', 'git-ignore.js', 'market-source.js', 'model-platforms.js',
+  'oa-context.js', 'orphan-partitions.js', 'pet-body-service.js', 'pet-memes.js', 'preview-window.js',
+  'qwen-image.js', 'reload-channel.js', 'scene-tabs.js', 'session-ownership.js', 'session-rotate.js',
+  'session-scope.js', 'site-server.js', 'start-guard.js', 'sticker-service.js', 'timer-tick.js',
+  'topbar-service.js', 'webai-bridge.js', 'window-manager.js',
 ];
 // 这些名字出现在 GUI 根目录 = 放错地方（技能/插件属于引擎侧，见 §18）
 const WRONG_PLACE_DIRS = ['skills', 'skill', 'plugins', 'plugin', 'extensions', 'extension',
   '插件', '技能', '扩展', 'mcp', 'cordis'];
 // 临时/垃圾文件特征（顶层与几个源码目录里都不该有）
 const JUNK_RE = /^(tmp[-_.]|_tmp|temp[-_.]|test[-_.]|新建|未命名|Copy of|副本|.*\.bak$|.*\.orig$|.*\.rej$|.*\.tmp$|.*~$|thumbs\.db$|desktop\.ini$|~\$.*)/i;
+// 名字像垃圾、其实是正役的例外（JUNK_RE 的 test[-_.] 会误伤它）：
+//   test.mjs = 外壳静态测试套件（AGENTS.md §3 的 npm test 同效入口），删了 = 主门禁没了
+const JUNK_KEEP = new Set(['test.mjs']);
 
 const topEntries = fs.readdirSync(ROOT, { withFileTypes: true }).map((e) => ({ name: e.name, dir: e.isDirectory() }));
 const extraDirs = topEntries.filter((e) => e.dir && !ALLOWED_DIRS.includes(e.name));
@@ -513,6 +538,7 @@ for (const rel of ['', 'renderer', 'scripts', 'scenarios', 'data']) {
   if (!fs.existsSync(dir)) continue;
   for (const e of fs.readdirSync(dir)) {
     if (isDesignBackup(dir, e)) continue;
+    if (JUNK_KEEP.has(e)) continue;
     if (JUNK_RE.test(e)) { bad('临时/垃圾文件：' + (rel ? rel + '/' : '') + e + '（确认无用后删掉，别留在目录里）'); junk++; }
   }
 }

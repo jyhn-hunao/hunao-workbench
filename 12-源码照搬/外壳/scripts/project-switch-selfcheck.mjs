@@ -38,7 +38,11 @@ const projects = path.join(tmp, 'projects', 'myself');
 for (const d of [scenDir, path.join(dshHome, 'storages', 'session_projcache', 'sessions'),
   path.join(dshHome, '场景记忆', '_共享记忆'), path.join(projects, 'alpha', '.git'),
   path.join(projects, 'beta', '.git'), path.join(projects, 'gamma'), path.join(projects, 'delta'),
-  path.join(projects, 'epsilon'), path.join(projects, 'scratch')]) {
+  path.join(projects, 'epsilon'), path.join(projects, 'scratch'),
+  // 伞目录项目（2026-12-03）：根不是仓库，下面三个子仓各自独立
+  path.join(projects, 'grape', 'grape-ui', '.git'),
+  path.join(projects, 'grape', 'grape-service', '.git'),
+  path.join(projects, 'grape', 'grape-algo', '.git')]) {
   fs.mkdirSync(d, { recursive: true });
 }
 fs.writeFileSync(path.join(projects, 'delta', 'package.json'), '{}\n', 'utf8');   // 有工程标志、但没登记
@@ -96,6 +100,7 @@ write(path.join(dshHome, '场景记忆', '_共享记忆', '项目.json'), JSON.s
     { name: 'beta', paths: [path.join(projects, 'beta')], owner: '程序开发', status: 'active' },
     { name: 'gamma', paths: [path.join(projects, 'gamma')], owner: '程序开发', status: 'active' },
     { name: 'epsilon', paths: [path.join(projects, 'epsilon')], owner: '程序开发', status: 'active' },
+    { name: 'grape', paths: [path.join(projects, 'grape')], owner: '程序开发', status: 'active' },
     { name: '别场景的项目', paths: [path.join(projects, 'beta')], owner: 'B站', status: 'active' }
   ]
 }, null, 2));
@@ -278,6 +283,49 @@ ok(!regOf().projects.some((p) => p.name === 'alpha-新名'), '项目.json 里已
 ok(JSON.stringify(panelOf().pinTarget) === '[]', '★ 当前项目的 pinTarget 被清空（不留失效定位）');
 ok(un.cleared.indexOf('code-dev') >= 0, '返回哪些场景被清了定位');
 ok(fs.existsSync(path.join(projects, 'alpha')), '只删登记：磁盘目录还在');
+
+// ---------- 6) 伞目录项目：子仓识别 / 未选不硬切 / 选完记住（2026-12-03）----------
+console.log('\n[6] 伞目录项目：子仓识别 / 未选不硬切 / 选完记住');
+const grapeRoot = path.join(projects, 'grape');
+const grapeUi = path.join(grapeRoot, 'grape-ui');
+const gitRepoOf = () => JSON.parse(read(path.join(scenDir, 'code-dev.json'))).panels.find((p) => p.id === 'cd-git').repo;
+
+const listG = svc.list('code-dev', 'cd-ai');
+const itemG = (listG.projects || []).filter((p) => p.name === 'grape')[0];
+ok(!!itemG, 'grape 在项目列表里');
+ok(itemG && itemG.gitRepos.length === 3, '根不是仓库时认出一级子仓 3 个', itemG && JSON.stringify(itemG.gitRepos));
+ok(itemG && !itemG.gitRepo, '没选过 ⇒ gitRepo 为空（不瞎猜）');
+
+const itemBeta = (listG.projects || []).filter((p) => p.name === 'beta')[0];
+ok(itemBeta && itemBeta.gitRepos.length === 1 && itemBeta.gitRepo === path.join(projects, 'beta'),
+  '普通项目（根是仓库）仍用根，不受影响');
+
+const swG = svc.switchTo('code-dev', 'cd-ai', grapeRoot);
+ok(swG.ok, '切到 grape 成功', swG.err);
+ok(swG.ok && !swG.git.changed, '多仓未选 ⇒ 不硬切 Git 面板');
+ok(swG.ok && JSON.stringify(panelOf().pinTarget) === '["grape","程序开发"]', 'pinTarget 指向 grape');
+ok(panelOf().sessionId === MAIN_SID && panelOf().sessionTitle === MAIN_TITLE, '★ 切 grape 会话字段没动');
+ok(swG.ok && (swG.warnings || []).some((w) => /还没选用哪个/.test(String(w))), 'warnings 说明「有 3 个仓，还没选用哪个」');
+ok(gitRepoOf() === path.join(projects, 'alpha'), 'Git 仍指向 alpha（不假装切好）');
+ok(swG.ok && swG.git.repos.length === 3, '返回里带 3 个候选仓，界面能画选择器');
+
+const setR = svc.setGitRepo('code-dev', 'cd-ai', grapeUi);
+ok(setR.ok, '在面板里选中 grape-ui 成功', setR.err);
+ok(gitRepoOf() === grapeUi, '场景 Git 面板 → grape-ui');
+ok((regOf().projects.filter((p) => p.name === 'grape')[0] || {}).gitRepo === grapeUi, '项目.json 记住 grape 用 grape-ui');
+ok(setR.ok && setR.written.length === 2, '两处都写了（场景 json + 项目.json）');
+
+const swG2 = svc.switchTo('code-dev', 'cd-ai', grapeRoot);
+ok(swG2.ok && swG2.git.changed && swG2.git.root === grapeUi, '再切 grape ⇒ Git 自动跟记住的 grape-ui');
+ok(gitRepoOf() === grapeUi, '面板 repo 保持 grape-ui');
+
+svc.switchTo('code-dev', 'cd-ai', path.join(projects, 'beta'));
+const swG3 = svc.switchTo('code-dev', 'cd-ai', grapeRoot);
+ok(swG3.ok && swG3.git.changed && swG3.git.root === grapeUi, '切走再切回仍记得 grape-ui');
+ok(panelOf().sessionId === MAIN_SID, '★ 多仓来回切，会话仍不动');
+
+const badRepo = svc.setGitRepo('code-dev', 'cd-ai', path.join(projects, 'alpha'));
+ok(!badRepo.ok && /不是当前项目/.test(badRepo.err), '不属于当前项目的仓 → 拒绝（不信界面传的路径）', badRepo.err);
 
 // ---------- 输出 ----------
 console.log('\n结果：' + pass + ' 通过，' + fail + ' 失败');

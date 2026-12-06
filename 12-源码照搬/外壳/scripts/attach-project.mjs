@@ -16,17 +16,20 @@
 //   node 外壳\scripts\attach-project.mjs --root "D:\..." --memory-only  只补项目记忆与登记
 //   node 外壳\scripts\attach-project.mjs --root "D:\..." --session      额外建一条属于该项目的工作区会话
 //
-// 做了三件事（默认路径）：
-//   1) 建 项目记忆\<项目>.md 骨架（状态区 + 业务区）并把 项目.json 的 memory 指过去——
+// 做了四件事（默认路径）：
+//   1) 建 项目记忆\<项目>.md 薄卡（只放指针，正文住项目根\memory\）并把 项目.json 的 memory 指过去——
 //      业务记忆按项目隔离，场景私有记忆只放跨项目规矩；
-//   2) 把 pinTarget 写进 scenarios\<scene>.json 的 AI 面板（**不动 sessionId / sessionTitle**）；
-//   3) 打印验收方法。
+//   2) 项目自己的 memory 库没建过就初始化（memory\ + _索引.json），并把 memoryRoot / memoryIndex
+//      登记进 项目.json —— 记忆条目 / 记忆代谢 / 记忆图靠这两个字段认项目（2026-12-03 起自动）；
+//   3) 把 pinTarget 写进 scenarios\<scene>.json 的 AI 面板（**不动 sessionId / sessionTitle**）；
+//   4) 打印验收方法。
 //   项目规矩不用再往项目里写 AGENTS.md：插件\记忆回响 每轮注入个人规范（铁律 + 偏好卡 + 栈纲要）。
 //
 // 前置：默认**不需要**工作台在跑（只改文件与记忆）；加 --session 才要 3083 与 server.log 的 token。
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));       // 外壳\scripts
@@ -73,50 +76,121 @@ const SCENE_DIR = { 'code-dev': '程序开发' }[scene] || scene;
 const MEMROOT = path.join(DSH_HOME, '场景记忆');
 const PM_DIR = path.join(MEMROOT, SCENE_DIR, '项目记忆');
 const PJ_FILE = path.join(MEMROOT, '_共享记忆', '项目.json');
+const MEM_TOOL = path.join(PROJECT, '工具', 'memory.mjs');
+
+// ── 项目自己的 memory 库（2026-12-03 起接入即初始化）──
+//   为什么：记忆条目 / 记忆代谢 / 记忆图认的是「项目根 + memory\_索引.json + 项目.json 的 memoryRoot」；
+//   旧流程只建了场景项目记忆（项目记忆\<项目>.md），所以新接的项目在记忆模块里根本看不见。
+//   init 会往项目根建 memory\ 12 个模板文件，并往 .gitignore 追加 memory/、.memory-backup/；
+//   AGENTS.md 只在项目本来没有它时才按 memory 产物忽略（已有的是项目规则，不能当私有记忆藏掉）。
+//   已建过（_索引.json 在）就一个字节不动：接入是幂等的。
+function seedLexicon() {
+  const file = path.join(root, 'memory', '_词表.json');
+  try {
+    if (!fs.existsSync(file)) return;
+    const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (j && typeof j === 'object' && !Array.isArray(j) && Object.keys(j).length) return;
+    // memory init 建的是 {}，体检会报「词表空」；先给 5 组通用词，项目专有词以后按需加
+    const seed = {
+      '接口': ['API', '接口', '契约', '字段', 'contract'],
+      '决策': ['decision', '方案', '取舍', '定稿'],
+      '坑': ['pitfall', '踩坑', '报错', '例外', 'regression'],
+      '构建': ['build', '编译', '打包', '发布'],
+      '运行': ['run', '启动', '部署', '环境']
+    };
+    fs.writeFileSync(file, JSON.stringify(seed, null, 2) + '\n', 'utf8');
+    say('✓ 项目词表：补了 5 组通用同义词（项目专有词以后按需加）');
+  } catch (e) { say('⚠ 项目词表未补：' + String((e && e.message) || e)); }
+}
+
+function ensureProjectLibrary() {
+  const mem = path.join(root, 'memory');
+  const index = path.join(mem, '_索引.json');
+  if (!fs.existsSync(index)) {
+    try {
+      // process.execPath：命令行跑是 node；壳经 ELECTRON_RUN_AS_NODE 调用时也仍是可执行的 node
+      // 已有 AGENTS.md（项目自己的规则）时加 --keep-agents，别让 memory init 把它写进 .gitignore
+      const args = [MEM_TOOL, 'init', '--project', root];
+      if (fs.existsSync(path.join(root, 'AGENTS.md'))) args.push('--keep-agents');
+      const out = execFileSync(process.execPath, args, {
+        encoding: 'utf8', windowsHide: true, timeout: 120000, env: process.env
+      });
+      const lines = String(out || '').trim().split(/\r?\n/).filter(Boolean);
+      say('✓ 项目 memory 已初始化：memory\\' + (lines.length ? ('（' + lines[lines.length - 1] + '）') : ''));
+    } catch (e) {
+      say('⚠ 项目 memory 未初始化：' + String((e && e.message) || e));
+      say('  记忆条目 / 记忆代谢 / 记忆图里暂时看不到这个项目；修好权限后可重跑本脚本');
+      return { ok: false, root: '', index: '' };
+    }
+  } else {
+    say('• 项目 memory 已存在，保持不动：memory\\_索引.json');
+  }
+  seedLexicon();
+  return { ok: true, root: root, index: index };
+}
+
+// 旧厚卡模板：只在「项目 memory 没初始化成功」时兜底用（否则新项目一律生成薄卡 + memory\ 正文）
+function writeLegacyCard(file) {
+  const today = new Date().toISOString().slice(0, 10);
+  const body = [
+    '# ' + name + ' · 项目记忆',
+    '',
+    '> 项目根：`' + root + '`｜场景：' + SCENE_DIR + '（' + scene + '）｜建单：' + today,
+    '> **业务记忆只住这里**：术语 / 数据来源 / 契约 / 领域规则都写本文件；跨项目规矩去 场景私有记忆。',
+    '',
+    '## 状态区',
+    '',
+    '- **状态**：进行中',
+    '- **一句话**：（待补：这个项目是什么、做到哪了）',
+    '- **成果/证据**：（待补：产物路径、版本、验收结论）',
+    '- **下一步**：（待补）',
+    '- **已有档案**：（待补：README / 设计文档路径）',
+    '',
+    '## 一、领域与术语',
+    '',
+    '- 业务域：（待补）',
+    '- 专有名词与口径：（待补）',
+    '- 边界：不负责什么（待补）',
+    '',
+    '## 二、数据来源与业务规则',
+    '',
+    '- 数据从哪来：（待补：表 / 接口 / 文件）',
+    '- 谁维护：（待补）',
+    '- 脏字段与例外：（待补）',
+    '',
+    '## 三、接口与契约',
+    '',
+    '- （待补：对外接口、字段含义、跨端约定、版本）',
+    '',
+    '## 四、决策与坑（只追加）',
+    '',
+    '- ' + today + '：（待补）',
+  ].join('\r\n') + '\r\n';
+  fs.writeFileSync(file, body, 'utf8');
+  say('✓ 项目记忆骨架（旧模板）：' + path.relative(PROJECT, file));
+}
 
 function ensureProjectMemory() {
   fs.mkdirSync(PM_DIR, { recursive: true });
+  fs.mkdirSync(path.dirname(PJ_FILE), { recursive: true });
   const file = path.join(PM_DIR, name + '.md');
+  // 先初始化项目自己的 memory：薄卡要指向 memory\MEMORY_INDEX.md，顺序反了会生成一张空指向卡
+  const lib = ensureProjectLibrary();
   if (fs.existsSync(file)) {
     say('• 项目记忆已存在，保持不动：' + path.relative(PROJECT, file));
+  } else if (lib.ok) {
+    // 新项目：薄卡（只放指针），业务正文住 项目根\memory\ —— 别再往场景记忆里塞厚卡
+    try {
+      execFileSync(process.execPath, [MEM_TOOL, 'card', '--project', root, '--card', file], {
+        encoding: 'utf8', windowsHide: true, timeout: 120000, env: process.env
+      });
+      say('✓ 项目记忆薄卡：' + path.relative(PROJECT, file));
+    } catch (e) {
+      say('⚠ 薄卡生成失败，退回旧骨架：' + String((e && e.message) || e));
+      writeLegacyCard(file);
+    }
   } else {
-    const today = new Date().toISOString().slice(0, 10);
-    const body = [
-      '# ' + name + ' · 项目记忆',
-      '',
-      '> 项目根：`' + root + '`｜场景：' + SCENE_DIR + '（' + scene + '）｜建单：' + today,
-      '> **业务记忆只住这里**：术语 / 数据来源 / 契约 / 领域规则都写本文件；跨项目规矩去 场景私有记忆。',
-      '',
-      '## 状态区',
-      '',
-      '- **状态**：进行中',
-      '- **一句话**：（待补：这个项目是什么、做到哪了）',
-      '- **成果/证据**：（待补：产物路径、版本、验收结论）',
-      '- **下一步**：（待补）',
-      '- **已有档案**：（待补：README / 设计文档路径）',
-      '',
-      '## 一、领域与术语',
-      '',
-      '- 业务域：（待补）',
-      '- 专有名词与口径：（待补）',
-      '- 边界：不负责什么（待补）',
-      '',
-      '## 二、数据来源与业务规则',
-      '',
-      '- 数据从哪来：（待补：表 / 接口 / 文件）',
-      '- 谁维护：（待补）',
-      '- 脏字段与例外：（待补）',
-      '',
-      '## 三、接口与契约',
-      '',
-      '- （待补：对外接口、字段含义、跨端约定、版本）',
-      '',
-      '## 四、决策与坑（只追加）',
-      '',
-      '- ' + today + '：（待补）',
-    ].join('\r\n') + '\r\n';
-    fs.writeFileSync(file, body, 'utf8');
-    say('✓ 项目记忆骨架：' + path.relative(PROJECT, file));
+    writeLegacyCard(file);
   }
   try {
     const reg = fs.existsSync(PJ_FILE) ? JSON.parse(fs.readFileSync(PJ_FILE, 'utf8')) : { projects: [] };
@@ -124,8 +198,10 @@ function ensureProjectMemory() {
     let it = reg.projects.find((p) => p && ((p.paths || []).some((x) => norm(x) === norm(root)) || p.name === name));
     if (!it) { it = { name, paths: [root], owner: SCENE_DIR, status: 'active', aliases: [] }; reg.projects.push(it); }
     it.memory = file;
+    // 项目自己的 memory 库：记忆模块（记忆条目 / 代谢 / 图）靠这两个字段认项目
+    if (lib.ok) { it.memoryRoot = lib.root; it.memoryIndex = lib.index; }
     fs.writeFileSync(PJ_FILE, JSON.stringify(reg, null, 1) + '\n', 'utf8');
-    say('✓ 项目.json：' + name + ' 的 memory 指向该文件');
+    say('✓ 项目.json：' + name + ' 的 memory 指向该文件' + (lib.ok ? '；memoryRoot / memoryIndex 已登记' : ''));
   } catch (e) { say('⚠ 项目.json 未更新：' + e.message); }
 }
 
@@ -230,7 +306,7 @@ if (!bind) {
 ensureProjectMemory();
 
 say('\n接下来（脚本不替你做，需要判断）：');
-say('  ① 填项目记忆的业务区（领域与术语 / 数据来源与业务规则 / 接口与契约）——这三节是隔离的关键');
-say('  ② 项目规矩不用写 AGENTS.md：每轮由 插件\\记忆回响 注入个人规范（铁律 13 条 + 偏好卡 + 按 package.json / pom.xml 自动挑的栈纲要）');
+say('  ① 业务知识写进 项目根\\memory\\（architecture / interfaces / decisions / pitfalls 等分类目录，见各目录 README）；薄卡只放「当前状态」，不放业务正文');
+say('  ② 项目规矩不用写 AGENTS.md：每轮由 插件\\记忆回响 注入个人规范（铁律 14 条 + 偏好卡 + 按 package.json / pom.xml 自动挑的栈纲要）');
 say('  ③ 验收：node 外壳\\scripts\\project-switch-selfcheck.mjs  与  node 工具\\standards-card.mjs check  与  node 工具\\workstation-probe.mjs');
 if (sessionId) say('\n（--session 建的会话 id = ' + sessionId + '；它不会自动写进面板）');

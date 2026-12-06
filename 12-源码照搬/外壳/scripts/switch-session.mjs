@@ -60,7 +60,6 @@ const HANDOFF = {
   'life-ai': path.join(DSH_HOME, '场景记忆', '生活', '场景私有记忆.md'),
   'cd-ai': path.join(DSH_HOME, '场景记忆', '程序开发', '场景私有记忆.md'),
   'pc-ai': path.join(DSH_HOME, '场景记忆', '本地电脑', '场景私有记忆.md'),
-  'sr-ai': path.join(DSH_HOME, '场景记忆', '自我复盘', '场景私有记忆.md'),
 };
 // FRESH_MS 已移到 工具\handoff-gate.mjs（唯一定义，别在这里另写一份）
 
