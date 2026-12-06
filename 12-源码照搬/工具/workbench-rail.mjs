@@ -1,4 +1,4 @@
-// @功能台 {"name":"安装工作台按钮工具","group":"引擎插件","freq":"按需","plain":"把 8 个场景右侧按钮对应的设置 / 查询 / 动作装进 DSH profile","why":"让 agent 在对话里直接调用右侧工具条的能力，不用人点弹窗；装完需重启整壳","label":"安装 / 检查"}
+// @功能台 {"name":"安装工作台按钮工具","group":"引擎插件","freq":"按需","plain":"把 8 个场景右侧按钮对应的设置 / 查询 / 动作装进 DSH profile","why":"让 agent 在对话里直接调用右侧工具条的能力，不用人点弹窗；装完需重启整壳","label":"安装 / 检查","args":["--check"],"okCodes":[1]}
 // workbench-rail.mjs —— 把 dsh-workbench-rail 装进当前 profile（2026-11-30）
 //
 // 用法：
