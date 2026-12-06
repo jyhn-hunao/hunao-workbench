@@ -20,6 +20,15 @@ const CONF_FILE = path.join(os.homedir(), '.dsh', 'qq-bridge.config.json');
 const PET_NAME = '胡闹的大肥鱼';
 const QQ_KEY = 'qq';
 
+// 1.1 通道会话的工作目录必须真实存在（2026-12-03）：dsh-onebot-channel 只把 workspaceCwd
+//   交给建会话脚本，不会自己建目录；目录被清掉后每一轮都报 working-directory unavailable，
+//   表现就是「QQ 发了消息，她不回」。壳加载这层时先补一次，缺了也能自愈。
+try {
+  const bootCfg = readJson(CONF_FILE);
+  const bootCwd = String((bootCfg && bootCfg.workspaceCwd) || '').trim();
+  if (bootCwd) fs.mkdirSync(bootCwd, { recursive: true });
+} catch (e) { console.warn('[qq-session] 通道工作目录没建成：' + ((e && e.message) || e)); }
+
 function readJson(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return null; }
 }
@@ -163,6 +172,11 @@ function createService(options) {
 
   function createSession(title, cwd) {
     return new Promise(function (resolve, reject) {
+      // 建会话前再补一次目录：配置里的 workspaceCwd 可能在运行中被清理
+      if (cwd) {
+        try { fs.mkdirSync(cwd, { recursive: true }); }
+        catch (e) { console.warn('[qq-session] 建会话前补目录失败：' + ((e && e.message) || e)); }
+      }
       const args = [builder, '--title', title];
       if (cwd) args.push('--cwd', cwd);
       const env = scriptEnv({ DSH_GUI_BASE: base, DSH_HOME: dshHome });

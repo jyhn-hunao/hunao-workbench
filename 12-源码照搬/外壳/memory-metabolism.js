@@ -44,6 +44,15 @@ const DEFAULT_SETTINGS = {
 // 不进代谢的条目：归档已经退出召回；待办/人物/记录是派生视图，不是一条记忆
 const SKIP_KINDS = new Set(['归档', '待办', '人物', '记录']);
 
+// 项目记忆正文（2026-12-03）：场景索引只收「项目薄卡」，项目根 memory\ 的正文从来没算过 R，
+// 面板里就只剩薄卡、看不到正文。这里把正文补进同一套 S/D/R：
+//   unitId = mem:项目·<项目名>/memory/<路径>（注入端按同一口径拼，两边分数才一致）
+//   稳定知识（架构 / 接口 / 操作手册）按「定论」豁免；决策 / 坑 / 功能实现 / 交接参与衰减
+const PROJECT_SCENE_PREFIX = '项目·';
+const PROJECT_S0 = 30;
+const PROJECT_EXEMPT_CATEGORIES = new Set(['architecture', 'interfaces', 'runbooks']);
+const PROJECT_SKIP_CATEGORIES = new Set(['archive']);
+
 function clamp(x, a, b) { return Math.max(a, Math.min(b, Number.isFinite(x) ? x : a)); }
 function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
 
@@ -85,6 +94,8 @@ function createCore(opts) {
     || path.join(path.resolve(shellDir, '..'), '引擎数据', '.dsh', '场景记忆');
   const statePath = opts.statePath || path.join(shellDir, 'data', '记忆代谢.json');
   const socialPath = opts.socialPath || path.join(shellDir, 'data', '社交关系.json');
+  // 项目登记表：项目根 memory\ 正文的唯一入口（没登记 / 没索引一律不猜）
+  const projectRegPath = opts.projectRegPath || path.join(memRoot, '_共享记忆', '项目.json');
 
   const fsx = {
     readText(f) { try { return fs.readFileSync(f, 'utf8'); } catch (e) { return null; } },
@@ -265,12 +276,13 @@ function createCore(opts) {
       ageDays: Math.round(days),
       lastReview: rec ? new Date(rec.last).toISOString().slice(0, 10) : '',
       reps: rec ? rec.reps : 0,
+      root: String(meta.root || ''),
     };
   }
 
   /* ---- 2.4 扫描：所有场景的 _索引.json ---- */
 
-  function scan() {
+  function scanScenes() {
     const units = [];
     let dirs = [];
     try { dirs = fs.readdirSync(memRoot, { withFileTypes: true }); } catch (e) { return units; }
@@ -288,6 +300,59 @@ function createCore(opts) {
     });
     return units;
   }
+
+  /* ---- 2.4b 扫描：项目根 memory\_索引.json 的正文（docs） ----
+     只认 _共享记忆\项目.json 登记过的项目；没登记 / 没索引 / 目录不在都跳过，不按目录名猜。
+     项目正文的 unitId 与注入端（插件\记忆回响 projectRecall）同一口径，否则面板与注入会算出两个 R。 */
+  function projectMetaOf(project, doc, rel) {
+    const tags = Array.isArray(doc.tags) ? doc.tags.map(String) : [];
+    const category = String(rel || '').split('/')[1] || '';
+    const exempt = tags.indexOf('核心') >= 0 || PROJECT_EXEMPT_CATEGORIES.has(category);
+    return {
+      id: unitId(PROJECT_SCENE_PREFIX + String(project.name), rel),
+      scene: PROJECT_SCENE_PREFIX + String(project.name),
+      profile: 'project',
+      kind: '项目记忆',
+      title: String(doc.title || doc.path || ''),
+      rel: String(rel || ''),
+      date: String(doc.date || ''),
+      person: '',
+      s0: exempt ? 90 : PROJECT_S0,
+      exempt: exempt,
+      createdAt: dateOf(doc.date),
+      root: String(project.root || ''),
+    };
+  }
+
+  function scanProjects() {
+    const units = [];
+    let reg = null;
+    try { reg = JSON.parse(fsx.readText(projectRegPath) || 'null'); } catch (e) { return units; }
+    const list = isObj(reg) && Array.isArray(reg.projects) ? reg.projects : [];
+    const today = new Date().toISOString().slice(0, 10);
+    list.forEach(function (p) {
+      if (!isObj(p)) return;
+      const name = String(p.name || '').trim();
+      const root = String(p.memoryRoot || '').trim();
+      if (!name || !root) return;
+      const idxFile = String(p.memoryIndex || path.join(root, 'memory', '_索引.json'));
+      let idx = null;
+      try { idx = JSON.parse(fsx.readText(idxFile) || 'null'); } catch (e) { return; }
+      if (!isObj(idx)) return;
+      const docs = Array.isArray(idx.docs) ? idx.docs : [];
+      docs.forEach(function (doc) {
+        if (!isObj(doc) || !doc.path) return;
+        if (doc.expires && String(doc.expires) < today) return;
+        const rel = 'memory/' + String(doc.path).replace(/\\/g, '/');
+        const category = rel.split('/')[1] || '';
+        if (PROJECT_SKIP_CATEGORIES.has(category)) return;
+        units.push(projectMetaOf({ name: name, root: root }, doc, rel));
+      });
+    });
+    return units;
+  }
+
+  function scan() { return scanScenes().concat(scanProjects()); }
 
   /* ---- 2.5 想起 / 冻结 / 解冻 ---- */
 
@@ -409,12 +474,31 @@ function createCore(opts) {
         { path: '定论\\规律.md', kind: '定论', title: '一条规律', date: oldDate, tags: ['定论'] },
       ],
     }), 'utf8');
+    // 项目记忆正文（2026-12-03）：登记表 → 项目根 memory\_索引.json → docs 也要进扫描
+    const projRoot = path.join(tmp, '示例项目');
+    fs.mkdirSync(path.join(projRoot, 'memory', 'decisions'), { recursive: true });
+    fs.mkdirSync(path.join(projRoot, 'memory', 'architecture'), { recursive: true });
+    fs.writeFileSync(path.join(projRoot, 'memory', '_索引.json'), JSON.stringify({
+      version: 1, project: '示例项目', docs: [
+        { path: 'decisions/今天的决定.md', category: 'decisions', title: '今天的决定', date: today },
+        { path: 'architecture/接口约定.md', category: 'architecture', title: '接口约定', date: oldDate },
+        { path: 'archive/旧事.md', category: 'archive', title: '已归档的旧事', date: oldDate },
+      ],
+    }), 'utf8');
+    fs.mkdirSync(path.join(tmp, '_共享记忆'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, '_共享记忆', '项目.json'), JSON.stringify({
+      projects: [{ name: '示例项目', memoryRoot: projRoot }],
+    }), 'utf8');
     const core = createCore({ shellDir: shellDir, memRoot: tmp, statePath: path.join(tmp, 'state.json'), socialPath: path.join(tmp, 'nope.json') });
     const rep0 = core.report({ now: Date.now(), aheadDays: 30 });
-    ok('扫描到 3 条', rep0.counts.total === 3, rep0.counts.total);
+    ok('扫描到 5 条（3 场景 + 2 项目正文，archive 跳过）', rep0.counts.total === 5, rep0.counts.total);
     ok('旧条目被冻结', rep0.counts.frozen === 1, rep0.counts.frozen);
-    ok('定论豁免不冻', rep0.counts.exempt === 1, rep0.counts.exempt);
-    ok('报告带回 R 与年龄', rep0.units.length === 3 && typeof rep0.units[0].R === 'number', rep0.units.length);
+    ok('豁免 2 条（定论 + 架构）', rep0.counts.exempt === 2, rep0.counts.exempt);
+    const projUnits = rep0.units.filter(function (u) { return u.kind === '项目记忆'; });
+    ok('项目正文进扫描', projUnits.length === 2, projUnits.length);
+    ok('项目 unitId 带项目名', projUnits.every(function (u) { return u.id.indexOf('mem:项目·示例项目/memory/') === 0; }), projUnits[0] && projUnits[0].id);
+    ok('架构文档按定论豁免', projUnits.some(function (u) { return u.exempt && u.title === '接口约定'; }), rep0.counts.exempt);
+    ok('报告带回 R 与年龄', rep0.units.length === 5 && typeof rep0.units[0].R === 'number', rep0.units.length);
     const oldUnit = rep0.units.filter(function (u) { return u.frozen; })[0];
     ok('冻结条目查得到', !!oldUnit, oldUnit && oldUnit.id);
     const rv = core.reviewById(oldUnit.id, 'good');
@@ -428,7 +512,7 @@ function createCore(opts) {
   }
 
   return {
-    paths: { memRoot: memRoot, state: statePath, social: socialPath },
+    paths: { memRoot: memRoot, state: statePath, social: socialPath, projectReg: projectRegPath },
     retrievability: retrievability,
     nextStability: nextStability,
     nextDifficulty: nextDifficulty,
@@ -438,6 +522,7 @@ function createCore(opts) {
     settings: function () { return loadState().settings; },
     scan: scan,
     metaOf: metaOf,
+    projectMetaOf: projectMetaOf,
     decorate: decorate,
     review: review,
     reviewById: reviewById,
@@ -463,6 +548,7 @@ module.exports = {
   settings: def.settings,
   scan: def.scan,
   metaOf: def.metaOf,
+  projectMetaOf: def.projectMetaOf,
   decorate: def.decorate,
   review: def.review,
   reviewById: def.reviewById,

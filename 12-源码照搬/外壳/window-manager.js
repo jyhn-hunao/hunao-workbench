@@ -346,8 +346,8 @@ module.exports = function register(ctx) {
       title: isMain ? 'DSH 引擎' : (sceneNameOf(scene) + ' · 胡闹的工作台'),
       autoHideMenuBar: true,
       frame: false,
-      // 2026-11-19：视觉分层后默认浅色画布 #e9edf2（渲染层 applyTheme 会再按实际主题同步一次）
-      backgroundColor: '#e9edf2',
+      // 2026-12-03 配色 v2：默认浅色暖纸画布 #e9e6df（渲染层 applyTheme 会再按实际主题同步一次）
+      backgroundColor: '#e9e6df',
       icon: path.join(__dirname, 'icon.ico'),
       show: false,
       webPreferences: {

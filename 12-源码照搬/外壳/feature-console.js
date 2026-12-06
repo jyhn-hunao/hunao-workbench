@@ -945,6 +945,13 @@ function autoFeature(file, d) {
   const group = GROUPS.some((g) => g.id === d.group) ? d.group : 'guard';
   const freq = (d.freq === 'daily' || d.freq === 'weekly' || d.freq === 'rare') ? d.freq : 'rare';
   const timeout = Math.min(Math.max(Number(d.timeout) || 120000, 10000), 900000);
+  // 2026-12-03：@功能台 补两个可选字段（原来只有 label，按钮和体检都只能跑无参数）：
+  //   args    —— 点卡片时真正带的参数。安装 / 检查类脚本无参数会打「用法」退 2，按钮等于半废；
+  //              声明成 ["--check"] 或 ["查"] 后，点一下就是只读检查。
+  //   okCodes —— 哪些退出码也算正常。引擎插件类脚本「没装」时按约定退 1，那不是故障，
+  //              体检不该把 5 条「未启用」常年报成 run-bad（会淹没真失败）。
+  const args = Array.isArray(d.args) ? d.args.map(String).slice(0, 6) : [];
+  const okCodes = Array.isArray(d.okCodes) ? d.okCodes.map(Number).filter((n) => Number.isFinite(n)).slice(0, 6) : null;
   return {
     id: 'auto-' + slugOf(d.id || base),
     group: group,
@@ -954,7 +961,10 @@ function autoFeature(file, d) {
     script: rel, timeout: timeout,
     statusArgs: Array.isArray(d.statusArgs) ? d.statusArgs.map(String).slice(0, 4) : null,
     freq: freq,
-    actions: [{ id: 'run', label: String(d.label || '跑一遍').slice(0, 20), danger: 'read', args: () => [] }],
+    // 2026-12-03：重活（打引擎包 / 长套件）声明 verify:false，体检不实跑 ——
+    // 它们的耗时比单条 90s 预算大一个量级，实跑只会每条 timeout、把体检拖成半小时。
+    verify: d.verify === false ? false : undefined,
+    actions: [{ id: 'run', label: String(d.label || '跑一遍').slice(0, 20), danger: 'read', args: () => args.slice(), okCodes: okCodes || undefined }],
   };
 }
 function readAdopted() {
@@ -1748,13 +1758,21 @@ function scriptTextOf(f) {
     const self = scriptOf(f);
     txt = fs.readFileSync(self, 'utf8');
     const dir = path.dirname(self);
+    // 只读「直接 import 的本地模块」一层。
+    // ⛔ 2026-12-03 修死循环：旧版在**不断增长的 txt** 上继续 re.exec(txt)，模块间一旦循环引用
+    //    （A import B、B import A），就会把同一批文件反复追加，字符串滚到 GB、单核 100%，
+    //    整条体检永远跑不完 —— 实测挂 18 分钟 / 3GB / 1 核，这就是注释里那次「体检变僵尸」的真根因。
     const re = /from\s+['"](\.\.?\/[^'"]+)['"]/g;
-    let m = re.exec(txt);
-    while (m) {
-      const p = path.resolve(dir, m[1]);
+    const imports = [];
+    let m;
+    while ((m = re.exec(txt)) !== null) imports.push(m[1]);
+    const seen = new Set([path.resolve(self)]);
+    for (const rel of imports) {
+      const p = path.resolve(dir, rel);
+      if (seen.has(p)) continue;
+      seen.add(p);
       try { if (fs.existsSync(p)) txt += '\n' + fs.readFileSync(p, 'utf8'); }
-      catch (e) { console.warn('[功能台] 体检读不到导入模块', m[1], e && e.message); }
-      m = re.exec(txt);
+      catch (e) { console.warn('[功能台] 体检读不到导入模块', rel, e && e.message); }
     }
   } catch (e) { txt = ''; }
   SRC_CACHE[f.script] = txt;
@@ -1768,6 +1786,9 @@ function scriptTextOf(f) {
 //      stdout 不放，父进程永远等不到 close，进程退不出去（实测挂了 35 分钟、烧了 2 个核）。
 const VERIFY_OUT_CAP = 128 * 1024;
 let verifySeq = 0;
+// 体检当前在跑的子进程（2026-12-03）：verify 总预算到点时要能一次杀干净。
+// 只靠每条 90s 超时不够 —— 实测整体能挂 18 分钟、烧 1 个核、内存 3GB（儿孙进程串成串）。
+const VERIFY_LIVE_CPS = new Set();
 // 读子进程输出：最多头 64KB + 尾 64KB，中间省略。
 // 体检改成「输出落临时文件、父进程不接管道」，原因见 verifyOne 里的注释。
 function readCapped(file) {
@@ -1845,37 +1866,20 @@ function verifyOne(job) {
       cwd: ROOT, env: launch.env, windowsHide: true,
       stdio: outFd === null ? 'ignore' : ['ignore', outFd, outFd],
     });
+    VERIFY_LIVE_CPS.add(cp);
     try { if (outFd !== null) fs.closeSync(outFd); } catch (e) { /* 句柄给了子进程，父进程这份可以关 */ }
     const readOut = () => { try { return readCapped(outFile); } catch (e) { return ''; } };
     const cleanup = () => { try { fs.unlinkSync(outFile); } catch (e) { /* 已删 */ } };
     // 排障开关：WB_FT_DEBUG=1 时逐条报「起 / 收」，用来定位到底哪一条挂住（默认不输出）
     const dbg = process.env.WB_FT_DEBUG ? (m) => { try { process.stderr.write('[ft] ' + m + '\n'); } catch (e) { /* 没 stderr */ } } : () => {};
     dbg('start ' + f.id + '.' + a.id + ' pid=' + cp.pid + ' cap=' + cap);
-    const timer = setTimeout(() => {
+    // 统一收尾：close / 超时 / 强杀兜底都走这里（2026-12-03：原来只有 close 分支会 resolve，
+    //   孙进程攥着 stdout 时 close 永远不来 ⇒ 整条体检挂死，见 VERIFY_LIVE_CPS 的注释）
+    const settle = (code) => {
       if (done) return;
       done = true;
-      dbg('timeout ' + f.id + '.' + a.id);
-      killTree(cp);
-      row.state = 'timeout'; row.ms = Date.now() - t0; row.note = '超过 ' + Math.round(cap / 1000) + ' 秒';
-      resolve(row);
-    }, cap);
-    // 子进程退了但孙进程还在写文件 ⇒ 不耽误收尾，3 秒后按已拿到的内容判定
-    cp.on('exit', (code) => {
-      setTimeout(() => {
-        if (done) return;
-        dbg('exit-early ' + f.id + '.' + a.id + ' code=' + code);
-        killTree(cp);
-      }, 3000);
-    });
-    cp.on('error', (e) => {
-      if (done) return;
-      done = true; clearTimeout(timer); cleanup();
-      row.state = 'spawn-error'; row.ms = Date.now() - t0; row.note = String((e && e.message) || e);
-      resolve(row);
-    });
-    cp.on('close', (code) => {
-      if (done) return;
-      done = true; clearTimeout(timer);
+      clearTimeout(timer);
+      VERIFY_LIVE_CPS.delete(cp);
       const text = readOut();
       cleanup();
       const okCodes = Array.isArray(a.okCodes) ? [0].concat(a.okCodes) : [0];
@@ -1888,9 +1892,36 @@ function verifyOne(job) {
         bad ? ('输出像出错：' + String(bad)) : '',
       ].filter(Boolean).join(' / ') || ('退出码 ' + code);
       row.head = text.trim().split(/\r?\n/).slice(0, 2).join(' / ').slice(0, 200);
-      dbg('close ' + f.id + '.' + a.id + ' code=' + code + ' text=' + text.length);
+      dbg('settle ' + f.id + '.' + a.id + ' code=' + code + ' text=' + text.length);
+      resolve(row);
+    };
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      VERIFY_LIVE_CPS.delete(cp);
+      dbg('timeout ' + f.id + '.' + a.id);
+      killTree(cp);
+      cleanup();
+      row.state = 'timeout'; row.ms = Date.now() - t0; row.note = '超过 ' + Math.round(cap / 1000) + ' 秒';
+      resolve(row);
+    }, cap);
+    // 子进程退了但孙进程还在写文件 ⇒ 不耽误收尾，3 秒后杀树；再 2 秒 close 还没来就按已拿到的输出收尾。
+    // （能走到这里说明孙进程攥着 stdout fd：旧版只 killTree 不 resolve，整条体检就停在这条上。）
+    cp.on('exit', (code) => {
+      setTimeout(() => {
+        if (done) return;
+        dbg('exit-early ' + f.id + '.' + a.id + ' code=' + code);
+        killTree(cp);
+        setTimeout(() => { if (!done) { dbg('exit-forced ' + f.id + '.' + a.id); settle(code); } }, 2000);
+      }, 3000);
+    });
+    cp.on('error', (e) => {
+      if (done) return;
+      done = true; clearTimeout(timer); VERIFY_LIVE_CPS.delete(cp); cleanup();
+      row.state = 'spawn-error'; row.ms = Date.now() - t0; row.note = String((e && e.message) || e);
       resolve(row);
     });
+    cp.on('close', (code) => settle(code));
   });
 }
 
@@ -1907,11 +1938,23 @@ function verify(opts) {
     const rows = [];
     const deadline = Date.now() + overall;
     let next = 0, live = 0, settled = false;
+    let hardTimer = null;
     const finish = () => {
       if (settled) return;
       settled = true;
+      clearTimeout(hardTimer);
+      // 到点收工：在跑的子进程一次杀干净（不能留着孙子进程继续烧 CPU / 内存）
+      for (const cp of VERIFY_LIVE_CPS) { try { killTree(cp); } catch (e) { /* 可静默：进程已经退出，再报 taskkill 失败只会刷屏 */ } }
+      VERIFY_LIVE_CPS.clear();
       resolve({ ok: true, at: Date.now(), total: jobs.length, done: rows.length, rows: rows });
     };
+    // 硬兜底（2026-12-03）：pump 的 deadline 只在"有任务收尾"时检查，万一两条 in-flight 都不收尾，
+    // 总预算形同虚设（实测挂 18 分钟 / 3GB / 1 核满载）。这里用独立定时器强制 finish。
+    hardTimer = setTimeout(() => {
+      if (settled) return;
+      rows.push({ feature: '(overall)', name: '总预算', action: 'budget', label: '体检总预算', state: 'timeout', missing: [], note: '到点收工：还有 ' + Math.max(0, jobs.length - rows.length) + ' 条没验完' });
+      finish();
+    }, overall + 15000);
     const pump = () => {
       if (settled) return;
       if (rows.length >= jobs.length || Date.now() > deadline) { finish(); return; }

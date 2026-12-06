@@ -14,6 +14,8 @@
 //     个人规范（铁律 + 偏好卡 + 按项目清单挑的栈纲要）—— 所以不带项目会话也能守住规矩；
 //   · 没登记的项目**不硬切**：返回 needOnboard，让人先跑 attach-project.mjs（不静默兜底）；
 //   · 项目根不是 git 仓库时**不动 Git 面板**，把原因放进 warnings（不假装切好了）。
+//   · 伞目录项目（根不是仓库、下面几个独立仓）：按一级子仓认；项目.json 的 gitRepo 记住上次用的仓，
+//     多仓又没选过就留空 + warning（Git 面板顶部给选择器，scene:project-git-repo 落盘）。
 // ⛔ 别再让这里改 sessionId：那会把面板从主会话换走，人格与工位卡当场失效，而且下拉里
 //    没有「主会话」这一项，用户回不去（2026-11-27 实测过这个死路）。
 //
@@ -136,6 +138,31 @@ function scanProjects(fsx, currentRoot, exclude) {
   return out;
 }
 
+// ---------- 项目里的 git 仓库 ----------
+// 2026-12-03：grape 这种「伞目录」根不是 git 仓库，真正干活的是它下面的几个子仓（grape-ui / grape-service / grape-algo）。
+// 口径：
+//   · 项目根自己是仓库 ⇒ 就用根（普通项目不受影响）；
+//   · 否则只看**一级子目录**里哪些带 .git（不递归：node_modules / target 里面的仓库不是这个项目的活）；
+//   · 多个仓时由 项目.json 的 gitRepo 记住「这个项目上次用的仓」，没记过就留给人在 Git 面板里选（不瞎猜）。
+function gitReposOf(fsx, root) {
+  if (!root) return [];
+  try { if (fsx.exists(path.join(root, '.git'))) return [root]; } catch (e) { return []; }
+  const out = [];
+  let kids = [];
+  try { kids = fsx.readDir(root) || []; } catch (e) { return out; }
+  for (const name of kids) {
+    const n = String(name || '');
+    if (!n || /^[._]/.test(n) || n === 'node_modules' || n === 'dist' || n === 'build' || n === 'target') continue;
+    const dir = path.join(root, n);
+    let isDir = true;
+    try { isDir = typeof fsx.isDir === 'function' ? fsx.isDir(dir) : true; } catch (e) { isDir = false; }
+    if (!isDir) continue;
+    try { if (fsx.exists(path.join(dir, '.git'))) out.push(dir); } catch (e) { /* 可静默：目录项读不了（权限/竞态）就当它不是子仓 */ }
+  }
+  out.sort(function (a, b) { return String(a).localeCompare(String(b)); });
+  return out;
+}
+
 // ---------- 场景 json 的定点改写 ----------
 // 为什么不用 JSON.parse → stringify：那会把整个文件重排（pinTarget / homeFolders 这些行内数组会被拆成多行），
 // 每次切换都产生一大片无意义 diff。这里只改目标面板对象里的那几个值，其余字节原样保留。
@@ -211,12 +238,22 @@ function patchScenario(text, opts) {
 
   let out = text.slice(0, range.start) + patched.text + text.slice(range.end + 1);
 
-  // Git 面板：只在该项目根确实是 git 仓库时跟着换
-  const isGit = typeof opts.isGit === 'function' ? opts.isGit(opts.gitRoot) : true;
-  let gitChanged = 0;   // 真写进去几块：0 = Git 面板没动（不是仓库 / 定位不到），界面别硬把仓库换过去
+  // Git 面板：项目根是仓库 / 伞目录里选好了子仓才跟着换；没选就明说原因（不假装切好了）
+  const gitRoot = String(opts.gitRoot || '');
+  const repos = Array.isArray(opts.gitRepos) ? opts.gitRepos : [];
+  const isGit = !!gitRoot && (typeof opts.isGit === 'function' ? opts.isGit(gitRoot) : true);
+  let gitWhy = '';
+  if (!gitRoot) {
+    gitWhy = repos.length > 1
+      ? ('「' + String(opts.projectName || '') + '」有 ' + repos.length + ' 个独立仓，还没选用哪个')
+      : ('「' + String(opts.projectName || '') + '」不是 git 仓库');
+  } else if (!isGit) {
+    gitWhy = gitRoot + ' 不是 git 仓库';
+  }
+  let gitChanged = 0;   // 真写进去几块：0 = Git 面板没动（不是仓库 / 没选子仓 / 定位不到），界面别硬把仓库换过去
   for (const g of panels.filter((p) => p.type === 'git')) {
     if (!Object.prototype.hasOwnProperty.call(g, 'repo')) continue;
-    if (!isGit) { warnings.push('Git 面板仍指向 ' + g.repo + '（' + opts.gitRoot + ' 不是 git 仓库）'); continue; }
+    if (!isGit) { warnings.push('Git 面板仍指向 ' + g.repo + '（' + gitWhy + '）'); continue; }
     const gr = findObjectRangeById(out, g.id);
     if (!gr) { warnings.push('Git 面板没定位到：' + g.id); continue; }
     const gp = setKeys(out.slice(gr.start, gr.end + 1), { repo: JSON.stringify(opts.gitRoot) });
@@ -236,8 +273,8 @@ function patchScenario(text, opts) {
   if (p2.sessionId !== target.sessionId || p2.sessionTitle !== target.sessionTitle) {
     return { ok: false, err: '改写把会话字段动了（未写入）—— 切项目不该换会话' };
   }
-  // git：告诉界面「这次到底有没有换 Git 仓库」——不是 git 仓库时后端按规矩不动，界面也别硬换
-  return { ok: true, text: out, warnings, git: { changed: gitChanged, root: isGit ? String(opts.gitRoot || '') : '' } };
+  // git：告诉界面「这次到底有没有换 Git 仓库」——没换时连候选仓一起回去，界面能把「未选」说清楚
+  return { ok: true, text: out, warnings, git: { changed: gitChanged, root: isGit ? gitRoot : '', repos: repos.slice() } };
 }
 
 // ---------- 定位卡 / 场景索引的同步点 ----------
@@ -329,7 +366,8 @@ function createService(ctx) {
         root: root,
         aliases: Array.isArray(p.aliases) ? p.aliases.map(String) : [],
         registered: true,
-        owner: owner
+        owner: owner,
+        gitRepo: String(p.gitRepo || '')      // 伞目录项目上次选用的仓（2026-12-03）
       });
     }
     // 工作区只用来"补会话"，不单独成为一项：DSH 的工作区不一定是一个项目
@@ -379,7 +417,13 @@ function createService(ctx) {
       // 没标题的会话（引擎里的「无标题」）不能当钉子用：pinTarget 只能靠标题认人
       const usable = chosen && chosen.title ? chosen : null;
       const isCur = namesOf(item).indexOf(pinFirst) >= 0;
+      // git 目标：根是仓库就是根；否则看一级子仓。多个时用 项目.json 记的 gitRepo，没记过 = 空（交给界面选）
+      const gitRepos = gitReposOf(fsx, item.root);
+      const wanted = item.gitRepo && gitRepos.filter((r) => norm(r) === norm(item.gitRepo))[0];
+      const gitPick = wanted || (gitRepos.length === 1 ? gitRepos[0] : '');
       list.push(Object.assign({}, item, {
+        gitRepos: gitRepos,
+        gitRepo: gitPick,
         // 「会话」这两个字段只用于显示「切过去之后面板用哪条」：
         //   · 当前项目 = 面板现在这条（主会话）本身；
         //   · 其它项目 = 它历史上的独立会话，纯展示，选中**不会**切过去（切项目不换会话）。
@@ -425,12 +469,18 @@ function createService(ctx) {
     const sceneFile = path.join(scenariosDir, sceneId + '.json');
     const text = fsx.readText(sceneFile);
     if (text == null) return { ok: false, err: '场景文件读不到：' + sceneFile };
+    // 伞目录只跟「选过的 / 唯一能确定的」子仓；多仓又没选过就留空 ⇒ patchScenario 记 warning，界面给选择器
+    const repos = gitReposOf(fsx, item.root);
+    const wanted = item.gitRepo && repos.filter((r) => norm(r) === norm(item.gitRepo))[0];
+    const gitTarget = wanted || (repos.length === 1 ? repos[0] : '');
     const patched = patchScenario(text, {
       panelId: res.panelId,
       projectName: item.name,
       sceneName: res.sceneName || sceneId,
-      gitRoot: item.root,
-      isGit: function (p) { return fsx.exists(path.join(p, '.git')); }
+      projectRoot: item.root,
+      gitRoot: gitTarget,
+      gitRepos: repos,
+      isGit: function (p) { return !!p && fsx.exists(path.join(p, '.git')); }
     });
     if (!patched.ok) return patched;
 
@@ -483,12 +533,85 @@ function createService(ctx) {
       panelId: res.panelId,
       project: { name: item.name, root: item.root, registered: !!item.registered, aliases: item.aliases || [] },
       // Git 面板这次有没有真换仓库（changed=false ⇒ 界面别调 setRepo，否则会把面板挪到非仓库目录）
-      git: { changed: !!(patched.git && patched.git.changed), root: (patched.git && patched.git.root) || '' },
+      // repos = 候选仓：多仓未选时界面靠它画「未选（grape 有 3 个仓）」和选择器
+      git: {
+        changed: !!(patched.git && patched.git.changed),
+        root: (patched.git && patched.git.root) || '',
+        repos: (patched.git && patched.git.repos) || []
+      },
       sessionUnchanged: true,
       panel: kept,
       docs: docs,
       written: written,
       warnings: patched.warnings
+    };
+  }
+
+  // ---------- 子仓选择（2026-12-03）----------
+  // 伞目录项目（如 grape）根不是 git 仓库，下面的子仓各自独立；Git 面板一次只能跟一个仓。
+  // 这里落两处：① 项目.json 的 gitRepo（下次切项目自动跟）；② 场景 json 里 git 面板的 repo。
+  // 不碰 pinTarget / 会话；仓库必须在当前项目 gitReposOf 里真实存在（界面传来的路径不信任）。
+  function patchGitRepoOnly(text, repo) {
+    let scene;
+    try { scene = JSON.parse(text); } catch (e) { return { ok: false, err: '场景 JSON 解析失败：' + e.message }; }
+    const panels = Array.isArray(scene.panels) ? scene.panels : [];
+    let out = text, changed = 0;
+    for (const g of panels.filter((p) => p.type === 'git')) {
+      if (!Object.prototype.hasOwnProperty.call(g, 'repo')) continue;
+      const gr = findObjectRangeById(out, g.id);
+      if (!gr) continue;
+      const gp = setKeys(out.slice(gr.start, gr.end + 1), { repo: JSON.stringify(repo) });
+      if (!gp.ok) continue;
+      out = out.slice(0, gr.start) + gp.text + out.slice(gr.end + 1);
+      changed += 1;
+    }
+    if (!changed) return { ok: false, err: '场景里没有可改的 Git 面板' };
+    try { JSON.parse(out); } catch (e) { return { ok: false, err: '改写后 JSON 不合法（未写入）：' + e.message }; }
+    return { ok: true, text: out, panels: changed };
+  }
+
+  function setGitRepo(sceneId, panelId, repo) {
+    const res = projectList(sceneId, panelId);
+    if (!res.ok) return res;
+    const cur = res.current;
+    if (!cur) return { ok: false, err: '当前项目不明（pinTarget 为空）' };
+    const repos = gitReposOf(fsx, cur.root);
+    const want = repos.filter((r) => norm(r) === norm(repo))[0];
+    if (!want) {
+      return { ok: false, err: '「' + String(repo || '') + '」不是当前项目「' + cur.name + '」下的仓库', gitRepos: repos };
+    }
+    const sceneFile = path.join(scenariosDir, sceneId + '.json');
+    const text = fsx.readText(sceneFile);
+    if (text == null) return { ok: false, err: '场景文件读不到：' + sceneFile };
+    const patched = patchGitRepoOnly(text, want);
+    if (!patched.ok) return patched;
+
+    const reg = readReg();
+    const list = reg.projects.slice();
+    const idx = list.findIndex((p) => norm((p.paths || [])[0] || '') === norm(cur.root));
+    if (idx < 0) return { ok: false, err: '项目.json 里没有「' + cur.name + '」的登记' };
+    list[idx] = Object.assign({}, list[idx], { gitRepo: want });
+    const regText = JSON.stringify(Object.assign({}, reg, { projects: list }), null, 1) + '\n';
+
+    // 两份都先自证，再落盘：场景 json 只许变 repo，项目.json 只许变 projects
+    const ckS = db.check(sceneFile, patched.text, { allowFields: ['repo'], baseText: text });
+    if (!ckS.ok) return { ok: false, err: '场景 json 未通过自证（未写入）：' + ckS.err };
+    const ckR = db.check(regFile(), regText, { allowFields: ['projects'] });
+    if (!ckR.ok) return { ok: false, err: '项目.json 未通过自证（未写入）：' + ckR.err };
+
+    const wS = db.write(sceneFile, patched.text, { allowFields: ['repo'], baseText: text });
+    if (!wS.ok) return { ok: false, err: '场景 json 写入失败：' + wS.err };
+    const wR = db.write(regFile(), regText, { allowFields: ['projects'] });
+    const warnings = [];
+    if (!wR.ok) warnings.push('项目.json 没记住这个仓（下次切项目还会问）：' + wR.err);
+    return {
+      ok: true,
+      project: cur.name,
+      root: cur.root,
+      repo: want,
+      panels: patched.panels,
+      written: ['场景 json'].concat(wR.ok ? ['项目.json'] : []),
+      warnings: warnings
     };
   }
 
@@ -627,6 +750,12 @@ function createService(ctx) {
     if (cur.memoryIndex && /memory[\\/]_索引\.json$/.test(String(cur.memoryIndex)) && norm(newRoot) !== norm(root)) {
       next.memoryIndex = path.join(newRoot, 'memory', '_索引.json');
     }
+    // 子仓选择跟着项目根走（2026-12-03）：只有仓确实在旧根下面时才搬
+    if (cur.gitRepo && norm(newRoot) !== norm(root)) {
+      const oldRepo = String(cur.gitRepo);
+      if (norm(oldRepo) === norm(root)) next.gitRepo = newRoot;
+      else if (norm(oldRepo).indexOf(norm(root) + '\\') === 0) next.gitRepo = newRoot + oldRepo.slice(String(root).length);
+    }
 
     // ---- 3. 写登记（allowFields 自证：只允许 projects 变）----
     const nextList = list.slice();
@@ -668,6 +797,7 @@ function createService(ctx) {
   return {
     list: projectList,
     switchTo: switchTo,
+    setGitRepo: setGitRepo,
     saveProject: saveProject,
     unregister: unregister
   };
@@ -678,6 +808,7 @@ module.exports = {
   uniq: uniq,
   collectSessions: collectSessions,
   pickSession: pickSession,
+  gitReposOf: gitReposOf,
   findObjectRangeById: findObjectRangeById,
   setKeys: setKeys,
   patchScenario: patchScenario,

@@ -24,6 +24,8 @@ const path = require('path');
 const zlib = require('zlib');
 const net = require('net');
 const socialReply = require('./social-reply');
+// 2026-12-04：B 站评论 @ 的入站状态（数据面在 工具\bili-inbox.mjs，这里只读它写的运行状态）
+const biliInbox = require('./bili-inbox');
 const DATA_DIR = process.env.DSH_SHELL_DATA || path.join(__dirname, 'data');
 
 const ZSTD_MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd]);
@@ -324,7 +326,9 @@ async function channelStates(dshHome) {
       account: hasIm ? '自建应用（凭据未绑）' : '未装',
       peer: ''
     },
-    wechatChannelState()
+    wechatChannelState(),
+    // 2026-12-04：B 站是「出口 + 入站」两半 —— 卡片只讲入站（评论区 @ 有没有收、回没回）
+    biliInbox.channelStateOf({ fs: fs, path: path, dataDir: DATA_DIR, dshHome: home })
   ];
 }
 
