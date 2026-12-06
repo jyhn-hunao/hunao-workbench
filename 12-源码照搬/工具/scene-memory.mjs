@@ -212,8 +212,10 @@ function bindingBlock(id, ident, dirName, sceneJson) {
   const panels = (sceneJson?.panels || []).map((p) => `${p.id}:${p.type}${p.url ? '=' + p.url : p.sessionId ? '(会话)' : ''}`).join(' ｜ ')
   // 一个场景可能挂两块 AI 面板（程序开发：工作区 + 项目）⇒ 每条会话都要写出来，别只留第一块
   const ais = (sceneJson?.panels || []).filter((p) => p.type === 'harness').map((p) => `${p.id} = ${p.sessionId || '(未绑)'}`).join(' ｜ ')
+  // 2026-12-03：故意不挂 AI 面板的场景（自我复盘），身份索引的面板 / 会话列写 `—`，这里要说人话
+  const noAi = String(ident?.panel || '') === '—' || (!ais && String(ident?.sessionId || '') === '—')
   return `<!-- 场景绑定 BEGIN · 由 scene-memory.mjs 生成，⛔ 手改会被 stamp 重生成覆盖 -->
-> **场景** \`${id}\` ｜ **面板** \`${ident?.panel || '?'}\` ｜ **会话** \`${ident?.sessionId || '?'}\`
+> **场景** \`${id}\` ｜ **面板** \`${noAi ? '(无 AI 面板)' : (ident?.panel || '?')}\` ｜ **会话** \`${noAi ? '—' : (ident?.sessionId || '?')}\`
 > **AI 会话** ${ais || '(无)'}
 > **定位卡** \`${card ? path.relative('<工作台>', card) : '(缺)'}\` ｜ **卡指纹** \`sha256:${fp ? fp.slice(0, 16) : '(缺)'}…\` ｜ **盖章** ${stamp()}
 > **地盘** \`${dirName}\`
@@ -256,7 +258,7 @@ function writePortrait(dir, id, sceneJson, ident) {
 ${rows || '| — | — | — | — | — | — |'}
 
 ## 三、运行时
-- 绑定会话：\`${ident?.sessionId || '(见身份卡)'}\`
+- 绑定会话：${ident?.sessionId && ident.sessionId !== '—' ? '`' + ident.sessionId + '`' : '(无 AI 面板)'}
 - 钉定：${(p.panels || []).flatMap((x) => x.pinTarget || []).join(' / ') || '(无)'}
 - 渲染器：${[...new Set((p.panels || []).map((x) => x.type))].join(' / ') || '(无)'}
 
@@ -608,17 +610,26 @@ function cmdCheck(name) {
     }
   } else problems.push('身份索引里没有这张场景卡')
   // 会话必须绑定到场景（2026-10-27 卡07 决定）
+  // 2026-12-03：场景可以**故意不挂 AI 面板**（自我复盘 = 预览 / 库 / 网页版三块）。
+  //   这时身份索引那一行照样要留（认场景卡 / 盖指纹用），但不再要求会话绑定；
+  //   面板 / 会话列写 `—` 是合法状态，不是缺失。
   if (scene && ident) {
     const panelSessions = (scene.panels || []).filter((p) => p && p.sessionId).map((p) => p.sessionId)
-    if (!panelSessions.includes(ident.sessionId)) problems.push('会话未绑定场景 json（身份索引 ' + ident.sessionId + '，json 面板 ' + (panelSessions.join(',') || '无') + '）')
-    else ok.push('会话已绑定场景')
-    let found = false
-    if (fs.existsSync(SESS)) {
-      for (const ws of fs.readdirSync(SESS)) {
-        if (fs.existsSync(path.join(SESS, ws, ident.sessionId, 'session.v4.jsonl.zstd')) || fs.existsSync(path.join(SESS, ws, ident.sessionId, 'session.v3.jsonl.zstd'))) { found = true; break }
+    const harness = (scene.panels || []).filter((p) => p && p.type === 'harness')
+    if (!harness.length) {
+      ok.push('没有 AI 会话面板（设计如此：不要求会话绑定）')
+    } else if (!panelSessions.includes(ident.sessionId)) {
+      problems.push('会话未绑定场景 json（身份索引 ' + ident.sessionId + '，json 面板 ' + (panelSessions.join(',') || '无') + '）')
+    } else {
+      ok.push('会话已绑定场景')
+      let found = false
+      if (fs.existsSync(SESS)) {
+        for (const ws of fs.readdirSync(SESS)) {
+          if (fs.existsSync(path.join(SESS, ws, ident.sessionId, 'session.v4.jsonl.zstd')) || fs.existsSync(path.join(SESS, ws, ident.sessionId, 'session.v3.jsonl.zstd'))) { found = true; break }
+        }
       }
+      if (!found) warns.push('会话文件不在库（可能刚归档/换会话未回填）')
     }
-    if (!found) warns.push('会话文件不在库（可能刚归档/换会话未回填）')
   }
   const mainPath = path.join(dir, '场景私有记忆.md')
   if (!fs.existsSync(mainPath)) { console.log('\n' + name + '：✗ 缺 场景私有记忆.md（跑 init）'); return 1 }
@@ -907,6 +918,8 @@ function cmdRead(arg, flags) {
 
 // 一条事实一个文件：三类别目录。⛔ 不再往 §五 追加正文（那是「一坨」的复发入口）
 const KINDS = ['决策', '坑', '通知']
+// 人格场景另收：她的长期记忆 / 对话流水（2026-12-03）。日记仍归 diary.mjs，不进纠错抽屉。
+const PERSONA_KINDS = ['记忆', '对话']
 const KIND_SIZE = 2048        // 单篇红线：超了就说明又在写过程
 const KIND_BULK = 30          // 单目录篇数：超了提示 整理
 const KIND_OLD_DAYS = 180     // 整理默认：超过多少天搬 归档\
@@ -1016,6 +1029,24 @@ function verifyEvidence(ref) {
 function kindFiles(dir, kind) {
   const d = path.join(dir, kind)
   return fs.existsSync(d) ? fs.readdirSync(d).filter((f) => f.endsWith('.md')).sort().reverse() : []
+}
+
+/** 本场景可人工纠错的条目类别：业务三件套 + 人格的 记忆 / 对话
+ *  人格的 `记忆\` 可能还有 `学习\` 子目录，按整棵子树收；`归档\` / `回收站\` 不收。 */
+function entryKindsOf(dir) {
+  return profileOf(path.basename(dir)) === 'persona' ? KINDS.concat(PERSONA_KINDS) : KINDS.slice()
+}
+
+/** 某类下的条目文件；业务类别仍只收一层，人格类别递归收子目录 */
+function entryFilesOf(dir, kind) {
+  if (KINDS.includes(kind)) return kindFiles(dir, kind).map((f) => ({ file: f }))
+  const base = path.join(dir, kind)
+  if (!fs.existsSync(base)) return []
+  return walkMd(base)
+    .map((abs) => path.relative(base, abs).replace(/\//g, '\\'))
+    .filter((rel) => !rel.split('\\').some((s) => s === '归档' || s === '回收站'))
+    .sort().reverse()
+    .map((rel) => ({ file: rel }))
 }
 
 /* 2026-11-14 审计新项的三个小助手：索引一致 / 定论断链 / 薄卡对账（调用见 cmdCheck） */
@@ -1563,6 +1594,8 @@ function entryOf(file, kind, extra) {
     archived: kind === '归档',
     source: ((fm.match(/^source:[ \t]*(.+)$/m) || [])[1] || '').trim(),
     person: ((fm.match(/^person:[ \t]*(.+)$/m) || [])[1] || '').trim(),
+    confidence: ((fm.match(/^confidence:[ \t]*([^\r\n]+)/m) || [])[1] || '').trim(),
+    about: ((fm.match(/^about:[ \t]*([^\r\n]+)/m) || [])[1] || '').trim(),
   }
   if (kind === '定论') out.theme = displayTitleOf(title)
   else if (kind === '决策' || kind === '坑') out.theme = themeOf(title, out.tags)
@@ -1677,7 +1710,7 @@ function makeEntry(o) {
   return Object.assign({
     path: '', kind: '记忆', title: '', displayTitle: '', summary: '', date: '', tags: [],
     distinct: [], evidence: [], expires: '', consolidatedInto: '', size: 0, archived: false,
-    source: '', person: '', channel: '', theme: '', status: '',
+    source: '', person: '', confidence: '', about: '', channel: '', theme: '', status: '',
   }, o || {})
 }
 
@@ -1775,7 +1808,9 @@ function cmdIndexInner(arg, quiet) {
   if (fs.existsSync(memDir)) {
     for (const abs of walkMd(memDir)) {
       const rel = path.relative(memDir, abs).replace(/\\/g, '\\')
-      entries.push(entryOf(abs, '记忆', { path: '记忆\\' + rel }))
+      // 2026-12-03：`记忆\归档\` 下的是留档，不是活记忆——标成 归档，召回端才会真的跳过。
+      const archived = rel.split('\\').some((s) => s === '归档')
+      entries.push(entryOf(abs, archived ? '归档' : '记忆', { path: '记忆\\' + rel }))
     }
   }
   // 「定论\」是 `沉淀` 产出的语义层（派生草案），一起进索引 ⇒ 神经元下钻能看到
@@ -2277,17 +2312,59 @@ function cmdTidy(arg) {
 const TRASH_DIR = '回收站'
 const TRASH_MANIFEST = '_清单.json'
 
-/** 把 rel（决策\xx.md）解析到 <场景目录>\决策\xx.md；只允许 KINDS 一层，拒绝越界 / 目录 / 非 md */
+/** 把 rel（决策\xx.md / 记忆\学习\xx.md）解析到 <场景目录>\<类>\<文件>；
+ *  业务三件套仍只收一层；人格 记忆/对话 允许子目录，但拒绝越界、归档、回收站和 `_` 元文件。 */
 function entryResolve(dir, rel) {
+  const kinds = entryKindsOf(dir)
   const r = String(rel || '').replace(/\//g, path.sep).trim()
   if (!r || r.includes('..') || path.isAbsolute(r)) return { err: '路径不对：' + rel }
   const seg = r.split(/[\\/]+/).filter(Boolean)
-  if (seg.length !== 2 || !KINDS.includes(seg[0]) || !seg[1].endsWith('.md')) return { err: '只收 决策\\ / 坑\\ / 通知\\ 下的一层 .md：' + rel }
-  const abs = path.join(dir, seg[0], seg[1])
+  if (seg.length < 2 || !kinds.includes(seg[0]) || !seg[seg.length - 1].endsWith('.md')) {
+    return { err: '只收 ' + kinds.join(' / ') + ' 下的 .md：' + rel }
+  }
+  if (seg.some((s) => s === '归档' || s === '回收站' || s.startsWith('_'))) {
+    return { err: '归档 / 回收站 / _ 元文件不在这里改：' + rel }
+  }
+  if (KINDS.includes(seg[0]) && seg.length !== 2) return { err: '决策 / 坑 / 通知 只收一层 .md：' + rel }
+  const file = seg.slice(1).join('\\')
+  const abs = path.join(dir, ...seg)
+  const base = path.resolve(dir)
+  if (!path.resolve(abs).startsWith(base + path.sep)) return { err: '路径越界：' + rel }
   if (!fs.existsSync(abs)) return { err: '条目不存在：' + rel }
   const st = fs.lstatSync(abs)
   if (st.isSymbolicLink() || !st.isFile()) return { err: '不是普通文件：' + rel }
-  return { kind: seg[0], file: seg[1], abs, rel: seg[0] + '\\' + seg[1] }
+  return { kind: seg[0], file, sub: seg.slice(1, -1).join('\\'), abs, rel: seg.join('\\') }
+}
+
+/** 人格 记忆 / 对话 的 `_索引.md` 是 persona-memory 维护的；改标题 / 软删 / 恢复时要把那一行跟着改。
+ *  业务三件套的 `_索引.md` 由 §五 指针维护，不走这里。 */
+function refreshPersonaRecent(dir) {
+  if (profileOf(path.basename(dir)) !== 'persona') return
+  try {
+    const r = spawnSync(process.execPath, [path.join(__HERE, 'persona-memory.mjs'), '近期'], { cwd: WORKBENCH_ROOT, encoding: 'utf8', timeout: 60000 })
+    if (r.status !== 0) {
+      const msg = String((r.stdout || '') + (r.stderr || '')).trim().slice(-200)
+      console.error('⚠ _近期.md 没刷新：' + (msg || ('退出码 ' + r.status)))
+    }
+  } catch (e) { console.error('⚠ _近期.md 没刷新：' + ((e && e.message) || e)) }
+}
+
+function rewritePersonaIndex(dir, kind, oldRel, newRel, title, date, source, confidence, expires) {
+  if (profileOf(path.basename(dir)) !== 'persona' || !PERSONA_KINDS.includes(kind)) return
+  const f = path.join(dir, kind, '_索引.md')
+  if (!fs.existsSync(f)) return
+  let lines = fs.readFileSync(f, 'utf8').split(/\r?\n/)
+  if (oldRel) lines = lines.filter((l) => !l.includes('`' + oldRel + '`'))
+  if (newRel && !lines.some((l) => l.includes('`' + newRel + '`'))) {
+    const mark = kind === '记忆'
+      ? (confidence === 'guess' ? ' · [推测]' : confidence === 'state' ? ' · [状态]' : '') + (expires ? ' · 至 ' + expires : '')
+      : ''
+    const prefix = kind === '对话'
+      ? '- ' + (date || dayStr()) + ' · ' + (source || '面板') + ' · ' + (title || '')
+      : '- ' + (date || dayStr()) + ' · ' + (title || '')
+    lines.push(prefix + mark + ' · `' + newRel + '`')
+  }
+  fs.writeFileSync(f, lines.join('\r\n').replace(/\s*$/, '\r\n'), 'utf8')
 }
 
 function trashDirOf(dir) { return path.join(dir, TRASH_DIR) }
@@ -2323,14 +2400,22 @@ function cmdEntries(arg) {
   const name = findSceneDir(arg) || arg
   const dir = path.join(MEMROOT, name)
   if (!fs.existsSync(dir)) { console.error('✗ 找不到场景目录：' + arg); return 2 }
+  const kinds = entryKindsOf(dir)
   const items = []
-  for (const k of KINDS) for (const f of kindFiles(dir, k)) {
-    const abs = path.join(dir, k, f)
-    items.push({ rel: k + '\\' + f, kind: k, file: f, title: titleOf(abs), date: (f.match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || '', size: fs.statSync(abs).size, points: bulletsOfFile(abs).length })
+  for (const k of kinds) for (const e of entryFilesOf(dir, k)) {
+    const abs = path.join(dir, k, e.file)
+    const fm = fmOfText(fs.readFileSync(abs, 'utf8'))
+    items.push({
+      rel: k + '\\' + e.file, kind: k, file: e.file, title: titleOf(abs),
+      date: (path.basename(e.file).match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || '',
+      size: fs.statSync(abs).size, points: bulletsOfFile(abs).length,
+      confidence: ((fm.match(/^confidence:[ \t]*([^\r\n]+)/m) || [])[1] || '').trim(),
+      expires: ((fm.match(/^expires:[ \t]*(\d{4}-\d{2}-\d{2})/m) || [])[1] || '')
+    })
   }
   items.sort((a, b) => String(b.date).localeCompare(String(a.date)) || a.kind.localeCompare(b.kind))
   if (argv.includes('--json')) { console.log(JSON.stringify({ ok: true, scene: name, items, trash: readTrash(dir).length })); return 0 }
-  if (!items.length) { console.log(name + '：没有分条记忆（决策 / 坑 / 通知 都是空的）'); return 0 }
+  if (!items.length) { console.log(name + '：没有分条记忆（' + kinds.join(' / ') + ' 都是空的）'); return 0 }
   items.forEach((it) => console.log('  ' + it.rel + '  ' + (it.points ? it.points + ' 点 · ' : '') + it.title))
   console.log('\n共 ' + items.length + ' 条；回收站 ' + readTrash(dir).length + ' 条')
   return 0
@@ -2359,9 +2444,34 @@ function cmdEditEntry(arg) {
   const newTitle = (val('--标题') || val('--title') || '').trim()
   const bodyFile = val('--正文') || val('--body')
   const points = val('--要点')
-  if (!newTitle && !bodyFile && !points) { console.error('✗ 至少要改一样：--标题 / --要点 / --正文'); return 2 }
+  let newConf = (val('--性质') || val('--confidence') || '').trim()
+  let newExpiresRaw = (val('--过期') || val('--expires') || '').trim()
+  const newPerson = (val('--关于') || val('--person') || '').trim()
+  const newEvidence = (val('--证据') || val('--evidence') || '').trim()
+  if (!newTitle && !bodyFile && !points && !newConf && !newExpiresRaw && !newPerson && !newEvidence) { console.error('✗ 至少要改一样：--标题 / --要点 / --正文 / --性质 / --过期 / --关于 / --证据'); return 2 }
   if (newTitle && !slugOf(newTitle)) { console.error('✗ 标题全是符号，改不出有效文件名：' + newTitle); return 2 }
+  if (newConf) {
+    const m = { '事实': 'fact', fact: 'fact', '状态': 'state', state: 'state', '推测': 'guess', guess: 'guess', '猜测': 'guess' }
+    if (!m[newConf]) { console.error('✗ --性质 只认 事实 / 状态 / 推测：' + newConf); return 2 }
+    newConf = m[newConf]
+  }
+  const dropExpires = /^(无|none|-)$/i.test(newExpiresRaw)
+  if (newExpiresRaw && !dropExpires && !/^\d{4}-\d{2}-\d{2}$/.test(newExpiresRaw)) { console.error('✗ --过期 要 YYYY-MM-DD，或写「无」清掉：' + newExpiresRaw); return 2 }
+  if (newConf === 'state' && !newExpiresRaw) {
+    let base = (path.basename(r.file).match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || ''
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(base)) base = dayStr()
+    const x = new Date(base + 'T00:00:00')
+    x.setDate(x.getDate() + 30)
+    const p = (n) => String(n).padStart(2, '0')
+    newExpiresRaw = x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate())
+  }
   const orig = fs.readFileSync(r.abs, 'utf8')
+  // 2026-12-03：面板可以把性质改成「事实」，但事实必须有出处；没有证据就落成「推测」，
+  //   否则界面成了绕过指南的旁门（写入口有证据闸，改入口没有）。
+  if (newConf === 'fact' && !newEvidence && !evidenceOf(orig).length) {
+    newConf = 'guess'
+    console.error('⚠ 这条没有 evidence（出处），标「事实」⇒ 按「推测」落盘；要事实先在正文补原文 / 文件::片段。')
+  }
   const oldTitle = titleOf(r.abs)
   const title = newTitle || oldTitle
   let body = null
@@ -2372,28 +2482,52 @@ function cmdEditEntry(arg) {
     body = '## 要点\r\n' + points.split('|').map((s) => s.trim()).filter(Boolean).map((s) => '- ' + s).join('\r\n')
   }
   if (body != null) body = body.replace(/^\s*#\s+[^\r\n]*\r?\n/, '').trim().replace(/\r?\n/g, '\r\n')
-  const keepFm = fmOfText(orig).split(/\r?\n/).filter((l) => l && !/^title:\s*/.test(l))
-  const fmOut = ['---', 'title: ' + title].concat(keepFm).concat(['---']).join('\r\n')
+  const keepFm = fmOfText(orig).split(/\r?\n/).filter((l) => l
+    && !/^title:\s*/.test(l)
+    && !(newConf && /^confidence:\s*/.test(l))
+    && !(newExpiresRaw && /^expires:\s*/.test(l))
+    && !(newPerson && /^(person|about):\s*/.test(l))
+    && !(newEvidence && /^evidence:\s*/.test(l)))
+  const fmLines = ['---', 'title: ' + title].concat(keepFm)
+  if (newConf) fmLines.push('confidence: ' + newConf)
+  if (newEvidence) fmLines.push('evidence: ' + newEvidence.replace(/\s*\r?\n\s*/g, ' ').slice(0, 300))
+  if (newExpiresRaw && !dropExpires) fmLines.push('expires: ' + newExpiresRaw)
+  if (newPerson) fmLines.push('about: ' + newPerson)
+  fmLines.push('---')
+  const fmOut = fmLines.join('\r\n')
   const bodyOut = body != null ? body : orig.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').replace(/^\s*#\s+[^\r\n]*\r?\n/, '').trim()
   const text = fmOut + '\r\n\r\n# ' + title + '\r\n\r\n' + bodyOut + '\r\n'
   fs.writeFileSync(r.abs + '.bak', orig, 'utf8')
   let file = r.file
   const renamed = newTitle && slugOf(newTitle) !== slugOf(oldTitle)
   if (renamed) {
-    const d = (r.file.match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || dayStr()
+    const d = (path.basename(r.file).match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || dayStr()
     let nf = d + '-' + slugOf(title) + '.md'
+    const base = path.join(dir, r.kind, r.sub || '')
+    fs.mkdirSync(base, { recursive: true })
     let n = 1
-    while (fs.existsSync(path.join(dir, r.kind, nf))) nf = d + '-' + slugOf(title) + '-' + (++n) + '.md'
+    while (fs.existsSync(path.join(base, nf))) nf = d + '-' + slugOf(title) + '-' + (++n) + '.md'
     fs.unlinkSync(r.abs)
-    file = nf
-    fs.writeFileSync(path.join(dir, r.kind, nf), text, 'utf8')
-    indexAdd(dir, r.kind + '\\' + nf, title)
+    file = (r.sub ? r.sub + '\\' : '') + nf
+    fs.writeFileSync(path.join(base, nf), text, 'utf8')
+    indexAdd(dir, r.kind + '\\' + file, title)
   } else {
     fs.writeFileSync(r.abs, text, 'utf8')
   }
   cmdIndex(name, true)
-  refreshPointer(dir, '条目已纠错' + (renamed ? '（标题改了）' : '') + '。')
-  if (argv.includes('--json')) { console.log(JSON.stringify({ ok: true, rel: r.kind + '\\' + file, title, renamed })); return 0 }
+  const nowTitle = newTitle || oldTitle
+  const nowDate = (path.basename(file).match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || ''
+  const nowFm = fmOfText(text)
+  const nowSource = (nowFm.match(/^source:\s*(.+)$/m) || [])[1] || ''
+  const nowConf = (nowFm.match(/^confidence:\s*(\w+)/m) || [])[1] || ''
+  const nowExp = (nowFm.match(/^expires:\s*(\d{4}-\d{2}-\d{2})/m) || [])[1] || ''
+  if (profileOf(path.basename(dir)) === 'persona' && PERSONA_KINDS.includes(r.kind)) {
+    rewritePersonaIndex(dir, r.kind, r.rel, r.kind + '\\' + file, nowTitle, nowDate, nowSource, nowConf, nowExp)
+  } else {
+    refreshPointer(dir, '条目已纠错' + (renamed ? '（标题改了）' : '') + '。')
+  }
+  refreshPersonaRecent(dir)
+  if (argv.includes('--json')) { console.log(JSON.stringify({ ok: true, rel: r.kind + '\\' + file, title: nowTitle, renamed })); return 0 }
   console.log('✓ 已改：' + r.kind + '\\' + file + '（原文件留 .bak）')
   return 0
 }
@@ -2411,11 +2545,17 @@ function cmdSoftDelete(arg) {
   fs.mkdirSync(path.join(trashDirOf(dir), r.kind), { recursive: true })
   const dest = path.join(trashDirOf(dir), r.kind, r.file)
   if (fs.existsSync(dest)) { console.error('✗ 回收站已有同名文件：' + r.rel + '（先恢复或清空再删）'); return 1 }
+  fs.mkdirSync(path.dirname(dest), { recursive: true })
   fs.renameSync(r.abs, dest)
   items.push({ kind: r.kind, file: r.file, rel: r.rel, at: dayStr(), reason })
   writeTrash(dir, items)
   cmdIndex(name, true)
-  refreshPointer(dir, '已软删 ' + r.rel + (reason ? '（' + reason + '）' : '') + '，进 回收站\\。')
+  if (profileOf(path.basename(dir)) === 'persona' && PERSONA_KINDS.includes(r.kind)) {
+    rewritePersonaIndex(dir, r.kind, r.rel, '', '', '')
+  } else {
+    refreshPointer(dir, '已软删 ' + r.rel + (reason ? '（' + reason + '）' : '') + '，进 回收站\\。')
+  }
+  refreshPersonaRecent(dir)
   if (argv.includes('--json')) { console.log(JSON.stringify({ ok: true, rel: r.rel })); return 0 }
   console.log('✓ 已软删进 回收站\\：' + r.rel + (reason ? '（' + reason + '）' : ''))
   return 0
@@ -2445,10 +2585,23 @@ function cmdRestore(arg) {
   if (!fs.existsSync(src)) { console.error('✗ 回收站文件丢了：' + rel + '（清单里有，文件不在）'); return 2 }
   const dest = path.join(dir, it.kind, it.file)
   if (fs.existsSync(dest)) { console.error('✗ 原位置已有同名文件：' + rel + '（先把活文档改名再恢复）'); return 1 }
+  fs.mkdirSync(path.dirname(dest), { recursive: true })
   fs.renameSync(src, dest)
   writeTrash(dir, items.filter((x) => x.rel !== rel))
   cmdIndex(name, true)
-  refreshPointer(dir, '已从回收站恢复 ' + rel + '。')
+  if (profileOf(path.basename(dir)) === 'persona' && PERSONA_KINDS.includes(it.kind)) {
+    const text = fs.readFileSync(dest, 'utf8')
+    const title = titleOf(dest)
+    const date = (path.basename(it.file).match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || ''
+    const fm = fmOfText(text)
+    const source = (fm.match(/^source:\s*(.+)$/m) || [])[1] || ''
+    const confidence = (fm.match(/^confidence:\s*(\w+)/m) || [])[1] || ''
+    const expires = (fm.match(/^expires:\s*(\d{4}-\d{2}-\d{2})/m) || [])[1] || ''
+    rewritePersonaIndex(dir, it.kind, '', it.rel, title, date, source, confidence, expires)
+  } else {
+    refreshPointer(dir, '已从回收站恢复 ' + rel + '。')
+  }
+  refreshPersonaRecent(dir)
   if (argv.includes('--json')) { console.log(JSON.stringify({ ok: true, rel })); return 0 }
   console.log('✓ 已恢复：' + rel)
   return 0
@@ -2475,7 +2628,7 @@ function cmdSceneList() {
     const sc = reg.find((x) => x.name === name) || {}
     const dir = path.join(MEMROOT, name)
     let n = 0
-    for (const k of KINDS) n += kindFiles(dir, k).length
+    for (const k of entryKindsOf(dir)) n += entryFilesOf(dir, k).length
     return { name, id: String(sc.id || ''), entries: n, trash: readTrash(dir).length }
   }).sort((a, b) => a.name.localeCompare(b.name, 'zh'))
   if (argv.includes('--json')) { console.log(JSON.stringify({ ok: true, scenes: out })); return 0 }
