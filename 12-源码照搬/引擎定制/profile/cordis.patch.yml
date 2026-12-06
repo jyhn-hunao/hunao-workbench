@@ -75,6 +75,20 @@
         scenes:
           - pet
 
+    # ─────────────── 全局：QQ 路由会话被归档后自动恢复 ───────────────
+    # 2026-12-04 现场：QQ 路由指向的独立会话被归档，桥接照常 followup，
+    # archived-session-gate 在 pre-step 直接 reject，整轮 blocked，QQ 永远收不到回复。
+    # 插件用 prepend 排到 gate 前面，先把路由会话恢复再放行。
+    - id: workbench-qq-session-guard
+
+    # ─────────────── 全局：权限预设（新会话免手动授权） ───────────────
+    # 2026-12-06：派发 / 新建的干活会话直接 danger-full-access（沙箱全开 + 不弹审批），
+    # 不再逐个弹授权；工作台整体已在完全访问模式下。不写时上游默认 workspace-write + ask。
+    - id: permission
+      name: '@deepseek-ai/dsh-permission-presets'
+      config:
+        defaultPreset: danger-full-access
+
     # ───────────────────────────── 大脑 ─────────────────────────────
     - id: preset-pet
       name: '@deepseek-ai/dsh-agent-preset'
@@ -145,3 +159,11 @@
                 name: '@deepseek-ai/dsh-command-compact'
               - id: tool-result-pruner
                 name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+
+# ---- 客户端 UI 设置：欢迎语只弹一次 ----
+# 2026-12-03：这段原来只活在部署目录里，deploy 覆盖模板时被清掉，deploy.mjs 的 4.7
+# 自证会把它算成缺段；放回模板，部署天然带上。
+- id: ui-settings-general
+  name: "@deepseek-ai/dsh-client-ui-settings-general"
+  config:
+    welcomeNoticeVersion: 2026-09-28.1

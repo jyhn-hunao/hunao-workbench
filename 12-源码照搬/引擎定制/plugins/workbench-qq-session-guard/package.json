@@ -1,0 +1,19 @@
+{
+  "name": "@workbench/dsh-workbench-qq-session-guard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "QQ 路由会话守卫：被归档的路由会话在下一步开始前自动恢复，避免消息投进归档会话后整轮被 blocked",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js"
+  ],
+  "engines": {
+    "dsh": "^0.2.2-rc.5"
+  },
+  "license": "MIT"
+}

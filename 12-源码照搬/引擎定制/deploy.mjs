@@ -2,7 +2,7 @@
 /**
  * 把工作台的引擎定制层装进一个 DSH profile。
  *
- * 定制层 = `profile/cordis.patch.yml`（1 个 agent preset pet）+ `plugins/`（四个零依赖插件）
+ * 定制层 = `profile/cordis.patch.yml`（1 个 agent preset pet）+ `plugins/`（全部零依赖插件，含 QQ 路由会话守卫）
  *        + 壳的 `插件/记忆回响`（会话交接 / 能力边界 / 关键词召回，由 工具\memory-echo.mjs 装）。
  * 它叠加在 `@deepseek-ai/dsh-base` + `@deepseek-ai/dsh-web-app` 之上，不改上游一行。
  *
@@ -22,7 +22,7 @@ import { execFileSync } from 'node:child_process'
 const here = path.dirname(fileURLToPath(import.meta.url))
 
 /** 定制层里的插件目录名；与 preset 里写的 `@workbench/dsh-<名>` 对应。 */
-const PLUGINS = ['workbench-persona', 'workbench-tool-policy', 'workbench-memory', 'workbench-capability', 'workbench-market']
+const PLUGINS = ['workbench-persona', 'workbench-tool-policy', 'workbench-memory', 'workbench-capability', 'workbench-market', 'workbench-qq-session-guard']
 
 /** web 模板的两个 bundle；与 `PROFILE_TEMPLATES.web` 一致。 */
 const WEB_BUNDLES = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app']
@@ -121,7 +121,7 @@ function main(args) {
     console.log(`  写入 ${name}`)
   }
 
-  // 3. 装三个插件到 profile 的 node_modules
+  // 3. 装定制层插件到 profile 的 node_modules
   const scopeDir = path.join(dir, 'node_modules', '@workbench')
   fs.mkdirSync(scopeDir, { recursive: true })
   for (const name of PLUGINS) {
@@ -167,9 +167,16 @@ function main(args) {
   //     必须排在覆盖 patch 之后（它们往同一份 patch 追加自己的 insert 块）。
   //     上下文总线自己会把块插到 patch 最前（agent/pre-step 是瀑布，最先注册才最后处理、才收得齐别的插件），
   //     所以它在数组里的位置不影响结果，但漏装就等于三个业务插件退回各发一条 role:user。
-  for (const name of ['上下文总线', '聊天档案', '社交策略', '回信路由', '需求工具', '内容工具', '工作台按钮']) {
+  //     ⛔ 2026-12-03：这里原来写的是中文旧文件名（2026-12-01 全仓改名后已不存在），
+  //     每个都「没找到 → 跳过」，于是 deploy 覆盖模板 patch 后业务插件全丢、引擎静默不加载
+  //     （记忆回响 / 回信路由 / 社交策略 / 聊天档案 / 上下文总线集体失效）。文件名一律用现名。
+  for (const name of ['context-bus', 'chat-archive', 'social-strategy', 'reply-route', 'requirement-tools', 'content-tools', 'workbench-rail', 'auto-speak']) {
     const tool = path.join(here, '..', '工具', `${name}.mjs`)
-    if (!fs.existsSync(tool)) { console.log(`  · 跳过${name}（没找到 工具\\${name}.mjs）`); continue }
+    if (!fs.existsSync(tool)) {
+      console.error(`  ⚠ 缺 工具\\${name}.mjs —— 该插件不会装上（patch 会被覆盖成模板，别跳过）`)
+      process.exitCode = 1
+      continue
+    }
     try {
       const out = execFileSync(process.execPath, [tool, '--apply', '--profile', args.profile], {
         cwd: path.join(here, '..'),
@@ -181,7 +188,25 @@ function main(args) {
       console.log(`  装${name}：` + lines.join(' · '))
     } catch (e) {
       console.error(`  ⚠ ${name}没装上：` + String((e && e.stderr) || (e && e.message) || e).slice(0, 200))
+      process.exitCode = 1
     }
+  }
+
+  // 4.7 落盘自证：上面每一段都必须真的出现在覆盖后的 patch 里，缺一段当场失败。
+  //     覆盖是整文件替换，任何一段没补回来，引擎启动时都只是「少挂一个插件」，不报错 ——
+  //     2026-12-03 就是这样静默丢掉了八个段。部署结束前数一遍，别等用户发现记忆不注入。
+  const mustHave = [
+    'context-bus', 'memory-recall', 'chat-archive', 'social-policy',
+    'reply-router', 'requirements-ledger', 'life-content', 'workbench-rail',
+    'self-talk', 'ui-settings-general', 'workbench-qq-session-guard',
+  ]
+  const patchNow = fs.readFileSync(dstPatch, 'utf8')
+  const missing = mustHave.filter((id) => !new RegExp(`^\\s*- id: ${id}$`, 'm').test(patchNow))
+  if (missing.length) {
+    console.error(`  ✗ patch 缺段：${missing.join(' / ')}（覆盖后没补回来，引擎会静默不加载）`)
+    process.exitCode = 1
+  } else {
+    console.log(`  ✓ patch 自证：${mustHave.length} 段插件全在`)
   }
 
   // 5. 可选：跑一次 dump-config 确认组合无错
