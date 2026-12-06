@@ -347,6 +347,13 @@ function checkScenarios() {
       if (!p.id) bad.push(tag + ' → 缺 id');
       if (!p.title) bad.push(tag + ' → 缺 title');
       if ((p.sessionId && !p.sessionTitle) || (!p.sessionId && p.sessionTitle)) bad.push(tag + ' → sessionId / sessionTitle 必须成对');
+      // ── 铁律 9：只有程序开发的 cd-ai 放开引擎原生侧栏 / 目录跟随；其余面板保持只显示聊天框。
+      if (p.nativeSidebar === true && (json.id !== 'code-dev' || p.id !== 'cd-ai')) {
+        bad.push(tag + ' → nativeSidebar:true 仅 code-dev/cd-ai 可开（其余面板只显示聊天框）');
+      }
+      if (p.sessionProjectFollow && (json.id !== 'code-dev' || p.id !== 'cd-ai')) {
+        bad.push(tag + ' → sessionProjectFollow 仅 code-dev/cd-ai 可配');
+      }
     }
     // ── 工具条「能力」按钮必须最后一枚（2026-11-30 用户定）：以后新增按钮一律插在它前面。
     //    渲染层 renderers.rail 还会再兜一次（把 scene-abil:* 挪到最后），这里管的是 json 数据本身写对。
