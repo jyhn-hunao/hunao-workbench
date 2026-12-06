@@ -2,8 +2,626 @@
   "version": 2,
   "scene": "程序开发",
   "profile": "project",
-  "generatedAt": "2026-12-02T10:00:57.844Z",
+  "generatedAt": "2026-12-06T12:44:13.793Z",
   "entries": [
+    {
+      "path": "决策\\2026-12-06-社交回复去问答腔-四层放宽.md",
+      "kind": "决策",
+      "title": "社交回复去问答腔 四层放宽",
+      "displayTitle": "社交回复去问答腔 四层放宽",
+      "summary": "问题：回复一问一答、只回一句话；四层叠加——关系档位句数字数压得低、提示词写只回一条短句、人格卡写死一句说完且 proactive=low、隔时开口长度也吃死上",
+      "date": "2026-12-06",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [
+        "外壳/social-state.js::STAGE_PLAN",
+        "外壳/pet/设置.默认.json::styleGuard",
+        "插件/自动开口/index.js::collectMaterial"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 1427,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": ""
+    },
+    {
+      "path": "决策\\2026-12-06-出站语音优先-失败才文字兜底.md",
+      "kind": "决策",
+      "title": "出站语音优先 失败才文字兜底",
+      "displayTitle": "出站语音优先 失败才文字兜底",
+      "summary": "口径：语音合成成功就只发语音，不再重复一份相同文字；语音失败/异常/未命中才回退正文兜底",
+      "date": "2026-12-06",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [
+        "外壳/outbound-gate.js::voiceOnlySegments"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 838,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": ""
+    },
+    {
+      "path": "记忆\\会话\\2026\\12-06.md",
+      "kind": "记忆",
+      "title": "12-06 会话 · 出站语音优先 失败才文字兜底 —— 口径：语音合",
+      "displayTitle": "12-06 会话 · 出站语音优先 失败才文字兜底 口径：语音合",
+      "summary": "20:44 · 2026-12-06 · 出站语音优先 失败才文字兜底 —— 口径：语音合成成功就只发语音，不再重复一份相同文字；语音失败/异常/未命中才回退正",
+      "date": "2026-12-06",
+      "tags": [],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 321,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": ""
+    },
+    {
+      "path": "决策\\2026-12-04-记忆条目与记忆代谢合并为顶部记忆台账.md",
+      "kind": "决策",
+      "title": "记忆条目与记忆代谢合并为顶部记忆台账",
+      "displayTitle": "记忆条目与记忆代谢合并为顶部记忆台账",
+      "summary": "两个右抽屉（mem-entries 720 / mem-decay 720）内容重叠、都占右侧宽度；合并为一块 top 抽屉 mem-ledger（height",
+      "date": "2026-12-04",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [
+        "12-源码照搬\\外壳\\scenarios\\memory.json::\"id\": \"mem-ledger\"",
+        "12-源码照搬\\外壳\\renderer\\renderers-memory.js::renderers['mem-ledger'] = (body, meta, head) => {"
+      ],
+      "expires": "",
+      "consolidatedInto": "定论/记忆台账.md",
+      "size": 1061,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": ""
+    },
+    {
+      "path": "决策\\2026-12-04-记忆台账改左场景右内容两栏.md",
+      "kind": "决策",
+      "title": "记忆台账改左场景右内容两栏",
+      "displayTitle": "记忆台账改左场景右内容两栏",
+      "summary": "上一版「总览卡片 → 进去再分组」层级太深、说明文字多余，用户否决；改成左窄栏常驻场景/项目列表（带条数、选中高亮），右侧直接铺开条目。",
+      "date": "2026-12-04",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [
+        "12-源码照搬/外壳/renderer/renderers-memory.js::const PAGE = 60",
+        "12-源码照搬/外壳/renderer/styles-dialogs.css::.mement-split"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 1012,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": ""
+    },
+    {
+      "path": "决策\\2026-12-04-记忆台账先总览再按类目分组.md",
+      "kind": "决策",
+      "title": "记忆台账先总览再按类目分组",
+      "displayTitle": "记忆台账先总览再按类目分组",
+      "summary": "记忆条目列表一屏全是行，用户不知道从哪开始；改成打开先给场景/项目总览卡片，按条数从多到少排，点进去再管理。",
+      "date": "2026-12-04",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [
+        "12-源码照搬/引擎数据/.dsh/场景记忆/程序开发/决策/2026-12-04-记忆台账改左场景右内容两栏.md::上一版「总览卡片 → 进去再分组」层级太深"
+      ],
+      "expires": "",
+      "consolidatedInto": "定论/记忆台账.md",
+      "size": 1043,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": ""
+    },
+    {
+      "path": "决策\\2026-12-04-表格取证工具-sheet-grid.md",
+      "kind": "决策",
+      "title": "表格取证工具 sheet-grid：照搬界面先抽网格事实",
+      "displayTitle": "表格取证工具 sheet grid：照搬界面先抽网格事实",
+      "summary": "工具：12-源码照搬\\工具\\sheet-grid.mjs（功能台已登记，@功能台 自检 run-ok）",
+      "date": "2026-12-04",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "定论/webview.md",
+      "size": 959,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": ""
+    },
+    {
+      "path": "决策\\2026-12-04-无效开支纪律升为铁律第-14-条.md",
+      "kind": "决策",
+      "title": "无效开支纪律升为铁律第 14 条",
+      "displayTitle": "无效开支纪律升为铁律第 14 条",
+      "summary": "票面返工那次的教训不该只留在 mlw 项目记忆里：已升到规范本体——rules/iron-rules.txt 第 14 条（规范版本 v1.8，每轮随铁律注入）",
+      "date": "2026-12-04",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 685,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": ""
+    },
+    {
+      "path": "决策\\2026-12-04-抽屉拉耳与底部抽屉.md",
+      "kind": "决策",
+      "title": "抽屉拉耳与底部抽屉",
+      "displayTitle": "抽屉拉耳与底部抽屉",
+      "summary": "顶部 / 底部抽屉在朝向内容那条边的中点挂一枚 56×25 的水滴拉耳（上半截与面板同色、下半截半圆），点它收起；展开入口仍是标题栏那颗按钮——收起后拉耳随面板",
+      "date": "2026-12-04",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [
+        "12-源码照搬/外壳/renderer/renderer.js::panel-drawer-grab",
+        "12-源码照搬/外壳/renderer/styles-dialogs.css::.panel-drawer-grab {",
+        "12-源码照搬/外壳/renderer/renderer.js::m.drawer === 'bottom'"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 1095,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": ""
+    },
+    {
+      "path": "决策\\2026-12-04-sheet-grid-支持多-sheet.md",
+      "kind": "决策",
+      "title": "sheet-grid 支持多 sheet",
+      "displayTitle": "sheet grid 支持多 sheet",
+      "summary": "sheet-grid.mjs 已支持多 sheet：xlsx 按 workbook.xml + workbook.xml.rels 定位每个 worksheet",
+      "date": "2026-12-04",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 811,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": ""
+    },
+    {
+      "path": "决策\\2026-12-04-sheet-grid-从可选工具变成流程第一步.md",
+      "kind": "决策",
+      "title": "sheet-grid 从可选工具变成流程第一步",
+      "displayTitle": "sheet grid 从可选工具变成流程第一步",
+      "summary": "原来只写「先取原件事实」，没点名工具，实际仍可能手数格子；已补硬两处：① 铁律第 14 条点名 sheet-grid.mjs 与命令（每轮注入）② code-d",
+      "date": "2026-12-04",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 757,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": "流程"
+    },
+    {
+      "path": "决策\\2026-12-04-B站补上评论区-入站与自动回评.md",
+      "kind": "决策",
+      "title": "B站补上评论区@入站与自动回评",
+      "displayTitle": "B站补上评论区@入站与自动回评",
+      "summary": "根因：B站此前只有出口（评论/私信/动态），没有入站；消息中心 @ 没人读，所以主号 @ 小号一直不回——不是掉线。",
+      "date": "2026-12-04",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [
+        "12-源码照搬/工具/bili-inbox.mjs::1. 轮询 x/msgfeed/at（只收 business_id=1 的视频评论），按消息 id 去重落 外壳\\data\\B站收件.json",
+        "12-源码照搬/外壳/bili-inbox.js::每 5 分钟起一次 轮询 --go",
+        "12-源码照搬/工具/bilibili-ops.mjs::root/parent 都挂在被回复那条下面（不是新开一条顶层评论）"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 1388,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": ""
+    },
+    {
+      "path": "决策\\2026-12-04-B站私信改成网页端send-msg并补入站.md",
+      "kind": "决策",
+      "title": "B站私信改成网页端send_msg并补入站",
+      "displayTitle": "B站私信改成网页端send_msg并补入站",
+      "summary": "x/msg/send 是 404 死路，真接口是 web_im/v1/web_im/send_msg + WBI 签名（msg 字段一个不能少，csrf 不能缺",
+      "date": "2026-12-04",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [
+        "12-源码照搬/工具/bilibili-ops.mjs::web_im/v1/web_im/send_msg",
+        "12-源码照搬/工具/bili-inbox.mjs::function isSystemMid(mid)",
+        "12-源码照搬/外壳/bili-inbox.js::holdCount: dmHold.length",
+        "12-源码照搬/引擎数据/.dsh/场景记忆/生活/发布日志.md::16:54 · 私信 → 343282340"
+      ],
+      "expires": "",
+      "consolidatedInto": "定论/换项目.md",
+      "size": 979,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": ""
+    },
+    {
+      "path": "坑\\2026-12-04-界面照搬-Excel-前先取原件网格再动手.md",
+      "kind": "坑",
+      "title": "界面照搬 Excel 前先取原件网格再动手",
+      "displayTitle": "界面照搬 Excel 前先取原件网格再动手",
+      "summary": "票面/报表类界面照搬，第一步是抽取原件的列宽、合并跨度、对齐方式（SpreadsheetML 的 ss:Width / MergeAcross / Alignm",
+      "date": "2026-12-04",
+      "tags": [
+        "坑"
+      ],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "定论/webview.md",
+      "size": 894,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": ""
+    },
+    {
+      "path": "坑\\2026-12-04-抽屉滑入卡顿的真因是主进程同步起-node.md",
+      "kind": "坑",
+      "title": "抽屉滑入卡顿的真因是主进程同步起-node-工具",
+      "displayTitle": "抽屉滑入卡顿的真因是主进程同步起 node 工具",
+      "summary": "打开记忆条目抽屉时，mem-entries:scenes 一次 spawnSync 起 2 个 node 工具、list 再起 1 个；Electron 主进程",
+      "date": "2026-12-04",
+      "tags": [
+        "坑"
+      ],
+      "distinct": [],
+      "evidence": [
+        "12-源码照搬\\外壳\\dispatch-tools.js::function runToolAsync"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 1000,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": ""
+    },
+    {
+      "path": "坑\\2026-12-04-下拉闪没第二根因-面板焦点自愈把-select-焦点抢回.md",
+      "kind": "坑",
+      "title": "下拉闪没第二根因：面板焦点自愈把 select 焦点抢回 webview",
+      "displayTitle": "下拉闪没第二根因：面板焦点自愈把 select 焦点抢回 webview",
+      "summary": "现场 2026-12-04：记忆条目抽屉顶部场景下拉一点开就收。根因不是原生弹层，而是 renderers-devfiles.js 的「面板焦点自愈」（2026",
+      "date": "2026-12-04",
+      "tags": [
+        "坑",
+        "界面",
+        "webview",
+        "焦点"
+      ],
+      "distinct": [
+        "下拉闪没"
+      ],
+      "evidence": [
+        "12-源码照搬\\外壳\\renderer\\renderers-devfiles.js::if (ae.tagName === 'SELECT') return;",
+        "12-源码照搬\\外壳\\renderer\\renderers-devfiles.js::window.__kunFocusHealCleanup = function ()",
+        "12-源码照搬\\外壳\\renderer\\select-menu.js::if (isGuestFocus(ae)) return",
+        "12-源码照搬\\外壳\\renderer\\select-menu.js::var openedAt = 0"
+      ],
+      "expires": "",
+      "consolidatedInto": "定论/webview.md",
+      "size": 1935,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": "界面"
+    },
+    {
+      "path": "记忆\\会话\\2026\\12-04.md",
+      "kind": "记忆",
+      "title": "12-04 会话 · 外观皮肤：加新样式只改三处 —— 颜色只写 sk",
+      "displayTitle": "12-04 会话 · 外观皮肤：加新样式只改三处 颜色只写 sk",
+      "summary": "11:45 · 2026-12-03 · 外观皮肤：加新样式只改三处 —— 颜色只写 skins.js 的 core（SKINS 项 + CORE_KEYS）",
+      "date": "2026-12-04",
+      "tags": [],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 1112,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": ""
+    },
+    {
+      "path": "定论\\agent-preset.md",
+      "kind": "定论",
+      "title": "agent-preset",
+      "displayTitle": "agent preset",
+      "summary": "2026-12-03 neuron：标签只剩空框、字完全不显示，是 fillStyle 收到裸三元组：现象：记忆神经元的节点标签只剩一圈描边的空白圆角框，标签文",
+      "date": "2026-12-04",
+      "tags": [
+        "定论",
+        "agent-preset"
+      ],
+      "distinct": [],
+      "evidence": [
+        "D:/codeData/myself/luanyujia-workbench/12-源码照搬/引擎数据/.dsh/场景记忆/程序开发/坑/2026-12-03-neuron-标签只剩空框是fillStyle裸三元组.md::现象：记忆神经元的节点标签只剩一圈描边的空白圆角框，标签文字完全消失（用户连着两次反馈「字看不清」，截图里全是空框）",
+        "D:/codeData/myself/luanyujia-workbench/12-源码照搬/引擎数据/.dsh/场景记忆/程序开发/记忆/会话/2026/12-02.md::- 15:48 · 2026-11-30 · DSH只剩一个agent-preset —— 删除 7 个手 preset"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 2684,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": "agent preset"
+    },
+    {
+      "path": "定论\\webview.md",
+      "kind": "定论",
+      "title": "webview",
+      "displayTitle": "webview",
+      "summary": "2026-12-04 表格取证工具 sheet-grid：照搬界面先抽网格事实：工具：12-源码照搬\\工具\\sheet-grid.mjs（功能台已登记，@功能台",
+      "date": "2026-12-04",
+      "tags": [
+        "定论",
+        "webview"
+      ],
+      "distinct": [],
+      "evidence": [
+        "D:/codeData/myself/luanyujia-workbench/12-源码照搬/引擎数据/.dsh/场景记忆/程序开发/决策/2026-12-04-表格取证工具-sheet-grid.md::工具：12-源码照搬\\工具\\sheet-grid.mjs（功能台已登记，@功能台 自检 run-ok）",
+        "D:/codeData/myself/luanyujia-workbench/12-源码照搬/引擎数据/.dsh/场景记忆/程序开发/坑/2026-12-04-界面照搬-Excel-前先取原件网格再动手.md::票面/报表类界面照搬，第一步是抽取原件的列宽、合并跨度、对齐方式（SpreadsheetML 的 ss:Width /"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 5891,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": "webview"
+    },
+    {
+      "path": "定论\\换项目.md",
+      "kind": "定论",
+      "title": "换项目",
+      "displayTitle": "换项目",
+      "summary": "2026-12-04 B站私信改成网页端send_msg并补入站：x/msg/send 是 404 死路，真接口是 web_im/v1/web_im/send_",
+      "date": "2026-12-04",
+      "tags": [
+        "定论",
+        "换项目"
+      ],
+      "distinct": [],
+      "evidence": [
+        "D:/codeData/myself/luanyujia-workbench/12-源码照搬/引擎数据/.dsh/场景记忆/程序开发/决策/2026-12-04-B站私信改成网页端send-msg并补入站.md::x/msg/send 是 404 死路，真接口是 web_im/v1/web_im/send_msg + WBI 签名（",
+        "D:/codeData/myself/luanyujia-workbench/12-源码照搬/引擎数据/.dsh/场景记忆/程序开发/决策/2026-11-11-项目记忆从单文件全量载入改成薄卡.md::2026-11-11（决策·方向）：**项目记忆从\"单文件全量载入\"改成\"薄卡 + 按问题召回\"**。用户明确：开发场景"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 3242,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": "换项目"
+    },
+    {
+      "path": "定论\\记忆台账.md",
+      "kind": "定论",
+      "title": "记忆台账",
+      "displayTitle": "记忆台账",
+      "summary": "2026-12-04 记忆条目与记忆代谢合并为顶部记忆台账：两个右抽屉（mem-entries 720 / mem-decay 720）内容重叠、都占右侧宽度；",
+      "date": "2026-12-04",
+      "tags": [
+        "定论",
+        "记忆台账"
+      ],
+      "distinct": [],
+      "evidence": [
+        "D:/codeData/myself/luanyujia-workbench/12-源码照搬/引擎数据/.dsh/场景记忆/程序开发/决策/2026-12-04-记忆条目与记忆代谢合并为顶部记忆台账.md::两个右抽屉（mem-entries 720 / mem-decay 720）内容重叠、都占右侧宽度；合并为一块 top",
+        "D:/codeData/myself/luanyujia-workbench/12-源码照搬/引擎数据/.dsh/场景记忆/程序开发/决策/2026-12-04-记忆台账先总览再按类目分组.md::记忆条目列表一屏全是行，用户不知道从哪开始；改成打开先给场景/项目总览卡片，按条数从多到少排，点进去再管理。"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 2867,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": "记忆台账"
+    },
+    {
+      "path": "决策\\2026-12-03-外观皮肤-加新样式只改三处.md",
+      "kind": "决策",
+      "title": "外观皮肤：加新样式只改三处",
+      "displayTitle": "外观皮肤：加新样式只改三处",
+      "summary": "颜色只写 skins.js 的 core（SKINS 项 + CORE_KEYS）",
+      "date": "2026-12-03",
+      "tags": [
+        "决策",
+        "界面",
+        "按钮",
+        "组件"
+      ],
+      "distinct": [],
+      "evidence": [
+        "12-源码照搬\\引擎数据\\.dsh\\场景记忆\\_共享记忆\\areas\\外观皮肤.md::三层真源"
+      ],
+      "expires": "",
+      "consolidatedInto": "定论/webview.md",
+      "size": 642,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": "界面"
+    },
+    {
+      "path": "坑\\2026-12-03-wb-tip-悬浮提示写死玻璃底不跟皮肤.md",
+      "kind": "坑",
+      "title": "wb-tip 悬浮提示写死玻璃底不跟皮肤",
+      "displayTitle": "wb tip 悬浮提示写死玻璃底不跟皮肤",
+      "summary": "原来深色玻璃底 + 蓝紫竖条 + 浅色另写一套，切皮肤它永远不变",
+      "date": "2026-12-03",
+      "tags": [
+        "坑"
+      ],
+      "distinct": [],
+      "evidence": [
+        "12-源码照搬\\外壳\\renderer\\styles-widgets.css::.wb-tip"
+      ],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 558,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": ""
+    },
+    {
+      "path": "坑\\2026-12-03-neuron-标签只剩空框是fillStyle裸三元组.md",
+      "kind": "坑",
+      "title": "neuron：标签只剩空框、字完全不显示，是 fillStyle 收到裸三元组",
+      "displayTitle": "neuron：标签只剩空框、字完全不显示，是 fillStyle 收到裸三元组",
+      "summary": "现象：记忆神经元的节点标签只剩一圈描边的空白圆角框，标签文字完全消失（用户连着两次反馈「字看不清」，截图里全是空框）",
+      "date": "2026-12-03",
+      "tags": [
+        "坑",
+        "界面",
+        "画布"
+      ],
+      "distinct": [],
+      "evidence": [
+        "12-源码照搬\\外壳\\renderer\\renderers-neuron.js::function kpal()",
+        "12-源码照搬\\外壳\\renderer\\renderers-neuron.js::function drawLabels(items, list)",
+        "12-源码照搬\\外壳\\renderer\\renderers-neuron.js::function hexA(hex, a)"
+      ],
+      "expires": "",
+      "consolidatedInto": "定论/agent-preset.md",
+      "size": 2025,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": "界面"
+    },
+    {
+      "path": "坑\\2026-12-03-engine-skin-场景0静态webview是假元素.md",
+      "kind": "坑",
+      "title": "engine-skin：场景0静态 webview 是假元素",
+      "displayTitle": "engine skin：场景0静态 webview 是假元素",
+      "summary": "index.html:86 的 `<webview id=\"harness-webview\">` 在当前 Electron 下只是 HTMLElement（ct",
+      "date": "2026-12-03",
+      "tags": [
+        "坑",
+        "界面",
+        "引擎"
+      ],
+      "distinct": [],
+      "evidence": [
+        "12-源码照搬\\外壳\\renderer\\engine-skin.js::function isEngine(wv)",
+        "12-源码照搬\\外壳\\renderer\\index.html::harness-webview",
+        "12-源码照搬\\外壳\\server.log::注入成功"
+      ],
+      "expires": "",
+      "consolidatedInto": "定论/webview.md",
+      "size": 1188,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": "界面"
+    },
     {
       "path": "记忆\\会话\\2026\\12-02.md",
       "kind": "记忆",
@@ -15,11 +633,13 @@
       "distinct": [],
       "evidence": [],
       "expires": "",
-      "consolidatedInto": "",
-      "size": 311,
+      "consolidatedInto": "定论/agent-preset.md",
+      "size": 354,
       "archived": false,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "定论\\cookie.md",
@@ -43,6 +663,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "cookie"
     },
     {
@@ -67,6 +689,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "场景能力"
     },
     {
@@ -91,6 +715,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "场景记忆"
     },
     {
@@ -113,6 +739,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "dom"
     },
     {
@@ -135,6 +763,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "dom"
     },
     {
@@ -158,6 +788,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -180,6 +812,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -203,6 +837,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -226,6 +862,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -243,11 +881,13 @@
         "12-源码照搬/引擎定制/profile/cordis.patch.yml::- id: preset-pet"
       ],
       "expires": "",
-      "consolidatedInto": "",
-      "size": 547,
+      "consolidatedInto": "定论/agent-preset.md",
+      "size": 590,
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -270,6 +910,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -287,7 +929,9 @@
       "size": 7710,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\场景私有记忆-202611261546-e03067.md",
@@ -304,7 +948,9 @@
       "size": 7710,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "决策\\2026-11-25-设置按钮只许待在场景设置卡.md",
@@ -327,6 +973,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -345,6 +993,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -367,6 +1017,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -389,6 +1041,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -411,6 +1065,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -429,11 +1085,13 @@
         "12-源码照搬\\工具\\scene-memory.mjs::function appendBackflow(name, dir, info)"
       ],
       "expires": "",
-      "consolidatedInto": "",
-      "size": 1036,
+      "consolidatedInto": "定论/记忆台账.md",
+      "size": 1079,
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -456,6 +1114,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "token"
     },
     {
@@ -479,6 +1139,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -501,6 +1163,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -523,6 +1187,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "token"
     },
     {
@@ -545,6 +1211,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -568,6 +1236,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -592,6 +1262,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "token"
     },
     {
@@ -609,7 +1281,9 @@
       "size": 7439,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\场景私有记忆-202611201754-e03067.md",
@@ -626,7 +1300,9 @@
       "size": 7439,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\场景私有记忆-202611201808-e03067.md",
@@ -643,7 +1319,9 @@
       "size": 7439,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\场景私有记忆-202611190919-e03067.md",
@@ -660,7 +1338,9 @@
       "size": 7438,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "坑\\2026-11-18-桌宠设置六项死配置-面板能改但没人读.md",
@@ -682,6 +1362,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "dom"
     },
     {
@@ -704,6 +1386,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -726,6 +1410,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -743,7 +1429,9 @@
       "size": 7438,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "坑\\2026-11-16-换会话-1-3-崩-body0-回滚引用局部变量.md",
@@ -766,6 +1454,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "git"
     },
     {
@@ -791,6 +1481,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "作用域"
     },
     {
@@ -808,7 +1500,9 @@
       "size": 7438,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\场景私有记忆-202611161806-ca13be.md",
@@ -825,7 +1519,9 @@
       "size": 7438,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\场景私有记忆-202611161825-ca13be.md",
@@ -842,7 +1538,9 @@
       "size": 7438,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "决策\\2026-11-13-社交场景消息流面板落地.md",
@@ -864,6 +1562,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "dom"
     },
     {
@@ -886,6 +1586,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -910,6 +1612,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "dom"
     },
     {
@@ -932,6 +1636,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -954,6 +1660,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -976,6 +1684,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -998,6 +1708,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "dom"
     },
     {
@@ -1020,6 +1732,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -1044,6 +1758,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "git"
     },
     {
@@ -1068,6 +1784,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "个人号"
     },
     {
@@ -1092,6 +1810,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "换会话"
     },
     {
@@ -1116,6 +1836,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "程序开发"
     },
     {
@@ -1133,7 +1855,9 @@
       "size": 24274,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "决策\\2026-11-12-顶栏-技能-工具面板是空的-但按钮在-面板代码也在.md",
@@ -1149,11 +1873,13 @@
       "distinct": [],
       "evidence": [],
       "expires": "",
-      "consolidatedInto": "",
-      "size": 1603,
+      "consolidatedInto": "定论/webview.md",
+      "size": 1641,
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "界面诊断·跨项目"
     },
     {
@@ -1175,6 +1901,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "换会话实测·跨项目"
     },
     {
@@ -1196,6 +1924,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "清理·目录"
     },
     {
@@ -1217,6 +1947,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "协作机制·跨项目"
     },
     {
@@ -1238,6 +1970,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "工具修·派发/换会话"
     },
     {
@@ -1259,6 +1993,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "P0·换会话 cwd"
     },
     {
@@ -1280,6 +2016,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "换会话卡死根因·跨项目"
     },
     {
@@ -1301,6 +2039,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "工具清单来源·跨项目"
     },
     {
@@ -1322,6 +2062,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "提交约束·跨项目"
     },
     {
@@ -1343,6 +2085,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "工具修·跨项目"
     },
     {
@@ -1364,6 +2108,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "焦点探针·跨项目"
     },
     {
@@ -1385,6 +2131,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "换会话二次故障·跨项目"
     },
     {
@@ -1406,6 +2154,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "环境坑·本机"
     },
     {
@@ -1423,7 +2173,9 @@
       "size": 19922,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\冲突副本-程序开发场景私有记忆-2026-11-12T08-21-25.md",
@@ -1440,7 +2192,9 @@
       "size": 24286,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\冲突副本-程序开发场景私有记忆-2026-11-12T09-33-01.md",
@@ -1457,7 +2211,9 @@
       "size": 25625,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\场景私有记忆-202611121103-f28099.md",
@@ -1474,7 +2230,9 @@
       "size": 19922,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\场景私有记忆-202611121602-f28099.md",
@@ -1491,7 +2249,9 @@
       "size": 23462,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\场景私有记忆-202611121604-f28099.md",
@@ -1508,7 +2268,9 @@
       "size": 24721,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\场景私有记忆-202611121605-f28099.md",
@@ -1525,7 +2287,9 @@
       "size": 23524,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\场景私有记忆-202611121606-f28099.md",
@@ -1542,7 +2306,9 @@
       "size": 24286,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\场景私有记忆-202611121621-f28099.md",
@@ -1559,7 +2325,9 @@
       "size": 25627,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\场景私有记忆-202611121627-e49834.md",
@@ -1576,7 +2344,9 @@
       "size": 25538,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\场景私有记忆-202611121733-ca13be.md",
@@ -1593,7 +2363,9 @@
       "size": 23969,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\场景私有记忆-202611121740-ca13be.md",
@@ -1610,7 +2382,9 @@
       "size": 23969,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\场景私有记忆-§五-搬迁-20261112.md",
@@ -1627,7 +2401,9 @@
       "size": 2180,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\程序开发场景私有记忆-旧名残留-20261112.md",
@@ -1644,7 +2420,9 @@
       "size": 16237,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "决策\\2026-11-11-项目记忆从单文件全量载入改成薄卡.md",
@@ -1660,11 +2438,13 @@
       "distinct": [],
       "evidence": [],
       "expires": "",
-      "consolidatedInto": "",
-      "size": 1270,
+      "consolidatedInto": "定论/换项目.md",
+      "size": 1310,
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "决策·方向"
     },
     {
@@ -1686,6 +2466,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "会话治理·跨项目"
     },
     {
@@ -1707,6 +2489,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "决策·跨项目"
     },
     {
@@ -1728,6 +2512,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "决策·场景结构"
     },
     {
@@ -1749,6 +2535,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "规范·跨项目"
     },
     {
@@ -1770,6 +2558,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "迁移判据·跨项目"
     },
     {
@@ -1791,6 +2581,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "判据·跨项目"
     },
     {
@@ -1812,6 +2604,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "dom"
     },
     {
@@ -1833,6 +2627,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "协作规矩·跨项目"
     },
     {
@@ -1854,6 +2650,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "交付判据·跨项目"
     },
     {
@@ -1875,6 +2673,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "规矩·跨项目"
     },
     {
@@ -1896,6 +2696,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "工具坑·跨项目"
     },
     {
@@ -1917,6 +2719,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "工具坑·跨项目"
     },
     {
@@ -1933,11 +2737,13 @@
       "distinct": [],
       "evidence": [],
       "expires": "",
-      "consolidatedInto": "",
-      "size": 1190,
+      "consolidatedInto": "定论/webview.md",
+      "size": 1228,
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "界面坑·跨项目"
     },
     {
@@ -1959,6 +2765,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "工具坑·跨项目"
     },
     {
@@ -1976,7 +2784,9 @@
       "size": 238399,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\场景私有记忆-202611111747-05b703.md",
@@ -1993,7 +2803,9 @@
       "size": 13895,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "决策\\2026-11-10-规范分三处放.md",
@@ -2014,6 +2826,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -2035,6 +2849,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -2056,6 +2872,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -2077,6 +2895,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "token"
     },
     {
@@ -2094,7 +2914,9 @@
       "size": 6996,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "面板交接\\cd-ai-上一版.md",
@@ -2111,7 +2933,9 @@
       "size": 4679,
       "archived": false,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "面板交接\\cd-ai.md",
@@ -2128,7 +2952,9 @@
       "size": 2761,
       "archived": false,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "项目记忆\\ai-compilation-specifications.md",
@@ -2145,7 +2971,28 @@
       "size": 1076,
       "archived": false,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
+    },
+    {
+      "path": "项目记忆\\grape.md",
+      "kind": "项目记忆",
+      "title": "grape · 记忆薄卡",
+      "displayTitle": "grape · 记忆薄卡",
+      "summary": "项目根：`D:\\codeData\\workData\\workCode\\grape`",
+      "date": "",
+      "tags": [],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 726,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "项目记忆\\luanyujia-workbench.md",
@@ -2159,10 +3006,12 @@
       "evidence": [],
       "expires": "",
       "consolidatedInto": "",
-      "size": 1669,
+      "size": 1598,
       "archived": false,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "项目记忆\\mlw.md",
@@ -2176,10 +3025,12 @@
       "evidence": [],
       "expires": "",
       "consolidatedInto": "",
-      "size": 1948,
+      "size": 1951,
       "archived": false,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     }
   ]
 }
