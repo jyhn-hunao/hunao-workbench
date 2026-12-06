@@ -1,0 +1,190 @@
+/* 皮肤形态层（2026-12-03）
+   ============================================================================
+   颜色归 skins.js 的 core，这里只管「形状」：圆角 / 缝隙 / 描边 / 投影 / 标题排版 /
+   底纹 / 小部件形式。分三段：
+     一、底座      —— 三套皮肤共用的几何约定（面板贴边、悬停不位移）
+     二、皮肤差异  —— 每套一句设计语言（底纹、标题、场景标签、滚动条）
+     三、小部件层  —— 按钮 / 标签 / 卡片 / 输入 / 浮层，一套结构读令牌，皮肤只换值
+
+   加载顺序：必须排在 styles-dialogs.css 之后（index.html 最后一个 link），
+   否则 #grid > .panel 这类 ID 选择器会把形态值压回去。
+   ⛔ 这里只写形态，不写颜色值；颜色一律 var() / color-mix()。
+   ⛔ 不碰 .panel-body 的 padding：harness / embed / chart 等面板靠 0 padding 贴边。
+   ⛔ 面板之间不留缝：用户明确要求阵列贴紧，任何 padding / gap 都不要加回来。 */
+
+/* ======================================================================
+   一、底座（三套皮肤共用）
+   阵列贴边、面板直角、悬停不改几何 —— 换皮肤只换材质，不让界面「动」。
+   ====================================================================== */
+html[data-skin] #scenario-view { padding: 0; }
+html[data-skin] #grid,
+html[data-skin] .scene-grid { gap: 0; }
+html[data-skin] #grid > .panel:not(.panel-rail),
+html[data-skin] .scene-grid > .panel:not(.panel-rail) {
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-skin] #grid > .panel:not(.panel-rail):hover,
+html[data-skin] .scene-grid > .panel:not(.panel-rail):hover { box-shadow: none; }
+/* 悬停只许换色：宽度、圆角、位置一律不动 */
+html[data-skin] .panel:not(.panel-expanded),
+html[data-skin] .panel-slot { transition: none; }
+
+/* 展开态是浮层（JS 设 position:fixed），在这里恢复各皮肤的圆角与投影 */
+html[data-skin="mist"] .panel.panel-expanded,
+html[data-skin="mist"] #grid > .panel.panel-expanded,
+html[data-skin="mist"] .scene-grid > .panel.panel-expanded {
+  border: 1px solid var(--accent-line) !important;
+  border-radius: var(--r-sm, 4px) !important;
+  box-shadow: 0 0 0 1px var(--accent-line), var(--sh-2) !important;
+}
+html[data-skin="classic"] .panel.panel-expanded,
+html[data-skin="classic"] #grid > .panel.panel-expanded,
+html[data-skin="classic"] .scene-grid > .panel.panel-expanded {
+  border-radius: var(--r-md, 8px) !important;
+  box-shadow: var(--sh-2) !important;
+}
+html[data-skin="jade"] .panel.panel-expanded,
+html[data-skin="jade"] #grid > .panel.panel-expanded,
+html[data-skin="jade"] .scene-grid > .panel.panel-expanded {
+  border: 1px solid var(--accent-line) !important;
+  border-radius: var(--r-xl, 20px) !important;
+  box-shadow:
+    inset 0 1px 0 var(--hi-line),
+    0 0 0 1px var(--accent-line),
+    var(--sh-2) !important;
+}
+
+/* ======================================================================
+   二、皮肤差异（每套一句设计语言）
+   ====================================================================== */
+
+/* ---------- 雾墨 · 纸本编辑排版 ---------- */
+/* 纸面：细点纹理 + 顶部一层极淡的光；标题像书页眉，左侧一道书脊线 */
+html[data-skin="mist"] .panel-head:not(.chart-panel-head):not(.combo-slot-head) {
+  position: relative;
+  background: transparent;
+  box-shadow: inset 0 -1px 0 var(--line-3);
+}
+html[data-skin="mist"] .panel-head:not(.chart-panel-head):not(.combo-slot-head)::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 9px; bottom: 9px;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+  opacity: .55;
+}
+html[data-skin="mist"] .panel-title { font-weight: 650; letter-spacing: .02em; }
+html[data-skin="mist"] .panel::before { display: none; }
+html[data-skin="mist"] #titlebar { background: var(--canvas-a); border-bottom-color: var(--line-2); }
+html[data-skin="mist"] body {
+  background-color: var(--canvas-a);
+  background-image:
+    radial-gradient(1200px 700px at 20% -20%, var(--canvas-glow), transparent 60%),
+    radial-gradient(circle, var(--line-1) .5px, transparent .7px);
+  background-size: auto, 4px 4px;
+}
+html[data-skin="mist"] #scenario-tabs .tab { border-radius: var(--r-xs, 3px) var(--r-xs, 3px) 0 0; }
+html[data-skin="mist"] #scenario-tabs .tab.active {
+  background: transparent;
+  border-radius: 0;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+html[data-skin="mist"] ::-webkit-scrollbar { width: 8px; height: 8px; }
+html[data-skin="mist"] ::-webkit-scrollbar-thumb { border-radius: var(--r-xs, 1px); }
+
+/* ---------- 经典 · 极简工具面板 ---------- */
+html[data-skin="classic"] body {
+  background-color: var(--canvas-a);
+  background-image: radial-gradient(1000px 600px at 50% -10%, var(--canvas-glow), transparent 65%);
+}
+html[data-skin="classic"] #scenario-tabs .tab { border-radius: var(--r-sm, 6px); }
+html[data-skin="classic"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+html[data-skin="classic"] ::-webkit-scrollbar-thumb { border-radius: var(--r-sm, 5px); }
+
+/* ---------- 青玉 · 玉石柔圆 ---------- */
+/* 圆润只落在内层：面板贴边，卡片 / 标签 / 按钮吃满大圆角与药丸 */
+html[data-skin="jade"] .panel-head:not(.chart-panel-head):not(.combo-slot-head) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 8%, transparent), transparent);
+  box-shadow: inset 0 -1px 0 var(--line-1);
+}
+html[data-skin="jade"] .panel-title { font-weight: 600; letter-spacing: .04em; }
+html[data-skin="jade"] #titlebar {
+  background: color-mix(in srgb, var(--bg-chrome) 82%, transparent);
+  border-bottom-color: var(--line-1);
+}
+html[data-skin="jade"] body {
+  background-color: var(--canvas-a);
+  background-image:
+    radial-gradient(900px 600px at 8% -10%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 65%),
+    radial-gradient(800px 600px at 100% 100%, color-mix(in srgb, var(--site-accent) 10%, transparent), transparent 60%);
+}
+html[data-skin="jade"] #scenario-tabs .tab { border-radius: var(--r-pill, 999px); }
+html[data-skin="jade"] #scenario-tabs .tab.active {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+html[data-skin="jade"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+html[data-skin="jade"] ::-webkit-scrollbar-thumb { border-radius: var(--r-pill, 999px); }
+
+/* ======================================================================
+   三、小部件层（一套结构，形态读令牌）
+   --btn-* / --tag-* / --card-* / --field-* 由 skins.js 按皮肤展开：
+     雾墨：透明底 + 细描边 + 近直角
+     经典：浅实心底 + 中圆角 + 一层柔影
+     青玉：玉色淡底 + 药丸 + 内高光
+   ⛔ 只换形状与填充，不动宽高与排版，避免把小部件撑变形。
+   ====================================================================== */
+html[data-skin] .tbs-btn:not(.danger),
+html[data-skin] .sk-btn,
+html[data-skin] .wxs-btn,
+html[data-skin] .fb-btn,
+html[data-skin] .sr-btn,
+html[data-skin] .st-btn,
+html[data-skin] .kneu-btn,
+html[data-skin] .memdc-btn,
+html[data-skin] .boot-btn,
+html[data-skin] .webai-btn,
+html[data-skin] .panel-head button.tbs-btn {
+  border-radius: var(--btn-r) !important;
+  background: var(--btn-fill) !important;
+  border: 1px solid var(--btn-line) !important;
+  box-shadow: var(--btn-shadow) !important;
+}
+/* 顶栏图标按钮保持无框，只把圆角跟皮肤 */
+html[data-skin] .tb-btn { border-radius: var(--btn-r) !important; }
+
+/* 状态药丸 / 胶囊 / chip：同一套形状 */
+html[data-skin] .tbs-pill,
+html[data-skin] .balance-chip,
+html[data-skin] .view-home-chip,
+html[data-skin] .g-chip {
+  border-radius: var(--tag-r) !important;
+  border: 1px solid var(--tag-line) !important;
+  background: var(--tag-fill) !important;
+  box-shadow: none !important;
+}
+
+/* 卡片：形状与投影跟皮肤走（雾墨平、经典浅、青玉柔） */
+html[data-skin] .stat-card,
+html[data-skin] .wbc-card,
+html[data-skin] .sk-card,
+html[data-skin] .pc-drive-card,
+html[data-skin] .skin-item,
+html[data-skin] .theme-item,
+html[data-skin] .skin-pop {
+  border-radius: var(--card-r) !important;
+  box-shadow: var(--card-shadow) !important;
+}
+
+/* 输入类：圆角统一由 --field-r 决定 */
+html[data-skin] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+html[data-skin] textarea,
+html[data-skin] select { border-radius: var(--field-r) !important; }
+
+/* 浮层：toast / 弹出菜单跟卡片一个弧度 */
+html[data-skin] .tbs-toast,
+html[data-skin] .tbs-pop,
+html[data-skin] .skin-pop { border-radius: var(--card-r) !important; }
+html[data-skin] .panel-slot { border-radius: var(--card-r) !important; }
