@@ -355,6 +355,11 @@ function checkScenarios() {
         bad.push(tag + ' → sessionProjectFollow 仅 code-dev/cd-ai 可配');
       }
     }
+    // ── 铁律 7：一个场景只有一块 AI 面板，多视图靠换场景，不靠同格 swap。
+    const harnesses = panels.filter((p) => p.type === 'harness');
+    if (harnesses.length > 1) {
+      bad.push(where + ' → 有 ' + harnesses.length + ' 块 AI 面板（只留一块，多视图换场景）');
+    }
     // ── 工具条「能力」按钮必须最后一枚（2026-11-30 用户定）：以后新增按钮一律插在它前面。
     //    渲染层 renderers.rail 还会再兜一次（把 scene-abil:* 挪到最后），这里管的是 json 数据本身写对。
     for (const r of panels.filter((p) => p.type === 'rail')) {
