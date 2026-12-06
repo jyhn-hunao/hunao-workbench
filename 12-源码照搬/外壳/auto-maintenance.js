@@ -307,9 +307,12 @@ module.exports = function register(ctx) {
         const items = Array.isArray(doc.items) ? doc.items : [];
         const fails = items.filter(function (x) { return !x.ok; });
         log('[auto] 巡检完成（exit ' + code + '）：' + items.length + ' 项，失败 ' + fails.length);
-        if (fails.length) {
+        // 看门狗是软失败（有待办要跟进，不是自检坏了）：弹通知时剔掉它，避免每轮把「待跟进」说成「故障」。
+        const soft = (doc.softFails || []);
+        const hardFails = fails.filter(function (x) { return soft.indexOf(x.name) < 0; });
+        if (hardFails.length) {
           broadcast('topbar:toast', {
-            text: '自动巡检有 ' + fails.length + ' 项没过：' + fails.map(function (x) { return x.name; }).join(' / ') + '（详情见 外壳\\data\\巡检.json）',
+            text: '自动巡检有 ' + hardFails.length + ' 项没过：' + hardFails.map(function (x) { return x.name; }).join(' / ') + '（详情见 外壳\\data\\巡检.json）',
             bad: true, ms: 15000
           });
         }
@@ -629,8 +632,11 @@ module.exports = function register(ctx) {
   //    pre-step 守卫、turn/end 收口、写完归档再写 data\pet\开口-outbox.json。
   //    壳只做外壳该做的事：把 outbox 里的那句按通道优先级发出去（微信→QQ→飞书→其它）。
   //    判定（开关 / 时段 / 劲儿 / 每小时 / 间隔）全在插件里；⛔ 这里不再叠免打扰与档位闸门——两套判定只会互相打架。
-  const SPEAK_OUTBOX = path.join(__dirname, 'data', 'pet', '开口-outbox.json');
-  const SPEAK_UNSENT = path.join(__dirname, 'data', 'pet', '开口-未送出.jsonl');
+  //    这里只补一道「对外发消息」的审批硬门（2026-12-03）：approval.outbound = confirm / never 时，
+  //    不直接 spawn channel-send；confirm 入待批准队列，never 记未送出。
+  const SPEAK_OUTBOX = path.join(SHELL_DATA_DIR, 'pet', '开口-outbox.json');
+  const SPEAK_UNSENT = path.join(SHELL_DATA_DIR, 'pet', '开口-未送出.jsonl');
+  const APPROVAL_FILE = path.join(SHELL_DATA_DIR, 'pet', '待批准.json');
   const CHANNEL_TOOL = path.join(__dirname, '..', '工具', 'channel-send.mjs');
   const BROWSE_TOOL = path.join(__dirname, '..', '工具', 'refresh-content.mjs');   // 2026-11-30 只负责到点提醒；抓候选/深读/记账由她用 life_content_* 工具
   const AUTO_SPEAK_TICK_MS = 30 * 1000;
@@ -643,6 +649,45 @@ module.exports = function register(ctx) {
   let autoBrowseStarted = false;
   let autoBrowseRunning = false;
   let autoBrowseKick = null;
+
+  // 对外发消息的审批：和派发共用 settings.approval.outbound（read=直接发 / confirm=先问 / never=禁止）
+  function outboundPolicy() {
+    try {
+      const s = petSvc.getSettings();
+      const cls = petSvc.approvalAsk((s.approval || {}).outbound, 'auto');
+      if (cls === 'never') return { ok: false, cls, reason: '设置里「对外发消息」是禁止' };
+      if (cls === 'ask') return { ok: false, cls, reason: '设置里「对外发消息」要求先问' };
+      return { ok: true, cls };
+    } catch (e) {
+      try { log('[auto] 对外发消息审批读设置失败，按可直接发处理：' + ((e && e.message) || e)); } catch { /* 日志也失败就只能放行 */ }
+      return { ok: true, cls: 'auto' };   // 设置读不到就按旧行为，不因配置故障把主动开口全掐掉
+    }
+  }
+  function queueOutbound(text, reason) {
+    let list = readJsonSafe(APPROVAL_FILE, []);
+    if (!Array.isArray(list)) list = [];
+    const t = String(text || '');
+    const dup = list.find((x) => x && x.state === 'pending' && x.to === '__outbound__' && x.text === t);
+    if (dup) return dup;
+    const rec = {
+      id: 'ap' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      text: t, to: '__outbound__', toTitle: '对外发消息', level: 'confirm',
+      reason: String(reason || ''), timeoutSec: 600, createdAt: Date.now(), state: 'pending'
+    };
+    list.push(rec);
+    if (list.length > 50) list.splice(0, list.length - 50);
+    writeJsonSafe(APPROVAL_FILE, list);
+    return rec;
+  }
+  function markUnsent(text, why) {
+    try {
+      fs.appendFileSync(SPEAK_UNSENT, JSON.stringify({
+        at: new Date().toISOString(), text: String(text), why: String(why || '').slice(-200)
+      }) + '\n', 'utf8');
+    } catch (e) {
+      try { log('[auto] 未送出台账写不进：' + ((e && e.message) || e)); } catch { /* 日志也失败就只能放弃 */ }
+    }
+  }
   function scheduleAutoSpeak() {
     if (autoSpeakStarted) return;
     autoSpeakStarted = true;
@@ -663,6 +708,20 @@ module.exports = function register(ctx) {
       }
       if (!box || !String(box.text || '').trim()) {
         try { fs.rmSync(SPEAK_OUTBOX, { force: true }); } catch { /* 空文件删不掉也不影响 */ }
+        return again();
+      }
+
+      // 1b. 对外发消息的审批：confirm 入待批准，never 记未送出；只有 read/auto 才直接发
+      const pol = outboundPolicy();
+      if (!pol.ok) {
+        try { fs.rmSync(SPEAK_OUTBOX, { force: true }); } catch { /* 删不掉下次还会再走一遍审批 */ }
+        if (pol.cls === 'ask') {
+          const rec = queueOutbound(box.text, pol.reason);
+          log('[auto] 她开口了，按「对外发消息」设置停进待批准：' + rec.id);
+        } else {
+          markUnsent(box.text, pol.reason);
+          log('[auto] 她开口了，按「对外发消息」设置没有发出：' + pol.reason);
+        }
         return again();
       }
 

@@ -53,7 +53,17 @@ module.exports = function register(ctx) {
     try {
       const threshold = getAutoMaint().autoMaintConfig().cacheClean.thresholdMb;
       const mb = Math.round((await dirSizeAsync(SHELL_DATA_DIR)) / (1024 * 1024));
-      if (mb < threshold) return;
+      if (mb < threshold) {
+        // 2026-12-03 修：体积已经降下来了（清过缓存），就把旧的大体积记录归零。
+        //   原来这里直接 return，cache-hint.json 永远停在清理前的大数字（本机实测 1649 MB / 实际 76 MB），
+        //   auto-maintenance 的「退出后清缓存」每退一次都按旧值再安排一次，日志也一直报假体积。
+        const stale = readJsonSafe(CACHE_HINT_FILE, null);
+        if (stale && typeof stale.mb === 'number' && stale.mb >= threshold) {
+          writeJsonSafe(CACHE_HINT_FILE, { at: Date.now(), mb: mb });
+          log('[cache] 体积已降到 ' + mb + ' MB（旧记录 ' + stale.mb + ' MB）⇒ 清掉待清标记，退出时不再重复清');
+        }
+        return;
+      }
       const last = readJsonSafe(CACHE_HINT_FILE, {}) || {};
       if (typeof last.at === 'number' && Date.now() - last.at < CACHE_HINT_DAYS * 24 * 3600 * 1000) return;
       writeJsonSafe(CACHE_HINT_FILE, { at: Date.now(), mb: mb });

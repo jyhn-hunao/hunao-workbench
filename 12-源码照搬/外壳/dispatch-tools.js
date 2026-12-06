@@ -11,6 +11,8 @@
 // ⚠ 派发子进程靠继承 process.env.DSH_TOKEN 才换得到 cookie（captureToken 写进去的）；
 //   from 必须是该场景的主会话，否则回执回到没人看的会话里。
 
+const { spawn } = require('child_process');
+
 module.exports = function register(ctx) {
   const fs = ctx.fs;
   const path = ctx.path;
@@ -21,6 +23,13 @@ module.exports = function register(ctx) {
   const MACHINE = ctx.MACHINE;
   const resolveNodeExe = ctx.resolveNodeExe;
   const readJsonSafe = ctx.readJsonSafe;
+
+  // ---- 工单表 / 策略（2026-12-03 · Super-agent P0）----
+  // 影子层：一张单回答「这活是什么、谁在拿、做到哪」；P0 只读 + 观察，建会话 / 派工在 P1。
+  // 实例在这里装好、由 main.js 传给 ipc/dispatch，数据面只有 ticket-store.js 一个写入口。
+  const onTicketWarn = function (m) { (ctx.warnOnce || log)('工单表', new Error(String(m))); };
+  const ticketSvc = require('./ticket-store').createStore({ fsx: ctx.fsx, dshHome: DSH_HOME, onWarn: onTicketWarn });
+  const ticketPolicySvc = require('./ticket-policy').createPolicy({ fsx: ctx.fsx, dshHome: DSH_HOME, onWarn: onTicketWarn });
 
   // ---- 派发巡检面板（总入口「胡闹的大肥鱼」· type=dispatch-board）----
   // 判据只有一份：调用 工具\watchdog.mjs，壳只负责起进程 + 把 JSON 摊给面板（不在这里复制一套判定，免得两处漂移）。
@@ -41,6 +50,45 @@ module.exports = function register(ctx) {
     });
     if (r.error) return { ok: false, err: String(r.error.message || r.error) };
     return { ok: true, code: r.status, out: String(r.stdout || '').trim(), err: String(r.stderr || '').trim() };
+  }
+
+  // 1b. 同一个工具进程的异步版（2026-12-04）：记忆面板的读取通道改用它。
+  //     病因：spawnSync 会卡住 Electron 主进程（浏览器进程），而抽屉滑入那几百毫秒里
+  //     mem-entries 正好要起 2~3 个 node 工具（场景清单 / 项目清单 / 条目），主进程一卡，
+  //     窗口合成跟着停 ⇒ 动画看着"顿一下"（用户实报"动画不太流畅、有卡顿感"）。
+  //     异步版把等待交回事件循环，主进程照常处理 window 消息与合成提交；输出、env、超时口径与同步版一致。
+  function runToolAsync(tool, args, timeoutMs) {
+    return new Promise(function (resolve) {
+      if (!fs.existsSync(tool)) { resolve({ ok: false, err: '缺工具：' + tool }); return; }
+      const nodeExe = resolveNodeExe();
+      let child = null;
+      let out = '';
+      let err = '';
+      let done = false;
+      let timer = null;
+      const finish = function (r) {
+        if (done) return;
+        done = true;
+        if (timer) { clearTimeout(timer); timer = null; }
+        resolve(r);
+      };
+      try {
+        child = spawn(nodeExe || process.execPath, [tool, ...args], {
+          cwd: path.join(__dirname, '..'), windowsHide: true,
+          env: nodeExe ? process.env : Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: '1' })
+        });
+      } catch (e) { finish({ ok: false, err: String((e && e.message) || e) }); return; }
+      timer = setTimeout(function () {
+        try { child.kill(); } catch (e) { log('[runToolAsync] 超时后结束子进程失败: ' + ((e && e.message) || e)); }
+        finish({ ok: false, err: '超时（' + (timeoutMs || 20000) + 'ms）' });
+      }, timeoutMs || 20000);
+      child.stdout.on('data', function (b) { out += b.toString('utf8'); });
+      child.stderr.on('data', function (b) { err += b.toString('utf8'); });
+      child.on('error', function (e) { finish({ ok: false, err: String((e && e.message) || e) }); });
+      child.on('close', function (code) {
+        finish({ ok: true, code: code, out: out.trim(), err: err.trim() });
+      });
+    });
   }
 
   // 2. 面板拉一次：--all 让「已回执」也带回来，显示哪几条由面板决定。
@@ -76,6 +124,9 @@ module.exports = function register(ctx) {
     DISPATCH_STUCK_MIN: DISPATCH_STUCK_MIN,
     DISPATCH_TOOL: DISPATCH_TOOL,
     runToolSync: runToolSync,
-    sceneMainSession: sceneMainSession
+    runToolAsync: runToolAsync,
+    sceneMainSession: sceneMainSession,
+    ticketSvc: ticketSvc,
+    ticketPolicySvc: ticketPolicySvc
   };
 };

@@ -56,6 +56,14 @@ contextBridge.exposeInMainWorld('app', {
   },
   // 版本信息（左上角品牌区悬停显示）：GUI / 引擎 / Electron·Chromium·Node
   getVersion: () => ipcRenderer.invoke('app:version'),
+  // 性能档（2026-12-04）：主进程 perf-guard.js 判「AI 流式生成把 GPU 打满」时推过来
+  //   busy=true ⇒ 渲染层挂 html[data-perf="busy"]，减负规则见 styles-perf.css
+  onPerfState: (cb) => {
+    const h = (_e, s) => { try { cb(s); } catch (err) { /* 可静默：订阅回调抛错不能拖垮通道 */ } };
+    ipcRenderer.on('perf:state', h);
+    return () => { try { ipcRenderer.removeListener('perf:state', h); } catch (e) { /* 可静默：重复退订 */ } };
+  },
+  getPerfState: () => ipcRenderer.invoke('perf:get'),
   // ---- 壳侧能力位（渲染层据此决定"敢不敢用"某个新策略）----
   // ★webaiGuestFreeNav：main.js 的 web-contents-created 是否已对
   //   partition="persist:webai-<key>" 的内置网页版 AI 放行"站点自身跳转/登录 SSO"。
@@ -80,6 +88,8 @@ contextBridge.exposeInMainWorld('app', {
   // 缺这组 = 主进程/preload 还是旧的 ⇒ 面板会显示「需重启工作台」，不会假装能用。
   sceneProjects: (scene, panelId) => ipcRenderer.invoke('scene:projects', scene, panelId),
   sceneSwitchProject: (scene, panelId, root) => ipcRenderer.invoke('scene:switch-project', scene, panelId, root),
+  // 伞目录项目（grape）在 Git 面板里选子仓（2026-12-03）：记住这个项目用的仓，切项目自动跟
+  sceneProjectGitRepo: (scene, panelId, repo) => ipcRenderer.invoke('scene:project-git-repo', scene, panelId, repo),
   sceneAddProject: (scene, panelId) => ipcRenderer.invoke('scene:add-project', scene, panelId),
   // 项目登记 CRUD（2026-11-30）：改名 / 别名 / 路径 / 归属 + 取消登记（只删登记，不动磁盘与记忆）
   sceneProjectSave: (req) => ipcRenderer.invoke('scene:project-save', req),
@@ -256,6 +266,7 @@ contextBridge.exposeInMainWorld('app', {
   pet: {
     settingsGet: () => ipcRenderer.invoke('pet:settings-get'),
     settingsSet: (patch) => ipcRenderer.invoke('pet:settings-set', patch),
+    settingsRestoreBackup: () => ipcRenderer.invoke('pet:settings-restore-backup'),
     logTail: (n) => ipcRenderer.invoke('pet:log-tail', n),
     bodyStatus: () => ipcRenderer.invoke('pet:body-status'),
     bodyCheck: () => ipcRenderer.invoke('pet:body-check'),
@@ -428,6 +439,9 @@ contextBridge.exposeInMainWorld('app', {
     dog: () => ipcRenderer.invoke('dispatch:dog'),
     dogFix: (id) => ipcRenderer.invoke('dispatch:dogFix', id),
     dogOpen: (id) => ipcRenderer.invoke('dispatch:dogOpen', id),
+    // 工单表（2026-12-03 · P0 影子层）：只读列表 + 打开原始 JSON，写操作 P1 才开
+    tickets: () => ipcRenderer.invoke('dispatch:tickets'),
+    ticketOpen: (id) => ipcRenderer.invoke('dispatch:ticketOpen', id),
     // 壳内派给项目：壳外脚本拿不到 DSH_TOKEN，所以这里由主进程起 dispatch.mjs（env 自带 token）
     send: (payload) => ipcRenderer.invoke('dispatch:send', payload || {}),
     // 待批准队列（confirm 级不再靠聊天点头）：列出 / 批准 / 忽略
@@ -473,6 +487,11 @@ contextBridge.exposeInMainWorld('app', {
     // 当前视频（2026-12-03）：B 站面板同步「主人正在看哪条」→ 场景记忆\生活\当前视频.json
     // 缺这个 = preload / 主进程还是旧的 ⇒ 同步静默失效，面板照常能看，只是 AI 不知道看的哪条
     setCurrentVideo: (payload) => ipcRenderer.invoke('life:current-video:set', payload)
+  },
+  // ---- B站评论 @ 入站（2026-12-04）：状态 / 立即检查 ----
+  bili: {
+    inboxStatus: () => ipcRenderer.invoke('bili:inbox-status'),
+    pollNow: () => ipcRenderer.invoke('bili:poll-now')
   },
   // ---- 社交场景：主动出消息走哪个通道（默认 微信 → QQ → 飞书 → 其它，2026-11-25）----
   channelPriority: {

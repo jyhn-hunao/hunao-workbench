@@ -289,7 +289,7 @@ const autoMaint = require('./auto-maintenance')({
 
 // ---- B站小号账号同步 → bili-account.js（2026-12-03 搬出；只写盘、不打印 cookie）----
 const biliAccount = require('./bili-account')({ fs: fs, path: path, log: log, warnOnce: warnOnce, file: path.join(SHELL_DATA_DIR, 'bili-account.json'), partition: 'persist:embed-bv-web', enabled: function () { return autoMaint.autoMaintConfig().biliAccount.enabled; } });
-const BILI_ACCOUNT_FILE = biliAccount.FILE, syncBiliAccount = biliAccount.sync, scheduleBiliSync = biliAccount.schedule;
+const BILI_ACCOUNT_FILE = biliAccount.FILE, syncBiliAccount = biliAccount.sync, scheduleBiliSync = biliAccount.schedule; const biliInbox = require('./bili-inbox')({ fs: fs, path: path, execFile: execFile, log: log, warnOnce: warnOnce, dataDir: SHELL_DATA_DIR, dshHome: DSH_HOME, shellDir: __dirname, getNodeExe: function () { return engineLife.resolveNodeExe(); } });
 
 // ---- 焦点探针（2026-11-12 用户同意；只记必要几行，不刷屏）----
 // 用途：复现「一个面板跑任务时，另一个面板输入框打不进字」时，看是谁把 webview 焦点抢走。
@@ -415,7 +415,7 @@ const { startSiteServer } = require('./site-server')({ http, log, BASE, SITE_POR
 
 
 // ---- 外链统一交给系统默认浏览器 → external-links.js（2026-12-01 搬出 93 行）----
-require('./external-links')({ app, shell, warnOnce });
+require('./external-links')({ app, shell, warnOnce }); require('./ipc/perf')({ app, ipcMain, webContents, log, BrowserWindow, DATA_HOME, machine: MACHINE }); // 性能守卫：必须早于所有 ipc 域（probe 模式要量全部通道耗时，2026-12-04）
 
 // ---- 启动期四条通道（harness:url / site:base / harness:ready / app:version）→ ipc/boot.js（2026-12-01 搬出 59 行）----
 require('./ipc/boot')({ ipcMain, fs, path, log, app, __dirname, BASE, SITE_PORT, HARNESS_DIR, engineIsForeign: isEngineForeign,
@@ -444,6 +444,7 @@ function runOnboardProject(root) {
       });
   });
 }
+
 // → ipc/scene.js（16 个通道已搬走）
 // ---- 场景内多会话（列会话 / 归档 / 面板指向 / 建临时会话）→ session-scope.js（2026-12-01 搬出 83 行）----
 const { sessAll, sessArchived, sessPanelOf, sessCwdOf, sessNorm, sessStamp, sessionCreate } = require('./session-scope')({
@@ -452,7 +453,6 @@ const { sessAll, sessArchived, sessPanelOf, sessCwdOf, sessNorm, sessStamp, sess
 // → ipc/scene.js（16 个通道已搬走）
 // 场景标签顺序（拖拽换位）：渲染层拖完报上来，下次开机 / 其它窗口都读它
 // → ipc/scene.js（16 个通道已搬走）
-
 // ---- 宿主通用工具（打开 / 定位 / 删到回收站 / 外链 / 探活 / 手机窗口）→ ipc/host-tools.js（2026-12-01 搬出）----
 require('./ipc/host-tools')({ ipcMain, fs, path, log, warnOnce });
 
@@ -496,9 +496,9 @@ require('./ipc/office-pdf')({ ipcMain, fs, path, os, spawn, spawnSync, log, warn
 function scheduleAppwFollow() {}
 
 // ---- 派发巡检工具层（路径常量 / 起工具进程 / 找场景主会话）→ dispatch-tools.js（2026-12-01 搬出 45 行）----
-const dispatchTools = require('./dispatch-tools')({ fs, path, log, spawnSync, __dirname, DSH_HOME, MACHINE, resolveNodeExe, readJsonSafe });
-const { DISPATCH_DIR, DOG_TOOL, DOG_WAIT_TOOL, DISPATCH_STUCK_MIN, DISPATCH_TOOL, runToolSync, sceneMainSession } = dispatchTools;
-// → ipc/dispatch.js（9 个通道已搬走）
+const dispatchTools = require('./dispatch-tools')({ fs, path, log, spawnSync, __dirname, DSH_HOME, MACHINE, resolveNodeExe, readJsonSafe, warnOnce, fsx: FSX });
+const { DISPATCH_DIR, DOG_TOOL, DOG_WAIT_TOOL, DISPATCH_STUCK_MIN, DISPATCH_TOOL, runToolSync, runToolAsync, sceneMainSession, ticketSvc, ticketPolicySvc } = dispatchTools;
+// → ipc/dispatch.js（9 个通道已搬走；工单表 / 策略实例由 dispatch-tools 装配）
 
 // ---- 待批准 / 定时触发（2026-11-14）----
 // confirm 级不再靠「聊天里点头」：派发工具把未确认的派发落进 待批准.json，面板点【批准】当场派出。
@@ -540,7 +540,7 @@ function writeJsonSafe(file, data) {
     readJsonSafe: readJsonSafe, writeJsonSafe: writeJsonSafe,
     APPROVAL_FILE: APPROVAL_FILE, PET_TOOL: PET_TOOL,
     TIMER_DEFAULT: TIMER_DEFAULT, TIMER_FILE: TIMER_FILE, TIMER_STATE: TIMER_STATE,
-    timerSvc: timerSvc, resolveNodeExe: resolveNodeExe,
+    timerSvc: timerSvc, resolveNodeExe: resolveNodeExe, ticketSvc: ticketSvc, ticketPolicySvc: ticketPolicySvc,
     SHELL_ROOT: path.resolve(__dirname, '..'),
   });
 
@@ -568,7 +568,7 @@ function normScenario(s) {
 // ---- 生活场景配置与 B站账号 → ipc/life.js（2026-12-01 搬出 3 个通道）----
 // readJsonSafe 是通用 helper（23 处引用），留在装配层，经 ctx 传给各 ipc 域
 function readJsonSafe(p, fb) { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch (e) { return fb; } }
-require('./ipc/life')({ ipcMain, path, fs, readJsonSafe, syncBiliAccount, BILI_ACCOUNT_FILE, DSH_HOME });
+require('./ipc/life')({ ipcMain, path, fs, readJsonSafe, syncBiliAccount, BILI_ACCOUNT_FILE, DSH_HOME }); require('./ipc/bili')({ ipcMain, biliInbox }); // B站评论 @ 入站：状态 / 立即检查（2026-12-04）
 
 // ---- 通道优先级 → ipc/channel-priority.js（2026-12-01 搬出 3 个通道）----
 require('./ipc/channel-priority')({ ipcMain, path, fs, readJsonSafe, execFile, scriptEnv, SHELL_DATA_DIR, shellDir: __dirname });
@@ -881,7 +881,7 @@ const SETTINGS_PATH = path.join(DSH_DATA_DIR, 'settings.yaml');
 require('./ipc/plugins')({ ipcMain, fs, path, warnOnce, PLUGINS_DIR, DSH_DATA_DIR, HARNESS_DIR, SHELL_DATA_DIR, DSH_HOME });
 
 // ---- 技能清单 + 技能进化 → ipc/skills.js（2026-12-01 搬出 3 个通道：list / open / call）----
-require('./ipc/skills')({ ipcMain, fs, path, os, shell, DSH_HOME, shellDir: __dirname, runToolSync, warnOnce, log });
+require('./ipc/skills')({ ipcMain, fs, path, os, shell, DSH_HOME, shellDir: __dirname, runToolSync, runToolAsync, warnOnce, log });
 
 // ---- 设置 / 外观 / 模型提供方 → ipc/prefs.js（2026-12-01 搬出 4 个通道）----
 require('./ipc/prefs')({ ipcMain, path, fs, shell, warnOnce, windowOfEvent, DSH_HOME, DSH_DATA_DIR, SETTINGS_PATH });
@@ -1106,12 +1106,12 @@ const featureDesk = require('./feature-console');
 require('./ipc/feature')({ ipcMain, featureDesk, autoMaint });
 
 // ---- 记忆面板：注入台账 / 代谢 / 待复核 → ipc/memory-panels.js（2026-12-01 搬出 7 个通道）----
-require('./ipc/memory-panels')({ ipcMain, path, fs, shell, runToolSync, shellDir: __dirname });
+require('./ipc/memory-panels')({ ipcMain, path, fs, shell, runToolSync, runToolAsync, shellDir: __dirname });
 
 
 
 // ---- 记忆条目：纠错 / 软删 / 回收站 → ipc/memory-entries.js（2026-12-01 搬出 8 个通道）----
-require('./ipc/memory-entries')({ ipcMain, path, fs, log, runToolSync, shellDir: __dirname });
+require('./ipc/memory-entries')({ ipcMain, path, fs, log, runToolSync, runToolAsync, shellDir: __dirname });
 
 // ---- 技能进化：已随「技能清单」并入 ipc/skills.js（同一模块，避免二次注册通道）----
 
@@ -1324,7 +1324,7 @@ if (!gotLock) {
     // 2026-11-30：生活到点提醒她自己刷内容（每天最多 2 次，克制不刷屏）
     try { autoMaint.scheduleAutoBrowse(); } catch (e) { warnOnce("auto-browse", e); }
     // 2026-11-25：B站小号 cookie 同步（用户在生活场景网页登录后自动落盘，供 刷内容/B站操作 用）
-    try { syncBiliAccount('启动'); scheduleBiliSync(); } catch (e) { warnOnce("bili-sync", e); }
+    try { syncBiliAccount('启动'); scheduleBiliSync(); } catch (e) { warnOnce("bili-sync", e); } try { biliInbox.schedule(); } catch (e) { warnOnce("bili-inbox", e); } // B站评论 @ 入站：90 秒后第一轮，之后 5 分钟一拍
     // 2026-11-25：会话标题自愈（场景改过名之后，引擎侧标题会跟面板写的对不上）
     try { autoMaint.healSessionTitles(); } catch (e) { warnOnce("title-heal", e); }
     // 2026-11-24：系统从休眠恢复时补查一次定时任务；关机重启由启动后的 30s tick 自动补，不靠人手动跑

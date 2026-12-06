@@ -78,15 +78,22 @@ function install(options) {
   // ① Electron 崩溃转储：只落本地，不上传
   try {
     const { crashReporter } = require('electron')
-    crashReporter.start({
-      productName: 'DSH 引擎 GUI',
-      companyName: 'local',
-      submitURL: '',              // 没有服务端 ⇒ 留空
-      uploadToServer: false,      // 想上报时：填 submitURL + 改 true
-      compress: true,
-      extra: { version: version, packaged: String(app.isPackaged === true) },
-    })
-    say('[crash] 崩溃转储已启用（本地，不上传）：' + (() => { try { return crashReporter.getCrashesDirectory() } catch (e) { return '未知目录' } })())
+    // 2026-12-03：冒烟用的假 electron / 精简壳可能没有 crashReporter，
+    // 直接 .start 会报「Cannot read properties of undefined (reading 'start')」，
+    // 每次启动都往 server.log 刷一条红字，看起来像真故障 ⇒ 先判在不在，再说清楚跳过。
+    if (!crashReporter || typeof crashReporter.start !== 'function') {
+      say('[crash] 当前 electron 壳没提供 crashReporter（冒烟 / 精简运行）⇒ 跳过崩溃转储')
+    } else {
+      crashReporter.start({
+        productName: 'DSH 引擎 GUI',
+        companyName: 'local',
+        submitURL: '',              // 没有服务端 ⇒ 留空
+        uploadToServer: false,      // 想上报时：填 submitURL + 改 true
+        compress: true,
+        extra: { version: version, packaged: String(app.isPackaged === true) },
+      })
+      say('[crash] 崩溃转储已启用（本地，不上传）：' + (() => { try { return crashReporter.getCrashesDirectory() } catch (e) { return '未知目录' } })())
+    }
   } catch (e) {
     say('[crash] 崩溃转储启用失败（忽略）：' + (e && e.message ? e.message : String(e)))
   }
