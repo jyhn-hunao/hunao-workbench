@@ -14,7 +14,7 @@ const LIFE_DEFAULTS = {
     taste: { like: [], block: [] },
     sources: [{ id: 'bili-hot', name: 'B站热门', platform: 'bilibili', kind: 'popular', weight: 3, limit: 12, enabled: true }]
   },
-  publish: { ownerMid: '', commentEnabled: true, dmEnabled: true, dynamicEnabled: true },
+  publish: { ownerMid: '', commentEnabled: true, dmEnabled: true, dynamicEnabled: true, replyEnabled: true, dmReplyEnabled: true },
   rhythm: {
     browse: { from: '09:00', to: '23:30', minEnergy: 25, growPerHour: 6, cost: 25 },
     comment: { enabled: true, hourMax: 12, dayMax: 30, cooldownSec: 120, videoCooldownDays: 7 },

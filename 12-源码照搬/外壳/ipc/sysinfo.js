@@ -40,6 +40,17 @@ module.exports = function register(ctx) {
       cp.on('close', () => { if (done) return; done = true; clearTimeout(t); resolve(out); });
     });
   }
+  // nvidia-smi 一次 spawn 约 130ms（Windows 的 CreateProcess 是同步的，直接堵主线程）。
+  //   顶栏 5s 轮询、每次都真跑 ⇒ 每 5 秒固定卡一下（2026-12-04 实测 kun:sys:load 同步阻塞 138ms）。
+  //   GPU 利用率不需要秒级精度，缓存 20s：省掉 3/4 的 spawn，显示不动但观感是「数字偶尔跳一格」。
+  let gpuCache = { at: 0, raw: null };
+  function nvidiaSmiCached() {
+    if (gpuCache.at && Date.now() - gpuCache.at < 20000) return Promise.resolve(gpuCache.raw);
+    return nvidiaSmiOnce().then(function (r) {
+      gpuCache = { at: Date.now(), raw: r };
+      return r;
+    });
+  }
   ipcMain.handle('kun:sys:load', async () => {
     const out = { ok: true, at: Date.now(), cpu: null, gpu: null };
     try { out.cpu = loadCpuPercent(); } catch (e) { warnOnce("main", e) }
@@ -49,7 +60,7 @@ module.exports = function register(ctx) {
       out.mem = { usedPct: Math.round((1 - free / tot) * 100), usedGB: Math.round((tot - free) / 1073741824 * 10) / 10, totalGB: Math.round(tot / 1073741824 * 10) / 10 };
     } catch (e) { warnOnce("main", e) }
     try {
-      const raw = await nvidiaSmiOnce();
+      const raw = await nvidiaSmiCached();
       if (raw) {
         const p = String(raw).trim().split(/\r?\n/)[0].split(',').map((s) => s.trim());
         if (p.length >= 5 && p[1] !== '' && !isNaN(Number(p[1]))) {

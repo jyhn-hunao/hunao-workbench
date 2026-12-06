@@ -26,6 +26,74 @@ module.exports = function register(ctx) {
   const warnOnce = ctx.warnOnce;
   const SHELL_DATA_DIR = ctx.SHELL_DATA_DIR;
 
+  // ---- git 走 worker 线程（2026-12-04）----
+  //   Windows 的 CreateProcessW 是同步调用，跑在发起线程的事件循环里；本机实测一次 spawn git 50~70ms。
+  //   kun:git:panel 原来一次并发 9 个 ⇒ 主线程同步阻塞 494/631/516/643ms（server.log 实测），
+  //   而 Git 面板 2s 一拍、20s 一次全量 ⇒ 主进程周期性被堵死，期间全 app 每个按钮的 IPC 都在排队。
+  //   把「创建进程」挪进 worker 线程后主线程零阻塞；只读通道走这条，写操作（commit/push）仍走 execFile
+  //   —— 那些是用户点一下触发的一次性动作，不在轮询里。
+  const { Worker } = require('worker_threads');
+  let gitWorker = null;
+  let gitWorkerBroken = false;   // 打包后从 asar 起 worker 可能失败 ⇒ 记下来，直接走回退，不反复重试
+  let gitSeq = 0;
+  const gitPending = Object.create(null);
+
+  function gitWorkerUp() {
+    if (gitWorker) return gitWorker;
+    if (gitWorkerBroken) return null;
+    try {
+      gitWorker = new Worker(path.join(__dirname, '..', 'git-worker.js'));
+    } catch (e) {
+      log('[git] worker 起不来，回退主线程 execFile（会阻塞，但功能不丢）：' + ((e && e.message) || e));
+      gitWorker = null;
+      gitWorkerBroken = true;
+      return null;
+    }
+    gitWorker.unref();   // 不阻止进程退出
+    gitWorker.on('message', function (m) {
+      const done = gitPending[m.id];
+      if (!done) return;
+      delete gitPending[m.id];
+      done(m);
+    });
+    gitWorker.on('error', function (e) {
+      log('[git] worker 出错：' + ((e && e.message) || e));
+      Object.keys(gitPending).forEach(function (k) {
+        gitPending[k]({ ok: false, out: '', err: 'git worker 出错' });
+        delete gitPending[k];
+      });
+      gitWorker = null;
+      gitWorkerBroken = true;
+    });
+    gitWorker.on('exit', function () { gitWorker = null; });
+    return gitWorker;
+  }
+
+  function runInGitWorker(dir, args, timeout) {
+    return new Promise(function (resolve) {
+      const w = gitWorkerUp();
+      if (!w) {
+        // 回退路径：打包环境 worker 加载不了时的老做法（主线程阻塞，但结果一致）
+        execFile('git', ['-c', 'core.quotepath=false', '--no-optional-locks', '-C', dir].concat(args),
+          { windowsHide: true, maxBuffer: 8 << 20, timeout: timeout || 20000 },
+          function (err, stdout, stderr) {
+            resolve({ ok: !err, out: String(stdout || ''), err: String(stderr || (err && err.message) || '') });
+          });
+        return;
+      }
+      const id = (gitSeq += 1);
+      gitPending[id] = function (m) {
+        resolve({ ok: m.ok, out: String(m.out || ''), err: String(m.err || '') });
+      };
+      try {
+        w.postMessage({ id: id, dir: dir, args: args, timeout: timeout || 20000 });
+      } catch (e) {
+        delete gitPending[id];
+        resolve({ ok: false, out: '', err: '发给 git worker 失败：' + ((e && e.message) || e) });
+      }
+    });
+  }
+
   // ---- git 面板（程序开发场景，只读）：分支 / 工作区变更 / 最近提交 ----
   //   为什么放主进程：渲染层没有 Node、也不该自己拼 shell。这里一律 execFile('git', [...])，不经 shell。
   //   只读：不 add / commit / push —— 提交仍由会话按项目的 doc\提交准则.md 走。
@@ -34,28 +102,29 @@ module.exports = function register(ctx) {
     const dir = String(repo || '').trim();
     if (!dir) return { ok: false, err: '面板没配仓库路径（场景 json 的 meta.repo）' };
     if (!fs.existsSync(dir)) return { ok: false, err: '仓库目录不存在：' + dir };
-    const run = (args) => new Promise((resolve) => {
-      execFile('git', ['-c', 'core.quotepath=false', '--no-optional-locks', '-C', dir, ...args],
-        { windowsHide: true, maxBuffer: 8 << 20, timeout: 20000 },
-        (err, stdout, stderr) => resolve({ ok: !err, out: String(stdout || ''), err: String(stderr || (err && err.message) || '') }));
-    });
-    const [head, changes, log, stat, unmerged, gitDir] = await Promise.all([
-      run(['status', '--porcelain=v1', '--ignored=no', '-b']),
+    const run = (args) => runInGitWorker(dir, args, 20000);
+    // 并发 4 个（原来 9 个）：
+    //   ① status 带 -b 一条同时给出分支头 + 变更清单（原来拆成两条 status，纯重复）
+    //   ② for-each-ref 一条同时给本地与远程（原来拆成 refs/heads、refs/remotes 两条）
+    //   ③ .git 目录用 fs 推断，不再 spawn rev-parse --git-dir
+    //   ④ 冲突清单只在 MERGE_HEAD 存在时才读，不再每拍都跑 ls-files -u
+    //   rev-parse --abbrev-ref HEAD 也省了：status -b 的分支名就是它。
+    const [head, log, stat, refs] = await Promise.all([
       // 2026-11-19 用户报「未跟踪里冒出两个目录行、看不到具体文件」：git 默认 -unormal 会把整个
       // 未跟踪目录折叠成一行 "?? dir/"（面板只能画成 · 徽标的目录行，也没法单独勾选提交）。
       // 这里加 --untracked-files=all 展开到具体文件，与合并预检（下方 status -z -uall）口径一致。
-      run(['status', '--porcelain=v1', '--ignored=no', '--untracked-files=all']),
+      run(['status', '--porcelain=v1', '--ignored=no', '--untracked-files=all', '-b']),
       run(['log', '-60', '--date=format:%m-%d %H:%M', '--pretty=%H|%h|%an|%ad|%p|%s']),
       run(['diff', '--shortstat']),
-      run(['ls-files', '-u', '-z']),
-      run(['rev-parse', '--git-dir'])
+      run(['for-each-ref', '--sort=-committerdate', '--format=%(refname)|%(refname:short)|%(upstream:short)|%(upstream:track)|%(committerdate:relative)|%(subject)', 'refs/heads', 'refs/remotes'])
     ]);
     if (!head.ok) {
       const msg = String(head.err || '').trim();
       return { ok: false, err: /not a git repository/i.test(msg) ? '不是 git 仓库：' + dir : (msg || 'git 调用失败（本机装了 git 吗？）') };
     }
-    // 1) 首行形如：## main...origin/main [ahead 2, behind 1]
-    const first = String(head.out).split(/\r?\n/)[0] || '';
+    // 1) 首行形如：## main...origin/main [ahead 2, behind 1]（status 带 -b，分支头与变更在同一份输出里）
+    const stLines = String(head.out).split(/\r?\n/).filter(Boolean);
+    const first = stLines[0] || '';
     const branch = (first.match(/^## ([^.\s]+)/) || [null, ''])[1];
     const upstream = (first.match(/\.\.\.([^\s\[]+)/) || [null, ''])[1];
     const ahead = Number((first.match(/ahead (\d+)/) || [null, 0])[1]);
@@ -66,7 +135,7 @@ module.exports = function register(ctx) {
     //    2026-11-13 用户要求：被 .gitignore 忽略的目录与文件不在面板上出现。
     //      上面已加 --ignored=no（git 正常不会吐 `!!`）；这里再兜一道 —— 万一本机 git 版本或配置
     //      把 ignored 条目带回来，也不让它进清单（`.dsh/`、`引擎/`、`node_modules/` 这类一屏全是噪音）。
-    const items = String(changes.out).split(/\r?\n/).filter(Boolean)
+    const items = stLines.filter((l) => !l.startsWith('## '))
       .filter((l) => !l.startsWith('!!'))
       .slice(0, 60)
       .map((l) => ({ code: l.slice(0, 2) || '?', path: l.slice(3) }));
@@ -75,38 +144,50 @@ module.exports = function register(ctx) {
       const p = l.split('|');
       return { full: p[0], hash: p[1], author: p[2], date: p[3], parents: p[4] || '', subject: p.slice(5).join('|') };
     });
-    // 4) 分支：本地（带 upstream 与领先/落后）+ 远程（含 origin/HEAD 之外的引用）
-    const [cur, locals, remotes] = await Promise.all([
-      run(['rev-parse', '--abbrev-ref', 'HEAD']),
-      run(['for-each-ref', '--sort=-committerdate', '--format=%(refname:short)|%(upstream:short)|%(upstream:track)|%(committerdate:relative)|%(subject)', 'refs/heads']),
-      run(['for-each-ref', '--sort=-committerdate', '--format=%(refname:short)|%(committerdate:relative)|%(subject)', 'refs/remotes'])
-    ]);
+    // 4) 分支：一条 for-each-ref 同时给本地与远程（按 refname 前缀分），不再拆两条 spawn
     const track = (t) => ({ ahead: Number((String(t).match(/ahead (\d+)/) || [null, 0])[1]), behind: Number((String(t).match(/behind (\d+)/) || [null, 0])[1]) });
-    const local = String(locals.out).split(/\r?\n/).filter(Boolean).map((l) => {
-      const p = l.split('|'); const t = track(p[2] || '');
-      return { name: p[0], upstream: p[1] || '', ahead: t.ahead, behind: t.behind, when: p[3] || '', subject: p[4] || '' };
+    const local = [];
+    const remote = [];
+    String(refs.out).split(/\r?\n/).filter(Boolean).forEach(function (l) {
+      const p = l.split('|');
+      const full = p[0] || '';
+      if (full.indexOf('refs/heads/') === 0) {
+        const t = track(p[3] || '');
+        local.push({ name: p[1], upstream: p[2] || '', ahead: t.ahead, behind: t.behind, when: p[4] || '', subject: p.slice(5).join('|') });
+      } else if (full.indexOf('refs/remotes/') === 0) {
+        const n = p[1] || '';
+        // origin/HEAD 是符号引用，不是真分支，别画进列表
+        if (n.indexOf('/') > 0 && !/\/HEAD$/.test(n)) remote.push({ name: n, when: p[4] || '', subject: p.slice(5).join('|') });
+      }
     });
-    const remote = String(remotes.out).split(/\r?\n/).filter(Boolean)
-      .filter((l) => { const n = l.split('|')[0] || ''; return n.indexOf('/') > 0 && !/\/HEAD$/.test(n); })
-      .map((l) => { const p = l.split('|'); return { name: p[0], when: p[1] || '', subject: p[2] || '' }; });
-    const current = String(cur.out || '').trim();
+    const current = branch;
     // 5) 合并没收尾？（MERGE_HEAD 在 = 上次 merge 留了冲突）：面板要靠它常驻一条「解决冲突」入口，
     //    否则冲突现场只能靠命令行收，宿主说「让我通过工具先解决冲突再合并」就落不了地。
-    const gdRaw = String(gitDir.out || '').trim();
-    const gd = gdRaw ? (path.isAbsolute(gdRaw) ? gdRaw : path.join(dir, gdRaw)) : path.join(dir, '.git');
+    //    .git 目录用 fs 推断，不再 spawn rev-parse --git-dir（worktree/submodule 的 .git 是文件，内容写 gitdir:）。
+    let gd = path.join(dir, '.git');
+    try {
+      if (fs.statSync(gd).isFile()) {
+        const gm = String(fs.readFileSync(gd, 'utf8')).match(/gitdir:\s*(.+)/i);
+        if (gm) gd = path.resolve(dir, gm[1].trim());
+      }
+    } catch (e) { /* 可静默：没有 .git 就按 git 自己报的「不是仓库」走，下面 head.ok 已经兜了 */ }
+    const mergeHead = fs.existsSync(path.join(gd, 'MERGE_HEAD'));
     const mergeFiles = [];
-    splitZ(unmerged.out).forEach((rec) => {
-      const tab = rec.indexOf('\t');
-      if (tab < 0) return;
-      const p = rec.slice(tab + 1);
-      if (p && !mergeFiles.some((x) => x.path === p)) mergeFiles.push({ path: p, code: '' });
-    });
+    // 冲突清单只在真在合并中才读：平时每拍都跑一次 ls-files -u 纯属白花一次 spawn
+    if (mergeHead) {
+      const un = await run(['ls-files', '-u', '-z']);
+      splitZ(un.out).forEach((rec) => {
+        const tab = rec.indexOf('\t');
+        if (tab < 0) return;
+        const p = rec.slice(tab + 1);
+        if (p && !mergeFiles.some((x) => x.path === p)) mergeFiles.push({ path: p, code: '' });
+      });
+    }
     const codeMap = {};
     items.forEach((c) => { codeMap[c.path] = c.code; });
     mergeFiles.forEach((f) => { f.code = codeMap[f.path] || 'UU'; });
     // 合并冲突有两种现场：① MERGE_HEAD 在（合并本身没提交）；② 合并已提交、--autostash 恢复本地改动时撞车
     //   （没有 MERGE_HEAD，但 stash 顶部是 autostash）。第二种以前会被当成「工作区干净」，冲突看不见。
-    const mergeHead = fs.existsSync(path.join(gd, 'MERGE_HEAD'));
     let autostash = mergeHead ? fs.existsSync(path.join(gd, 'MERGE_AUTOSTASH')) : false;
     // 第二种现场没有 MERGE_HEAD、冲突也可能已经全部标记解决，但 stash 顶部还压着 autostash ——
     //   必须继续算「未收尾」，否则卡片一消失，「完成」没得点，autostash 永远留在 stash 里。

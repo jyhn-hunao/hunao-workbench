@@ -55,6 +55,17 @@ module.exports = function register(ctx) {
     }
     return r;
   });
+  // 恢复上一版（2026-12-03）：只回滚 设置.json（人格卡 / 审批 / 免打扰 / 记忆开关一起回去），
+  // 桌宠身体与人格投影按新值重同步——和保存后同一条链，别只改文件不推投影。
+  ipcMain.handle('pet:settings-restore-backup', () => {
+    const r = petSvc.restoreBackup();
+    if (r && r.ok) {
+      const ps = petPersona.sync({ settings: petSvc.getSettings(), petId: (petSvc.getSettings().body || {}).pet, dshHome: DSH_HOME, logger: log });
+      if (!ps.ok) log('[pet-body] 恢复上一版后人格同步没成：' + (ps.reason || ps.error || 'unknown'));
+      restartPetBodyBridge().catch(function (e2) { warnOnce('pet-body-restart', e2); });
+    }
+    return r;
+  });
   ipcMain.handle('pet:log-tail', (e, n) => ({ file: petSvc.logPath(), rows: petSvc.tailLog(n) }));
   // 桌面身体（dsh-pet）的只读状态：设置弹窗里能看到「进程在不在 / 插件在不在 / 上一帧推了什么 / 为什么没生效」。
   ipcMain.handle('pet:body-status', () => ({

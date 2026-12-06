@@ -2,7 +2,7 @@
 //
 // 只负责「把 IPC 通道接到 service 上」；service 实例、常量、日志一律经 ctx 进来，
 // ⛔ 不 require('../main')（会循环），⛔ 不在这里 new 任何 service（退出清理要拿同一个对象）。
-// 搬出的 9 个通道：dispatch:dog dispatch:dogFix dispatch:dogOpen dispatch:send dispatch:approvals dispatch:approve dispatch:drop dispatch:timers dispatch:timerToggle
+// 搬出的 11 个通道：dispatch:dog dispatch:dogFix dispatch:dogOpen dispatch:send dispatch:approvals dispatch:approve dispatch:drop dispatch:timers dispatch:timerToggle dispatch:tickets dispatch:ticketOpen
 
 module.exports = function register(ctx) {
   const ipcMain = ctx.ipcMain
@@ -27,6 +27,8 @@ module.exports = function register(ctx) {
   const timerSvc = ctx.timerSvc;
   const resolveNodeExe = ctx.resolveNodeExe;
   const SHELL_ROOT = ctx.SHELL_ROOT;
+  const ticketSvc = ctx.ticketSvc;
+  const ticketPolicySvc = ctx.ticketPolicySvc;
   // ↓↓↓ 以下语句从 main.js 原样搬出，改动请回原注释核对语义
   ipcMain.handle('dispatch:dog', () => {
     const r = runToolSync(DOG_TOOL, [
@@ -55,6 +57,30 @@ module.exports = function register(ctx) {
     if (!key || !/^[\w-]+$/.test(key)) return { ok: false, err: '单号不合法' };
     const file = path.resolve(DISPATCH_DIR, key + '.json');
     if (!file.startsWith(path.resolve(DISPATCH_DIR) + path.sep) || !fs.existsSync(file)) return { ok: false, err: '找不到派发单：' + key };
+    const err = await shell.openPath(file);
+    return err ? { ok: false, err: err } : { ok: true };
+  });
+  // ---- 工单表（2026-12-03 · Super-agent 适配 P0）：只读影子层 ----
+  // 面板只读这一份；开单 / 持有 / 交接在 P1 才接界面，这里不提供写入口。
+  ipcMain.handle('dispatch:tickets', () => {
+    try {
+      return {
+        ok: true,
+        tickets: ticketSvc.list({ includeClosed: true, limit: 200 }),
+        summary: ticketSvc.summary(),
+        policy: ticketPolicySvc.read()
+      };
+    } catch (ex) {
+      return { ok: false, err: '工单读取失败：' + String((ex && ex.message) || ex) };
+    }
+  });
+  ipcMain.handle('dispatch:ticketOpen', async (e, id) => {
+    const key = String(id || '').trim();
+    if (!key || !/^[\w-]+$/.test(key)) return { ok: false, err: '工单号不合法' };
+    const file = path.resolve(ticketSvc.fileOf(key));
+    if (!file.startsWith(path.resolve(ticketSvc.root) + path.sep) || !fs.existsSync(file)) {
+      return { ok: false, err: '找不到工单：' + key };
+    }
     const err = await shell.openPath(file);
     return err ? { ok: false, err: err } : { ok: true };
   });

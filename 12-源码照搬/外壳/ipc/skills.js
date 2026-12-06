@@ -18,7 +18,7 @@ module.exports = function register(ctx) {
   const shell = ctx.shell;
   const DSH_HOME = ctx.DSH_HOME;
   const shellDir = ctx.shellDir;
-  const runToolSync = ctx.runToolSync;
+  const runToolAsync = ctx.runToolAsync;
   const warnOnce = ctx.warnOnce;
   const log = ctx.log;
 
@@ -145,7 +145,7 @@ module.exports = function register(ctx) {
     fs.writeFileSync(f, String(text || '').slice(0, SKILL_EVO_TEXT_MAX), 'utf8');
     return f;
   }
-  ipcMain.handle('skills:call', (e, action, opt) => {
+  ipcMain.handle('skills:call', async (e, action, opt) => {
     const o = (opt && typeof opt === 'object') ? opt : {};
     const ws = skevoWs(o);
     const key = skevoArg(o.key, 160);
@@ -239,7 +239,7 @@ module.exports = function register(ctx) {
       }
       case 'open': {
         // 只在主进程开文件：面板给技能键，主进程按列表找到路径再打开，不接受任意路径
-        const r0 = runToolSync(SKILL_EVO_TOOL, ['看', '--键', key, '--json', ...ws], 20000);
+        const r0 = await runToolAsync(SKILL_EVO_TOOL, ['看', '--键', key, '--json', ...ws], 20000);
         if (!r0.ok) return r0;
         let d = null; try { d = JSON.parse(r0.out); } catch { d = null; }
         if (!d || !d.skill || !d.skill.path) return { ok: false, err: '读不到技能路径' };
@@ -248,7 +248,7 @@ module.exports = function register(ctx) {
       }
       default: return { ok: false, err: '不认识的技能进化动作：' + action };
     }
-    const r = runToolSync(SKILL_EVO_TOOL, args, 30000);
+    const r = await runToolAsync(SKILL_EVO_TOOL, args, 30000);
     if (tmp) { try { fs.unlinkSync(tmp) } catch (e) { warnOnce('skills', e) } }
     if (!r.ok) return r;
     let data = null;

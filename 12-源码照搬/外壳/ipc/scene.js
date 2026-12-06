@@ -2,7 +2,7 @@
 //
 // 只负责「把 IPC 通道接到 service 上」；service 实例、常量、日志一律经 ctx 进来，
 // ⛔ 不 require('../main')（会循环），⛔ 不在这里 new 任何 service（退出清理要拿同一个对象）。
-// 搬出的 16 个通道：scenarios:list scenario:get scene:projects scene:switch-project scene:add-project scene:sessions scene:new-session scenes:order:get scenes:order:set scene:cfg:list scene:cfg:read scene:cfg:save scene:abil:list scene:abil:all scene:abil:find scene:active
+// 搬出的通道：scenarios:list scenario:get scene:projects scene:switch-project scene:project-git-repo scene:add-project scene:project-save scene:project-unregister scene:sessions scene:new-session scenes:order:get scenes:order:set scene:cfg:list scene:cfg:read scene:cfg:save scene:abil:list scene:abil:all scene:abil:find scene:active
 
 module.exports = function register(ctx) {
   const ipcMain = ctx.ipcMain
@@ -37,6 +37,11 @@ module.exports = function register(ctx) {
   ipcMain.handle('scene:projects', (e, scene, panelId) => {
     try { return projectSwitchSvc.list(String(scene || ''), String(panelId || '')); }
     catch (ex) { return { ok: false, err: '项目列表读取失败：' + String((ex && ex.message) || ex) }; }
+  });
+  // 伞目录项目（grape）选子仓（2026-12-03）：记进 项目.json 的 gitRepo + 把场景里 Git 面板的 repo 换过去
+  ipcMain.handle('scene:project-git-repo', (e, scene, panelId, repo) => {
+    try { return projectSwitchSvc.setGitRepo(String(scene || ''), String(panelId || ''), String(repo || '')); }
+    catch (ex) { return { ok: false, err: '切换仓库失败：' + String((ex && ex.message) || ex) }; }
   });
   ipcMain.handle('scene:switch-project', async (e, scene, panelId, root) => {
     const sid = String(scene || ''), pid = String(panelId || ''), wantRoot = String(root || '');
