@@ -558,6 +558,7 @@ function checkFeatureDesk() {
       if (a.okCodes !== undefined) {
         if (!Array.isArray(a.okCodes)) bad.push(f.id + '.' + a.id + ' 的 okCodes 必须是数组：' + JSON.stringify(a.okCodes));
         else {
+          if (a.okCodes.length > 6) bad.push(f.id + '.' + a.id + ' 的 okCodes 超过 6 个（运行时只取前 6 个）');
           const seenCodes = new Set();
           for (const c of a.okCodes) {
             if (!Number.isInteger(c) || c < 0) bad.push(f.id + '.' + a.id + ' 的 okCodes 元素非法（需非负整数）：' + JSON.stringify(c));
