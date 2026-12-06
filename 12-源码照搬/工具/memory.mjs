@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // memory.mjs — 工作台项目记忆工具（零依赖，Node 内置模块）
 // 命令：init / index / recall / card / check / 写 / 体检 / 备份 / migrate
-//   node 工具\memory.mjs init    --project <项目根> [--dry] [--track]
+//   条目 / 读条目 / 改 / 软删 / 回收站 / 恢复 / 清空回收站 / 项目清单（2026-12-03，记忆条目面板用）
+//   node 工具\memory.mjs init    --project <项目根> [--dry] [--track] [--keep-agents]
 //   node 工具\memory.mjs index   --project <项目根>
 //   node 工具\memory.mjs recall  --project <项目根> "关键词" [--limit 8] [--min 2] [--json] [--no-log]
 //   recall 默认按分数阈值（--min，默认 2）滤掉低分噪声，并把每次调用写进 memory\_召回.log；
@@ -23,6 +24,7 @@
 //   - 记忆正文只住 <项目根>\memory\**\*.md；本工具不复制正文。
 //   - `_索引.json` 是可再生产物；`archive/` 不进索引、不参与召回。
 //   - 默认把 memory/、AGENTS.md、.memory-backup/ 写进目标仓 .gitignore（--track 关闭）。
+//     --keep-agents：项目已有自己的 AGENTS.md（规则文件）时别把它当 memory 产物忽略。
 //   - 每条记忆的 frontmatter 可带 evidence（`路径::文件里的片段`），体检时逐条复核，用来发现「记忆还在说，代码已经变了」；失效条目默认自动归档（见 autoArchiveBroken）。
 
 import fs from 'node:fs'
@@ -44,7 +46,7 @@ function parseArgs(argv) {
   const pos = []
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
-    if (a === '--dry' || a === '--json' || a === '--force' || a === '--track' || a === '--strict' || a === '--no-log' || a === '--noscene' || a === '--scene' || a === '--no-auto-archive') { flags[a.slice(2)] = true; continue }
+    if (a === '--dry' || a === '--json' || a === '--force' || a === '--track' || a === '--strict' || a === '--no-log' || a === '--noscene' || a === '--scene' || a === '--no-auto-archive' || a === '--keep-agents') { flags[a.slice(2)] = true; continue }
     if (a.startsWith('--')) {
       const k = a.slice(2)
       const v = argv[i + 1]
@@ -404,9 +406,9 @@ function copyTreeIfMissing(src, dst) {
   return created
 }
 
-function ensureGitignore(root, dry) {
+function ensureGitignore(root, dry, keepAgents) {
   const file = path.join(root, '.gitignore')
-  const need = ['memory/', 'AGENTS.md', '.memory-backup/']
+  const need = keepAgents ? ['memory/', '.memory-backup/'] : ['memory/', 'AGENTS.md', '.memory-backup/']
   const cur = readText(file)
   const lines = cur.split(/\r?\n/).map(s => s.trim())
   const missing = need.filter(n => !lines.includes(n))
@@ -420,13 +422,14 @@ function ensureGitignore(root, dry) {
 function cmdInit(root, flags) {
   const mem = memoryRoot(root)
   const name = flags.name || path.basename(root)
+  const keepAgents = !!(flags['keep-agents'] || flags.keepAgents)
   const planned = []
   if (flags.dry) {
     // 只报计划：模板文件 + 索引 + .gitignore
     const tpl = []
     walk(TEMPLATE, f => { if (f.endsWith('README.md') || f.endsWith('MEMORY_INDEX.md') || f.endsWith('.json')) tpl.push(f) })
     console.log('[dry] 将在 ' + mem + ' 建：' + tpl.map(f => relPosix(TEMPLATE, f)).join('、'))
-    const gi = ensureGitignore(root, true)
+    const gi = ensureGitignore(root, true, keepAgents)
     if (gi.added.length) console.log('[dry] 将往 .gitignore 追加：' + gi.added.join('、'))
     return 0
   }
@@ -440,7 +443,7 @@ function cmdInit(root, flags) {
     if (t !== readText(mi)) writeAtomic(mi, toCRLF(t))
   }
   if (!fs.existsSync(path.join(mem, '_词表.json'))) writeAtomic(path.join(mem, '_词表.json'), '{}\n')
-  const gi = flags.track ? { added: [], file: '' } : ensureGitignore(root, false)
+  const gi = flags.track ? { added: [], file: '' } : ensureGitignore(root, false, keepAgents)
   cmdIndex(root)
   console.log('初始化完成：' + name + ' · 新建 ' + planned.length + ' 个文件' + (gi.added.length ? ' · .gitignore 追加 ' + gi.added.join('、') : ' · .gitignore 已是最新'))
   const tracked = trackedFiles(root, ['memory', 'AGENTS.md'])
@@ -722,6 +725,246 @@ function cmdWrite(root, flags) {
   if (!ev.length && noEv) console.log('· 已记「无证据」原因：' + noEv)
   cmdIndex(root, true)
   if (cmdCheck(root, {}) !== 0) { console.error('✗ 已写入但自检未过 → 按上面的条目修完才算完成'); return 1 }
+  return 0
+}
+
+/* --------------------------------------------------- 记忆条目（2026-12-03）
+//  项目根 memory\ 的正文与场景分条对齐：面板「记忆条目」选 项目·<名字> 时走这组命令。
+//  只做三件事：① 纠错（改标题 / 正文 / 要点 / 性质 / 过期，原文件留 .bak，不改文件名）
+//              ② 软删（进 memory\回收站\，可恢复）③ 回收站（列 / 恢复 / 清空）
+//  回收站不进 _索引.json、不参与召回；清空才永久删除。
+//  新增仍走自动流水线 + memory.mjs 写，不在这里手工新增。
+*/
+
+const MEM_TRASH_DIR = '回收站'
+const MEM_TRASH_MANIFEST = '_清单.json'
+const CATEGORY_LABELS = {
+  architecture: '架构', interfaces: '接口', runbooks: '手册', pitfalls: '坑',
+  decisions: '决策', function_realize: '功能实现', 'sql-log': 'SQL 记录', handoffs: '交接'
+}
+
+function todayStr() {
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
+}
+
+function memTrashDirOf(root) { return path.join(memoryRoot(root), MEM_TRASH_DIR) }
+function memTrashManifestOf(root) { return path.join(memTrashDirOf(root), MEM_TRASH_MANIFEST) }
+
+function readMemTrash(root) {
+  try {
+    const j = readJson(memTrashManifestOf(root), {})
+    return Array.isArray(j.items) ? j.items : []
+  } catch { return [] }
+}
+
+function writeMemTrash(root, items) {
+  fs.mkdirSync(memTrashDirOf(root), { recursive: true })
+  writeAtomic(memTrashManifestOf(root), JSON.stringify({ items }, null, 2) + '\n')
+}
+
+/** rel 只收 `<类目>\<文件>.md`（一层，类目白名单）；归档 / 回收站 / _ 元文件不在这里改 */
+function memEntryResolve(root, rel) {
+  const r = String(rel || '').replace(/^memory[\\/]/, '').replace(/\\/g, '/').trim()
+  if (!r || r.includes('..') || path.isAbsolute(r)) return { err: '路径不对：' + rel }
+  const seg = r.split('/').filter(Boolean)
+  if (seg.length !== 2 || !CATEGORIES.includes(seg[0]) || !seg[1].endsWith('.md')) {
+    return { err: '只收 <类目>/<文件>.md：' + rel }
+  }
+  if (seg[0] === 'archive' || seg[1].startsWith('_')) return { err: '归档 / _ 元文件不在这里改：' + rel }
+  const abs = path.join(memoryRoot(root), seg[0], seg[1])
+  if (!fs.existsSync(abs)) return { err: '找不到条目：' + rel }
+  return { abs, rel: seg[0] + '\\' + seg[1], kind: seg[0], file: seg[1] }
+}
+
+/** 命令里的项目：--project 直接给根；--场景 "项目·<名字>" 从 _共享记忆\项目.json 找根 */
+function projectRootOf(flags) {
+  if (flags.project) return requireProject(flags)
+  const scene = String(flags['场景'] || '').trim()
+  const name = scene.replace(/^项目·/, '')
+  if (!name) throw new Error('缺少 --project <项目根> 或 --场景 "项目·<项目名>"')
+  const p = loadProjects().find((x) => String(x.name || '') === name || (Array.isArray(x.aliases) && x.aliases.map(String).includes(name)))
+  const root = String((p && p.memoryRoot) || '').trim()
+  if (!root) throw new Error('找不到项目：' + scene + '（查 _共享记忆\\项目.json）')
+  return path.resolve(root)
+}
+
+function cmdProjects(flags) {
+  const projects = loadProjects().map((p) => {
+    const name = String(p.name || '').trim()
+    const root = String(p.memoryRoot || '').trim()
+    if (!name || !root || !fs.existsSync(path.join(memoryRoot(root), '_索引.json'))) return null
+    return { name: '项目·' + name, id: 'project:' + name, entries: scanDocs(root).length, trash: readMemTrash(root).length, root }
+  }).filter(Boolean)
+  if (flags.json) { console.log(JSON.stringify({ ok: true, projects })); return 0 }
+  projects.forEach((x) => console.log('  ' + x.name + '  分条 ' + x.entries + ' · 回收站 ' + x.trash))
+  return 0
+}
+
+function cmdMemEntries(root, flags) {
+  const mem = memoryRoot(root)
+  if (!fs.existsSync(mem)) throw new Error('未初始化：缺少 ' + mem)
+  const items = scanDocs(root).map((d) => {
+    const fm = parseFrontmatter(readText(path.join(mem, d.path))).fm
+    return {
+      rel: d.category + '\\' + path.basename(d.path),
+      kind: CATEGORY_LABELS[d.category] || d.category,
+      file: path.basename(d.path),
+      title: d.title,
+      date: d.date,
+      size: d.size,
+      points: (d.body.match(/^-\s+/gm) || []).length,
+      confidence: String(fm.confidence || ''),
+      expires: String(fm.expires || '')
+    }
+  })
+  items.sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(a.kind).localeCompare(String(b.kind), 'zh'))
+  const out = { ok: true, scene: String(flags['场景'] || ('项目·' + path.basename(root))), items, trash: readMemTrash(root).length }
+  if (flags.json) { console.log(JSON.stringify(out)); return 0 }
+  items.forEach((it) => console.log('  ' + it.rel + '  (' + it.kind + ')  ' + it.title))
+  console.log('\n共 ' + items.length + ' 条；回收站 ' + out.trash + ' 条')
+  return 0
+}
+
+function cmdMemRead(root, flags) {
+  const r = memEntryResolve(root, flags['路径'] || flags.rel || '')
+  if (r.err) throw new Error(r.err)
+  const text = readText(r.abs)
+  const title = parseDoc(r.abs, memoryRoot(root)).title
+  const kind = CATEGORY_LABELS[r.kind] || r.kind
+  if (flags.json) { console.log(JSON.stringify({ ok: true, rel: r.rel, kind, title, text })); return 0 }
+  console.log(text)
+  return 0
+}
+
+function cmdMemEdit(root, flags) {
+  // 1. 解析目标与入参；标题只改正文，不改文件名（项目正文可能被提交 / 引用，路径保持稳定）
+  const r = memEntryResolve(root, flags['路径'] || flags.rel || '')
+  if (r.err) throw new Error(r.err)
+  const newTitle = String(flags['标题'] || flags.title || '').replace(/[\r\n]+/g, ' ').trim()
+  const bodyFile = String(flags['正文'] || flags.body || '').trim()
+  const pointsRaw = String(flags['要点'] || flags.points || '').trim()
+  let newConf = String(flags['性质'] || flags.confidence || '').trim()
+  const newExpiresRaw = String(flags['过期'] || flags.expires || '').trim()
+  const newEvidence = String(flags['证据'] || flags.evidence || '').trim()
+  if (!newTitle && !bodyFile && !pointsRaw && !newConf && !newExpiresRaw && !newEvidence) throw new Error('至少要改一样：--标题 / --正文 / --要点 / --性质 / --过期 / --证据')
+  if (newConf) {
+    const m = { '事实': 'fact', fact: 'fact', '状态': 'state', state: 'state', '推测': 'guess', guess: 'guess', '猜测': 'guess' }
+    if (!m[newConf]) throw new Error('--性质 只认 事实 / 状态 / 推测：' + newConf)
+    newConf = m[newConf]
+  }
+  const dropExpires = /^(无|none|-)$/i.test(newExpiresRaw)
+  if (newExpiresRaw && !dropExpires && !/^\d{4}-\d{2}-\d{2}$/.test(newExpiresRaw)) throw new Error('--过期 要 YYYY-MM-DD，或写「无」清掉：' + newExpiresRaw)
+
+  // 2. 组新正文（--正文 优先；否则 --要点；都没有就保留原正文）
+  const orig = readText(r.abs)
+  const oldTitle = parseDoc(r.abs, memoryRoot(root)).title
+  const title = newTitle || oldTitle
+  let body = null
+  if (bodyFile) {
+    const f = path.resolve(bodyFile)
+    if (!fs.existsSync(f)) throw new Error('正文文件不存在：' + f)
+    body = parseFrontmatter(readText(f)).body
+  } else if (pointsRaw) {
+    const pts = pointsRaw.split('|').map((s) => s.trim()).filter(Boolean)
+    if (!pts.length) throw new Error('--要点 里没有内容')
+    body = '## 要点\r\n' + pts.map((s) => '- ' + s).join('\r\n')
+  }
+  if (body != null) body = body.replace(/^\s*#\s+[^\r\n]*\r?\n/, '').trim().replace(/\r?\n/g, '\r\n')
+
+  // 3. 保其它 frontmatter（tags / date / evidence / no_evidence），只换标题与指定的字段
+  const fmHead = (orig.match(/^---\r?\n([\s\S]*?)\r?\n---/) || [])[1] || ''
+  // 2026-12-03：和人格记忆同一道闸——标「事实」必须有出处；没有就降成「推测」，不给界面留旁门
+  if (newConf === 'fact' && !newEvidence && !/^evidence:/m.test(fmHead)) {
+    newConf = 'guess'
+    console.error('⚠ 这条没有 evidence（出处），标「事实」⇒ 按「推测」落盘；要事实先补原文 / 文件::片段。')
+  }
+  const keep = fmHead.split(/\r?\n/).filter((l) => l
+    && !/^title:\s*/.test(l)
+    && !(newConf && /^confidence:\s*/.test(l))
+    && !(newExpiresRaw && /^expires:\s*/.test(l))
+    && !(newEvidence && /^evidence:\s*/.test(l)))
+  const fmLines = ['---', 'title: ' + title].concat(keep)
+  if (newConf) fmLines.push('confidence: ' + newConf)
+  if (newEvidence) fmLines.push('evidence: ' + newEvidence.replace(/\s*\r?\n\s*/g, ' ').slice(0, 300))
+  if (newExpiresRaw && !dropExpires) fmLines.push('expires: ' + newExpiresRaw)
+  fmLines.push('---')
+  const bodyOut = body != null ? body : orig.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').replace(/^\s*#\s+[^\r\n]*\r?\n/, '').trim()
+  const text = fmLines.join('\r\n') + '\r\n\r\n# ' + title + '\r\n\r\n' + bodyOut + '\r\n'
+
+  // 4. 落盘：先留 .bak，再原子写 + 刷索引
+  fs.writeFileSync(r.abs + '.bak', orig, 'utf8')
+  writeAtomic(r.abs, text)
+  cmdIndex(root, true)
+  if (flags.json) { console.log(JSON.stringify({ ok: true, rel: r.rel, kind: CATEGORY_LABELS[r.kind] || r.kind, title, renamed: false })); return 0 }
+  console.log('✓ 已改：' + r.rel + '（原文件留 .bak，文件名没动）')
+  return 0
+}
+
+function cmdMemSoftDelete(root, flags) {
+  const r = memEntryResolve(root, flags['路径'] || flags.rel || '')
+  if (r.err) throw new Error(r.err)
+  const reason = String(flags['原因'] || flags.reason || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 200)
+  const items = readMemTrash(root)
+  if (items.some((x) => x.rel === r.rel)) throw new Error('这条已在回收站：' + r.rel)
+  const dest = path.join(memTrashDirOf(root), r.kind, r.file)
+  if (fs.existsSync(dest)) throw new Error('回收站已有同名文件：' + r.rel + '（先恢复或清空再删）')
+  const title = parseDoc(r.abs, memoryRoot(root)).title
+  fs.mkdirSync(path.dirname(dest), { recursive: true })
+  fs.renameSync(r.abs, dest)
+  items.push({ kind: CATEGORY_LABELS[r.kind] || r.kind, file: r.file, rel: r.rel, title, at: todayStr(), reason })
+  writeMemTrash(root, items)
+  cmdIndex(root, true)
+  if (flags.json) { console.log(JSON.stringify({ ok: true, rel: r.rel })); return 0 }
+  console.log('✓ 已软删：' + r.rel + '（进 回收站，可恢复）')
+  return 0
+}
+
+function cmdMemTrash(root, flags) {
+  const items = readMemTrash(root).map((x) => ({ rel: x.rel, kind: x.kind, title: x.title, at: x.at, reason: x.reason }))
+  if (flags.json) { console.log(JSON.stringify({ ok: true, items })); return 0 }
+  items.forEach((it) => console.log('  ' + it.rel + '  ' + (it.at || '') + (it.reason ? ' · ' + it.reason : '')))
+  console.log('\n共 ' + items.length + ' 条')
+  return 0
+}
+
+function cmdMemRestore(root, flags) {
+  const rel = String(flags['路径'] || flags.rel || '').replace(/\//g, '\\').trim()
+  const items = readMemTrash(root)
+  const hit = items.find((x) => x.rel === rel)
+  if (!hit) throw new Error('回收站没有这条：' + rel)
+  const seg = rel.split(/[\\/]+/).filter(Boolean)
+  if (seg.length !== 2) throw new Error('回收站条目路径不对：' + rel)
+  const dest = path.join(memoryRoot(root), seg[0], seg[1])
+  const src = path.join(memTrashDirOf(root), seg[0], seg[1])
+  if (!fs.existsSync(src)) throw new Error('回收站文件不在：' + rel)
+  if (fs.existsSync(dest)) throw new Error('原位置已有同名文件：' + rel + '（先处理掉再恢复）')
+  fs.mkdirSync(path.dirname(dest), { recursive: true })
+  fs.renameSync(src, dest)
+  writeMemTrash(root, items.filter((x) => x.rel !== rel))
+  cmdIndex(root, true)
+  if (flags.json) { console.log(JSON.stringify({ ok: true, rel })); return 0 }
+  console.log('✓ 已恢复：' + rel)
+  return 0
+}
+
+function cmdMemPurge(root, flags) {
+  const items = readMemTrash(root)
+  let removed = 0
+  items.forEach((x) => {
+    const f = path.join(memTrashDirOf(root), String(x.rel).replace(/\\/g, '/'))
+    try { fs.unlinkSync(f); removed++ } catch {}
+  })
+  // 清空后可能剩空目录：删掉 回收站 下的空子目录（保留 回收站 本身）
+  try {
+    fs.readdirSync(memTrashDirOf(root), { withFileTypes: true }).forEach((it) => {
+      if (it.isDirectory()) { try { fs.rmdirSync(path.join(memTrashDirOf(root), it.name)) } catch {} }
+    })
+  } catch {}
+  writeMemTrash(root, [])
+  if (flags.json) { console.log(JSON.stringify({ ok: true, removed })); return 0 }
+  console.log('✓ 已清空回收站：永久删除 ' + removed + ' 条')
   return 0
 }
 
@@ -1210,8 +1453,17 @@ function main() {
     case '体检': case 'doctor': return cmdDoctor(requireProject(flags), flags)
     case '备份': case 'backup': return cmdBackup(requireProject(flags), flags)
     case '待复核': case 'review': return cmdReview(flags, pos)
+    // 记忆条目面板（项目正文）：列出 / 读 / 纠错 / 软删 / 回收站（2026-12-03）
+    case '项目清单': case 'projects': return cmdProjects(flags)
+    case '条目': case 'entries': return cmdMemEntries(projectRootOf(flags), flags)
+    case '读条目': case 'read-entry': return cmdMemRead(projectRootOf(flags), flags)
+    case '改': case 'edit': return cmdMemEdit(projectRootOf(flags), flags)
+    case '软删': case 'soft-delete': return cmdMemSoftDelete(projectRootOf(flags), flags)
+    case '回收站': case 'trash': return cmdMemTrash(projectRootOf(flags), flags)
+    case '恢复': case 'restore': return cmdMemRestore(projectRootOf(flags), flags)
+    case '清空回收站': case 'purge': return cmdMemPurge(projectRootOf(flags), flags)
     default:
-      console.error('用法：node 工具\\memory.mjs <init|index|recall|card|check|写|体检|备份|待复核|migrate> --project <根> [参数]')
+      console.error('用法：node 工具\\memory.mjs <init|index|recall|card|check|写|体检|备份|待复核|项目清单|条目|读条目|改|软删|回收站|恢复|清空回收站|migrate> --project <根> / --场景 "项目·<名字>" [参数]')
       return 2
   }
 }
