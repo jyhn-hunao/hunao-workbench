@@ -125,6 +125,9 @@ module.exports = function register(ctx) {
     env.DSH_HOME = DSH_HOME;
     env.DSH_MACHINE_FILE = process.env.DSH_MACHINE_FILE || MACHINE_FILE_EARLY;
     env.DSH_WORKSPACE = process.env.DSH_WORKSPACE || WORKSPACE_DIR;
+    // 2026-12-06：干活会话全权限（danger-full-access），不弹手动审批；与 profile patch 的
+    // permission.defaultPreset 双保险（env 是上游 shell 执行器的后备值）。已在完全访问模式下。
+    env.DSH_PERMISSION_MODE = process.env.DSH_PERMISSION_MODE || 'danger-full-access';
     // workbench 定制层的三处入参（bundled 引擎忽略它们，fork 引擎靠它读真源）
     env.WORKBENCH_MEMORY_ROOT = process.env.WORKBENCH_MEMORY_ROOT || path.join(DSH_HOME, '场景记忆');
     // 共享契约包：插件只从这里 require 路径 / JSON / 版本，不再反向 require 外壳业务模块。
