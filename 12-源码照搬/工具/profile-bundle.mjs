@@ -65,9 +65,12 @@ const GROUPS = [
     id: 'scene-memory', label: '场景记忆', base: path.join(DSH, '场景记忆'), prefix: '场景记忆',
     // ⛔ 项目记忆与项目登记不进包：换机后项目不同
     // ⛔ 镜像索引 / 会话映射 / 状态 / 日志不进包：换机必重建，带过去只会注入失效映射
+    // ⛔ 社交关系/情绪在共享层是 data 真源的镜像（data 组已带），镜像副本不重复打包
+    // ⛔ 其他会话临时交接文档是零散会话的本机现场，换机不适用
     skip: (rel) => /(^|\/)项目记忆(\/|$)/.test(rel)
       || rel === '_共享记忆/项目.json'
-      || /^_共享记忆\/(索引\.(json|md)|记忆地图\.json|场景目录\.json|聊天档案-状态\.json|社交策略-状态\.json|社交会话\.json|社交回复\.json|微信会话\.json|_召回\.log)$/.test(rel),
+      || /^_共享记忆\/(索引\.(json|md)|记忆地图\.json|场景目录\.json|聊天档案-状态\.json|社交策略-状态\.json|社交会话\.json|社交回复\.json|社交关系\.json|社交情绪\.json|微信会话\.json|_召回\.log)$/.test(rel)
+      || /^其他会话临时项目信息交接文档(\/|$)/.test(rel),
   },
   // 人格本体：persona / body / speak / quiet / routes / approval 都在这一个 json 里
   { id: 'pet', label: '人格与场景设置', base: path.join(DATA, 'pet'), prefix: '设置/pet',
@@ -94,6 +97,8 @@ const EXCLUDED = [
   '项目记忆（场景记忆\\*\\项目记忆\\**）与项目登记（_共享记忆\\项目.json）——换机后项目不同',
   '引擎会话（.dsh\\sessions）与附件（.dsh\\attachments）——聊天原文另存 数据\\聊天档案.db，那个带',
   '会话绑定（会话归属.json / 社交会话.json / 当前场景.json / windows.json / sidebar-state.json）——key 是本机 sessionId，通道身份在 聊天档案.db 的 chats 里',
+  '共享层镜像（_共享记忆\\社交关系.json / 社交情绪.json）——真源在 data\\，data 组已带，镜像副本不重复打包',
+  '其他会话临时交接文档——零散会话的本机现场，换机不适用',
   '通道账号（微信通道.json / QQ能力.json / QQ群聊.json / 桥接.json / bili-account.json）——换机要重新扫码登录',
   '密钥与授权（.credentials.yaml；生图配置已剔除 apiKey；安全资产.json 是本机审批指纹，带过去等于继承授权）',
   '工作数据（需求库.db / 需求附件 / 历史 / 主会话备份）',

@@ -36,8 +36,8 @@ export function walk(dir, skip) {
   return out
 }
 
-/** 备份 / 临时 / 系统垃圾：任何组都不带 */
-export const junk = (rel) => /(^|\/)(\.DS_Store|desktop\.ini|Thumbs\.db)$/.test(rel) || /\.(bak|bak-[\w-]+|tmp)$/i.test(rel)
+/** 备份 / 临时 / 系统垃圾：任何组都不带。后缀允许中文段（如 .bak-20261201-注入块） */
+export const junk = (rel) => /(^|\/)(\.DS_Store|desktop\.ini|Thumbs\.db)$/.test(rel) || /\.(bak|bak-[^\s/]+|tmp)(\.|$)/i.test(rel)
 
 /** 包内 rel → 本机绝对路径；认不出的前缀返回 null */
 export function targetOf(dsh, data, rel) {
