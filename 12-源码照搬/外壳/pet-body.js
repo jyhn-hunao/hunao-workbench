@@ -16,6 +16,7 @@
 //   POST /position?pet=&surface=desktop {x,y,mode,duration?}  归一化中心坐标，mode=instant|spring|line
 //   POST /throw?pet=&surface=desktop {angle?,power?}          抛掷（复用渲染端 startThrow）
 //   GET  /pose?pet=                    桌面实况快照 {x,y,facing,updatedAt}
+//   POST /environment                 当前城市与天气 {region?, city?, weather?}（fresh=1 强制重查）
 //   GET  /playback/<id>?wait=&timeout= 动作播放回执（可挂起等待 ended/failed/cancelled）
 //   POST /bubble/clear?pet=&surface=desktop  收起当前说话气泡（幂等）
 //   POST /sleep?pet=&surface=desktop    睡下（返回 start/loop/end 三段动画名）
@@ -257,6 +258,25 @@ function createClient(opts) {
     };
   }
 
+  // 4.1.4.1 环境/天气：POST /environment 读城市与当前天气（Open-Meteo 免 key，身体侧已缓存 1 小时）。
+  //         fresh=1 跳过缓存强制重查；定位不到城市或天气时对应字段为空，不编数值。
+  async function environment(fresh) {
+    if (await probe(false) === false) return { ok: false, reason: 'not-available', error: lastError };
+    const q = '/environment' + (fresh ? '?fresh=1' : '');
+    const r = await request('POST', q, {}, 6000);
+    const json = r.json || null;
+    const ok = r.status === 200 && !!json && json.ok !== false;
+    if (!ok) return { ok: false, reason: r.reason || r.error || ('HTTP ' + r.status), region: '', city: '', weather: null };
+    const w = json.weather && typeof json.weather === 'object' ? json.weather : null;
+    return {
+      ok: true,
+      region: String(json.region || ''),
+      city: String(json.city || ''),
+      weather: w,
+      reason: '',
+    };
+  }
+
   // 4.1.5 播放回执：等终态（ended / failed / cancelled），超时回当前状态且 matched=false。
   //        dsh-pet 只允许 ?wait 与 ?timeout 成对出现，timeout 上限 10 秒。
   async function playback(playbackId, waitMs) {
@@ -457,7 +477,7 @@ function createClient(opts) {
   return {
     push: push, say: say, anim: anim, sleep: sleep, wake: wake, isResting: isResting, probe: probe, state: state,
     position: position, throwPet: throwPet, pose: pose, playback: playback,
-    lock: lock, unlock: unlock, clearBubble: clearBubble, status: status,
+    lock: lock, unlock: unlock, clearBubble: clearBubble, status: status, environment: environment,
     waitState: waitState,
     todos: todos, todoAdd: todoAdd, todoToggle: todoToggle, todoRemove: todoRemove,
     setMenuItems: setMenuItems, pollMenu: pollMenu,

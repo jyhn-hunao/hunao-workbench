@@ -27,7 +27,7 @@ const MAP = [
   { cap: '模型目录', route: 'models', method: 'GET', wrapped: [], ai: [], status: '不适用', note: '工作台用自己的模型，不用 dsh-pet 的模型清单' },
   { cap: '会话跳转', route: 'focus-session', method: 'POST', wrapped: [], ai: [], status: '不适用', note: 'dsh-pet 网页端才消费；工作台单主会话，没有第二块页面' },
   { cap: '余额', route: 'balance', method: 'GET', wrapped: [], ai: [], status: '等价', note: '工作台顶栏余额条是等价入口（ipc/balance.js）' },
-  { cap: '城市天气', route: 'environment', method: 'GET', wrapped: [], ai: [], status: '等价', note: 'dsh-pet 菜单「天气」自己显示；AI 不查天气' },
+  { cap: '城市天气', route: 'environment', method: 'GET', wrapped: ['environment'], ai: ['body_environment'], status: '已接', note: 'body_environment 读城市+当前天气；fresh=true 强制重查；查不到返回空字段不编数值' },
   { cap: '占用锁', route: 'lock', method: 'POST', wrapped: ['lock'], ai: ['body_lock'], status: '已接', note: '「安静一会儿」用；body_lock 拿锁，body_unlock 放' },
   { cap: '释放占用锁', route: 'lock/release', method: 'POST', wrapped: ['lock/release'], ai: ['body_unlock'], status: '已接', note: '同上' },
   { cap: '碎碎念', route: 'whisper', method: 'POST', wrapped: [], ai: [], status: '等价', note: '工作台统一走 say() → /broadcast；社交新消息由 pet-social-echo 冒泡' },

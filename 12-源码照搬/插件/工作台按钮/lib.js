@@ -563,6 +563,7 @@ async function petBodyAction(action, p, a) {
   if (action === 'body_throw') return client.throwPet(p.angle, p.power)
   if (action === 'body_pose') return client.pose()
   if (action === 'body_status') return client.status()
+  if (action === 'body_environment') return client.environment(!!p.fresh)
   if (action === 'body_sleep') return client.sleep()
   if (action === 'body_wake') return client.wake()
   if (action === 'body_playback') return client.playback(p.playbackId, p.waitMs)
