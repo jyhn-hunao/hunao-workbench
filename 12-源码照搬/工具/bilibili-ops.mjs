@@ -4,7 +4,7 @@
 //
 // 三条出口 + 一个关注：
 //   · 评论：视频评论区发一条（可带 @ 主人）
-//   · 私信：只发给主人在 生活\发布.json 里配置的 ownerMid（默认空 = 未开）
+//   · 私信：默认只发主人在 生活\发布.json 里配置的 ownerMid；--to <mid> 可指定别人（回私信用）
 //   · 动态：纯文字动态
 //   · 关注/取关：官方开放平台没这个接口，只能打网页端 x/relation/modify（幂等，已关注不重复点）
 //     搜人（名字→mid）走 WBI 签名的 search/type，见 内容源\bilibili.mjs 的 searchUp
@@ -20,7 +20,9 @@
 // 用法：
 //   node 工具\bilibili-ops.mjs 状态
 //   node 工具\bilibili-ops.mjs 评论 --bv BV1xx --说 "…" [--dry]
-//   node 工具\bilibili-ops.mjs 私信 --说 "…" [--dry]
+//   node 工具\bilibili-ops.mjs 回复 --bv BV1xx --rpid <评论id> --说 "…" [--root <根评论id>] [--parent <父评论id>] [--dry]
+//     （回复挂在原评论下面，不新开顶层评论；--oid 可替代 --bv；--auto 受 发布.json replyEnabled 管）
+//   node 工具\bilibili-ops.mjs 私信 --说 "…" [--to <mid>] [--auto] [--dry]
 //   node 工具\bilibili-ops.mjs 动态 --说 "…" [--dry]
 //   node 工具\bilibili-ops.mjs 搜人 --名 "大肥鱼小课堂"   名字 → mid（WBI 签名，只读）
 //   node 工具\bilibili-ops.mjs 关注 --mid <uid> [--dry]   关注（也可 --名 "…" 自动认 mid）
@@ -31,6 +33,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import * as biliSrc from './内容源/bilibili.mjs';
 import { load as loadRhythm } from './life-rhythm.mjs';
@@ -98,15 +101,27 @@ function loadAccount() {
 }
 
 // 1.5 出口审批：尊重 设置.json 的 approval.outbound
-//   read = 直接发（她用自己的小号说话，主人已经点头过）；confirm = 只把内容打出来等人点头，退出码 1
+//   read = 直接发（她用自己的小号说话，主人已经点头过）
+//   confirm = 只把内容打出来等人点头，退出码 1
+//   never / deny / 禁止 = 直接拦，退出码 1
+//   DSH_OUTBOUND_APPROVED=1：待批准队列点过「批准」后的一次性放行，只作用于本次子进程；
+//   不能再让下游出口把已经批准的话拦第二次（2026-12-03 修「批准后仍报出口审批」）。
 //   改这一项在「设置 · 规矩 · 对外」，不用手改 JSON。
 function outboundMode() {
   const s = readJson(path.join(DATA_DIR, 'pet', '设置.json'), null);
-  const m = String((s && s.approval && s.approval.outbound) || 'read').trim();
-  return m === 'confirm' ? 'confirm' : 'read';
+  const m = String((s && s.approval && s.approval.outbound) || 'read').trim().toLowerCase();
+  if (m === 'never' || m === 'deny' || m === '禁止') return 'never';
+  if (m === 'confirm' || m === 'ask' || m === '先问我') return 'confirm';
+  return 'read';
 }
 function gateOutbound(kind, text) {
-  if (outboundMode() === 'read') return 0;
+  const mode = outboundMode();
+  if (mode === 'never') {
+    say('· 出口审批是「禁止」（设置 · 规矩 · 对外）：这条不发');
+    return 1;
+  }
+  if (process.env.DSH_OUTBOUND_APPROVED === '1') return 0;
+  if (mode === 'read') return 0;
   say('· 出口审批是「要点头」（设置 · 规矩 · 对外）：这条没发出去');
   say('  ' + kind + '：' + text);
   say('  改成「直接发」再跑；或到 待批准 队列点一下。');
@@ -218,7 +233,51 @@ async function cmdComment() {
   return 0;
 }
 
-// 5. 私信：只发 ownerMid
+// 4.6 私信签名与回读（2026-12-04 补）
+//   网页端真实请求是 api.vc.bilibili.com/web_im/v1/web_im/send_msg?w_sender_uid&w_receiver_id&w_dev_id&wts&w_rid；
+//   body 必须带 msg[content]=JSON{"content":"…"} + msg_key / msg_status=-1 / msg_source=0，少一个就 -400。
+//   ⛔ 以前那版打的是 api.bilibili.com/x/msg/send，那条路 404（从没真正发出过）。
+const MIXIN_TAB = [46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49, 33, 9, 42, 19, 29, 28, 14, 39, 12, 38, 41, 13, 37, 48, 7, 16, 24, 55, 40, 61, 26, 17, 0, 1, 60, 51, 30, 4, 22, 25, 54, 21, 56, 59, 6, 63, 57, 62, 11, 36, 20, 34, 44, 52];
+let wbiKeys = { key: '', at: 0 };
+function baseName(u) {
+  return String(u || '').split('/').pop().split('.')[0];
+}
+async function wbiMixin(acc) {
+  if (wbiKeys.key && Date.now() - wbiKeys.at < 3600 * 1000) return wbiKeys.key;
+  const d = await nav(acc);
+  const img = d && d.wbi_img;
+  if (!img) throw new Error('B站没给 wbi 密钥（nav 里没有 wbi_img，多半是登录态失效）');
+  const raw = baseName(img.img_url) + baseName(img.sub_url);
+  wbiKeys = { key: MIXIN_TAB.map((i) => raw[i]).join('').slice(0, 32), at: Date.now() };
+  return wbiKeys.key;
+}
+function wbiQuery(params, key) {
+  const all = Object.assign({}, params, { wts: Math.round(Date.now() / 1000) });
+  const q = Object.keys(all).sort()
+    .map((k) => encodeURIComponent(k) + '=' + encodeURIComponent(String(all[k]).replace(/[!'()*]/g, '')))
+    .join('&');
+  const hash = crypto.createHash('md5').update(q + key).digest('hex');
+  return q + '&w_rid=' + hash;
+}
+// dev_id：网页端存在 localStorage 的 im_deviceid_<uid>，只要稳定就行；同步下来的 _uuid 最稳
+function dmDeviceId(acc) {
+  const u = String(acc.uuid || '').trim();
+  if (u) return u.toUpperCase();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16).toUpperCase();
+  });
+}
+async function readDmRecent(acc, mid, size) {
+  const url = 'https://api.vc.bilibili.com/svr_sync/v1/svr_sync/fetch_session_msgs?talker_id=' + mid + '&session_type=1&size=' + (size || 10);
+  const r = await fetch(url, { headers: { 'user-agent': UA, referer: 'https://message.bilibili.com/', cookie: acc.cookie } });
+  if (!r.ok) throw new Error('B站 HTTP ' + r.status);
+  const j = await r.json();
+  if (Number(j.code) !== 0) throw new Error('B站 code=' + j.code + '：' + (j.message || ''));
+  return (j.data && j.data.messages) || [];
+}
+
+// 5. 私信：--to <mid> 指定收件人，缺省发 ownerMid；--auto 受 dmReplyEnabled 管
 async function cmdDm() {
   const text = String(val('--说', '')).trim();
   if (!text) { say('✗ 缺 --说 "想说的话"'); return 2; }
@@ -227,7 +286,9 @@ async function cmdDm() {
   const pub = readJson(PUB_FILE, {});
   if (pub.dmEnabled === false) { say('✗ 私信出口在 发布.json 里关着'); return 2; }
   const ownerMid = String(pub.ownerMid || '').trim();
-  if (!ownerMid) { say('✗ 没配主人 B站 UID：去生活场景「生活配置」面板填 ownerMid'); return 2; }
+  const to = String(val('--to', '')).trim() || ownerMid;
+  if (!/^\d+$/.test(to)) { say('✗ 没配主人 B站 UID，也没给 --to <mid>'); return 2; }
+  if (has('--auto') && pub.dmReplyEnabled === false) { say('✗ 自动回私信关着（发布.json dmReplyEnabled=false）'); return 2; }
   const q = readQuota();
   const block = checkQuota(q);
   if (block) { say('✗ ' + block); return 1; }
@@ -235,26 +296,71 @@ async function cmdDm() {
   const me = await nav(acc);
   const selfMid = String((me && me.mid) || acc.dedeUserID || '');
   if (!selfMid) { say('✗ 登录态无效（拿不到自己 mid）：重新登录小号'); return 2; }
+  const devId = dmDeviceId(acc);
+  const msgKey = Math.round(16e6 * Math.random()).toString(16);
   const form = {
+    'msg[at_uids]': '0',
+    'msg[msg_seqno]': '',
     'msg[sender_uid]': selfMid,
-    'msg[receiver_id]': ownerMid,
     'msg[receiver_type]': '1',
+    'msg[receiver_id]': to,
     'msg[msg_type]': '1',
-    'msg[content]': text,
+    'msg[content]': JSON.stringify({ content: text }),
+    'msg[new_face_version]': '0',
+    'msg[msg_status]': '-1',
+    'msg[msg_key]': msgKey,
+    'msg[notify_code]': '',
+    'msg[msg_source]': '0',
+    'msg[dev_id]': devId,
+    'msg[timestamp]': String(Math.floor(Date.now() / 1000)),
+    from_firework: '0',
+    build: '0',
+    mobi_app: 'web',
     csrf: acc.csrf
   };
   if (has('--dry')) {
     say('--dry：不发送、不扣额度');
-    say('POST https://api.bilibili.com/x/msg/send');
+    say('POST https://api.vc.bilibili.com/web_im/v1/web_im/send_msg?w_sender_uid=…&w_receiver_id=…&w_dev_id=…&wts=…&w_rid=…');
     say('form=' + JSON.stringify(form));
     return 0;
   }
-  const gate = gateOutbound('私信 → ' + ownerMid, text);
+  const gate = gateOutbound('私信 → ' + to, text);
   if (gate) return gate;
-  const res = await api('https://api.bilibili.com/x/msg/send', { method: 'POST', form, acc });
+  // 1. 签名（密钥从 nav 取，缓存 1 小时）
+  const key = await wbiMixin(acc);
+  const qs = wbiQuery({ w_sender_uid: selfMid, w_receiver_id: to, w_dev_id: devId }, key);
+  // 2. 发
+  const r = await fetch('https://api.vc.bilibili.com/web_im/v1/web_im/send_msg?' + qs, {
+    method: 'POST',
+    headers: {
+      'user-agent': UA,
+      referer: 'https://message.bilibili.com/',
+      origin: 'https://message.bilibili.com',
+      cookie: acc.cookie,
+      'content-type': 'application/x-www-form-urlencoded',
+      'x-bili-device-req-json': JSON.stringify({ platform: 'web', device: 'pc', mobi_app: 'web_cn', spmid: '333.40164' })
+    },
+    body: new URLSearchParams(form).toString()
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || Number(j.code) !== 0) {
+    say('✗ 私信没发出去：' + (j ? 'code=' + j.code + ' ' + (j.message || '') : 'HTTP ' + r.status));
+    return 1;
+  }
   markQuota(q);
-  appendLog(stamp() + ' · 私信 → ' + ownerMid + ' · ' + text.slice(0, 30) + ' · msg_key=' + String((res && (res.msg_key || res.msgKey)) || '?'));
-  say('✓ 私信已发（→ ' + ownerMid + '）');
+  // 3. 回读：会话里找自己这条（最多 3 次）
+  let found = false;
+  for (let i = 0; i < 3 && !found; i++) {
+    try {
+      const msgs = await readDmRecent(acc, to, 10);
+      found = msgs.some((m) => String(m.sender_uid) === selfMid && String(m.content || '').includes(text.slice(0, 20)));
+      if (found) break;
+    } catch (e) { /* 回读失败不影响已发出 */ }
+    await new Promise((res) => setTimeout(res, 2000));
+  }
+  const msgKeySent = String((j.data && j.data.msg_key) || '?');
+  appendLog(stamp() + ' · 私信 → ' + to + ' · ' + text.slice(0, 30) + ' · msg_key=' + msgKeySent + (found ? ' · 回读✓' : ' · 回读未命中'));
+  say('✓ 私信已发（→ ' + to + (found ? '，回读确认在' : '，回读暂未命中，过会儿再看') + '）');
   return 0;
 }
 
@@ -401,6 +507,69 @@ async function cmdFollow(act) {
   return 0;
 }
 
+// 4.5 回复评论：root/parent 都挂在被回复那条下面（不是新开一条顶层评论）
+//   2026-12-04 补：B站消息中心「@我的」回流以后，回一句要落在原评论的楼里，评论主才收得到通知。
+//   额度与出口审批和评论共用一套（一次回复算一次写、同样 12 时 / 30 天 / 间隔 120 秒）。
+async function cmdReply() {
+  const bv = String(val('--bv', '')).match(/BV[0-9A-Za-z]+/);
+  let oid = String(val('--oid', '')).trim();
+  const rpid = String(val('--rpid', '')).trim();
+  const root = String(val('--root', rpid)).trim() || rpid;
+  const parent = String(val('--parent', rpid)).trim() || rpid;
+  const text = String(val('--说', '')).trim();
+  if (!/^\d+$/.test(rpid)) { say('✗ 缺 --rpid（要回复的那条评论 id，纯数字）'); return 2; }
+  if (!/^\d+$/.test(root)) { say('✗ --root 不是数字'); return 2; }
+  if (!text) { say('✗ 缺 --说 "想说的话"'); return 2; }
+  const acc = loadAccount();
+  if (!acc) { say('✗ 没有小号登录态：去生活场景网页登录小号，再点面板「同步账号」'); return 2; }
+  if (!oid && !bv) { say('✗ 缺 --bv BVxxx 或 --oid（视频 aid）'); return 2; }
+  let title = '';
+  if (!oid) {
+    const d = await api('https://api.bilibili.com/x/web-interface/view?bvid=' + bv[0], { acc });
+    oid = String(Number(d.aid) || '');
+    title = String(d.title || '');
+    if (!oid) { say('✗ 拿不到 aid'); return 2; }
+  }
+  if (has('--auto')) {
+    const pub = readJson(PUB_FILE, {}) || {};
+    if (pub.replyEnabled === false) { say('✗ 自动回评在 发布.json 里关着（replyEnabled=false）'); return 2; }
+  }
+  const q = readQuota();
+  const block = checkQuota(q, '');
+  if (block) { say('✗ ' + block); return 1; }
+  if (has('--dry')) {
+    say('--dry：不发');
+    say('POST https://api.bilibili.com/x/v2/reply/add');
+    say('form={"oid":"' + oid + '","type":"1","root":"' + root + '","parent":"' + parent + '","message":"' + text + '","csrf":"<bili_jct>"}');
+    return 0;
+  }
+  const gate = gateOutbound('回复 · ' + (bv ? bv[0] : 'oid ' + oid) + ' 评论 ' + rpid, text);
+  if (gate) return gate;
+  // 1. 发出去（root/parent 同一层：回复的是那条顶层评论本身）
+  const res = await api('https://api.bilibili.com/x/v2/reply/add', {
+    method: 'POST',
+    acc,
+    form: { oid: oid, type: '1', root: root, parent: parent, message: text, csrf: acc.csrf }
+  });
+  const newRpid = String((res && (res.rpid || res.rp_id)) || '');
+  markQuota(q, '');
+  // 2. 发后回读：3 次、每次隔 2 秒，评论楼里找新 rpid（或自己刚发的那句）
+  let found = false;
+  for (let i = 0; i < 3 && !found; i++) {
+    try {
+      const c = await api('https://api.bilibili.com/x/v2/reply/reply?type=1&oid=' + oid + '&root=' + root + '&ps=20&pn=1', { acc });
+      found = (c.replies || []).some((r) => (newRpid && String(r.rpid) === newRpid) ||
+        (String(r.member && r.member.mid) === String(acc.dedeUserID) && String((r.content && r.content.message) || '').trim() === text));
+    } catch (e) { /* 回读失败不影响已经发出去的事实 */ }
+    if (!found) await new Promise((r2) => setTimeout(r2, 2000));
+  }
+  // 3. 记账 + 日志（一行一条，只追加）
+  appendLog(stamp() + ' · 回复 · ' + (bv ? bv[0] : 'oid ' + oid) + (title ? '（' + title.slice(0, 24) + '）' : '') +
+    ' · 原评论 ' + rpid + ' · ' + text.slice(0, 40) + ' · rpid=' + (newRpid || '?') + (found ? ' · 回读✓' : ' · 回读未命中'));
+  say('✓ 回复已发（rpid ' + (newRpid || '未知') + (found ? '，回读确认在楼里' : '，回读暂未命中') + '）');
+  return 0;
+}
+
 function cmdQuota() {
   const q = readQuota();
   say('本小时 ' + q.hourCount + '/' + HOUR_MAX + ' · 今天 ' + q.dayCount + '/' + DAY_MAX + ' · 最近一次 ' + (q.lastAt ? new Date(q.lastAt).toLocaleString() : '还没发过'));
@@ -408,11 +577,11 @@ function cmdQuota() {
   return 0;
 }
 
-const table = { 状态: cmdStatus, 评论: cmdComment, 私信: cmdDm, 动态: cmdDynamic, 额度: cmdQuota, 找系列: cmdFindSeries, 搜人: cmdFindUp, 关注: () => cmdFollow(1), 取关: () => cmdFollow(2) };
+const table = { 状态: cmdStatus, 评论: cmdComment, 回复: cmdReply, 私信: cmdDm, 动态: cmdDynamic, 额度: cmdQuota, 找系列: cmdFindSeries, 搜人: cmdFindUp, 关注: () => cmdFollow(1), 取关: () => cmdFollow(2) };
 // 功能台「跑一遍」是空参数：默认给只读的状态（不要拿用法当结果，会被判 run-bad）
 const run = cmd ? table[cmd] : cmdStatus;
 if (!run) {
-  say('用法：node 工具\\bilibili-ops.mjs 状态 ｜ 评论 --bv BVxxx --说 "…" [--dry] ｜ 私信 --说 "…" [--dry] ｜ 动态 --说 "…" [--dry] ｜ 找系列 --名 "系列名" ｜ 搜人 --名 "UP主" ｜ 关注 --mid <uid> 或 --名 "UP主" [--dry] ｜ 取关 --mid <uid> ｜ 额度');
+  say('用法：node 工具\\bilibili-ops.mjs 状态 ｜ 评论 --bv BVxxx --说 "…" [--dry] ｜ 回复 --bv BVxxx --rpid <评论id> --说 "…" [--dry] ｜ 私信 --说 "…" [--to <mid>] [--auto] [--dry] ｜ 动态 --说 "…" [--dry] ｜ 找系列 --名 "系列名" ｜ 搜人 --名 "UP主" ｜ 关注 --mid <uid> 或 --名 "UP主" [--dry] ｜ 取关 --mid <uid> ｜ 额度');
   process.exit(2);
 }
 Promise.resolve(run()).then((code) => process.exit(code)).catch((e) => {

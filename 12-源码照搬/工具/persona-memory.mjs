@@ -9,11 +9,14 @@
 //   隐私：这三个都在 12-源码照搬\.gitignore 里（本机不入库，与项目记忆分开）。
 //
 // 用法：
-//   node 工具\persona-memory.mjs 写 --类 记忆 --标题 "用户偏好直接写代码交付" --要点 "不喜欢反复开浏览器验收|要求交付时就给代码"
+//   node 工具\persona-memory.mjs 写 --类 记忆 --标题 "用户偏好直接写代码交付" --要点 "不喜欢反复开浏览器验收|要求交付时就给代码" --性质 事实 --证据 "原话：以后别开浏览器测了" [--过期 2026-12-31] [--关于 胡闹]
 //   node 工具\persona-memory.mjs 写 --类 对话 --来源 QQ --标题 "和他在 QQ 上聊了桌宠设置" --正文 _临时\对话草稿.md
 //   node 工具\persona-memory.mjs 写 --类 待办 --标题 "把 QQ 的主动钟接到人格设置"
 //   node 工具\persona-memory.mjs 写 --类 记忆 --标题 "补昨天的日记提炼" --要点 "…" --日期 2026-11-24  （补写时用，默认今天）
-//   node 工具\persona-memory.mjs 读 --词 "桌宠" --条 5
+//   node 工具\persona-memory.mjs 读 --词 "桌宠" --条 5 [--含过期]
+//   node 工具\persona-memory.mjs 改 --路径 "记忆\2026-12-03-…md" --要点 "…" [--性质 推测] [--过期 无]
+//   node 工具\persona-memory.mjs 软删 --路径 "记忆\…md" --原因 "记错了"
+//   node 工具\persona-memory.mjs 回收站 / 恢复 --路径 … / 清空回收站
 //   node 工具\persona-memory.mjs 归档 --天 180 [--dry]
 //   node 工具\persona-memory.mjs 体检
 //
@@ -29,7 +32,8 @@ const require = createRequire(import.meta.url);
 const pet = require('../外壳/pet-settings.js');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const MEM = path.join(pet.DSH_HOME, '场景记忆', '胡闹的大肥鱼');
+const PERSONA = '胡闹的大肥鱼';
+const MEM = path.join(pet.DSH_HOME, '场景记忆', PERSONA);
 const DIR_LONG = path.join(MEM, '记忆');
 const DIR_TALK = path.join(MEM, '对话');
 const TODO = path.join(MEM, '_待办.md');
@@ -69,6 +73,36 @@ function addIndex(file, line) {
   return true;
 }
 
+// 递归收 `记忆\` / `对话\` 下的 .md（`学习\` 这类子目录也算）；归档 / 回收站 / `_` 元文件跳过。
+function walkMd(dir) {
+  const out = [];
+  if (!fs.existsSync(dir)) return out;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.name.startsWith('_') || e.name === '归档' || e.name === '回收站') continue;
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) { out.push(...walkMd(p)); continue; }
+    if (e.name.endsWith('.md')) out.push(p);
+  }
+  return out;
+}
+
+// 一条记忆是不是已经过期：frontmatter 的 expires < 今天。
+// 过期条目不进 `_近期.md`、不进 `读`，除非显式 `--含过期`。
+function expiredFile(file) {
+  try {
+    if (!fs.existsSync(file)) return false;
+    const fm = (fs.readFileSync(file, 'utf8').match(/^---\r?\n([\s\S]*?)\r?\n---/) || [])[1] || '';
+    const exp = (fm.match(/^expires:\s*(\d{4}-\d{2}-\d{2})/m) || [])[1] || '';
+    return !!exp && exp < today();
+  } catch { return false; }
+}
+function addDays(d, n) {
+  const x = new Date(String(d) + 'T00:00:00');
+  x.setDate(x.getDate() + Number(n || 0));
+  const p = (v) => String(v).padStart(2, '0');
+  return x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate());
+}
+
 // 3.2 近似去重：同一天的标题相等只是最粗的一层；这里按「去标点后的双字重合度」判近似，
 //      命中就提示已有条目、不再写第二份（要强制另存加 --另存）。跨 记忆/对话 也一起查，防止同一件事两边各记一条。
 function normTitle(s) { return String(s || '').replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '').toLowerCase(); }
@@ -86,9 +120,8 @@ function similarTitle(a, b) {
 function findSimilar(titleText) {
   for (const dir of [DIR_LONG, DIR_TALK]) {
     if (!fs.existsSync(dir)) continue;
-    for (const f of fs.readdirSync(dir)) {
-      if (!f.endsWith('.md') || f.startsWith('_')) continue;
-      const full = path.join(dir, f);
+    for (const full of walkMd(dir)) {
+      const f = path.basename(full);
       const t = fs.readFileSync(full, 'utf8');
       const m = /^title:\s*(.+)$/m.exec(t) || /^#\s*(.+)$/m.exec(t);
       const old = m ? m[1].trim() : f.replace(/\.md$/, '');
@@ -118,7 +151,15 @@ function todoNearDuplicate(titleText) {
 const RECENT = path.join(MEM, '_近期.md');
 function rebuildRecent() {
   if (!fs.existsSync(IDX_LONG)) return;
-  const lines = fs.readFileSync(IDX_LONG, 'utf8').split('\n').filter((x) => x.startsWith('- ')).slice(-10);
+  // 只把「还在活跃池」的条目放进近期：归档 / 过期的不再当现在说。
+  const keep = (line) => {
+    const m = line.match(/`([^`]+)`/);
+    if (!m) return true;
+    const rel = m[1].replace(/\\/g, '/');
+    if (/(^|\/)(归档|回收站)(\/|$)/.test(rel)) return false;
+    return !expiredFile(path.join(MEM, rel));
+  };
+  const lines = fs.readFileSync(IDX_LONG, 'utf8').split('\n').filter((x) => x.startsWith('- ') && keep(x)).slice(-10);
   const todo = fs.existsSync(TODO) ? fs.readFileSync(TODO, 'utf8').split('\n').filter((x) => /^- \[ \]/.test(x.trim())).slice(-5) : [];
   const talkIdx = fs.existsSync(IDX_TALK) ? fs.readFileSync(IDX_TALK, 'utf8').split('\n').filter((x) => x.startsWith('- ')).slice(-5) : [];
   const txt = [
@@ -139,13 +180,13 @@ function rebuildRecent() {
   fs.writeFileSync(RECENT, txt, 'utf8');
 }
 function checkScene() {
-  const r = spawnSync(process.execPath || 'node', [CHECK, 'check', '--场景', '胡闹的大肥鱼'], { cwd: ROOT, encoding: 'utf8', timeout: 60000 });
+  const r = spawnSync(process.execPath || 'node', [CHECK, 'check', '--场景', PERSONA], { cwd: ROOT, encoding: 'utf8', timeout: 60000 });
   const out = String((r.stdout || '') + (r.stderr || '')).trim();
   return { ok: r.status === 0, out };
 }
 // 写完立刻刷分条索引：否则神经元与开场注入都要等下一次手动 `索引`
 function refreshSceneIndex() {
-  const r = spawnSync(process.execPath || 'node', [CHECK, '索引', '--场景', '胡闹的大肥鱼'], { cwd: ROOT, encoding: 'utf8', timeout: 60000 });
+  const r = spawnSync(process.execPath || 'node', [CHECK, '索引', '--场景', PERSONA], { cwd: ROOT, encoding: 'utf8', timeout: 60000 });
   const out = String((r.stdout || '') + (r.stderr || '')).trim();
   return { ok: r.status === 0, out };
 }
@@ -178,10 +219,13 @@ function cmdWriteInner() {
   }
   if (kind !== '记忆' && kind !== '对话') { say('✗ --类 只认 记忆 / 对话 / 待办'); return 2; }
 
-  // 开关与确认：设置里关掉就不写；开了「写前确认」必须人点头
+  // 开关与确认：设置里关掉就不写；开了「写前确认」必须人点头。
+  //   `--自动` 只给 日记 / 周记 这类系统流水线用：它们写的是「从她自己的记录里提炼」，
+  //   没人坐在屏幕前可点头；不放行会让当天候选静默丢掉（2026-12-03 实查出来的坑）。
+  const autoChain = has('--自动') && /^(日记|周记)$/.test(String(val('--来源', '')).trim());
   const allowed = kind === '记忆' ? (sys.writeLongTerm !== false) : (sys.writeDialog !== false);
   if (!allowed) { say('✗ 设置里关掉了「' + (kind === '记忆' ? '写长期记忆' : '写对话流水') + '」⇒ 不写（要写请在人格面板 ⚙ 设置 里打开）'); return 2; }
-  if (sys.confirmBeforeWrite && !has('--确认')) {
+  if (sys.confirmBeforeWrite && !has('--确认') && !autoChain) {
     say('⚠ 设置里开了「写之前先问我」⇒ 这条等你确认。确认后加 --确认 再跑：');
     say('  node 12-源码照搬\\工具\\persona-memory.mjs 写 --类 ' + kind + ' --标题 "' + title + '" --确认');
     return 3;
@@ -193,11 +237,27 @@ function cmdWriteInner() {
     const dup = findSimilar(title);
     if (dup) {
       say('✓ 已有相近条目，不重复写：' + path.relative(ROOT, dup.file) + '（标题：' + dup.title + '）');
-      say('  要强制另存一份：加 --另存；要改旧的就直接编辑那个文件（记忆只追加，不改历史段落）');
+      say('  要改旧的：node 12-源码照搬\\工具\\scene-memory.mjs 改 --场景 胡闹的大肥鱼 --路径 "<条目路径>" --要点 "…"');
+      say('  或开「胡闹的大肥鱼 → 记忆 → 记忆条目 → 纠错」；要强制另存一份：加 --另存');
       return 0;
     }
   }
   const source = String(val('--来源', '工作台')).trim();
+  // 2026-12-03：默认从「事实」改成「推测」。事实是强断言，必须能给出处（--证据），
+  //   否则模型的一句推断、日记里的转述都会变成「他明确说过」——指南第四天明令区分。
+  const confRaw = String(val('--性质', '推测')).trim();
+  const CONF = { '事实': 'fact', fact: 'fact', '状态': 'state', state: 'state', '推测': 'guess', guess: 'guess', '猜测': 'guess' };
+  let confidence = CONF[confRaw] || '';
+  if (!confidence) { say('✗ --性质 只认 事实 / 状态 / 推测：' + confRaw); return 2; }
+  let evidence = String(val('--证据', '')).trim();
+  if (confidence === 'fact' && !evidence) {
+    say('⚠ 标了「事实」但没给 --证据（原话 / 文件::片段）⇒ 按「推测」落盘；补出处后可再改成事实。');
+    confidence = 'guess';
+  }
+  let expires = String(val('--过期', '')).trim();
+  if (confidence === 'state' && !expires) expires = addDays(date, 30);   // 状态默认 30 天，免得旧心情被当成现在
+  if (expires && !validDay(expires)) { say('✗ --过期 要真实存在的 YYYY-MM-DD：' + expires); return 2; }
+  const about = String(val('--关于', '')).trim();
   const dir = kind === '记忆' ? DIR_LONG : DIR_TALK;
   const name = (kind === '记忆' ? date + '-' : date + '-' + slug(source) + '-') + slug(title) + '.md';
   const file = path.join(dir, name);
@@ -215,24 +275,30 @@ function cmdWriteInner() {
     body = pts.map((x) => '- ' + x).join('\n');
   }
 
-  // 2. 落盘：前置元数据 + 正文；日期/类/来源写进 frontmatter，索引只加一行指针
-  const fm = [
+  // 2. 落盘：前置元数据 + 正文；日期/类/来源写进 frontmatter，索引只加一行指针。
+  //    人格记忆多三格：confidence（事实/状态/推测）、expires（状态会过期）、about（关于谁）。
+  const fmLines = [
     '---',
     'title: ' + title,
     'date: ' + date,
     'kind: ' + (kind === '记忆' ? 'memory' : 'talk'),
     'source: ' + source,
-    '---',
-    '',
-    '# ' + title,
-    '',
-    body,
-    ''
-  ].join('\n');
+  ];
+  if (kind === '记忆') {
+    fmLines.push('confidence: ' + confidence);
+    if (evidence && confidence === 'fact') fmLines.push('evidence: ' + evidence.replace(/\s*\r?\n\s*/g, ' ').slice(0, 300));
+    if (expires) fmLines.push('expires: ' + expires);
+    if (about) fmLines.push('about: ' + about);
+  }
+  fmLines.push('---', '', '# ' + title, '', body, '');
+  const fm = fmLines.join('\n');
   fs.writeFileSync(file, fm, 'utf8');
   const rel = path.relative(MEM, file).replace(/\\/g, '\\');
+  const mark = kind === '记忆'
+    ? (confidence === 'guess' ? ' · [推测]' : confidence === 'state' ? ' · [状态]' : '') + (expires ? ' · 至 ' + expires : '')
+    : '';
   addIndex(kind === '记忆' ? IDX_LONG : IDX_TALK,
-    '- ' + date + ' · ' + (kind === '记忆' ? title : source + ' · ' + title) + ' · `' + rel + '`');
+    '- ' + date + ' · ' + (kind === '记忆' ? title : source + ' · ' + title) + mark + ' · `' + rel + '`');
   rebuildRecent();
   refreshSceneIndex();
   say('✓ 已写入 ' + path.relative(ROOT, file));
@@ -251,12 +317,24 @@ function cmdRead() {
   ensureDirs();
   const hits = [];
   const files = [];
-  [DIR_LONG, DIR_TALK].forEach((d) => fs.readdirSync(d).filter((f) => f.endsWith('.md') && !f.startsWith('_')).forEach((f) => files.push(path.join(d, f))));
+  const includeExpired = has('--含过期');
+  [DIR_LONG, DIR_TALK].forEach((d) => walkMd(d).forEach((f) => { if (includeExpired || !expiredFile(f)) files.push(f); }));
   [TODO, IDX_LONG, IDX_TALK, path.join(MEM, '_场景索引.md')].forEach((f) => { if (fs.existsSync(f)) files.push(f); });
+  const indexFiles = new Set([IDX_LONG, IDX_TALK]);
+  const usableIndexLine = (line) => {
+    const m = line.match(/`([^`]+)`/);
+    if (!m) return true;
+    const rel = m[1].replace(/\\/g, '/');
+    if (/(^|\/)(归档|回收站)(\/|$)/.test(rel)) return false;
+    return !expiredFile(path.join(MEM, rel));
+  };
   for (const f of files) {
     const t = fs.readFileSync(f, 'utf8');
     if (!t.includes(q)) continue;
-    const line = t.split('\n').find((x) => x.includes(q)) || '';
+    const line = (indexFiles.has(f) && !includeExpired)
+      ? t.split('\n').find((x) => x.includes(q) && usableIndexLine(x)) || ''
+      : t.split('\n').find((x) => x.includes(q)) || '';
+    if (!line) continue;
     hits.push('- ' + path.relative(MEM, f).replace(/\\/g, '\\') + ' :: ' + line.trim().slice(0, 120));
     if (hits.length >= lim) break;
   }
@@ -280,31 +358,45 @@ function cmdArchive() {
     if (st.mtimeMs >= cut) continue;
     const year = String(new Date(st.mtimeMs).getFullYear());
     const dst = path.join(DIR_LONG, '归档', year, f);
-    moved.push({ f, dst });
+    moved.push({ f, dst, year });
     if (dry) continue;
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     fs.renameSync(full, dst);
   }
   say((dry ? '（--dry）会归档 ' : '已归档 ') + moved.length + ' 条（>' + days + ' 天）');
   moved.slice(0, 10).forEach((m) => say('  · ' + m.f));
-  if (!dry && moved.length) say('  ⚠ 索引里的指针还指向旧位置：需要保留就用相对路径 `记忆\\归档\\年\\文件`，删掉索引行也行');
+  if (!dry && moved.length) {
+    // 把 `_索引.md` 里的旧指针改成 `记忆\归档\年\文件`，否则 _近期 和召回会指向不存在的旧位置。
+    let idx = fs.readFileSync(IDX_LONG, 'utf8');
+    for (const m of moved) {
+      const oldRel = '记忆\\' + m.f;
+      const newRel = '记忆\\归档\\' + m.year + '\\' + m.f;
+      idx = idx.split('`' + oldRel + '`').join('`' + newRel + '`');
+    }
+    fs.writeFileSync(IDX_LONG, idx, 'utf8');
+    rebuildRecent();
+    refreshSceneIndex();
+    say('  ✓ 索引指针已改到 记忆\\归档\\，并重建 _近期.md');
+  }
   return 0;
 }
 
 // 6. 体检：目录/索引/待办在不在、有多少条、最旧/最新、有没有孤儿文件（不在索引里的）
 function cmdDoctor() {  ensureDirs();
   rebuildRecent();
-  const long = fs.readdirSync(DIR_LONG).filter((f) => f.endsWith('.md') && !f.startsWith('_'));
-  const talk = fs.readdirSync(DIR_TALK).filter((f) => f.endsWith('.md') && !f.startsWith('_'));
+  const longTop = fs.readdirSync(DIR_LONG).filter((f) => f.endsWith('.md') && !f.startsWith('_'));
+  const nested = walkMd(DIR_LONG).filter((abs) => path.dirname(abs) !== DIR_LONG);
+  const talkAll = walkMd(DIR_TALK);
   const idxL = fs.readFileSync(IDX_LONG, 'utf8');
   const idxT = fs.readFileSync(IDX_TALK, 'utf8');
-  const orphanL = long.filter((f) => !idxL.includes(f));
-  const orphanT = talk.filter((f) => !idxT.includes(f));
+  const relOf = (abs) => path.relative(MEM, abs).replace(/\\/g, '\\');
+  const orphanL = longTop.filter((f) => !idxL.includes(f));
+  const orphanT = talkAll.filter((abs) => !idxT.includes(relOf(abs)));
   const todo = fs.readFileSync(TODO, 'utf8').split('\n').filter((x) => /^- \[ \]/.test(x.trim()));
-  say('记忆：' + long.length + ' 条（索引缺 ' + orphanL.length + '）');
-  say('对话：' + talk.length + ' 条（索引缺 ' + orphanT.length + '）');
+  say('记忆：' + longTop.length + ' 条（索引缺 ' + orphanL.length + '）' + (nested.length ? ' · 学习子目录 ' + nested.length + ' 条（不进 _索引）' : ''));
+  say('对话：' + talkAll.length + ' 条（索引缺 ' + orphanT.length + '）');
   say('待办：' + todo.length + ' 条未办');
-  orphanL.concat(orphanT).slice(0, 8).forEach((f) => say('  ⚠ 索引里没有：' + f));
+  orphanL.concat(orphanT).slice(0, 8).forEach((x) => say('  ⚠ 索引里没有：' + (String(x).includes(path.sep) ? relOf(x) : x)));
   const c = checkScene();
   (c.out ? c.out.split('\n') : []).forEach((l) => l && say('  ' + l));
   return c.ok && !orphanL.length && !orphanT.length ? 0 : 4;
@@ -318,9 +410,28 @@ function cmdRecent() {
   return 0;
 }
 
-const table = { 写: cmdWrite, 读: cmdRead, 归档: cmdArchive, 体检: cmdDoctor, 近期: cmdRecent };
+// 7. 条目纠错 / 软删 / 回收站：单一真源在 scene-memory.mjs，这里只把「人格场景」固定好转发过去。
+//    为什么不在本文件再写一套：软删清单、索引刷新、恢复后的 `_索引.md` 补行都容易漂。
+function cmdScene(sub) {
+  const passthrough = process.argv.slice(3);
+  const r = spawnSync(process.execPath || 'node', [CHECK, sub, ...passthrough, '--场景', PERSONA], {
+    cwd: ROOT, encoding: 'utf8', timeout: 60000
+  });
+  const out = String((r.stdout || '') + (r.stderr || '')).trim();
+  if (out) say(out);
+  return r.status == null ? 4 : r.status;
+}
+
+const table = {
+  写: cmdWrite, 读: cmdRead, 归档: cmdArchive, 体检: cmdDoctor, 近期: cmdRecent,
+  改: () => cmdScene('改'),
+  软删: () => cmdScene('软删'),
+  回收站: () => cmdScene('回收站'),
+  恢复: () => cmdScene('恢复'),
+  清空回收站: () => cmdScene('清空回收站')
+};
 if (!table[cmd]) {
-  say('用法：node 工具\\persona-memory.mjs <写|读|归档|体检> [参数]');
+  say('用法：node 工具\\persona-memory.mjs <写|读|改|软删|回收站|恢复|清空回收站|归档|体检|近期> [参数]');
   process.exit(2);
 }
 process.exit(table[cmd]());
