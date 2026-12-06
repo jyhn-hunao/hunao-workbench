@@ -351,6 +351,18 @@ function checkScenarios() {
       else panelIds.add(p.id);
       if (!p.title) bad.push(tag + ' → 缺 title');
       if ((p.sessionId && !p.sessionTitle) || (!p.sessionId && p.sessionTitle)) bad.push(tag + ' → sessionId / sessionTitle 必须成对');
+      // ── 网格坐标合法：常驻面板必须给正整数 col/w/row/h，且横向不越出 cols（抽屉面板无坐标，不在此列）。
+      if (!p.drawer && p.col !== undefined && p.col !== null) {
+        const cols = Number(json.cols) || 24;
+        const c = Number(p.col), w = Number(p.w), r = Number(p.row), h = Number(p.h);
+        if (!Number.isInteger(c) || c < 1) bad.push(tag + ' → col 非法（应 ≥1 整数）：' + p.col);
+        if (!Number.isInteger(w) || w < 1) bad.push(tag + ' → w 非法（应 ≥1 整数）：' + p.w);
+        if (!Number.isInteger(r) || r < 1) bad.push(tag + ' → row 非法（应 ≥1 整数）：' + p.row);
+        if (!Number.isInteger(h) || h < 1) bad.push(tag + ' → h 非法（应 ≥1 整数）：' + p.h);
+        if (Number.isInteger(c) && Number.isInteger(w) && c + w - 1 > cols) {
+          bad.push(tag + ' → 横向越界：col ' + c + ' + w ' + w + ' 到第 ' + (c + w - 1) + ' 列，超出 cols ' + cols);
+        }
+      }
       // ── 铁律 7：AI 面板必须挂主会话，缺会话归属开出来拿不到会话；通道面板（channels/msgflow）不在此列。
       if (p.type === 'harness' && (!p.sessionId || !p.sessionTitle)) {
         bad.push(tag + ' → AI 面板必须挂主会话（缺 sessionId / sessionTitle）');
