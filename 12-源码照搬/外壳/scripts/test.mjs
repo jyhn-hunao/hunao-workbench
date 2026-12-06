@@ -331,6 +331,7 @@ function checkScenarios() {
   const ids = new Map(); const names = new Map(); const bad = [];
   const types = new Set();
   const sharedSession = new Map(); // sessionId → 归属面板列表（铁律 8：所有 AI 面板共用一条主会话）
+  const drawerSides = new Set(['left', 'right', 'top', 'bottom', 'modal', 'swap']); // 渲染层 renderer.js 抽屉方位白名单
   for (const f of files) {
     let json;
     try { json = JSON.parse(read(f)); } catch (e) { bad.push(rel(f) + ' → JSON 解析失败：' + e.message); continue; }
@@ -351,6 +352,10 @@ function checkScenarios() {
       else panelIds.add(p.id);
       if (!p.title) bad.push(tag + ' → 缺 title');
       if ((p.sessionId && !p.sessionTitle) || (!p.sessionId && p.sessionTitle)) bad.push(tag + ' → sessionId / sessionTitle 必须成对');
+      // ── drawer 方位合法：渲染层只认 left/right/top/bottom/modal/swap；拼错会被三元兜底静默落到 right，方位错乱且不报错。
+      if (p.drawer !== undefined && p.drawer !== null && p.drawer !== '' && !drawerSides.has(p.drawer)) {
+        bad.push(tag + ' → drawer 方位非法：' + JSON.stringify(p.drawer) + '（应为 left/right/top/bottom/modal/swap）');
+      }
       // ── 网格坐标合法：常驻面板必须给正整数 col/w/row/h，且横向不越出 cols（抽屉面板无坐标，不在此列）。
       if (!p.drawer && p.col !== undefined && p.col !== null) {
         const cols = Number(json.cols) || 24;
