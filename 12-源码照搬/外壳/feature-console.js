@@ -1638,6 +1638,7 @@ function serialize(f, hits) {
     actions: (f.actions || []).map((a) => ({
       id: a.id, label: a.label,
       danger: (a.danger === 'write' || a.danger === 'destructive') ? a.danger : 'read',
+      okCodes: a.okCodes,
       inputs: (a.inputs || []).map((s) => ({
         key: s.key, label: s.label, kind: s.kind || 'text', def: s.def || '',
         required: !!s.required, hint: s.hint || '', long: !!s.long, options: s.options || [],

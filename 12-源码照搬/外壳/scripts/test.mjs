@@ -554,6 +554,19 @@ function checkFeatureDesk() {
       acts.add(a.id);
       if (!a.label || !String(a.label).trim()) bad.push(f.id + '.' + a.id + ' 缺按钮名');
       if (a.danger !== 'read' && a.danger !== 'write' && a.danger !== 'destructive') bad.push(f.id + '.' + a.id + ' 的 danger 值非法：' + a.danger);
+      // okCodes：声明了就得是「非负整数数组」；写成单值 / 字符串 / 重复 / 含 0 都会被运行时清洗吞掉或语义冗余，提前拦下
+      if (a.okCodes !== undefined) {
+        if (!Array.isArray(a.okCodes)) bad.push(f.id + '.' + a.id + ' 的 okCodes 必须是数组：' + JSON.stringify(a.okCodes));
+        else {
+          const seenCodes = new Set();
+          for (const c of a.okCodes) {
+            if (!Number.isInteger(c) || c < 0) bad.push(f.id + '.' + a.id + ' 的 okCodes 元素非法（需非负整数）：' + JSON.stringify(c));
+            if (seenCodes.has(c)) bad.push(f.id + '.' + a.id + ' 的 okCodes 重复：' + c);
+            seenCodes.add(c);
+            if (c === 0) bad.push(f.id + '.' + a.id + ' 的 okCodes 不必写 0（退出码 0 默认就算正常）');
+          }
+        }
+      }
       (a.inputs || []).forEach((s) => {
         if (!s.key || !s.label) bad.push(f.id + '.' + a.id + ' 的输入项缺 key / label');
         if (['text', 'number', 'select', 'scene', 'memscene', 'file', 'dir'].indexOf(s.kind) < 0) bad.push(f.id + '.' + a.id + '.' + s.key + ' 的 kind 不认识：' + s.kind);
