@@ -340,6 +340,11 @@ function checkScenarios() {
     if (!json.name) bad.push(where + ' → 缺 name');
     if (json.id) { if (ids.has(json.id)) bad.push(where + ' → id 重复：' + json.id); ids.set(json.id, where); }
     if (json.name) { if (names.has(json.name)) bad.push(where + ' → name 重复：' + json.name); names.set(json.name, where); }
+    // ── cols 合法：渲染层 `Math.round(Number(cols)) || 4` 对 0/非数字兜底成 4，负数却会透传给 CSS 列数导致网格异常；这里拦非法值。
+    if (json.cols !== undefined && json.cols !== null) {
+      const cc = Number(json.cols);
+      if (!Number.isInteger(cc) || cc < 1) bad.push(where + ' → cols 非法（应 ≥1 整数）：' + JSON.stringify(json.cols));
+    }
     const panels = Array.isArray(json.panels) ? json.panels : [];
     if (!panels.length) bad.push(where + ' → panels 为空');
     const panelIds = new Set(); // 场景内面板 id 查重：渲染层按 data-panel-id 在当前场景内定位，重复会命中错乱
