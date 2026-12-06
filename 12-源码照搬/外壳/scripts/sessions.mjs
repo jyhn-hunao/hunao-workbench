@@ -102,8 +102,8 @@ const SEED_MEM_LIMIT = Number(process.env.DSH_SEED_MEM_LIMIT) || 4 * 1024;
 // 否则配置只是摆设（2026-11-13）。
 const PROACTIVE_TEXT = {
   low: '少吭声 —— 只答不说，没被问就不主动开口',
-  normal: '有事才说 —— 该提醒就提醒，不闲聊',
-  high: '会主动找你 —— 想到就说，仍受免打扰约束'
+  normal: '正常聊天 —— 接得住话题，聊得起来时会顺着说、带个话头，不冷场也不硬找话',
+  high: '会主动找你 —— 想到就说，主动关心和延伸话题，仍受免打扰约束'
 };
 function personaBlock(sceneName) {
   const def = readJson(path.join(root, 'pet', '设置.默认.json')) || {};

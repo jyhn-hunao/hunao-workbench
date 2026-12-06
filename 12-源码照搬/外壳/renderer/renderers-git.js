@@ -11,6 +11,10 @@
 /* global el, renderers, wbWarn */
 renderers.git = function (body, meta) {
   var repo = String((meta && meta.repo) || '').trim();
+  // 当前场景 / AI 面板（2026-12-03）：用来问「现在钉的是哪个项目、它有哪些子仓」
+  //   meta.projectPanel = 项目下拉所在的 AI 面板 id（程序开发是 cd-ai）；没写就交给 sceneProjects 自己挑
+  var gitScene = String((meta && meta.scenario) || '');
+  var gitProjectPanel = String((meta && meta.projectPanel) || '');
   body.innerHTML = '';
 
   var wrap = el('div', 'g-wrap');
@@ -34,6 +38,21 @@ renderers.git = function (body, meta) {
   var btnFetch = el('button', 'g-txt', '获取'); btnFetch.title = '只取当前分支跟踪的远端引用，不动工作区、不改本地分支';
   tb.appendChild(btnRefresh); tb.appendChild(btnBranch); tb.appendChild(filter); tb.appendChild(btnUpdate); tb.appendChild(btnFetch);
 
+  // ── 当前项目的仓库条（2026-12-03）──
+  // 为什么放在工具栏下面单独一行：grape 这类伞目录根不是 git 仓库，真正要提交的是下面的子仓。
+  //   ① 多仓 / 面板还指着别的项目时，这里常驻显示「仓库 · grape-ui ▾」，点一下就能换；
+  //   ② 项目不是 git 仓库也明说（面板仍显示旧仓库，别让人以为这是当前项目的改动）；
+  //   ③ 单一仓库的普通项目不占地方（与旧界面完全一致）。
+  var repoBar = el('div', 'g-repobar');
+  var repoBtn = el('button', 'g-repo-btn');
+  var repoNameEl = el('span', 'g-repo-name', '');
+  var repoHintEl = el('span', 'g-repo-hint', '');
+  repoBtn.appendChild(el('span', 'g-repo-tag', '仓库'));
+  repoBtn.appendChild(repoNameEl);
+  repoBtn.appendChild(repoHintEl);
+  repoBar.appendChild(repoBtn);
+  repoBar.style.display = 'none';
+
   // ── 选项卡 ──
   var tabs = el('div', 'g-tabs');
   var tabChanges = el('button', 'g-tab is-on', '变更');
@@ -51,7 +70,7 @@ renderers.git = function (body, meta) {
   paneChanges.appendChild(chDock);
   paneLog.style.display = 'none';
 
-  wrap.appendChild(tb); wrap.appendChild(tabs); wrap.appendChild(paneChanges); wrap.appendChild(paneLog);
+  wrap.appendChild(tb); wrap.appendChild(repoBar); wrap.appendChild(tabs); wrap.appendChild(paneChanges); wrap.appendChild(paneLog);
   body.appendChild(wrap);
 
   var pop = el('div', 'g-pop');
@@ -59,6 +78,7 @@ renderers.git = function (body, meta) {
   wrap.appendChild(pop);
 
   var dead = false, data = null, tab = 'changes', sel = '', detail = null, busy = false, picker = false;
+  var project = null;                 // 当前项目（sceneProjects 的 current）：name / root / gitRepos / gitRepo
   var detailSel = '', detailSelHash = '';   // 历史详情文件树里当前选中的文件（单击选中，F4 查看）
   var picked = {}, draftMsg = '', amendOn = false, committing = false;
   var commitUI = null;                // 当前提交框里的两颗按钮（提交中只改它们，不整块重建，见 paintCommitBusy）
@@ -96,6 +116,97 @@ renderers.git = function (body, meta) {
     brTrack.textContent = (ah ? '↑' + ah : '') + (bh ? (ah ? ' ' : '') + '↓' + bh : '');
     brTrack.className = 'g-br-track' + (bh ? ' is-behind' : (ah ? ' is-ahead' : ''));
     brTrack.title = bh ? ('远程还有 ' + bh + ' 条没拉下来') : (ah ? ('本地有 ' + ah + ' 条没推上去') : '与上游一致');
+  }
+  /* ---------- 当前项目 / 子仓选择（2026-12-03）---------- */
+  // 后端口径见 外壳\project-switch.js 的 gitReposOf：根是仓库用根；否则取一级子仓；多仓时用 项目.json 的 gitRepo。
+  // 这里只做两件事：把「现在跟的是哪个仓 / 项目还有哪些仓」画出来；选中后交给 scene:project-git-repo 落盘。
+  function baseName(p) {
+    var s = String(p || '').replace(/[\\/]+$/, '');
+    return s.split(/[\\/]/).pop() || s;
+  }
+  function inRepos(key) {
+    var repos = (project && Array.isArray(project.gitRepos)) ? project.gitRepos : [];
+    for (var i = 0; i < repos.length; i++) if (repoKey(repos[i]) === repoKey(key)) return true;
+    return false;
+  }
+  function paintRepoBar() {
+    if (dead) return;
+    if (!project) { repoBar.style.display = 'none'; return; }
+    var repos = Array.isArray(project.gitRepos) ? project.gitRepos : [];
+    var curIn = inRepos(repo);
+    if (!repos.length) {
+      // 项目根不是仓库：必须明说，否则面板里显示的改动全是旧仓库的（最容易误提交）
+      repoBar.style.display = 'flex';
+      repoBtn.disabled = true;
+      repoBtn.className = 'g-repo-btn is-missing';
+      repoNameEl.textContent = '「' + project.name + '」不是 git 仓库';
+      repoHintEl.textContent = repo ? ('面板仍显示 ' + baseName(repo)) : '';
+      repoBtn.title = '项目根：' + project.root + '\n这里没有 .git；面板显示的是别的仓库，提交前先看清';
+      return;
+    }
+    if (curIn && repos.length === 1) { repoBar.style.display = 'none'; return; }
+    repoBar.style.display = 'flex';
+    repoBtn.disabled = false;
+    repoBtn.className = 'g-repo-btn' + (curIn ? '' : ' is-missing');
+    repoNameEl.textContent = curIn ? baseName(repo) : ('未选（' + project.name + ' 有 ' + repos.length + ' 个仓）');
+    repoHintEl.textContent = curIn ? '▾' : '选择 ▾';
+    repoBtn.title = curIn
+      ? '当前项目「' + project.name + '」有 ' + repos.length + ' 个仓库，点此切换'
+      : 'Git 面板还指着 ' + repo + '；给「' + project.name + '」选一个子仓（选中后记住，切项目自动跟）';
+  }
+  function openRepoPop() {
+    if (!project) return;
+    var repos = Array.isArray(project.gitRepos) ? project.gitRepos : [];
+    if (!repos.length) return;
+    if (picker && popMode === 'repo') { closePop(); return; }
+    picker = true; popMode = 'repo'; popBtn = repoBtn;
+    pop.innerHTML = '';
+    pop.style.width = '380px';
+    pop.style.left = '8px';
+    pop.style.maxHeight = '60%';
+    pop.style.top = Math.max(0, tb.offsetHeight + repoBar.offsetHeight + 2) + 'px';
+    closeMenu();
+    pop.appendChild(el('div', 'g-pop-head', '项目「' + project.name + '」的仓库'));
+    var curKey = repoKey(repo);
+    repos.forEach(function (p) {
+      var row = el('div', 'g-pop-row' + (repoKey(p) === curKey ? ' is-cur' : ''));
+      row.appendChild(el('span', 'g-pop-check', repoKey(p) === curKey ? '✓' : ''));
+      row.appendChild(el('span', 'g-pop-name', baseName(p)));
+      var rel = p.indexOf(project.root) === 0 ? p.slice(project.root.length).replace(/^[\\/]+/, '') : p;
+      row.appendChild(el('span', 'g-pop-when', rel));
+      row.title = p;
+      row.addEventListener('click', function () { chooseRepo(p); });
+      pop.appendChild(row);
+    });
+    pop.appendChild(el('div', 'g-pop-hint', '选中后记住这个项目用的仓；切到别的项目再切回来会自动跟'));
+    pop.style.display = 'block';
+  }
+  async function chooseRepo(p) {
+    if (!project) { closePop(); return; }
+    closePop();
+    if (repoKey(p) === repoKey(repo)) return;
+    var app = window.app;
+    if (!app || typeof app.sceneProjectGitRepo !== 'function') {
+      tip('这个版本还没有仓库切换通道（重启工作台后再试）', true);
+      return;
+    }
+    var r = null;
+    try { r = await app.sceneProjectGitRepo(gitScene, gitProjectPanel, p); }
+    catch (e) { r = { ok: false, err: String((e && e.message) || e) }; }
+    if (!r || !r.ok) { tip('切换仓库失败：' + ((r && r.err) || '未知原因'), true); return; }
+    // 后端已经把场景 json / 项目.json 写好；这里只换当前面板并重读（不重建场景）
+    project.gitRepo = p;
+    setRepo(p);
+    if (r.warnings && r.warnings.length) tip(r.warnings.join('；'), true, 8000);
+    else tip('已切到仓库：' + baseName(p) + '（项目「' + project.name + '」下次自动跟）', false, 4000);
+  }
+  function loadProject() {
+    if (dead || !gitScene || !window.app || typeof window.app.sceneProjects !== 'function') return;
+    Promise.resolve(window.app.sceneProjects(gitScene, gitProjectPanel)).then(function (r) {
+      if (dead) return;
+      project = (r && r.ok && r.current) ? r.current : null;
+      paintRepoBar();
+    }).catch(function (e) { wbWarn(e); });
   }
   /* ---------- 变更单（自定义命名的文件分组）+ 不参与提交 ---------- */
   // 2026-11-17 宿主：「idea 里的 new changelist，这样我自己区分出文件」+「指定某个区域的文件不参与提交」。
@@ -2678,6 +2789,12 @@ renderers.git = function (body, meta) {
   }
 
   btnRefresh.addEventListener('click', function () { closePop(); load(); });
+  repoBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    if (!project) return;
+    if (!(project.gitRepos || []).length) { tip('项目「' + project.name + '」根下没有 .git：先把子仓加进项目，或改项目路径', true, 8000); return; }
+    openRepoPop();
+  });
   btnBranch.addEventListener('click', function (e) { e.stopPropagation(); openPop(); });
   btnUpdate.addEventListener('click', function () { doPull('merge'); });
   btnFetch.addEventListener('click', doFetch);
@@ -2827,13 +2944,17 @@ renderers.git = function (body, meta) {
     closeMenu();
     closePop();
     closeModal();
+    // 面板重建 / 重挂时按 meta 重画 ⇒ 内存里的 meta 跟着换，否则点 ⟳ 又回旧仓库
+    try { if (meta) meta.repo = next; } catch (e) { wbWarn(e); }
     load();
+    loadProject();
     return true;
   }
   window.__kunGit = window.__kunGit || {};
-  window.__kunGit[gitUid] = { setRepo: setRepo };
+  window.__kunGit[gitUid] = { setRepo: setRepo, refreshProject: loadProject };
 
   load();
+  loadProject();
   return function () {
     dead = true;
     if (window.__kunGitReload === extReload) { try { delete window.__kunGitReload; } catch (e) { window.__kunGitReload = null; } }
@@ -2888,7 +3009,7 @@ var PET_TOOLS = [
 ];
 var PET_LEVELS = [['read', '只读，不打扰'], ['confirm', '先问我'], ['never', '禁止']];
 
-window.openPetSettings = function () {
+window.openPetSettings = function (secKey) {
   var api = window.app && window.app.pet;
   if (!api || typeof api.settingsGet !== 'function') {
     try { if (typeof window.__tbsToast === 'function') window.__tbsToast('设置弹窗没接上：主进程/preload 还是旧的，重启一次工作台就能用。', true, 8000); } catch (e) { wbWarn(e) }
@@ -2973,7 +3094,7 @@ window.openPetSettings = function () {
       parent.appendChild(row);
     }
 
-    // 3. ① 人格卡：定位 / 名字分开 + 五块（我是谁 / 性格 / 说话 / 我在意什么 / 我绝不会）
+    // 3. ① 人格卡：定位 / 名字分开 + 固定维度（身份 / 性格 / 说话 / 接法 / 反例 / 在意 / 底线）
     var cardC = section('ov', 1, '人格卡：她是谁', '「胡闹的大肥鱼」是场景定位，「饭团」是她的名字；名字只影响她怎么自称，不改变记忆目录与会话归属');
     navBtn('ov', '人格卡');
     var nameWrap = mk('div', 'psed-field');
@@ -2993,11 +3114,13 @@ window.openPetSettings = function () {
     selfWrap.appendChild(sName);
     cardC.appendChild(selfWrap);
 
-    // 五块固定维度：填得越具体，她越像一个人，越不像客服
+    // 固定维度：填得越具体，她越像一个人，越不像客服
     var PC_FIELDS = [
       ['identity', '我是谁', '身份、来历、外形、一句话的自我认知', '我是谁 · 例：一条住在工作台里的胖鱼，是他的桌宠，也是各处场景背后同一个人'],
       ['personality', '性格', '脾气、情绪怎么表达、喜恶、遇事的第一反应', '性格 · 例：慢热，熟了才贫 / 被夸就嘴硬 / 没把握不硬撑，宁可说「我查下」/ 办不成就直说'],
       ['speech', '说话', '句子长短、标点习惯、口头禅、哪些词不用、自称与称呼的腔调', '句子长短 / 标点 / 口头禅 / 不用哪些词 / 怎么自称、怎么叫他'],
+      ['reactions', '遇到消息先怎么接', '六类判断顺序：日常应答 / 情绪承接 / 被夸被试探 / 正事求助 / 边界拒绝 / 不想接', '例：先判断是哪一类，再回；拿不准就自然接话，别只应一声就停'],
+      ['counterExamples', '不要这样回', '反例库：哪些腔调、句式、称呼绝对不要出现', '例：不列点、不总结、不演委屈、不连发感叹号'],
       ['care', '我在意什么', '判断标准、偏好、怕什么', '办事优先于好听 / 记住他没明说的 / 怕记错、怕答太满'],
       ['never', '我绝不会', '明确不要的行为（底线）', '不替他对外说话 / 不编没查过的事 / 不动他的账号与密钥']
     ];
@@ -3007,13 +3130,43 @@ window.openPetSettings = function () {
       wrap.appendChild(mk('div', 'psed-fl', f[1] + '　· ' + f[2]));
       var ta = document.createElement('textarea');
       ta.className = 'psed-input psed-area';
-      ta.rows = 3; ta.maxLength = 600;
+      ta.rows = 3; ta.maxLength = 1200;
       ta.value = String(persona[f[0]] || '');
       ta.placeholder = f[3];
       pcBox[f[0]] = ta;
       wrap.appendChild(ta);
       cardC.appendChild(wrap);
     });
+
+    // 3.2 说话硬上限（styleGuard）：以前只藏在 设置.json 里，改一个字都得手改文件。
+    //     0 = 不限；这几项由 社交回复 / 自动开口 共用，改完下一轮生效。
+    var sg0 = persona.styleGuard || {};
+    var SG_DEF = { maxChars: 60, maxSentences: 2, maxQuestions: 1, maxExclamations: 1, maxSegments: 2 };
+    var sgWrap = mk('div', 'psed-field');
+    sgWrap.appendChild(mk('div', 'psed-fl', '说话硬上限　· 0 = 不额外限制（各通道按自己的默认）'));
+    var sgGrid = mk('div', 'psed-grid2');
+    var sgBox = {};
+    [
+      ['maxChars', '单条最多几个字', 0, 500, 10],
+      ['maxSentences', '最多几句', 1, 10, 1],
+      ['maxQuestions', '最多几个问号', 0, 5, 1],
+      ['maxExclamations', '最多几个感叹号', 0, 5, 1],
+      ['maxSegments', '最多分几条发', 1, 6, 1]
+    ].forEach(function (o) {
+      var cell = mk('div', 'psed-field');
+      cell.appendChild(mk('div', 'psed-fl', o[1]));
+      var inp = document.createElement('input');
+      inp.className = 'psed-input';
+      inp.type = 'number';
+      inp.min = String(o[2]); inp.max = String(o[3]); inp.step = String(o[4]);
+      var sv = (sg0[o[0]] === undefined || sg0[o[0]] === null || sg0[o[0]] === '') ? SG_DEF[o[0]] : Number(sg0[o[0]]);
+      inp.value = String(isFinite(sv) ? sv : SG_DEF[o[0]]);
+      sgBox[o[0]] = inp;
+      cell.appendChild(inp);
+      sgGrid.appendChild(cell);
+    });
+    sgWrap.appendChild(sgGrid);
+    cardC.appendChild(sgWrap);
 
     var statLine = mk('div', 'psed-note',
       '记忆 ' + (stats.记忆 == null ? 0 : stats.记忆) + ' 条 · 对话 ' + (stats.对话 == null ? 0 : stats.对话) +
@@ -3142,7 +3295,7 @@ window.openPetSettings = function () {
     var memCol = mk('div', 'psed-stack');
     var mLong = chk(memCol, 'm-long', '记住长期的事（你的事、约定、偏好）', memory.writeLongTerm !== false);
     var mDlg = chk(memCol, 'm-dialog', '记下聊过什么（谁来找我、说了什么）', memory.writeDialog !== false);
-    var mCfm = chk(memCol, 'm-confirm', '写之前先问我（每条都确认，麻烦但稳）', !!memory.confirmBeforeWrite);
+    var mCfm = chk(memCol, 'm-confirm', '写之前先问我（每条都确认，麻烦但稳；日记 / 周记自动提炼不拦）', !!memory.confirmBeforeWrite);
     memC.appendChild(memCol);
     memC.appendChild(mk('div', 'psed-note', '提示：记忆写入统一走「桌宠 → 记住」工具，写完自动过场景记忆闸门；长任务结束前可以让她跑一次「收尾」把近期摘要重建、旧条目归档。'));
 
@@ -3504,13 +3657,34 @@ window.openPetSettings = function () {
     var save = mk('button', 'psed-btn is-primary', '保存');
     var reset = mk('button', 'psed-btn', '恢复默认');
     reset.title = '只重置上面的开关与时段，保留你自建的场景路由';
-    foot.appendChild(hint); foot.appendChild(reset); foot.appendChild(cancel); foot.appendChild(save);
+    var undoSave = mk('button', 'psed-btn', '恢复上一版');
+    undoSave.title = '把 设置.json 换回上一次保存前的那一版（人格卡 / 审批 / 免打扰一起回去；再点一次可换回来）';
+    undoSave.addEventListener('click', function () {
+      if (!api.settingsRestoreBackup) { toast('恢复上一版没接上：主进程/preload 还是旧的，重启一次工作台', true); return; }
+      var sure = true;
+      try { sure = window.confirm('把设置换回上一版？当前这版会留成 .prev，再点一次可换回来。'); } catch (e) { wbWarn(e) }
+      if (!sure) return;
+      undoSave.disabled = true;
+      Promise.resolve(api.settingsRestoreBackup()).then(function (rr) {
+        if (!rr || rr.ok === false) { undoSave.disabled = false; toast('恢复上一版失败：' + ((rr && rr.error) || '未知原因'), true); return; }
+        toast('已恢复上一版设置', false);
+        close();
+        try { if (typeof window.openPetSettings === 'function') window.openPetSettings(); } catch (e) { wbWarn(e) }
+      }).catch(function (e) { undoSave.disabled = false; toast('恢复上一版失败：' + String((e && e.message) || e), true); });
+    });
+    foot.appendChild(hint); foot.appendChild(undoSave); foot.appendChild(reset); foot.appendChild(cancel); foot.appendChild(save);
     dlg.appendChild(foot);
 
     function collect() {
       var allow = [], deny = [];
       Object.keys(chkAllow).forEach(function (k) { if (chkAllow[k].checked) allow.push(k); });
       Object.keys(chkDeny).forEach(function (k) { if (chkDeny[k].checked) deny.push(k); });
+      // 上限只收 0..max 的整数：手输 9999 也落成 500，别把提示词撑爆
+      var sgNum = function (k, max) {
+        var v = Math.round(Number(sgBox[k].value));
+        if (!isFinite(v) || v < 0) v = 0;
+        return Math.min(max, v);
+      };
       return {
         persona: {
           name: (pName.value || '胡闹的大肥鱼').trim(),
@@ -3518,9 +3692,19 @@ window.openPetSettings = function () {
           identity: pcBox.identity.value.trim(),
           personality: pcBox.personality.value.trim(),
           speech: pcBox.speech.value.trim(),
+          reactions: pcBox.reactions.value.trim(),
+          counterExamples: pcBox.counterExamples.value.trim(),
           care: pcBox.care.value.trim(),
           never: pcBox.never.value.trim(),
-          proactive: actCur
+          proactive: actCur,
+          // 只发这 5 个上限，其余（scope / fallback / maxPartChars）靠深合并保留
+          styleGuard: {
+            maxChars: sgNum('maxChars', 500),
+            maxSentences: sgNum('maxSentences', 10),
+            maxQuestions: sgNum('maxQuestions', 5),
+            maxExclamations: sgNum('maxExclamations', 5),
+            maxSegments: sgNum('maxSegments', 6)
+          }
         },
         tools: { allow: allow, deny: deny },
         approval: { read: apSel.read.value, write_mem: apSel.write_mem.value, write_code: apSel.write_code.value, outbound: apSel.outbound.value },
@@ -3598,6 +3782,10 @@ window.openPetSettings = function () {
 
     mask.appendChild(dlg);
     document.body.appendChild(mask);
+    // 4. 指定分区打开（派发台账的「审批设置」按钮用）：等首次布局落定再滚到目标段
+    if (secKey && jumpMap[secKey]) {
+      setTimeout(function () { try { jumpMap[secKey].scrollIntoView({ block: 'start' }); } catch (e) { wbWarn(e) } }, 0);
+    }
     return null;
   });
 };

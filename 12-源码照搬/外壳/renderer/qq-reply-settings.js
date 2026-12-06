@@ -61,7 +61,7 @@
       silentMinutes: num(s.silentMinutes, 30, 1, 240),
       cooldownSec: num(s.cooldownSec, 0, 0, 3600),
       maxRepliesPerMinute: num(s.maxRepliesPerMinute, 15, 1, 30),
-      maxChars: num(s.maxChars, 70, 20, 300),
+      maxChars: num(s.maxChars, 140, 20, 300),
       addressGuard: bool(s.addressGuard, true)
     };
   }
@@ -226,7 +226,7 @@
     secGroup.appendChild(numRow('静默重置', '群里多久没人说话后退出接话窗口。', form.group.silentMinutes, 1, 240, 1, '分钟', function (v) { form.group.silentMinutes = num(v, 30, 1, 240); }).row);
     secGroup.appendChild(numRow('最短冷却', '两次接话之间至少隔多少秒。', form.group.cooldownSec, 0, 3600, 1, '秒', function (v) { form.group.cooldownSec = num(v, 0, 0, 3600); }).row);
     secGroup.appendChild(numRow('每分钟上限', '防止刷屏；到上限后本轮不再接话。', form.group.maxRepliesPerMinute, 1, 30, 1, '条', function (v) { form.group.maxRepliesPerMinute = num(v, 15, 1, 30); }).row);
-    secGroup.appendChild(numRow('单条字数上限', '超过后截断，避免在群里刷长文。', form.group.maxChars, 20, 300, 1, '字', function (v) { form.group.maxChars = num(v, 70, 20, 300); }).row);
+    secGroup.appendChild(numRow('单条字数上限', '超过后截断，避免在群里刷长文。', form.group.maxChars, 20, 300, 1, '字', function (v) { form.group.maxChars = num(v, 140, 20, 300); }).row);
     secGroup.appendChild(switchRow('群地址保护', '开：消息在 @ 别人（含 @全体）时，这次不抢话。', form.group.addressGuard, function (v) { form.group.addressGuard = v; }).row);
 
     // 只读观察区：改完参数后不用翻日志，也能看出旁听有没有连上、最近一次为什么没接/接了。
