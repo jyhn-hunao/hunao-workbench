@@ -2,7 +2,7 @@
   "version": 2,
   "scene": "记忆",
   "profile": "meta",
-  "generatedAt": "2026-11-30T07:07:59.958Z",
+  "generatedAt": "2026-12-04T07:43:06.827Z",
   "entries": [
     {
       "path": "决策\\2026-11-30-记忆条目走面板纠错软删-不提供手工新增.md",
@@ -16,14 +16,16 @@
       ],
       "distinct": [],
       "evidence": [
-        "12-源码照搬\\工具\\scene-memory.mjs::cmdEditEntry / cmdSoftDelete / cmdPurgeTrash"
+        "12-源码照搬\\工具\\scene-memory.mjs::cmdEditEntry"
       ],
       "expires": "",
       "consolidatedInto": "",
-      "size": 710,
+      "size": 678,
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "dom"
     },
     {
@@ -46,6 +48,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -64,10 +68,12 @@
       ],
       "expires": "",
       "consolidatedInto": "",
-      "size": 802,
+      "size": 801,
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -86,10 +92,12 @@
       ],
       "expires": "",
       "consolidatedInto": "",
-      "size": 809,
+      "size": 812,
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "dom"
     },
     {
@@ -113,6 +121,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -136,6 +146,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -159,6 +171,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -181,6 +195,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -207,6 +223,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "记忆机制"
     },
     {
@@ -230,6 +248,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -256,6 +276,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "神经元"
     },
     {
@@ -263,7 +285,7 @@
       "kind": "坑",
       "title": "证据闸门上线：近30天决策坑必须能自证",
       "displayTitle": "证据闸门上线：近30天决策坑必须能自证",
-      "summary": "`memory.mjs 写`：`--类 decisions|pitfalls` 必须带 `--证据`，或 `--无证据 \"原因\"`（写进 frontmatter `no",
+      "summary": "`memory.mjs 写`：`--类 decisions|pitfalls` 必须带 `--证据`，或 `--无证据 \"原因\"`（写进 frontmatter",
       "date": "2026-11-13",
       "tags": [
         "坑"
@@ -274,10 +296,12 @@
       ],
       "expires": "",
       "consolidatedInto": "",
-      "size": 1208,
+      "size": 1212,
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -302,6 +326,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "场景记忆"
     },
     {
@@ -316,10 +342,12 @@
       "evidence": [],
       "expires": "",
       "consolidatedInto": "",
-      "size": 3448,
+      "size": 3454,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "决策\\2026-11-11-职责定界-命令场景只做记忆管理场景记忆-项目记忆的体检-交接.md",
@@ -342,14 +370,16 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "记忆职责"
     },
     {
       "path": "决策\\2026-11-11-发现-场景记忆-mjs-check-的会话检查按旧布局找.md",
       "kind": "决策",
       "title": "发现：`scene-memory.mjs check` 的会话检查按旧布局找 `.dsh\\sessions\\<ws>\\<id>\\sess",
-      "displayTitle": "发现：`scene-memory.mjs check` 的会话检查按旧布局找 `.dsh\\sessions\\<ws>\\<id>\\sess",
-      "summary": "2026-11-11 发现：`scene-memory.mjs check` 的会话检查按旧布局找 `.dsh\\sessions\\<ws>\\<id>\\session.v4.js",
+      "displayTitle": "发现：`scene memory.mjs check` 的会话检查按旧布局找 `.dsh\\sessions\\<ws>\\<id>\\sess",
+      "summary": "2026-11-11 发现：`scene-memory.mjs check` 的会话检查按旧布局找 `.dsh\\sessions\\<ws>\\<id>\\sessi",
       "date": "2026-11-11",
       "tags": [
         "决策"
@@ -362,6 +392,8 @@
       "archived": false,
       "source": "场景私有记忆.md §五（2026-11-13 拆分）",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     }
   ]

@@ -16,6 +16,10 @@ _临时/
 引擎数据/.dsh/机器配置.json
 # 跨会话派发单：谁派给谁、回执状态、回执日志（运行时数据）
 引擎数据/.dsh/派发/
+# 工单表（Super-agent 适配 P0：事件 → 工单 → 派工；谁在拿、换手交接）
+引擎数据/.dsh/工单/
+# 工单策略（本机：总闸 observe/live、源级准入、配额、绑定阈值）
+引擎数据/.dsh/工单策略.json
 引擎数据/.dsh/profiles/web/*
 !引擎数据/.dsh/profiles/web/cordis.yml
 !引擎数据/.dsh/profiles/web/cordis.patch.yml
