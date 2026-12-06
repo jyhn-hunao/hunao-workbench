@@ -348,6 +348,10 @@ function checkScenarios() {
       if (!p.id) bad.push(tag + ' → 缺 id');
       if (!p.title) bad.push(tag + ' → 缺 title');
       if ((p.sessionId && !p.sessionTitle) || (!p.sessionId && p.sessionTitle)) bad.push(tag + ' → sessionId / sessionTitle 必须成对');
+      // ── 铁律 7：AI 面板必须挂主会话，缺会话归属开出来拿不到会话；通道面板（channels/msgflow）不在此列。
+      if (p.type === 'harness' && (!p.sessionId || !p.sessionTitle)) {
+        bad.push(tag + ' → AI 面板必须挂主会话（缺 sessionId / sessionTitle）');
+      }
       // ── 铁律 9：只有程序开发的 cd-ai 放开引擎原生侧栏 / 目录跟随；其余面板保持只显示聊天框。
       if (p.nativeSidebar === true && (json.id !== 'code-dev' || p.id !== 'cd-ai')) {
         bad.push(tag + ' → nativeSidebar:true 仅 code-dev/cd-ai 可开（其余面板只显示聊天框）');
