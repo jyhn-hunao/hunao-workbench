@@ -47,7 +47,7 @@ function createService(opts) {
     running: false, mode: 'off', targetUin: '', status: 'idle', detail: '',
     pid: 0, uin: '', at: 0, candidates: []
   };
-  // 先把配置里的 mode/号写进状态：面板在第一次 tick 之前打开也能看到「只接 2531357970」
+  // 先把配置里的 mode/号写进状态：面板在第一次 tick 之前打开也能看到「只接配置里的号」
   const initial = normalizeConfig();
   state.mode = initial.mode;
   state.targetUin = initial.uin;

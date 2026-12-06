@@ -27,7 +27,7 @@ check('面板消息（rpcId）判为 panel', originOf([msg('早上好，饭团',
   JSON.stringify(originOf([msg('早上好，饭团', { kind: 'user', rpcId: 'r-1' })], SID)))
 
 // 2. QQ 私聊前缀 → qq
-check('QQ 私聊前缀判为通道', originOf([msg('（QQ 私聊·用户本人 QQ 2310468741）还活着吗？')], SID).origin === 'channel')
+check('QQ 私聊前缀判为通道', originOf([msg('（QQ 私聊·用户本人 QQ 1000000002）还活着吗？')], SID).origin === 'channel')
 
 // 3. 微信群聊前缀 → wechat
 check('微信群聊前缀判为通道', originOf([msg('（微信群聊 · 何笙 说）在吗')], SID).origin === 'channel')
@@ -44,7 +44,7 @@ if (qqSession) {
 }
 
 // 3.1 通道消息即使带 clientTimeZone，也按前缀优先判通道（防引擎自动补时区误判）
-const qqWithTz = originOf([msg('（QQ 私聊·用户本人 QQ 2310468741）还活着吗？', { kind: 'user', clientTimeZone: 'Asia/Shanghai' })], SID)
+const qqWithTz = originOf([msg('（QQ 私聊·用户本人 QQ 1000000002）还活着吗？', { kind: 'user', clientTimeZone: 'Asia/Shanghai' })], SID)
 check('带时区的通道消息仍判通道', qqWithTz.origin === 'channel', JSON.stringify(qqWithTz))
 
 // 3.2 没有 rpcId、没有前缀、也不是登记会话 → local（fail-closed，不放行通道工具）

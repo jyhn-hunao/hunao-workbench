@@ -64,7 +64,9 @@
         "to": "种子数据/.dsh/standards",
         "filter": [
           "**/*",
-          "!**/*.bak"
+          "!**/*.bak",
+          "!**/specs/个人偏好.md",
+          "!**/specs/用户画像.md"
         ]
       },
       {

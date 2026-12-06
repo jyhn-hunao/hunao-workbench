@@ -152,7 +152,7 @@
       var uin = mk('input', 'wxs-in');
       uin.type = 'text';
       uin.inputMode = 'numeric';
-      uin.placeholder = '要接的 QQ 号，例：2531357970';
+      uin.placeholder = '要接的 QQ 号，例：1000000001';
       uin.value = draft.uin;
       uin.disabled = !!busy || draft.mode !== 'uin';
       uin.title = '只接这个 QQ 号；5–12 位数字';
@@ -320,7 +320,7 @@
       var idInp = mk('input', 'wxs-in');
       idInp.type = 'text';
       idInp.inputMode = 'numeric';
-      idInp.placeholder = 'QQ 号 / 群号，例：2310468741';
+      idInp.placeholder = 'QQ 号 / 群号，例：1000000002';
       idInp.value = draft.id;
       idInp.disabled = !!busy;
       idInp.addEventListener('input', function () { draft.id = idInp.value; });

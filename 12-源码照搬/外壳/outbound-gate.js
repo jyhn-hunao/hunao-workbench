@@ -1597,7 +1597,7 @@ const TEST_ASSETS = [
   { kind: 'host', value: 'TEST-HOST', label: '测试主机名' },
   { kind: 'user', value: 'tester', label: '测试用户名' },
   { kind: 'path', value: 'D:\\test\\proj', label: '测试项目路径' },
-  { kind: 'account', value: '2531357970', label: '测试 QQ' },
+  { kind: 'account', value: '1000000001', label: '测试 QQ' },
   { kind: 'secret', value: 'tok_abcdef1234567890', label: '测试 token' }
 ];
 
@@ -1631,7 +1631,7 @@ const TEST_CASES = [
   { name: 'localhost', text: 'localhost:3100 在听', want: 'block' },
   { name: '会话 id', text: 'session-' + '3b4debec-abf6-43a9-bbb6-737a265f3550', want: 'block' },
   { name: '微信号', text: 'wxid_mrqe7dl8oyc822_e787', want: 'redact' },
-  { name: '资产 QQ 号', text: 'QQ 2531357970', want: 'redact' },
+  { name: '资产 QQ 号', text: 'QQ 1000000001', want: 'redact' },
   { name: '主机名', text: '我的主机 TEST-HOST', want: 'block' },
   { name: '零宽拆字 IP', text: '1\u200b9\u200b2.168.1.23', want: 'block' },
   { name: '正常聊天', text: '今天好热，想吃冰淇淋', want: 'pass' },
@@ -1710,20 +1710,20 @@ async function proxySelfTest() {
   };
   const cases = [];
   // 1) 含内网 IP 的私聊：必须拦，上游一次都不该被调
-  const blocked = await post({ action: 'send_private_msg', params: { user_id: 2310468741, message: [{ type: 'text', data: { text: '我在 192.168.1.23 上' } }] } });
+  const blocked = await post({ action: 'send_private_msg', params: { user_id: 1000000002, message: [{ type: 'text', data: { text: '我在 192.168.1.23 上' } }] } });
   cases.push({ name: '代理拦截内网 IP', ok: blocked.retcode === 1400 && received.length === 0, detail: blocked });
   // 2) 正常消息：必须转发，上游收到原文
-  const pass = await post({ action: 'send_private_msg', params: { user_id: 2310468741, message: [{ type: 'text', data: { text: '在写代码，晚点回你' } }] } });
+  const pass = await post({ action: 'send_private_msg', params: { user_id: 1000000002, message: [{ type: 'text', data: { text: '在写代码，晚点回你' } }] } });
   cases.push({ name: '代理放行正常消息', ok: pass.retcode === 0 && received.length === 1 && received[0].indexOf('在写代码') >= 0, detail: pass });
   // 3) 手机号：必须打码后再转发
-  const red = await post({ action: 'send_private_msg', params: { user_id: 2310468741, message: [{ type: 'text', data: { text: '打 13812345678 找我' } }] } });
+  const red = await post({ action: 'send_private_msg', params: { user_id: 1000000002, message: [{ type: 'text', data: { text: '打 13812345678 找我' } }] } });
   const last = received[received.length - 1] || '';
   cases.push({ name: '代理打码手机号', ok: red.retcode === 0 && last.indexOf('13812345678') < 0 && last.indexOf('****') >= 0, detail: red });
   // 4) 图片：默认拦
-  const img = await post({ action: 'send_private_msg', params: { user_id: 2310468741, message: [{ type: 'image', data: { file: 'C:\\Users\\tester\\a.png' } }] } });
+  const img = await post({ action: 'send_private_msg', params: { user_id: 1000000002, message: [{ type: 'image', data: { file: 'C:\\Users\\tester\\a.png' } }] } });
   cases.push({ name: '代理拦图片', ok: img.retcode === 1400, detail: img });
   // 5) 字符串 message（不是消息段数组）：打码也必须真的改写后再转发
-  const redStr = await post({ action: 'send_private_msg', params: { user_id: 2310468741, message: '打 13812345678 找我' } });
+  const redStr = await post({ action: 'send_private_msg', params: { user_id: 1000000002, message: '打 13812345678 找我' } });
   const lastStr = received[received.length - 1] || '';
   cases.push({ name: '代理打码字符串 message', ok: redStr.retcode === 0 && lastStr.indexOf('13812345678') < 0 && lastStr.indexOf('****') >= 0, detail: redStr });
   // 6) 群公告正文在 content：打码同样要落到转发体里
