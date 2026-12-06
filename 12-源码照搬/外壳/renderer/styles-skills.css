@@ -20,18 +20,18 @@
   position: sticky; top: 0; z-index: 2;
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 9px 11px; margin: 12px 0 10px;
-  background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-md, 10px);
 }
 .sk-bar-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .sk-count { font-size: 12.5px; font-weight: 700; white-space: nowrap; }
 .sk-dir {
   font-family: var(--mono); font-size: 10.5px; color: var(--text-dim);
-  padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-panel);
+  padding: 2px 8px; border-radius: var(--r-sm, 6px); border: 1px solid var(--border); background: var(--bg-panel);
   max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .sk-bar-acts { display: flex; gap: 7px; flex-shrink: 0; }
 .sk-btn {
-  padding: 5px 11px; font-size: 12px; border-radius: 8px; cursor: pointer;
+  padding: 5px 11px; font-size: 12px; border-radius: var(--r-md, 8px); cursor: pointer;
   border: 1px solid var(--border); background: var(--bg-panel); color: var(--text);
   transition: border-color .15s, color .15s, background .15s;
 }
@@ -52,7 +52,7 @@
 .sk-card {
   position: relative; overflow: hidden;
   display: flex; flex-direction: column; gap: 6px; min-width: 0;
-  background: var(--bg); border: 1px solid var(--border); border-radius: 11px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-lg, 11px);
   padding: 9px 12px 0; transition: border-color .15s ease, box-shadow .15s ease;
 }
 .sk-card:hover { border-color: var(--accent); box-shadow: 0 6px 18px rgba(0, 0, 0, .22); }
@@ -67,7 +67,7 @@
 .sk-card.bad .sk-ico { color: var(--warn); }
 .sk-name { font-size: 13.5px; font-weight: 700; letter-spacing: .3px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-chip {
-  font-size: 10px; padding: 1px 7px; border-radius: 20px; color: var(--text-dim);
+  font-size: 10px; padding: 1px 7px; border-radius: var(--r-xl, 20px); color: var(--text-dim);
   border: 1px solid var(--border); background: var(--bg-panel);
 }
 .sk-state { margin-left: auto; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
@@ -80,7 +80,7 @@
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .sk-when { display: flex; align-items: flex-start; gap: 7px; }
 .sk-when-k {
-  flex-shrink: 0; font-size: 10px; line-height: 17px; height: 17px; padding: 0 7px; border-radius: 20px;
+  flex-shrink: 0; font-size: 10px; line-height: 17px; height: 17px; padding: 0 7px; border-radius: var(--r-xl, 20px);
   color: #4fc3f7; border: 1px solid rgba(79, 195, 247, .35); background: rgba(79, 195, 247, .08);
 }
 .sk-when-v { font-size: 11.5px; line-height: 1.6; color: var(--text-dim);
@@ -104,7 +104,7 @@
 .sk-empty-d { font-size: 11.5px; color: var(--text-dim); line-height: 1.75; max-width: 430px; margin: 0 auto; }
 .sk-empty-code {
   display: inline-flex; align-items: center; gap: 8px; margin-top: 13px;
-  padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg);
+  padding: 6px 12px; border-radius: var(--r-md, 8px); border: 1px solid var(--border); background: var(--bg);
 }
 .sk-empty-code-l { font-size: 10px; color: var(--text-dim); }
 .sk-empty-code-v { font-family: var(--mono); font-size: 11px; color: var(--accent); }
@@ -112,6 +112,6 @@
 /* 浅色主题适配 */
 html[data-theme="light"] .sk-card::before { background: linear-gradient(180deg, #0e7490, rgba(14, 116, 144, .2)); }
 html[data-theme="light"] .sk-when-k { color: #0e7490; border-color: rgba(14, 116, 144, .35); background: rgba(14, 116, 144, .08); }
-html[data-theme="light"] .sk-bar { background: #f7f9fc; }
+html[data-theme="light"] .sk-bar { background: var(--bg-sunken); }
 html[data-theme="light"] .sk-card:hover { box-shadow: 0 6px 18px rgba(15, 23, 42, .10); }
 

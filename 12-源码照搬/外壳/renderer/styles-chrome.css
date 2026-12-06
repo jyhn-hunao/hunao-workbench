@@ -9,7 +9,7 @@
   align-items: center;
   justify-content: space-between;
   height: 38px;
-  background: #0d1017;
+  background: var(--bg-chrome);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
   -webkit-app-region: drag;
@@ -50,7 +50,7 @@
 .brand-dot::before {
   content: '';
   position: absolute; inset: -2px; border-radius: 50%;
-  border: 1px solid rgba(79,140,255,.3);
+  border: 1px solid var(--accent-line);
   transition: transform .22s ease, border-color .22s ease;
   pointer-events: none;
 }
@@ -58,7 +58,7 @@
 .brand-dot::after {
   content: '';
   position: absolute; inset: -2px; border-radius: 50%;
-  border: 1px solid rgba(130,180,255,.75);
+  border: 1px solid var(--accent);
   opacity: 0;
   pointer-events: none;
 }
@@ -68,18 +68,18 @@
 }
 .brand:hover .brand-dot::before {
   transform: scale(1.35);
-  border-color: rgba(130,180,255,.8);
+  border-color: var(--accent);
 }
 .brand:hover .brand-dot::after {
   animation: brandRing 2.2s ease-out infinite;
 }
 @keyframes brandBreath {
   0%, 100% {
-    box-shadow: 0 0 4px rgba(79,140,255,.6), 0 0 10px rgba(79,140,255,.28);
+    box-shadow: 0 0 4px var(--accent-soft), 0 0 10px transparent;
     transform: scale(1);
   }
   50% {
-    box-shadow: 0 0 9px rgba(120,180,255,1), 0 0 20px rgba(79,140,255,.7), 0 0 30px rgba(79,140,255,.32);
+    box-shadow: 0 0 9px var(--accent-line), 0 0 20px var(--accent-soft);
     transform: scale(1.18);
   }
 }
@@ -92,8 +92,8 @@
 .brand-dot.brand-dot-warn {
   box-shadow: 0 0 0 1.5px var(--warn), 0 0 0 3px var(--warn-soft);
 }
-.brand-dot.brand-dot-warn::before { border-color: rgba(245,165,36,.45); }
-.brand:hover .brand-dot.brand-dot-warn::before { border-color: rgba(255,208,120,.9); }
+.brand-dot.brand-dot-warn::before { border-color: var(--warn-line); }
+.brand:hover .brand-dot.brand-dot-warn::before { border-color: var(--warn); }
 
 /* ---------- 版本信息卡（悬停左上角品牌区时出现） ---------- */
 /* ⚠ 必须 position:fixed —— 祖先 .titlebar-drag 是 overflow:hidden，绝对定位会被裁掉 */
@@ -106,10 +106,10 @@
   gap: 3px;
   padding: 10px 13px;
   min-width: 250px;
-  background: rgba(17, 22, 33, .97);
-  border: 1px solid rgba(79,140,255,.35);
-  border-radius: 10px;
-  box-shadow: 0 12px 32px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.03) inset, 0 0 22px rgba(79,140,255,.18);
+  background: var(--bg-elevated);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md, 10px);
+  box-shadow: var(--sh-3);
   font-size: 12px; font-weight: 400; line-height: 1.7;
   color: var(--text-dim);
   pointer-events: none;       /* 不挡标题栏拖拽 */
@@ -117,7 +117,7 @@
 }
 .brand-tip-line { display: block; }
 .brand-tip-title { color: var(--text); font-weight: 600; }
-.brand-tip b { color: #8fbaff; font-weight: 600; margin-left: 4px; }
+.brand-tip b { color: var(--accent); font-weight: 600; margin-left: 4px; }
 .brand-tip-dim { color: var(--text-dim); opacity: .75; font-size: 11px; }
 .brand:hover .brand-tip {
   display: flex;
@@ -139,15 +139,8 @@
   .brand:hover .brand-dot::after { animation: none !important; opacity: 0 !important; }
   .brand:hover .brand-tip { animation: none !important; }
 }
-/* 浅色主题下的可读性（本项目浅色主题用 html[data-theme="light"]） */
-html[data-theme="light"] .brand-tip {
-  background: rgba(255,255,255,.98);
-  border-color: rgba(79,140,255,.35);
-  box-shadow: 0 12px 30px rgba(15,23,42,.18), 0 0 18px rgba(79,140,255,.12);
-  color: #475569;
-}
-html[data-theme="light"] .brand-tip-title { color: #0f172a; }
-html[data-theme="light"] .brand-tip b { color: #2563eb; }
+/* 2026-12-03 配色 v2：版本卡底色 / 描边 / 强调全部走 --bg-elevated / --line-2 / --accent，
+   两套主题自动适配，原来那组「浅色写死白底 + 蓝色描边」的覆盖已删（留着会跟暖纸主题打架）。 */
 .titlebar-controls {
   display: flex;
   height: 100%;
@@ -172,7 +165,7 @@ html[data-theme="light"] .brand-tip b { color: #2563eb; }
 .tb-btn:hover svg { color: var(--text); }
 .tb-btn:hover { background: var(--bg-panel-hover); color: var(--text); }
 /* 独立窗口置顶（2026-09-23 第十一轮）：置顶时金色高亮，一眼看到"已置顶"状态 */
-.titlebar-controls .tb-btn.on { color: #ffd479; background: rgba(255,212,121,.14); }
-.titlebar-controls .tb-btn.on:hover { color: #ffd479; background: rgba(255,212,121,.22); }
-.tb-close:hover { background: #e5484d; color: #fff; }
+.titlebar-controls .tb-btn.on { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.titlebar-controls .tb-btn.on:hover { color: var(--warn); background: color-mix(in srgb, var(--warn) 22%, transparent); }
+.tb-close:hover { background: var(--err); color: var(--on-solid); }
 

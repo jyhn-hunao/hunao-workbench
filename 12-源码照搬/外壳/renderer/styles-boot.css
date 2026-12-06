@@ -23,7 +23,7 @@ html[data-theme="light"] .init-error { color: #7a1220; background: rgba(255, 235
 .boot-overlay {
   position: absolute; inset: 0; z-index: 6;
   display: flex; align-items: center; justify-content: center;
-  background: radial-gradient(1100px 560px at 50% 38%, #141c2e 0%, #0c1018 55%, #080a10 100%);
+  background: radial-gradient(1100px 560px at 50% 38%, var(--canvas-b) 0%, var(--canvas-a) 55%, var(--canvas-c) 100%);
   opacity: 1; visibility: visible;
   transition: opacity .5s ease, visibility .5s ease;
 }
@@ -36,29 +36,29 @@ html[data-theme="light"] .init-error { color: #7a1220; background: rgba(255, 235
 }
 .boot-card { width: min(520px, 84vw); display: flex; flex-direction: column; align-items: center; gap: 13px; }
 .boot-logo {
-  width: 66px; height: 66px; border-radius: 17px;
+  width: 66px; height: 66px; border-radius: var(--r-xl, 17px);
   /* 2026-11-13：启动页标识由 DeepSeek 鲸鱼换成工作台自有形象（同一张图的方形裁切版，已去水印） */
   background: url('assets/workbench-logo.png') center/contain no-repeat;
   animation: bootPulse 2.2s ease-in-out infinite;
 }
 @keyframes bootPulse {
-  0%, 100% { transform: translateY(0) scale(1); box-shadow: 0 0 0 0 rgba(79, 140, 255, .38); }
-  50% { transform: translateY(-4px) scale(1.04); box-shadow: 0 0 0 16px rgba(79, 140, 255, 0); }
+  0%, 100% { transform: translateY(0) scale(1); box-shadow: 0 0 0 0 var(--accent-soft); }
+  50% { transform: translateY(-4px) scale(1.04); box-shadow: 0 0 0 16px transparent; }
 }
 .boot-title { font-size: 17px; font-weight: 800; letter-spacing: 3px; color: var(--text); }
 .boot-stage { font-size: 12.5px; color: var(--text-dim); min-height: 19px; text-align: center; }
 /* 进度条：渐变流动 + 扫光 + 光晕 */
 .boot-bar {
-  position: relative; width: 100%; height: 8px; border-radius: 6px;
-  background: rgba(255, 255, 255, .07); overflow: hidden;
+  position: relative; width: 100%; height: 8px; border-radius: var(--r-sm, 6px);
+  background: rgba(255, 246, 230, .07); overflow: hidden;
 }
 .boot-bar-in {
-  height: 100%; width: 0%; border-radius: 6px;
-  background: linear-gradient(90deg, #4f8cff, #06e7e9, #4f8cff);
+  height: 100%; width: 0%; border-radius: var(--r-sm, 6px);
+  background: linear-gradient(90deg, var(--accent), var(--site-accent), var(--accent));
   background-size: 200% 100%;
   animation: bootFlow 1.6s linear infinite;
   transition: width .35s cubic-bezier(.22, .61, .36, 1);
-  box-shadow: 0 0 12px rgba(6, 231, 233, .55);
+  box-shadow: 0 0 10px var(--site-accent-line);
 }
 @keyframes bootFlow { 0% { background-position: 0% 0; } 100% { background-position: 200% 0; } }
 .boot-bar::after {
@@ -78,7 +78,7 @@ html[data-theme="light"] .init-error { color: #7a1220; background: rgba(255, 235
 .boot-btn {
   padding: 7px 18px; font-size: 12.5px; cursor: pointer;
   color: var(--text); background: var(--bg-panel);
-  border: 1px solid var(--border); border-radius: 9px;
+  border: 1px solid var(--border); border-radius: var(--r-md, 9px);
   transition: border-color .15s, color .15s, background .15s;
 }
 .boot-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
@@ -86,28 +86,28 @@ html[data-theme="light"] .init-error { color: #7a1220; background: rgba(255, 235
 .boot-retry {
   margin-top: 0; padding: 7px 18px; font-size: 12.5px; cursor: pointer;
   color: var(--accent); background: var(--accent-soft);
-  border: 1px solid rgba(79, 140, 255, .45); border-radius: 9px;
+  border: 1px solid var(--accent-line); border-radius: var(--r-md, 9px);
   transition: all .15s;
 }
-.boot-retry:hover { background: rgba(79, 140, 255, .22); }
+.boot-retry:hover { background: var(--accent-soft); }
 /* 首启下载引擎：缺引擎时唯一的主动作（描边 + 强调色，比「重试」更重；不写死颜色，跟主题走） */
 .boot-download {
   margin-top: 0; padding: 8px 20px; font-size: 12.5px; font-weight: 600; cursor: pointer;
   color: var(--accent); background: var(--accent-soft);
-  border: 1px solid var(--accent); border-radius: 9px;
+  border: 1px solid var(--accent); border-radius: var(--r-md, 9px);
   box-shadow: 0 0 10px var(--accent-soft);
   transition: background .15s, box-shadow .15s;
 }
 .boot-download:hover { background: var(--accent); color: var(--bg); box-shadow: 0 0 14px var(--accent-line, var(--accent-soft)); }
 /* 失败态：进度条转红、标题区提示 */
-.boot-overlay.err .boot-bar-in { background: linear-gradient(90deg, #e5484d, #ff9a9a); box-shadow: 0 0 12px rgba(229, 72, 77, .5); animation: none; }
+.boot-overlay.err .boot-bar-in { background: linear-gradient(90deg, var(--err), color-mix(in srgb, var(--err) 55%, #ffffff)); box-shadow: 0 0 12px var(--err-line); animation: none; }
 .boot-overlay.err .boot-stage { color: var(--err); font-weight: 600; }
 .boot-overlay.err .boot-logo { animation: none; opacity: .65; }
 /* 浅色主题 */
 html[data-theme="light"] .boot-overlay {
-  background: radial-gradient(1100px 560px at 50% 38%, #ffffff 0%, #eef2f8 55%, #e6ebf3 100%);
+  background: radial-gradient(1100px 560px at 50% 38%, var(--canvas-b) 0%, var(--canvas-a) 55%, var(--canvas-c) 100%);
 }
-html[data-theme="light"] .boot-bar { background: rgba(15, 23, 42, .10); }
+html[data-theme="light"] .boot-bar { background: var(--line-2); }
 html[data-theme="light"] .boot-logo { filter: none; }
 
 .harness-webview {
@@ -115,7 +115,7 @@ html[data-theme="light"] .boot-logo { filter: none; }
   width: 100%;
   height: 100%;
   border: none;
-  background: var(--bg);
+  background: var(--bg-panel);
 }
 
 /* ---------- 本地场景网格 ---------- */
@@ -151,3 +151,10 @@ html[data-theme="light"] .boot-logo { filter: none; }
   position: relative;   /* 面板展开时作为覆盖层的定位基准 */
 }
 
+
+/* 2026-12-03 切场景后「工具栏点不动、过一会儿又好了」：
+   非活动 stage 的 <webview> 是独立 guest view，父级的 opacity:0 / visibility:hidden 挡不住它接鼠标事件
+   （Electron 不认父级透明）⇒ 刚切过来那几秒，上一场景残留的透明 guest 还盖在网格上方，点击全被它吃掉，
+   等休眠/拆掉之后才恢复。这里用 CSS 关掉非活动 stage 里 guest 的命中测试：切回活动态选择器自动失效。
+   ⛔ 不要改回内联 style：2026-10-19 就是「某次 sync 没跑」把可见的 webview 钉成不可点。 */
+.scene-stage:not(.active) webview { pointer-events: none !important; }

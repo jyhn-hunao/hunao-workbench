@@ -7,7 +7,7 @@
 .panel {
   background: var(--bg-panel);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--r-md, 10px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -18,7 +18,7 @@
   display: flex; align-items: center; gap: 8px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);
-  background: #161b27;
+  background: var(--bg-elevated);
   flex-shrink: 0;
   position: relative;   /* 让标题栏正中的展开箭头绝对定位 */
   min-width: 0;         /* 允许内部（状态小字等）收缩而不是把标题栏撑破 */
@@ -30,7 +30,7 @@
   flex-shrink: 0;
   width: 20px; height: 16px; padding: 0; margin-left: 1px;
   display: inline-flex; align-items: center; justify-content: center;
-  background: transparent; border: 1px solid transparent; border-radius: 5px;
+  background: transparent; border: 1px solid transparent; border-radius: var(--r-sm, 5px);
   color: var(--text-dim); font-size: 9px; line-height: 1; cursor: pointer;
   transition: color .15s, border-color .15s, background .15s;
 }
@@ -38,7 +38,7 @@
 /* 左右展开（◀/▶）：跟上下展开并排，两个按钮贴在一起更像一组控件 */
 .panel-expand-x { margin-left: 0; }
 /* 占位格：展开时把原格子钉住，保证其它面板位置不动 */
-.panel-slot { background: transparent; border: 1px dashed transparent; border-radius: 10px; }
+.panel-slot { background: transparent; border: 1px dashed transparent; border-radius: var(--r-md, 10px); }
 /* 展开态：定位一律由 JS 用**内联样式**设置（position:fixed + 视口坐标）——
    ⚠ 不要在这里写 position:absolute：带 grid-column/row 的网格项一旦 absolute，
      包含块会变成"它自己那一格"，用相对网格的偏移会再叠一次格子起点，
@@ -124,7 +124,7 @@ html[data-theme="light"] .grid-backdrop {
 }
 /* 趋势看板：功能按钮统一高度、与标题行垂直对齐、背景简约 */
 .chart-head-acts button {
-  background: transparent; border: 1px solid transparent; border-radius: 5px;
+  background: transparent; border: 1px solid transparent; border-radius: var(--r-sm, 5px);
   color: var(--text-dim); font-size: 11px; height: 22px; line-height: 1;
   padding: 0 8px; cursor: pointer; white-space: nowrap;
 }
@@ -140,7 +140,7 @@ html[data-theme="light"] .grid-backdrop {
 /* 个股分析：票号输入框+加号 / 股票名现价 + 周期切换（2026-09-18 趋势看板版） */
 .chart-head-acts .chart-input {
   width: 118px; min-width: 0; background: var(--bg); border: 1px solid var(--border);
-  border-radius: 5px; color: var(--text); padding: 2px 8px; outline: none;
+  border-radius: var(--r-sm, 5px); color: var(--text); padding: 2px 8px; outline: none;
   font-size: 11px; font-family: var(--mono); height: 22px;
 }
 .chart-head-acts .chart-input:focus { border-color: var(--accent); }
@@ -184,7 +184,7 @@ html[data-theme="light"] .grid-backdrop {
 /* 板块趋势视图（板块雷达单击板块 → 本面板显示；2026-09-18） */
 .chart-sector {
   flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px;
-  background: #0d1017; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg-sunken); border: 1px solid var(--border); border-radius: var(--r-md, 8px);
   padding: 10px 12px; overflow: auto;
 }
 .sec-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 0 0 auto; }
@@ -204,7 +204,7 @@ html[data-theme="light"] .grid-backdrop {
   flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column;
   justify-content: flex-end; align-items: center; gap: 2px;
 }
-.sec-hist-col { width: 100%; max-width: 26px; border-radius: 2px 2px 0 0; }
+.sec-hist-col { width: 100%; max-width: 26px; border-radius: var(--r-xs, 2px) var(--r-xs, 2px) 0 0; }
 .sec-hist-col.up { background: linear-gradient(180deg, rgba(229,72,77,.85), rgba(229,72,77,.35)); }
 .sec-hist-col.down { background: linear-gradient(180deg, rgba(46,189,133,.85), rgba(46,189,133,.35)); }
 .sec-hist-date { font-size: 9px; color: var(--text-dim); white-space: nowrap; }
@@ -213,7 +213,7 @@ html[data-theme="light"] .grid-backdrop {
 .sec-stks { display: flex; flex-direction: column; gap: 3px; flex: 1 0 auto; }
 .sec-stk-row {
   display: grid; grid-template-columns: 130px 70px 64px 1fr; gap: 6px; align-items: center;
-  padding: 4px 8px; border-radius: 5px; cursor: pointer; transition: background .12s;
+  padding: 4px 8px; border-radius: var(--r-sm, 5px); cursor: pointer; transition: background .12s;
   border-bottom: 1px solid rgba(139,147,167,.08);
 }
 .sec-stk-row:hover { background: rgba(79,140,255,.08); }
@@ -230,7 +230,7 @@ html[data-theme="light"] .grid-backdrop {
 }
 /* 板块雷达：返回 / 视图切换两枚按钮 —— 扁平无底色，与 ⟳ 同一视觉家族 */
 .bd-head-acts .bd-back, .bd-head-acts .bd-sort {
-  padding: 2px 9px; font-size: 11px; border-radius: 5px;
+  padding: 2px 9px; font-size: 11px; border-radius: var(--r-sm, 5px);
   background: transparent; border: 1px solid transparent; color: var(--text-dim); cursor: pointer;
   transition: background .12s, color .12s, border-color .12s;
 }
@@ -253,7 +253,7 @@ html[data-theme="light"] .grid-backdrop {
 .bd-refresh:disabled { opacity: .45; cursor: default; }
 /* 行情时间横幅：紧跟副标题，标出"这批行情是哪天哪一刻拉的"（等宽字体，数字不跳宽） */
 .bd-fresh {
-  flex: 0 0 auto; margin-left: 8px; padding: 1px 7px; border-radius: 5px;
+  flex: 0 0 auto; margin-left: 8px; padding: 1px 7px; border-radius: var(--r-sm, 5px);
   font-size: 10.5px; font-family: var(--mono); color: var(--text-dim);
   background: rgba(139,147,167,.10); white-space: nowrap;
 }

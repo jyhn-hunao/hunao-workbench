@@ -53,7 +53,7 @@
   /* 2026-12-02（用户）：场景标签一律只显示图标，名称改成悬浮提示（data-tip）；
      宽度固定成 --tab-cw，不再随文字展开。 */
   width: var(--tab-cw, 33px);
-  border-radius: 9px;
+  border-radius: var(--r-md, 9px);
   background: transparent;
   color: var(--text-dim);
   border: 1px solid transparent;
@@ -65,7 +65,7 @@
 }
 .tab .tab-ico { font-size: 14px; line-height: 1; opacity: .85; }
 .tab .tab-ico-img {
-  width: 17px; height: 17px; border-radius: 4px; object-fit: cover;
+  width: 17px; height: 17px; border-radius: var(--r-xs, 4px); object-fit: cover;
   display: block; box-shadow: 0 1px 2px rgba(0,0,0,.35);
 }
 .tab.active .tab-ico-img { box-shadow: 0 0 0 1px rgba(79,140,255,.5), 0 1px 3px rgba(0,0,0,.4); }
@@ -117,8 +117,8 @@
   z-index: 40;
   cursor: grabbing;
   transition: none;
-  background: rgba(79, 140, 255, .16);
-  border-color: rgba(79, 140, 255, .5);
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
   box-shadow: 0 8px 22px rgba(0, 0, 0, .45);
   transform: scale(1.04);
   opacity: .97;
@@ -127,7 +127,7 @@
 .tab-placeholder {
   flex: 0 0 auto;
   border: 1px dashed rgba(79, 140, 255, .5);
-  border-radius: 9px;
+  border-radius: var(--r-md, 9px);
   background: rgba(79, 140, 255, .07);
 }
 .tabs-dragging .tab:not(.tab-dragging) {
@@ -147,7 +147,7 @@
   opacity: 0;
   pointer-events: none;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--r-xs, 4px);
   background: var(--bg-panel);
   transition: opacity .15s ease, background .15s ease, color .15s ease;
 }
@@ -171,7 +171,7 @@ html body.solo { --scenebar-h: 0px; }
   min-height: 320px;
   padding: 28px;
   border: 1px dashed rgba(79,140,255,.35);
-  border-radius: 14px;
+  border-radius: var(--r-lg, 14px);
   background: rgba(79,140,255,.05);
   color: var(--text-dim);
   text-align: center;
@@ -186,7 +186,7 @@ html body.solo { --scenebar-h: 0px; }
 .detach-card-row { display: flex; gap: 10px; margin-top: 6px; }
 .detach-btn {
   padding: 7px 14px;
-  border-radius: 8px;
+  border-radius: var(--r-md, 8px);
   border: 1px solid rgba(255,255,255,.14);
   background: rgba(255,255,255,.04);
   color: var(--text);
