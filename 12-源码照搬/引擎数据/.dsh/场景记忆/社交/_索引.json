@@ -2,8 +2,51 @@
   "version": 2,
   "scene": "社交",
   "profile": "channel",
-  "generatedAt": "2026-12-02T09:54:03.659Z",
+  "generatedAt": "2026-12-04T08:09:00.429Z",
   "entries": [
+    {
+      "path": "记忆\\会话\\2026\\12-04.md",
+      "kind": "记忆",
+      "title": "12-04 会话 · 聊天档案删除靠墓碑表，删了不会再被同步灌回 ——",
+      "displayTitle": "12-04 会话 · 聊天档案删除靠墓碑表，删了不会再被同步灌回",
+      "summary": "16:09 · 2026-11-30 · 聊天档案删除靠墓碑表，删了不会再被同步灌回 —— social-profile-store.js 加 deleted_",
+      "date": "2026-12-04",
+      "tags": [],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 319,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": ""
+    },
+    {
+      "path": "D:\\codeData\\myself\\luanyujia-workbench\\12-源码照搬\\外壳\\data\\社交关系.json",
+      "kind": "人物",
+      "title": "胡闹（主人）",
+      "displayTitle": "胡闹",
+      "summary": "渠道 qq/wechat · 3 个会话 · 消息 15 · 熟悉 100 / 好感 100 · 自己人",
+      "date": "2026-12-03",
+      "tags": [
+        "社交"
+      ],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 0,
+      "archived": false,
+      "source": "",
+      "person": "胡闹",
+      "confidence": "",
+      "about": "",
+      "channel": "qq/wechat",
+      "theme": "",
+      "status": ""
+    },
     {
       "path": "决策\\2026-11-30-聊天档案删除靠墓碑表-删了不会再被同步灌回.md",
       "kind": "决策",
@@ -24,29 +67,9 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
-    },
-    {
-      "path": "D:\\codeData\\myself\\luanyujia-workbench\\12-源码照搬\\外壳\\data\\社交关系.json",
-      "kind": "人物",
-      "title": "胡闹（主人）",
-      "displayTitle": "胡闹",
-      "summary": "渠道 qq/wechat · 3 个会话 · 消息 12 · 熟悉 100 / 好感 100 · 自己人",
-      "date": "2026-11-27",
-      "tags": [
-        "社交"
-      ],
-      "distinct": [],
-      "evidence": [],
-      "expires": "",
-      "consolidatedInto": "",
-      "size": 0,
-      "archived": false,
-      "source": "",
-      "person": "胡闹",
-      "channel": "qq/wechat",
-      "theme": "",
-      "status": ""
     },
     {
       "path": "决策\\2026-11-25-配置面板一律弹窗入口不常驻.md",
@@ -69,6 +92,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "dom"
     },
     {
@@ -91,6 +116,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -113,6 +140,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -135,6 +164,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -155,6 +186,8 @@
       "archived": false,
       "source": "",
       "person": "蒲建衫|小蒲",
+      "confidence": "",
+      "about": "",
       "channel": "wechat",
       "theme": "",
       "status": ""
@@ -179,6 +212,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -201,6 +236,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     }
   ]

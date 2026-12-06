@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-03T03:21:01.978Z",
+  "generatedAt": "2026-12-06T12:57:06.664Z",
   "scenes": [
     {
       "name": "本地电脑",
@@ -31,11 +31,11 @@
         "cd-req",
         "cd-search"
       ],
-      "entries": 107,
+      "entries": 133,
       "profile": "project",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-12-02T10:00:57.850Z"
+      "updatedAt": "2026-12-06T12:44:13.805Z"
     },
     {
       "name": "股市",
@@ -61,11 +61,11 @@
         "pet-convs",
         "pet-ai"
       ],
-      "entries": 58,
+      "entries": 64,
       "profile": "persona",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-12-03T01:32:18.378Z"
+      "updatedAt": "2026-12-06T12:57:06.663Z"
     },
     {
       "name": "记忆",
@@ -75,16 +75,15 @@
         "mem-neuron",
         "mem-chat",
         "mem-review",
-        "mem-entries",
+        "mem-ledger",
         "mem-inject",
-        "mem-decay",
         "mem-skills"
       ],
       "entries": 16,
       "profile": "meta",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-11-30T07:07:59.970Z"
+      "updatedAt": "2026-12-04T07:43:06.842Z"
     },
     {
       "name": "社交",
@@ -94,11 +93,11 @@
         "ch-hub",
         "so-msg"
       ],
-      "entries": 9,
+      "entries": 10,
       "profile": "channel",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-12-02T09:54:03.665Z"
+      "updatedAt": "2026-12-04T08:09:00.446Z"
     },
     {
       "name": "生活",
@@ -108,11 +107,11 @@
         "bv-web",
         "life-ai"
       ],
-      "entries": 21,
+      "entries": 22,
       "profile": "life",
       "hasPrivate": true,
       "hasIdentity": true,
-      "updatedAt": "2026-12-01T07:45:43.104Z"
+      "updatedAt": "2026-12-04T08:08:59.623Z"
     },
     {
       "name": "自我复盘",
