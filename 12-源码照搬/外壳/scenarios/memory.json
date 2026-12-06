@@ -1,7 +1,7 @@
 {
   "id": "memory",
   "name": "记忆",
-  "description": "记忆：记忆图 + 记忆体检 / 交接 / 归档 / 召回；左边大窗口 = 记忆神经元视图（节点 = 记忆区域 / 场景 / 技能 / 项目 / 共享文档，连线 = 关系与跨场景依赖；可拖拽旋转、滚轮缩放、搜索、点节点看详情，节点路径加载时校验，失效标红）；右边窄条 = 内置 AI 会话（整列高）。数据只读自 引擎\\场景记忆\\_共享记忆 与 引擎\\.dsh\\skills；这儿只管记忆本身（体检 / 交接 / 归档 / 召回），不碰派发；神经元视图只读；写入口两处：「待复核」抽屉复核失效证据，「记忆条目」抽屉做分条记忆的纠错 / 软删 / 回收站。",
+  "description": "记忆：记忆图 + 记忆体检 / 交接 / 归档 / 召回；左边大窗口 = 记忆神经元视图（节点 = 记忆区域 / 场景 / 技能 / 项目 / 共享文档，连线 = 关系与跨场景依赖；可拖拽旋转、滚轮缩放、搜索、点节点看详情，节点路径加载时校验，失效标红）；右边窄条 = 内置 AI 会话（整列高）。数据只读自 引擎\\场景记忆\\_共享记忆 与 引擎\\.dsh\\skills；这儿只管记忆本身（体检 / 交接 / 归档 / 召回），不碰派发；神经元视图只读；写入口两处：「待复核」抽屉复核失效证据，「记忆台账」顶部抽屉（条目 / 代谢两页签）做分条记忆的纠错 / 软删 / 回收站与牢固度参数。",
   "layout": "grid",
   "theme": "dark",
   "cols": 24,
@@ -66,8 +66,8 @@
       "row": 1,
       "w": 7,
       "h": 5,
-      "sessionTitle": "胡闹的大肥鱼-对话-1201-1523",
-      "sessionId": "session-957d3631-f8be-4d05-b465-ebbaeb69a600",
+      "sessionTitle": "胡闹的大肥鱼-对话-1206-1313",
+      "sessionId": "session-3f6c1cfd-0122-4292-bc5e-7e1aafb1f410",
       "pinTarget": [
         "记忆"
       ]
@@ -83,14 +83,14 @@
       "launcherLabel": "待复核"
     },
     {
-      "id": "mem-entries",
-      "title": "记忆条目",
-      "sub": "分条记忆（决策 / 坑 / 通知）的纠错 / 软删 / 回收站：查看原文 · 改标题与正文（留 .bak）· 软删进回收站可恢复 · 清空才永久删除（两步确认）；不提供手工新增",
-      "type": "mem-entries",
-      "drawer": "right",
-      "width": 720,
+      "id": "mem-ledger",
+      "title": "记忆台账",
+      "sub": "一个抽屉两页签：条目（纠错 / 软删 / 回收站，软删可恢复、清空两步确认；不提供手工新增）· 代谢（冻结线 / 冷却 / 权重可改，冻结可解；场景条 + 项目根 memory 正文同一套算法）",
+      "type": "mem-ledger",
+      "drawer": "top",
+      "height": 640,
       "drawerLauncher": "mem-neuron",
-      "launcherLabel": "记忆条目"
+      "launcherLabel": "记忆台账"
     },
     {
       "id": "mem-inject",
@@ -101,16 +101,6 @@
       "width": 580,
       "drawerLauncher": "mem-chat",
       "launcherLabel": "注入台账"
-    },
-    {
-      "id": "mem-decay",
-      "title": "记忆代谢",
-      "sub": "会想起，也会遗忘：牢固度低于冻结线就不再主动注入；参数可改 · 条目可查 · 冻结可解（写状态走 工具\\memory-metabolism.mjs）",
-      "type": "mem-decay",
-      "drawer": "right",
-      "width": 720,
-      "drawerLauncher": "mem-neuron",
-      "launcherLabel": "记忆代谢"
     },
     {
       "id": "mem-skills",
