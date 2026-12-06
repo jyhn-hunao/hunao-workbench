@@ -48,10 +48,31 @@ function setSettings(patch) {
   if (!Object.keys(clean).length) return { ok: false, error: '没有可写的字段（只认 ' + ALLOWED.join(' / ') + '）' };
   const next = merge(cur, clean);
   fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
+  // 1.1 留上一版（2026-12-03）：人格卡是整卡覆盖，没有回滚就只能认命。
+  //     每次保存前把现值复制成 .bak；复制失败不阻塞保存（只是少了后悔药，日志里能看出来）。
+  try {
+    if (fs.existsSync(DATA_FILE)) fs.copyFileSync(DATA_FILE, DATA_FILE + '.bak');
+  } catch (e) { console.warn('[pet-settings] 上一版备份没写成：' + (e && e.message)); }
   const tmp = DATA_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n', 'utf8');
   fs.renameSync(tmp, DATA_FILE);
   return { ok: true, settings: next, file: DATA_FILE };
+}
+
+// 2.1 恢复上一版：把 .bak 换回来，换之前先把「现在这版」留成 .prev，
+//     并把 .prev 放回 .bak —— 再点一次就能换回来（连点两次可来回切）。
+function restoreBackup() {
+  const bak = DATA_FILE + '.bak';
+  if (!fs.existsSync(bak)) return { ok: false, error: '还没有上一版：保存过一次之后才会生成' };
+  let parsed = null;
+  try { parsed = JSON.parse(fs.readFileSync(bak, 'utf8')); } catch (e) { return { ok: false, error: '上一版读不出来：' + (e && e.message) }; }
+  if (!parsed || typeof parsed !== 'object') return { ok: false, error: '上一版不是对象，没敢用' };
+  let prevOk = false;
+  try { if (fs.existsSync(DATA_FILE)) { fs.copyFileSync(DATA_FILE, DATA_FILE + '.prev'); prevOk = true; } } catch (e) { console.warn('[pet-settings] 回滚前备份没写成：' + (e && e.message)); }
+  fs.copyFileSync(bak, DATA_FILE);
+  // 换完把「刚被换下去的那版」放回 .bak：再点一次就是换回来（不然连点两次还是同一版）
+  if (prevOk) { try { fs.copyFileSync(DATA_FILE + '.prev', bak); } catch (e) { console.warn('[pet-settings] 回滚后 .bak 没换回：' + (e && e.message)); } }
+  return { ok: true, settings: getSettings(), file: DATA_FILE };
 }
 
 // 3. 路由：一句话 → 场景会话
@@ -71,6 +92,14 @@ function resolveRoute(text, settings) {
   const routes = s.routes || [];
   const cand = routes.map((r) => String((r.to || r.scene || '')).trim()).filter((x) => x);
   if (!t.trim()) return { hit: null, candidates: cand };
+  // 代码类动作词优先于通道词：「把天气接进QQ / 给QQ通道加接口」是改造代码，归程序开发，
+  // 不让单个 QQ 词把它抢去社交（2026-12-06）。
+  const codeWords = ['代码', '项目', '仓库', 'bug', '需求', '提交', '重构', '部署', '端口', '变更', '接口', '接入', '改造', '脚本', '面板', '修复', '开发', '加进', '加上', '实现', '天气查询', '消息推送', '推送'];
+  // 结构动作词（把…接进/加上/加进/实现…）带对象时，整句按改造类归程序开发；
+  // 纯通道查询（回我了吗 / 回了没 / 消息流）仍归社交。
+  const actionVerbs = ['接进', '加上', '加进', '接入', '实现', '改造', '修一下', '修了', '加上'];
+  const mentionsCode = codeWords.some((w) => t.includes(w))
+    || (actionVerbs.some((w) => t.includes(w)) && !/(回我了吗|回了没|回了吗|消息流|档案|状态|回评|私信|回私信)/.test(t));
   let best = null;
   for (const r of routes) {
     const kws = (r.keywords || []).filter((k) => k && t.includes(k));
@@ -78,6 +107,14 @@ function resolveRoute(text, settings) {
     if (!best || kws.length > best.n) best = { n: kws.length, route: r, matched: kws };
   }
   if (best) {
+    if (mentionsCode && best.route.scene !== '程序开发') {
+      // 命中了 routes 但原话是代码动作：改归程序开发工位，不自作主张派会话
+      const svc2 = abilSvc();
+      const cd = svc2 && svc2.list ? svc2.list('code-dev') : null;
+      if (cd) return { hit: { to: String(cd.session || ''), level: 'self', matched: best.matched, from: 'routes+code', scene: cd.name, sceneId: 'code-dev' }, candidates: cand };
+      // 能力表读不到程序开发会话：不静默落社交，返回 null 让上层列候选问人
+      return { hit: null, candidates: cand };
+    }
     const to = String(best.route.to || '').trim();
     // to 留空 = 这活归 routes 里写的那个工位 ⇒ 不派，本会话切过去做（一个 agent 多工位）
     if (!to) {
@@ -96,11 +133,28 @@ function resolveRoute(text, settings) {
     const r = svc && svc.find(t);
     if (r && r.scene) {
       const sess = String(r.scene.session || '');
+      // 2026-12-06：代码 / 需求 / 项目 / 接口改造这一类，默认归程序开发工位；它和人格共用主会话，
+      // 也标成「切到该工位做」，不再回落 read/self 让人格会话误以为自己没权限干活。
+      // 通道类原话（QQ / 微信 / 飞书…）只走社交，不在这里抢。
+      const isCode = r.scene.id === 'code-dev';
+      const codeWords = ['代码', '项目', '仓库', 'bug', '需求', '提交', '重构', '部署', '端口', '变更', '接口', '接入', '改造', '脚本', '面板', '修复', '开发'];
+      const mentionsCode = codeWords.some((w) => t.includes(w))
+    || (actionVerbs.some((w) => t.includes(w)) && !/(回我了吗|回了没|回了吗|消息流|档案|状态|回评|私信|回私信)/.test(t));
+      const resolve = (isCode || mentionsCode) ? svc.list('code-dev') : null;
+      if ((isCode || mentionsCode) && resolve) {
+        const cdSess = String(resolve.session || '');
+        return {
+          hit: cdSess
+            ? { to: cdSess, level: 'self', matched: r.matched, from: 'abil', scene: resolve.name, sceneId: 'code-dev' }
+            : { to: '', level: 'self', matched: r.matched, from: 'abil', scene: resolve.name, sceneId: 'code-dev' },
+          candidates: cand
+        };
+      }
       return {
         // 没绑会话的场景（社交 / 工作台控制台）：这活归它，但不用派 —— 人格自己就能做
         hit: sess
-          ? { to: sess, level: 'read', matched: r.matched, from: 'abil', scene: r.scene.name }
-          : { to: '', level: 'self', matched: r.matched, from: 'abil', scene: r.scene.name },
+          ? { to: sess, level: isCode ? 'self' : 'read', matched: r.matched, from: 'abil', scene: r.scene.name, sceneId: r.scene.id }
+          : { to: '', level: 'self', matched: r.matched, from: 'abil', scene: r.scene.name, sceneId: r.scene.id },
         candidates: cand
       };
     }
@@ -151,9 +205,21 @@ function personaStats() {
   const name = String((st.persona && st.persona.name) || '胡闹的大肥鱼');
   const dir = path.join(DSH_HOME, '场景记忆', name);
   const countMd = (sub) => {
-    try {
-      return fs.readdirSync(path.join(dir, sub)).filter((f) => f.endsWith('.md') && !f.startsWith('_')).length;
-    } catch (e) { return 0; }
+    const base = path.join(dir, sub);
+    if (!fs.existsSync(base)) return 0;
+    let n = 0;
+    const walk = (d) => {
+      let ents = [];
+      try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return; }
+      for (const e of ents) {
+        if (e.name.startsWith('_') || e.name === '归档' || e.name === '回收站') continue;
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (e.name.endsWith('.md')) n++;
+      }
+    };
+    walk(base);
+    return n;
   };
   const bytes = (f) => { try { return fs.statSync(f).size; } catch (e) { return 0; } };
   let todo = 0;
@@ -334,7 +400,7 @@ function proactiveGate(settings, opts) {
 
 module.exports = {
   DEFAULT_FILE, DATA_FILE, DSH_HOME, ACTION_LABEL,
-  getSettings, setSettings, resolveRoute,
+  getSettings, setSettings, restoreBackup, resolveRoute,
   logPath, logDispatch, tailLog,
   petSession, listScenes, personaStats,
   channelOf, actionOfRoute, approvalAsk, dispatchPolicy, proactiveGate
