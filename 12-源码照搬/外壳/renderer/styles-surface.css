@@ -3,45 +3,50 @@
    ⚠ 加载顺序就是语义：本文件里的规则会覆盖前面文件里的同名选择器，
      顺序颠倒界面直接变样 —— 顺序由 index.html 与 样式分区.json 保证，别单改一处。 */
 
-/* ---------- ① 五级表面令牌 ---------- */
+/* ---------- ① 五级表面令牌：兜底值（真源在 renderer/skins.js） ----------
+   2026-12-03 起配色做成可切换皮肤：三套 core 在 skins.js 里展开成外壳 + 引擎令牌，
+   运行时写到 <html> 内联样式上，优先级高于本文件。
+   这里保留「雾墨」一套完整值，只负责 skins.js 没加载时的兜底；
+   ⛔ 换皮肤 / 改主色请改 skins.js，不要在这里加第二套。 */
 :root,
 html[data-theme="dark"] {
-  --bg: #04060a;              /* 画布：最底一层 */
-  --bg-chrome: #070a0f;       /* 标题栏 */
-  --bg-panel: #0c1017;        /* 面板 / 弹窗主体 */
-  --bg-panel-hover: #151b24;  /* 悬停 */
-  --bg-elevated: #12171f;     /* 面板标题条 / 弹窗头尾 / 浮层 */
-  --bg-elevated-2: #1a2029;   /* 标题条里的控件底、选中项 */
-  --bg-sunken: #07090e;       /* 内凹井：输入框 / 列表底 */
-  --bg-card: #141a23;         /* 卡内卡片：比面板高一层 */
-  --bg-card-hover: #1b222c;
-  --line-1: rgba(255, 255, 255, .065);
-  --line-2: rgba(255, 255, 255, .105);
-  --line-3: rgba(255, 255, 255, .16);
-  --hi-line: rgba(255, 255, 255, .05);
-  --canvas-glow: rgba(122, 162, 255, .05);
-  --sh-1: 0 1px 2px rgba(0, 0, 0, .50), 0 10px 26px -18px rgba(0, 0, 0, .85);
-  --sh-2: 0 2px 8px rgba(0, 0, 0, .42), 0 20px 48px -24px rgba(0, 0, 0, .90);
-  --sh-3: 0 28px 72px -16px rgba(0, 0, 0, .90), 0 0 0 1px rgba(255, 255, 255, .06);
+  --bg: #171614;              /* 画布：最底一层（不再是纯黑） */
+  --bg-chrome: #141311;       /* 标题栏 */
+  --bg-panel: #1e1d1a;        /* 面板 / 弹窗主体 */
+  --bg-panel-hover: #252420;  /* 悬停 */
+  --bg-elevated: #232220;     /* 面板标题条 / 弹窗头尾 / 浮层 */
+  --bg-elevated-2: #2b2a26;   /* 标题条里的控件底、选中项 */
+  --bg-sunken: #131210;       /* 内凹井：输入框 / 列表底 */
+  --bg-card: #22211e;         /* 卡内卡片：比面板高一层 */
+  --bg-card-hover: #282723;
+  --line-1: rgba(255, 246, 230, .05);
+  --line-2: rgba(255, 246, 230, .085);
+  --line-3: rgba(255, 246, 230, .13);
+  --hi-line: rgba(255, 246, 230, .035);
+  --canvas-glow: rgba(198, 170, 128, .035);
+  --sh-1: 0 1px 2px rgba(8, 6, 3, .45), 0 10px 26px -18px rgba(8, 6, 3, .80);
+  --sh-2: 0 2px 8px rgba(8, 6, 3, .40), 0 20px 48px -24px rgba(8, 6, 3, .85);
+  --sh-3: 0 28px 72px -16px rgba(8, 6, 3, .85), 0 0 0 1px rgba(255, 246, 230, .06);
 }
 html[data-theme="light"] {
-  --bg: #e9edf2;              /* 画布比白卡暗一档，白卡才浮得起来 */
-  --bg-chrome: #ffffff;
-  --bg-panel: #ffffff;
-  --bg-panel-hover: #f2f5f9;
-  --bg-elevated: #f3f6fa;
-  --bg-elevated-2: #e9eef5;
-  --bg-sunken: #f1f4f8;
-  --bg-card: #fbfcfe;
-  --bg-card-hover: #f3f6fa;
-  --line-1: rgba(15, 23, 42, .06);
-  --line-2: rgba(15, 23, 42, .10);
-  --line-3: rgba(15, 23, 42, .16);
-  --hi-line: #ffffff;
-  --canvas-glow: rgba(0, 112, 243, .035);
-  --sh-1: 0 1px 2px rgba(16, 24, 40, .05);
-  --sh-2: 0 6px 18px -8px rgba(16, 24, 40, .14);
-  --sh-3: 0 28px 64px -16px rgba(16, 24, 40, .24), 0 0 0 1px rgba(16, 24, 40, .06);
+  /* 浅色不是纯白纸：画布比面板暗一档，面板留一点暖调，白卡才浮得起来又不晃眼 */
+  --bg: #e9e6df;
+  --bg-chrome: #f4f1ea;
+  --bg-panel: #f8f5ef;
+  --bg-panel-hover: #f1ede5;
+  --bg-elevated: #f2eee6;
+  --bg-elevated-2: #e7e2d8;
+  --bg-sunken: #efece5;
+  --bg-card: #fcf9f3;
+  --bg-card-hover: #f4f0e8;
+  --line-1: rgba(60, 52, 40, .06);
+  --line-2: rgba(60, 52, 40, .10);
+  --line-3: rgba(60, 52, 40, .17);
+  --hi-line: rgba(255, 255, 255, .75);
+  --canvas-glow: rgba(120, 95, 60, .03);
+  --sh-1: 0 1px 2px rgba(70, 58, 40, .05), 0 0 0 1px rgba(70, 58, 40, .03);
+  --sh-2: 0 6px 18px -8px rgba(70, 58, 40, .12), 0 0 0 1px rgba(70, 58, 40, .04);
+  --sh-3: 0 28px 64px -16px rgba(70, 58, 40, .20), 0 0 0 1px rgba(70, 58, 40, .06);
 }
 
 /* ---------- ② 窗口底座：标题栏 / 场景栏 / 画布三层拉开 ---------- */
@@ -92,12 +97,12 @@ html[data-theme="light"] .panel:hover {
 html[data-theme] .panel {
   background: var(--bg-panel);
   border: 1px solid var(--line-2);
-  border-radius: 12px;
+  border-radius: var(--r-lg, 12px);
   box-shadow: inset 0 1px 0 var(--hi-line), var(--sh-1);
 }
 html[data-theme] .panel:hover {
-  border-color: var(--line-3);
-  box-shadow: inset 0 1px 0 var(--hi-line), var(--sh-2);
+  border-color: var(--line-2);
+  box-shadow: inset 0 1px 0 var(--hi-line), var(--sh-1);
 }
 html[data-theme] .panel.panel-expanded {
   border: 1px solid var(--line-3) !important;
@@ -140,7 +145,7 @@ html[data-theme] .fb-cfg,
 html[data-theme] .fc-plug {
   background: var(--bg-card);
   border: 1px solid var(--line-1);
-  border-radius: 10px;
+  border-radius: var(--r-md, 10px);
   box-shadow: inset 0 1px 0 var(--hi-line), var(--sh-1);
 }
 html[data-theme] .stat-card:hover,
@@ -191,8 +196,8 @@ html[data-theme] .tbs-pop-f {
 }
 
 /* ---------- ⑥ 弹窗：标题条 / 内容区两段 ---------- */
-html[data-theme] .modal-mask { background: rgba(2, 4, 7, .66); }
-html[data-theme="light"] .modal-mask { background: rgba(15, 23, 42, .34); }
+html[data-theme] .modal-mask { background: rgba(10, 9, 7, .62); }
+html[data-theme="light"] .modal-mask { background: rgba(45, 38, 26, .32); }
 html[data-theme] .modal {
   background: var(--bg-panel);
   border: 1px solid var(--line-3);
