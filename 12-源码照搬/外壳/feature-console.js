@@ -598,8 +598,8 @@ const BASE_FEATURES = [
     why: '把「命令」改成「记忆」那次漏了共享登记表，图上就多出一个重复区域 + 12 条悬空边；这五处没有一处会自己报错。',
     script: '外壳\\scripts\\scene-rename-check.mjs', timeout: 120000,
     actions: [
-      { id: 'run', label: '核对', args: () => [] },
-      { id: 'json', label: '核对（机器读）', args: () => ['--json'] },
+      { id: 'run', label: '核对', args: () => [], okCodes: [1] },
+      { id: 'json', label: '核对（机器读）', args: () => ['--json'], okCodes: [1] },
     ],
   },
   {
