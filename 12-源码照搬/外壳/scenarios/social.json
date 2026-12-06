@@ -91,7 +91,7 @@
     {
       "id": "ch-hub",
       "title": "通道",
-      "sub": "QQ / 飞书 / 微信 · 状态 / 账号 / 今日 / 最近一条 · 参数在场景「设置」卡 · 人格表达在「胡闹的大肥鱼」",
+      "sub": "QQ / 飞书 / 微信 / B站 · 状态 / 账号 / 今日 / 最近一条 · 参数在场景「设置」卡 · 人格表达在「胡闹的大肥鱼」",
       "type": "channels",
       "channels": [
         {
@@ -110,10 +110,15 @@
           "key": "wechat",
           "title": "微信",
           "selfCheck": true
+        },
+        {
+          "id": "ch-bili",
+          "key": "bilibili",
+          "title": "B站"
         }
       ],
-      "sessionTitle": "胡闹的大肥鱼-对话-1201-1523",
-      "sessionId": "session-957d3631-f8be-4d05-b465-ebbaeb69a600",
+      "sessionTitle": "胡闹的大肥鱼-对话-1206-1313",
+      "sessionId": "session-3f6c1cfd-0122-4292-bc5e-7e1aafb1f410",
       "col": 1,
       "row": 1,
       "w": 16,
@@ -124,8 +129,8 @@
       "title": "全部消息",
       "sub": "合并流 · 每个私聊/每个群独立 DSH 会话 · 可按会话筛选",
       "type": "msgflow",
-      "sessionTitle": "胡闹的大肥鱼-对话-1201-1523",
-      "sessionId": "session-957d3631-f8be-4d05-b465-ebbaeb69a600",
+      "sessionTitle": "胡闹的大肥鱼-对话-1206-1313",
+      "sessionId": "session-3f6c1cfd-0122-4292-bc5e-7e1aafb1f410",
       "aggregate": true,
       "defaultRange": "all",
       "pinTarget": [
