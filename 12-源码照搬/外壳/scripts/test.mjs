@@ -341,11 +341,14 @@ function checkScenarios() {
     if (json.name) { if (names.has(json.name)) bad.push(where + ' → name 重复：' + json.name); names.set(json.name, where); }
     const panels = Array.isArray(json.panels) ? json.panels : [];
     if (!panels.length) bad.push(where + ' → panels 为空');
+    const panelIds = new Set(); // 场景内面板 id 查重：渲染层按 data-panel-id 在当前场景内定位，重复会命中错乱
     for (const p of panels) {
       const tag = where + ' · 面板 ' + (p.id || '(无 id)');
       if (!p.type) bad.push(tag + ' → 缺 type');
       else types.add(p.type);
       if (!p.id) bad.push(tag + ' → 缺 id');
+      else if (panelIds.has(p.id)) bad.push(tag + ' → 面板 id 在场景内重复：' + p.id);
+      else panelIds.add(p.id);
       if (!p.title) bad.push(tag + ' → 缺 title');
       if ((p.sessionId && !p.sessionTitle) || (!p.sessionId && p.sessionTitle)) bad.push(tag + ' → sessionId / sessionTitle 必须成对');
       // ── 铁律 7：AI 面板必须挂主会话，缺会话归属开出来拿不到会话；通道面板（channels/msgflow）不在此列。
