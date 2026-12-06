@@ -2,8 +2,130 @@
   "version": 2,
   "scene": "胡闹的大肥鱼",
   "profile": "persona",
-  "generatedAt": "2026-12-03T01:32:18.372Z",
+  "generatedAt": "2026-12-06T12:57:06.649Z",
   "entries": [
+    {
+      "path": "对话\\2026-12-06-QQ-通道-通道对话-·-QQ-·-2026-12-06-·-17-47.md",
+      "kind": "对话",
+      "title": "通道对话 · QQ · 2026-12-06 · 17:47",
+      "displayTitle": "通道对话 · QQ · 2026-12-06 · 17:47",
+      "summary": "17:47 他：今天天气怎么样？ → 她：已经发回去了：我这边看不到天，也连不上天气，你开窗瞅一眼吧。 天气确实查不了。按我的能力边界，我不发对外请求，也就没法",
+      "date": "2026-12-06",
+      "tags": [],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 3430,
+      "archived": false,
+      "source": "QQ 通道",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "channel": "QQ 通道"
+    },
+    {
+      "path": "对话\\2026-12-06-QQ-通道-通道对话-·-QQ-·-2026-12-06-·-18-56.md",
+      "kind": "对话",
+      "title": "通道对话 · QQ · 2026-12-06 · 18:56",
+      "displayTitle": "通道对话 · QQ · 2026-12-06 · 18:56",
+      "summary": "18:56 他：还没做好吗？ → 她：还没做好。我刚查了，需求还是 18:05 我改完那一下的样子，之后没人碰过。 现在卡在一点：我在人格场景这边只能改需求台账",
+      "date": "2026-12-06",
+      "tags": [],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 763,
+      "archived": false,
+      "source": "QQ 通道",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "channel": "QQ 通道"
+    },
+    {
+      "path": "对话\\2026-12-06-面板.md",
+      "kind": "对话",
+      "title": "2026-12-06 · 面板对话",
+      "displayTitle": "2026-12-06 · 面板对话",
+      "summary": "涉及 78 行 / 110 处，全文件一次扫完（不只是第 3048 行，后面 `calc_window_*`、`std_device_time_load*` 那",
+      "date": "2026-12-06",
+      "tags": [],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 30621,
+      "archived": false,
+      "source": "面板",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "channel": "面板"
+    },
+    {
+      "path": "决策\\2026-12-03-3D-形象取消-形象走-2D.md",
+      "kind": "决策",
+      "title": "3D 形象取消，形象走 2D",
+      "displayTitle": "3D 形象取消，形象走 2D",
+      "summary": "胡闹 2026-12-03 明确：3D 形象与虚拟世界那个任务不做了，形象已经用 2D 实现",
+      "date": "2026-12-03",
+      "tags": [
+        "决策"
+      ],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 343,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "theme": ""
+    },
+    {
+      "path": "对话\\2026-12-03-QQ-通道-通道对话-·-QQ-·-2026-11-20-·-10-08.md",
+      "kind": "对话",
+      "title": "通道对话 · QQ · 2026-11-20 · 10:08",
+      "displayTitle": "通道对话 · QQ · 2026-11-20 · 10:08",
+      "summary": "10:08 他：发条语音给我打个招呼 → 她：语音我发不了，QQ 这条通道我只能打字。刚才那条消息已经替你发了：静音胡闹，早，鱼在。",
+      "date": "2026-12-03",
+      "tags": [],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 328,
+      "archived": false,
+      "source": "QQ 通道",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "channel": "QQ 通道"
+    },
+    {
+      "path": "对话\\2026-12-03-QQ-通道-通道对话-·-QQ-·-2026-12-03-·-17-40.md",
+      "kind": "对话",
+      "title": "通道对话 · QQ · 2026-12-03 · 17:40",
+      "displayTitle": "通道对话 · QQ · 2026-12-03 · 17:40",
+      "summary": "17:40 他：在干嘛呢？ → 她：（未回）",
+      "date": "2026-12-03",
+      "tags": [],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 320,
+      "archived": false,
+      "source": "QQ 通道",
+      "person": "",
+      "confidence": "",
+      "about": "",
+      "channel": "QQ 通道"
+    },
     {
       "path": "对话\\2026-12-03-面板.md",
       "kind": "对话",
@@ -16,11 +138,32 @@
       "evidence": [],
       "expires": "",
       "consolidatedInto": "",
-      "size": 286,
+      "size": 983,
       "archived": false,
       "source": "面板",
       "person": "",
+      "confidence": "",
+      "about": "",
       "channel": "面板"
+    },
+    {
+      "path": "日记\\2026-12-03.md",
+      "kind": "日记",
+      "title": "2026-12-03",
+      "displayTitle": "2026-12-03",
+      "summary": "早上他问我，为什么你早上要睡觉",
+      "date": "2026-12-03",
+      "tags": [],
+      "distinct": [],
+      "evidence": [],
+      "expires": "",
+      "consolidatedInto": "",
+      "size": 1012,
+      "archived": false,
+      "source": "",
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "记忆\\2026-12-02-大屏云南地图已从-3D-改-2D-map-系列并去掉-echarts-gl-依赖.md",
@@ -37,7 +180,9 @@
       "size": 310,
       "archived": false,
       "source": "工作台",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "记忆\\2026-12-02-记忆证据必须能逐字在文件里命中，否则体检会判失效并自动归档出活跃池.md",
@@ -54,7 +199,9 @@
       "size": 386,
       "archived": false,
       "source": "工作台",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "对话\\2026-12-02-面板.md",
@@ -72,6 +219,8 @@
       "archived": false,
       "source": "面板",
       "person": "",
+      "confidence": "",
+      "about": "",
       "channel": "面板"
     },
     {
@@ -89,7 +238,9 @@
       "size": 857,
       "archived": false,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "记忆\\2026-12-01-mlw-前端-build-挂的根因是-echarts-gl-没进-package.md",
@@ -106,7 +257,9 @@
       "size": 281,
       "archived": false,
       "source": "工作台",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "记忆\\2026-12-01-设备投产-9-个提交只落本地未-push.md",
@@ -123,7 +276,9 @@
       "size": 257,
       "archived": false,
       "source": "工作台",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "对话\\2026-12-01-面板.md",
@@ -141,6 +296,8 @@
       "archived": false,
       "source": "面板",
       "person": "",
+      "confidence": "",
+      "about": "",
       "channel": "面板"
     },
     {
@@ -158,7 +315,9 @@
       "size": 717,
       "archived": false,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "决策\\2026-11-30-定时任务-CRUD-归-定时任务-js.md",
@@ -180,6 +339,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -197,7 +358,9 @@
       "size": 642,
       "archived": false,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "记忆\\学习\\2026-11-30-大肥鱼小课堂-BV18114zxEym.md",
@@ -214,7 +377,9 @@
       "size": 669,
       "archived": false,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "定论\\2026-11-30-.md",
@@ -238,6 +403,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "2026-11-30"
     },
     {
@@ -256,6 +423,8 @@
       "archived": false,
       "source": "面板",
       "person": "",
+      "confidence": "",
+      "about": "",
       "channel": "面板"
     },
     {
@@ -279,6 +448,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -296,7 +467,9 @@
       "size": 591,
       "archived": false,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "记忆\\学习\\2026-11-27-大肥鱼小课堂-BV1rT1EzJEtK.md",
@@ -313,7 +486,9 @@
       "size": 597,
       "archived": false,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\场景私有记忆-202611271044-3b4deb.md",
@@ -330,7 +505,9 @@
       "size": 3190,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "对话\\2026-11-27-QQ-通道-通道对话-·-QQ-·-2026-11-27-·-10-50.md",
@@ -348,6 +525,8 @@
       "archived": false,
       "source": "QQ 通道",
       "person": "",
+      "confidence": "",
+      "about": "",
       "channel": "QQ 通道"
     },
     {
@@ -366,6 +545,8 @@
       "archived": false,
       "source": "面板",
       "person": "",
+      "confidence": "",
+      "about": "",
       "channel": "面板"
     },
     {
@@ -383,7 +564,9 @@
       "size": 552,
       "archived": false,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "记忆\\学习\\2026-11-26-大肥鱼小课堂-BV1tyyzzQEWx.md",
@@ -400,7 +583,9 @@
       "size": 548,
       "archived": false,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "决策\\2026-11-25-跨场景任务当场派不许回绝.md",
@@ -422,6 +607,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -444,6 +631,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "dom"
     },
     {
@@ -466,6 +655,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -488,6 +679,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -505,7 +698,9 @@
       "size": 438,
       "archived": false,
       "source": "工作台",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "定论\\常驻面板.md",
@@ -529,6 +724,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "常驻面板"
     },
     {
@@ -553,6 +750,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "聊天气泡"
     },
     {
@@ -571,6 +770,8 @@
       "archived": false,
       "source": "QQ 通道",
       "person": "",
+      "confidence": "",
+      "about": "",
       "channel": "QQ 通道"
     },
     {
@@ -589,6 +790,8 @@
       "archived": false,
       "source": "QQ 通道",
       "person": "",
+      "confidence": "",
+      "about": "",
       "channel": "QQ 通道"
     },
     {
@@ -607,6 +810,8 @@
       "archived": false,
       "source": "微信 通道",
       "person": "",
+      "confidence": "",
+      "about": "",
       "channel": "微信 通道"
     },
     {
@@ -625,6 +830,8 @@
       "archived": false,
       "source": "微信 通道",
       "person": "",
+      "confidence": "",
+      "about": "",
       "channel": "微信 通道"
     },
     {
@@ -643,6 +850,8 @@
       "archived": false,
       "source": "微信 通道",
       "person": "",
+      "confidence": "",
+      "about": "",
       "channel": "微信 通道"
     },
     {
@@ -661,6 +870,8 @@
       "archived": false,
       "source": "面板",
       "person": "",
+      "confidence": "",
+      "about": "",
       "channel": "面板"
     },
     {
@@ -678,7 +889,9 @@
       "size": 833,
       "archived": false,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "对话\\2026-11-24-面板.md",
@@ -696,6 +909,8 @@
       "archived": false,
       "source": "面板",
       "person": "",
+      "confidence": "",
+      "about": "",
       "channel": "面板"
     },
     {
@@ -713,7 +928,9 @@
       "size": 676,
       "archived": false,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "日记\\周记\\存档-2026-11-23.md",
@@ -730,7 +947,9 @@
       "size": 566,
       "archived": false,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "决策\\2026-11-18-聊天气泡样式定稿-层2底色加细边.md",
@@ -752,6 +971,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -774,6 +995,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -796,6 +1019,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -813,7 +1038,9 @@
       "size": 595,
       "archived": false,
       "source": "工作台",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "记忆\\2026-11-18-评价作品要给人话，不要报告体.md",
@@ -830,7 +1057,9 @@
       "size": 485,
       "archived": false,
       "source": "工作台",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "归档\\场景私有记忆-202611180956-861de8.md",
@@ -847,7 +1076,9 @@
       "size": 4416,
       "archived": true,
       "source": "",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "对话\\2026-11-18-面板-2026-11-17-她发了八张形象设定图问我看像不像.md",
@@ -865,6 +1096,8 @@
       "archived": false,
       "source": "面板",
       "person": "",
+      "confidence": "",
+      "about": "",
       "channel": "面板"
     },
     {
@@ -889,6 +1122,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -912,6 +1147,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -936,6 +1173,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": "dom"
     },
     {
@@ -959,6 +1198,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -981,6 +1222,8 @@
       "archived": false,
       "source": "",
       "person": "",
+      "confidence": "",
+      "about": "",
       "theme": ""
     },
     {
@@ -998,7 +1241,9 @@
       "size": 156,
       "archived": false,
       "source": "工作台",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "记忆\\2026-11-13-设置要按钮弹窗-不常驻面板-不让人改JSON.md",
@@ -1015,7 +1260,9 @@
       "size": 396,
       "archived": false,
       "source": "工作台",
-      "person": ""
+      "person": "",
+      "confidence": "",
+      "about": ""
     },
     {
       "path": "对话\\2026-11-13-QQ-通道-通道对话-·-QQ-·-2026-11-13-·-12-41.md",
@@ -1033,6 +1280,8 @@
       "archived": false,
       "source": "QQ 通道",
       "person": "",
+      "confidence": "",
+      "about": "",
       "channel": "QQ 通道"
     },
     {
@@ -1047,26 +1296,7 @@
       "evidence": [],
       "expires": "",
       "consolidatedInto": "",
-      "size": 977,
-      "archived": false,
-      "source": "",
-      "person": "",
-      "theme": "",
-      "status": "open"
-    },
-    {
-      "path": "_待办.md",
-      "kind": "待办",
-      "title": "3D 形象与虚拟世界的接口约定：先写 `外壳\\pet3d\\说明.md`（Blender 出 GLB → 工作台渲染），实现等素材齐",
-      "displayTitle": "3D 形象与虚拟世界的接口约定：先写 `外壳\\pet3d\\说明.md`（Blender 出 GLB → 工作台渲染），实现等素材齐",
-      "summary": "",
-      "date": "",
-      "tags": [],
-      "distinct": [],
-      "evidence": [],
-      "expires": "",
-      "consolidatedInto": "",
-      "size": 977,
+      "size": 955,
       "archived": false,
       "source": "",
       "person": "",
@@ -1085,7 +1315,7 @@
       "evidence": [],
       "expires": "",
       "consolidatedInto": "",
-      "size": 977,
+      "size": 955,
       "archived": false,
       "source": "",
       "person": "",
@@ -1104,7 +1334,7 @@
       "evidence": [],
       "expires": "",
       "consolidatedInto": "",
-      "size": 977,
+      "size": 955,
       "archived": false,
       "source": "",
       "person": "",
