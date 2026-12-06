@@ -7,11 +7,11 @@
 - 记忆索引：`memory\MEMORY_INDEX.md`（分类见各目录 README）
 - 项目规则：`AGENTS.md`（默认不入库）；提交：见项目 `AGENTS.md` / `doc\提交准则.md`
 - 最近 5 条：
-  - `memory/function_realize/2026-12-02-大屏云南地图改-2D-并去掉-echarts-gl.md` · 2026-12-02-大屏云南地图改 2D 并去掉 echarts-gl · 2026-12-02
-  - `memory/function_realize/2026-12-02-检修申请单票面导入(2003XML).md` · 2026-12-02-检修申请单票面导入(2003XML) · 2026-12-02
-  - `memory/pitfalls/2026-12-02-大屏云南地图-map3D-靠-echarts-gl-注册，去掉后地图空白.md` · 大屏云南地图 map3D 靠 echarts-gl 注册，去掉后地图空白 · 2026-12-02
-  - `memory/pitfalls/2026-12-02-日历单一-mark-二选一，重大标记被无窗红框整片顶掉.md` · 日历单一 mark 二选一，重大标记被无窗红框整片顶掉 · 2026-12-02
-  - `memory/decisions/2026-12-01-大屏左栏日历改日条后省下的高度全给约束日历.md` · 大屏左栏日历改日条后省下的高度全给约束日历 · 2026-12-01
+  - `memory/function_realize/2026-12-06-计划与重大工程改为plan_year.major_project_id一列.md` · 计划与重大工程改为plan_year.major_project_id一列 · 2026-12-06
+  - `memory/function_realize/2026-12-04-2026-12-04-计划填报删除补齐关联清理.md` · 2026-12-04 计划填报删除补齐关联清理 · 2026-12-04
+  - `memory/function_realize/2026-12-04-检修申请单票面按-Excel-8-列网格重建.md` · 检修申请单票面按 Excel 8 列网格重建 · 2026-12-04
+  - `memory/function_realize/2026-12-04-年计划填报导入改造：五页流式解析-+-批量落库-+-重大工程关联.md` · 年计划填报导入改造：五页流式解析 + 批量落库 + 重大工程关联 · 2026-12-04
+  - `memory/handoffs/2026-12-04-检修申请单票面改造交接.md` · 检修申请单历史页 + 票面详情改造交接（2026-12-04） · 2026-12-04
 - 召回：`node "D:\codeData\myself\luanyujia-workbench\12-源码照搬\工具\memory.mjs" recall --project "D:\codeData\workData\workCode\mlw" "<关键词>"`
 <!-- AUTO:END -->
 

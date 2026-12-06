@@ -7,11 +7,11 @@
 - 记忆索引：`memory\MEMORY_INDEX.md`（分类见各目录 README）
 - 项目规则：`AGENTS.md`（默认不入库）；提交：见项目 `AGENTS.md` / `doc\提交准则.md`
 - 最近 5 条：
+  - `memory/function_realize/2026-12-04-抽屉动效与记忆台账改造.md` · 抽屉动效与记忆台账改造 · 2026-12-04
+  - `memory/function_realize/2026-12-04-B站评论区@入站与自动回评.md` · B站评论区@入站与自动回评 · 2026-12-04
   - `memory/pitfalls/2026-11-19-工作台缺陷体检与首轮修复.md` · 工作台缺陷体检与首轮修复 · 2026-11-19
   - `memory/decisions/2026-11-13-场景记忆分条化：拆文件不换存储.md` · 场景记忆分条化：拆文件不换存储 · 2026-11-13
   - `memory/decisions/2026-11-13-开场注入正文与换会话体检闸.md` · 开场注入正文与换会话体检闸 · 2026-11-13
-  - `memory/pitfalls/2026-11-13-改壳脚本的两个真实翻车点：删空行拼接、体量按字符算.md` · 改壳脚本的两个真实翻车点：删空行拼接、体量按字符算 · 2026-11-13
-  - `memory/decisions/2026-11-12-记忆可靠性交给工具退出码.md` · 记忆可靠性交给工具退出码 · 2026-11-12
 - 召回：`node "D:\codeData\myself\luanyujia-workbench\12-源码照搬\工具\memory.mjs" recall --project "D:\codeData\myself\luanyujia-workbench" "<关键词>"`
 <!-- AUTO:END -->
 
