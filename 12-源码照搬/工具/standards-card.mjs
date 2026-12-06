@@ -36,9 +36,9 @@ const STD = path.join(HOME, 'standards');
 const CARD = path.join(STD, 'cards', '常驻卡.md');
 
 // 三份「有摘要」的原文。铁律不在此列：它是原文直注，没有摘要，也就没有漂移风险。
+// 用户画像.md 属个人身份数据、不进代码库，不参与内置卡指纹对账。
 const SOURCES = [
   { key: '个人偏好', rel: path.join('specs', '个人偏好.md') },
-  { key: '用户画像', rel: path.join('specs', '用户画像.md') },
   { key: '提交准则', rel: path.join('specs', '附录-提交准则.md') }
 ];
 

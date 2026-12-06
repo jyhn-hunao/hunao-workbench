@@ -18,7 +18,7 @@ const required = [
   'specs/附录-数据-SQL与数据库.md',
   'specs/附录-算法-Python-FastAPI.md',
   'specs/个人偏好.md',
-  'specs/用户画像.md',
+  // 用户画像.md 属个人身份数据（姓名/部门/邮箱），不进代码库，走个性化包；不在内置必备清单内
   'rules/iron-rules.txt',
 ];
 const missing = required.filter((rel) => !fs.existsSync(path.join(standards, rel)));
