@@ -16,8 +16,7 @@
 .modal-mask {
   position: fixed; inset: 0;
   background: rgba(5, 7, 12, 0.62);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
+  /* 同 wxs-mask：遮罩不做模糊，避免原生 select / 内嵌 webview 在合成层里闪掉。 */
   display: flex; align-items: center; justify-content: center;
   z-index: 1000;
 }
@@ -26,7 +25,7 @@
   max-height: 82vh;
   background: var(--bg-panel);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-lg, 12px);
   box-shadow: 0 20px 60px rgba(0,0,0,.5);
   display: flex; flex-direction: column;
   overflow: hidden;
@@ -39,7 +38,7 @@
 }
 .modal-title { font-size: 14px; font-weight: 600; }
 .modal-close {
-  width: 28px; height: 28px; border: none; border-radius: 6px;
+  width: 28px; height: 28px; border: none; border-radius: var(--r-sm, 6px);
   background: transparent; color: var(--text-dim); font-size: 13px; cursor: pointer;
 }
 .modal-close:hover { background: var(--bg-panel-hover); color: var(--text); }
@@ -61,7 +60,7 @@
 .modal-body::-webkit-scrollbar-track { background: transparent; }
 .modal-body::-webkit-scrollbar-thumb {
   background: rgba(148, 163, 184, .38);
-  border-radius: 8px;
+  border-radius: var(--r-md, 8px);
   border: 2px solid transparent;
   background-clip: content-box;
 }
@@ -71,7 +70,7 @@ html[data-theme="light"] .modal-body::-webkit-scrollbar-thumb:hover { background
 .modal-note {
   background: var(--accent-soft);
   border: 1px solid rgba(79,140,255,.25);
-  border-radius: 8px;
+  border-radius: var(--r-md, 8px);
   padding: 10px 12px;
   margin-bottom: 12px;
   font-size: 12px;
@@ -82,7 +81,7 @@ html[data-theme="light"] .modal-body::-webkit-scrollbar-thumb:hover { background
 .plg-card, .mdl-card {
   background: rgba(20, 26, 40, .6);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--r-md, 10px);
   padding: 10px 12px;
   margin-bottom: 10px;
 }
@@ -93,13 +92,13 @@ html[data-theme="light"] .modal-body::-webkit-scrollbar-thumb:hover { background
 .tag.ok { background: rgba(52, 201, 143, .15); color: var(--ok); }
 .tag.warn { background: rgba(229, 179, 85, .15); color: var(--warn); }
 .tag {
-  font-size: 11px; padding: 1px 8px; border-radius: 999px;
+  font-size: 11px; padding: 1px 8px; border-radius: var(--r-pill, 999px);
 }
 .mdl-default {
   display: flex; align-items: baseline; gap: 10px;
   background: rgba(79,140,255,.1);
   border: 1px solid rgba(79,140,255,.3);
-  border-radius: 10px;
+  border-radius: var(--r-md, 10px);
   padding: 12px;
   margin-bottom: 12px;
 }
@@ -112,7 +111,7 @@ html[data-theme="light"] .modal-body::-webkit-scrollbar-thumb:hover { background
   font-size: 11px; font-family: var(--mono);
   background: var(--bg-panel-hover);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm, 6px);
   padding: 2px 7px;
   color: var(--text-dim);
 }
@@ -128,7 +127,7 @@ html[data-theme="light"] .modal-body::-webkit-scrollbar-thumb:hover { background
 .plt-card {
   display: flex; flex-direction: column; gap: 6px; min-width: 0;
   padding: 10px 11px;
-  background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-md, 10px);
 }
 .plt-card.idle { opacity: .92; }
 .plt-top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
@@ -143,13 +142,13 @@ html[data-theme="light"] .modal-body::-webkit-scrollbar-thumb:hover { background
 .plt-api {
   font-family: var(--mono); font-size: 10px; color: var(--text-dim);
   word-break: break-all; padding: 3px 6px;
-  background: var(--bg-panel); border: 1px solid var(--border); border-radius: 5px;
+  background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--r-sm, 5px);
 }
 .plt-note { font-size: 10.5px; color: var(--text-dim); line-height: 1.5; min-height: 2.2em; }
 .plt-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; }
 .plt-btn {
   height: 24px; padding: 0 9px;
-  border: 1px solid var(--border); border-radius: 6px;
+  border: 1px solid var(--border); border-radius: var(--r-sm, 6px);
   background: transparent; color: var(--text);
   font-size: 11px; cursor: pointer;
 }
@@ -165,11 +164,11 @@ html[data-theme="light"] .modal-body::-webkit-scrollbar-thumb:hover { background
 .ai-head { padding: 6px 10px; }
 .ai-head-acts { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-shrink: 0; min-width: 0; }
 .ai-head .dsh-engine { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dsh-engine { flex-shrink: 0; font-size: 11px; color: var(--ok); padding: 2px 8px; background: color-mix(in srgb, var(--ok) 12%, transparent); border-radius: 6px; }
+.dsh-engine { flex-shrink: 0; font-size: 11px; color: var(--ok); padding: 2px 8px; background: color-mix(in srgb, var(--ok) 12%, transparent); border-radius: var(--r-sm, 6px); }
 .dsh-engine.off { color: var(--err); background: color-mix(in srgb, var(--err) 12%, transparent); }
 .chat-err { color: var(--err); white-space: pre-wrap; }
 .dsh-clear {
-  background: transparent; border: 1px solid var(--border); border-radius: 6px;
+  background: transparent; border: 1px solid var(--border); border-radius: var(--r-sm, 6px);
   color: var(--text-dim); font-size: 11px; padding: 3px 10px; cursor: pointer; transition: all .15s;
 }
 .dsh-clear:hover { color: var(--err); border-color: var(--err); }

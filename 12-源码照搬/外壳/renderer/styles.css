@@ -1,21 +1,23 @@
-/* 工作台 — 多场景工作台样式（暗色主题） */
+/* 工作台 — 多场景工作台样式（2026-12-03 配色 a2「雾墨」）
+   ⚠ 这里的 :root 只是首屏兜底：真正生效的令牌在 styles-skin.css（文字/强调/语义色）
+     与 styles-surface.css（五级表面色），两处都改了才算改配色。 */
 :root {
-  --bg: #0b0d12;
-  --bg-panel: #131722;
-  --bg-panel-hover: #1a2030;
-  --border: #232a3a;
-  --text: #e6e8ee;
-  --text-dim: #8b93a7;
-  --accent: #4f8cff;
-  --accent-soft: rgba(79, 140, 255, 0.14);
-  --ok: #34c98f;
-  --warn: #e5b355;
-  --err: #ef5d6d;
+  --bg: #171614;
+  --bg-panel: #1e1d1a;
+  --bg-panel-hover: #252420;
+  --border: rgba(255, 246, 230, .09);
+  --text: #d3cdc2;
+  --text-dim: #918b80;
+  --accent: #86a2c0;
+  --accent-soft: rgba(134, 162, 192, 0.14);
+  --ok: #7ea98b;
+  --warn: #c9a264;
+  --err: #cf837e;
   --mono: "Cascadia Code", "Consolas", "Courier New", monospace;
   --code-font: "JetBrains Mono", "Cascadia Mono", "Cascadia Code", "Consolas", "Courier New", monospace;
-  --code-bg: #11161f;
-  --code-text: #d7deea;
-  --code-sel: rgba(96, 134, 200, 0.28);
+  --code-bg: #1a1916;
+  --code-text: #cdc7ba;
+  --code-sel: rgba(134, 162, 192, 0.25);
   /* 全局搜索：文件类型标记色（文件组左侧色条 + 类型徽标；浅色主题另给深色值） */
   --ft-js: #d8b179;
   --ft-ts: #c3a1e8;

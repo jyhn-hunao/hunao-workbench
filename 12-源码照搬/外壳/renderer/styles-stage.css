@@ -98,7 +98,7 @@
 }
 .ba-flag {
   /* 2026-10-21 宿主：「国旗做大一点、要挥舞的感觉」—— 480×320 → 640×427，整面旗再叠一点绕旗杆的摇摆 */
-  position: relative; width: 640px; height: 427px; border-radius: 4px; overflow: hidden;
+  position: relative; width: 640px; height: 427px; border-radius: var(--r-xs, 4px); overflow: hidden;
   flex: none;
   transform-origin: 0% 50%;
   animation: baSway 3.4s ease-in-out infinite;
@@ -183,7 +183,7 @@
 }
 .kneu-searchwrap {
   pointer-events: auto; display: inline-flex; align-items: center; gap: 6px;
-  background: rgba(12, 18, 30, .82); border: 1px solid var(--border); border-radius: 999px;
+  background: rgba(12, 18, 30, .82); border: 1px solid var(--border); border-radius: var(--r-pill, 999px);
   padding: 3px 10px; backdrop-filter: blur(6px);
 }
 .kneu-searchico { color: var(--text-dim); font-size: 12px; }
@@ -204,7 +204,7 @@
 /* 2026-11-11：项目记忆下钻的面包屑与返回（只在双击项目节点后出现） */
 .kneu-crumb {
   position: absolute; left: 10px; top: 46px; z-index: 4; display: none; align-items: center; gap: 8px;
-  background: rgba(10, 16, 27, .92); border: 1px solid var(--border); border-radius: 10px;
+  background: rgba(10, 16, 27, .92); border: 1px solid var(--border); border-radius: var(--r-md, 10px);
   padding: 4px 8px; backdrop-filter: blur(8px); max-width: 82%;
 }
 .kneu-crumb-t { font-size: 11.5px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -217,25 +217,26 @@ html[data-theme="light"] .kneu-crumb { background: rgba(255, 255, 255, .94); }
 }
 .kneu-tabs.on { display: flex; }
 .kneu-tab {
-  background: rgba(12, 18, 30, .82); color: var(--text-dim); border: 1px solid var(--border);
-  border-radius: 999px; padding: 4px 11px; font-size: 11.5px; cursor: pointer;
+  background: rgba(24, 22, 19, .82); color: var(--text-dim); border: 1px solid var(--border);
+  border-radius: var(--r-pill, 999px); padding: 4px 11px; font-size: 11.5px; cursor: pointer;
   backdrop-filter: blur(6px); white-space: nowrap;
 }
 .kneu-tab:hover { border-color: var(--accent); color: var(--text); }
-.kneu-tab.on { color: #9fc3ff; border-color: var(--accent); box-shadow: 0 0 0 1px rgba(79,140,255,.35) inset; }
-html[data-theme="light"] .kneu-tab { background: rgba(255, 255, 255, .94); color: #475569; }
-html[data-theme="light"] .kneu-tab.on { color: #1d4ed8; border-color: #2563eb; }
+.kneu-tab.on { color: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-line) inset; }
+html[data-theme="light"] .kneu-tab { background: rgba(252, 249, 243, .94); color: var(--text-dim); }
+html[data-theme="light"] .kneu-tab.on { color: var(--accent); border-color: var(--accent); }
 .kneu-btn {
-  background: rgba(12, 18, 30, .82); color: var(--text); border: 1px solid var(--border);
-  border-radius: 8px; padding: 4px 9px; font-size: 11.5px; cursor: pointer; backdrop-filter: blur(6px);
+  background: rgba(24, 22, 19, .82); color: var(--text); border: 1px solid var(--border);
+  border-radius: var(--r-md, 8px); padding: 4px 9px; font-size: 11.5px; cursor: pointer; backdrop-filter: blur(6px);
   white-space: nowrap;   /* 2026-10-27：窄面板时按钮文字别被挤成两行 */
 }
 .kneu-btn:hover { border-color: var(--accent); }
-.kneu-btn.on { border-color: var(--accent); color: #9fc3ff; box-shadow: 0 0 0 1px rgba(79,140,255,.35) inset; }
+.kneu-btn.on { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 1px var(--accent-line) inset; }
+html[data-theme="light"] .kneu-btn { background: rgba(252, 249, 243, .94); }
 .kneu-detail {
   position: absolute; left: 12px; bottom: 12px; z-index: 4; max-width: min(460px, 72%);
   display: none; flex-direction: column; gap: 4px;
-  background: rgba(10, 16, 27, .92); border: 1px solid var(--border); border-radius: 10px;
+  background: rgba(10, 16, 27, .92); border: 1px solid var(--border); border-radius: var(--r-md, 10px);
   padding: 10px 12px; backdrop-filter: blur(8px); box-shadow: 0 12px 34px rgba(0,0,0,.5);
 }
 .kneu-detail.on { display: flex; }
@@ -252,7 +253,7 @@ html[data-theme="light"] .kneu-tab.on { color: #1d4ed8; border-color: #2563eb; }
 .kneu-anom {
   position: absolute; left: 12px; bottom: 12px; z-index: 5; display: none;
   flex-direction: column; gap: 6px; width: min(560px, 84%); max-height: 72%;
-  background: rgba(10, 16, 27, .95); border: 1px solid var(--border); border-radius: 10px;
+  background: rgba(10, 16, 27, .95); border: 1px solid var(--border); border-radius: var(--r-md, 10px);
   padding: 10px 12px; backdrop-filter: blur(8px); box-shadow: 0 12px 34px rgba(0,0,0,.5);
 }
 .kneu-anom.on { display: flex; }
@@ -263,7 +264,7 @@ html[data-theme="light"] .kneu-anom { background: rgba(255, 255, 255, .96); }
 .kneu-anom-list { display: flex; flex-direction: column; gap: 6px; overflow: auto; }
 .kneu-anom-r {
   display: flex; flex-direction: column; gap: 3px;
-  padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px;
+  padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-md, 8px);
 }
 .kneu-anom-n { font-size: 12px; color: var(--text); word-break: break-all; }
 .kneu-anom-why { font-size: 11px; line-height: 1.5; color: var(--text-dim); }
@@ -275,7 +276,7 @@ html[data-theme="light"] .kneu-anom { background: rgba(255, 255, 255, .96); }
 .wbc { display: flex; flex-direction: column; gap: 7px; padding: 10px 10px 14px; }
 .wbc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .wbc-title { font-size: 12.5px; font-weight: 600; letter-spacing: .3px; color: var(--text); }
-.wbc-count { font-size: 11px; color: var(--text-dim); background: rgba(255,255,255,.06); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }
+.wbc-count { font-size: 11px; color: var(--text-dim); background: rgba(255,255,255,.06); border: 1px solid var(--border); border-radius: var(--r-pill, 999px); padding: 1px 8px; }
 .wbc-list { display: flex; flex-direction: column; gap: 6px; }
 .wbc-grp-t { font-size: 11px; letter-spacing: .6px; margin: 5px 0 1px; opacity: .9; }
 .wbc-gold .wbc-grp-t { color: #f0c674; }
@@ -283,7 +284,7 @@ html[data-theme="light"] .kneu-anom { background: rgba(255, 255, 255, .96); }
 .wbc-plain .wbc-grp-t { color: var(--text-dim); }
 .wbc-card {
   display: flex; align-items: flex-start; gap: 8px; width: 100%; text-align: left;
-  background: rgba(16, 23, 36, .72); border: 1px solid var(--border); border-radius: 10px;
+  background: rgba(16, 23, 36, .72); border: 1px solid var(--border); border-radius: var(--r-md, 10px);
   padding: 7px 9px; cursor: pointer; color: inherit; font: inherit;
   transition: border-color .15s, background .15s, transform .15s;
 }

@@ -22,13 +22,13 @@
 .st-input {
   flex: 1 1 180px; min-width: 120px; height: 28px; padding: 0 8px;
   background: var(--bg-panel); color: var(--text);
-  border: 1px solid var(--border); border-radius: 6px; font-size: 12px;
+  border: 1px solid var(--border); border-radius: var(--r-sm, 6px); font-size: 12px;
 }
 .st-input.short { flex: 0 0 84px; min-width: 68px; }
 .st-input:focus { outline: none; border-color: var(--accent); }
 .st-btn {
-  height: 28px; padding: 0 10px; border-radius: 6px; cursor: pointer;
-  border: 1px solid var(--border); background: var(--accent); color: #fff;
+  height: 28px; padding: 0 10px; border-radius: var(--r-sm, 6px); cursor: pointer;
+  border: 1px solid var(--border); background: var(--accent); color: var(--on-solid);
   font-size: 12px; line-height: 26px; white-space: nowrap;
 }
 .st-btn.ghost { background: transparent; color: var(--text); }
@@ -39,17 +39,17 @@
 .st-title { font-size: 13px; font-weight: 600; color: var(--text); }
 
 /* ---- 周期切换 ---- */
-.st-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.st-seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-sm, 6px); overflow: hidden; }
 .st-seg-btn {
   height: 24px; padding: 0 9px; border: 0; background: transparent; color: var(--text-dim);
   font-size: 11px; cursor: pointer;
 }
 .st-seg-btn + .st-seg-btn { border-left: 1px solid var(--border); }
-.st-seg-btn.on { background: var(--accent); color: #fff; }
+.st-seg-btn.on { background: var(--accent); color: var(--on-solid); }
 
 /* ---- 表格：用 grid 行，三块面板列宽一致 ---- */
 /* 面板只有 7 列宽时列加起来会超：给横向滚动，别把「删除」按钮裁掉 */
-.st-table { border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; overflow-y: hidden; }
+.st-table { border: 1px solid var(--border); border-radius: var(--r-md, 8px); overflow-x: auto; overflow-y: hidden; }
 .st-tr {
   display: grid;
   grid-template-columns: minmax(84px, 1.3fr) 104px 78px 88px 88px 64px 28px;
@@ -74,7 +74,7 @@
 .st-td.flat { color: var(--text-dim); }
 .st-x {
   width: 20px; height: 20px; line-height: 18px; padding: 0; cursor: pointer;
-  border: 1px solid transparent; border-radius: 4px; background: transparent;
+  border: 1px solid transparent; border-radius: var(--r-xs, 4px); background: transparent;
   color: var(--text-dim); font-size: 14px;
 }
 .st-x:hover { border-color: var(--border); color: var(--st-up); background: var(--bg-panel); }
@@ -87,7 +87,7 @@
 /* ---- 账户汇总 ---- */
 .st-sum {
   display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-  padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-md, 8px);
   background: color-mix(in srgb, var(--text) 3%, transparent);
 }
 .st-sum-item { display: flex; flex-direction: column; gap: 2px; min-width: 72px; }
@@ -98,14 +98,14 @@
 /* ---- 累计对比：账户总资产 vs 上证指数（归一化到 100）---- */
 .st-cmp {
   display: flex; flex-direction: column; gap: 6px;
-  padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-md, 8px);
 }
 .st-cmp-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .st-cmp-t { font-size: 12px; font-weight: 600; color: var(--text); margin-right: 4px; }
 .st-cmp-k { font-size: 10px; color: var(--text-dim); }
 .st-cmp-v { font-size: 13px; font-weight: 600; font-family: var(--st-mono); font-variant-numeric: tabular-nums; }
 .st-lg { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; color: var(--text-dim); }
-.st-lg::before { content: ''; width: 10px; height: 2px; background: currentColor; border-radius: 1px; }
+.st-lg::before { content: ''; width: 10px; height: 2px; background: currentColor; border-radius: var(--r-xs, 1px); }
 .st-lg-me { color: var(--accent); }
 .st-lg-idx { color: var(--text-dim); }
 .st-mini { width: 100%; height: 88px; display: block; }
@@ -130,7 +130,7 @@
 .st-legend.down { color: var(--st-down); }
 
 /* ---- 回看（假设那时买入） ---- */
-.st-replay { border: 1px solid var(--border); border-radius: 10px; background: var(--bg-panel); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.st-replay { border: 1px solid var(--border); border-radius: var(--r-md, 10px); background: var(--bg-panel); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
 .st-replay .st-cmp-top { gap: 6px; }
 .st-replay-out { display: flex; flex-direction: column; gap: 4px; }
 .st-btn.ghost.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
@@ -138,7 +138,7 @@
 /* ---- 空态 / 提示 ---- */
 .st-hint {
   padding: 14px 12px; font-size: 12px; line-height: 1.6; color: var(--text-dim);
-  border: 1px dashed var(--border); border-radius: 8px;
+  border: 1px dashed var(--border); border-radius: var(--r-md, 8px);
 }
 .st-hint.inline { border: 0; padding: 0; }
 
@@ -149,7 +149,7 @@
 /* ---- 模拟下单：卡片 / 流程条 / 试算 / 确认 ---- */
 .st-card {
   display: flex; flex-direction: column; gap: 8px;
-  padding: 10px; border: 1px solid var(--border); border-radius: 8px;
+  padding: 10px; border: 1px solid var(--border); border-radius: var(--r-md, 8px);
   background: color-mix(in srgb, var(--text) 2%, transparent);
 }
 .st-card-t { font-size: 12px; font-weight: 600; color: var(--text); }
@@ -158,12 +158,12 @@
 
 .st-flow { display: flex; gap: 4px; flex-wrap: wrap; }
 .st-flow-step {
-  height: 22px; padding: 0 7px; border-radius: 11px; cursor: pointer;
+  height: 22px; padding: 0 7px; border-radius: var(--r-lg, 11px); cursor: pointer;
   border: 1px solid var(--border); background: transparent; color: var(--text-dim);
   font-size: 11px; line-height: 20px; white-space: nowrap;
 }
 .st-flow-step.done { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); }
-.st-flow-step.cur { background: var(--accent); border-color: var(--accent); color: #fff; }
+.st-flow-step.cur { background: var(--accent); border-color: var(--accent); color: var(--on-solid); }
 .st-flow-step:hover { filter: brightness(1.1); }
 
 .st-quote { display: inline-flex; align-items: baseline; gap: 6px; font-size: 12px; min-width: 0; }
@@ -181,12 +181,12 @@
 .st-est-sub { font-size: 11px; color: var(--text-dim); }
 
 .st-main-btn { height: 34px; font-size: 13px; font-weight: 600; }
-.st-main-btn.sell { background: var(--st-down); border-color: var(--st-down); color: #fff; }
+.st-main-btn.sell { background: var(--st-down); border-color: var(--st-down); color: var(--on-solid); }
 .st-main-btn:disabled { cursor: wait; }
 
 .st-confirm {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 8px 10px; border-radius: 7px;
+  padding: 8px 10px; border-radius: var(--r-sm, 7px);
   border: 1px solid color-mix(in srgb, var(--warn) 55%, var(--border));
   background: color-mix(in srgb, var(--warn) 12%, transparent);
 }
