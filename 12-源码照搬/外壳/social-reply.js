@@ -300,7 +300,7 @@ function promptFragment(args) {
   if (chatType === 'group') {
     const group = policy.group || {};
     lines.push('- 这是群聊：默认旁听，不要每句都接；只有被点名/@、直接问你、明确相关，或当前处于接话窗口时才回复；不确定就不说。');
-    lines.push('- 群聊一次只回一条，短句；不连续补发、不刷屏、不重复别人已经说过的话。');
+    lines.push('- 群聊一轮一条，口语短句为主；可以顺着话题说自己的感受或看法，不连续补发、不刷屏、不重复别人已经说过的话。');
     lines.push('- 先判断群地址和当前话题；不要把别的群或私聊的内容带进这个群。');
     if (Number(group.maxPerTurn || 1) > 1) {
       lines.push('- 本群一轮最多回复 ' + Number(group.maxPerTurn) + ' 条。');

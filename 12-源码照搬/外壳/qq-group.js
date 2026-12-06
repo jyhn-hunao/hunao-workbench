@@ -39,7 +39,7 @@ const DEFAULTS = {
   cooldownSec: 0,
   maxRepliesPerMinute: 15,
   addressGuard: true,
-  maxChars: 70,
+  maxChars: 140,
   replyTimeoutMs: 90000,
   // 关系权重：熟人发言更容易接，生人/反感更少接；系数在 社交关系.json 的 groupBias 里逐档可调。
   relationBias: true,
@@ -83,7 +83,7 @@ function normalizeConfig(raw) {
   x.cooldownSec = clamp(Math.round(Number(x.cooldownSec) || 0), 0, 3600);
   x.maxRepliesPerMinute = clamp(Math.round(Number(x.maxRepliesPerMinute) || 15), 1, 30);
   x.addressGuard = x.addressGuard !== false;
-  x.maxChars = clamp(Math.round(Number(x.maxChars) || 70), 20, 300);
+  x.maxChars = clamp(Math.round(Number(x.maxChars) || 140), 20, 300);
   x.replyTimeoutMs = clamp(Math.round(Number(x.replyTimeoutMs) || 90000), 20000, 118000);
   x.relationBias = x.relationBias !== false;
   x.voiceListen = x.voiceListen !== false;
@@ -511,8 +511,8 @@ function createService(options) {
     return '（QQ群聊「' + groupName(groupId) + '」· 旁听）\n'
       + (recent.length ? '[最近群聊旁听记录]\n' + recent.join('\n') + '\n' : '')
       + '（现在，' + speakerName + ' 说：' + String(rec.text).slice(0, 500) + '）\n\n'
-      + '[通道] 你在群里旁听。现在如果适合接一句，就只输出要发到群里的那一句话（' + (plan.maxChars || config.maxChars) + ' 字内）；'
-      + '不要 @ 人，不要解释系统或工具，不要写小作文；如果不适合接，只输出「[不接]」。'
+      + '[通道] 你在群里旁听。现在如果适合接话，就输出要发到群里的那条消息（' + (plan.maxChars || config.maxChars) + ' 字内）；'
+      + '像真人闲聊那样，可以接话、带一句自己的看法或轻松话头；不要 @ 人，不要解释系统或工具，不要写小作文；如果不适合接，只输出「[不接]」。'
       + voiceLine
       + frag;
   }

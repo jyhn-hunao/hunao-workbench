@@ -3530,7 +3530,7 @@ class WechatService {
       text: p.text || ''
     });
     return '（微信' + kind + ' · ' + who + ' 说）\n' + p.text + roster + context.join('') +
-      '\n\n[通道] 这是微信真实对话。直接回复对方，只输出要发出去的那条消息；' +
+      '\n\n[通道] 这是微信真实对话。像真人闲聊一样直接回对方：可以接话、说感受、顺话题带个轻松话头；只输出要发出去的消息；' +
       '不要解释系统/工具，不要 @ 任何人，控制在 ' + (plan.maxChars || max) + ' 字内。' + socialPrompt + '\n' + marker;
   }
 

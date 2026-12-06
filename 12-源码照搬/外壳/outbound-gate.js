@@ -557,6 +557,20 @@ function collectMediaFiles(value, out, depth) {
   if (value.content !== undefined && t !== 'text') collectMediaFiles(value.content, out, (depth || 0) + 1);
 }
 
+// 把 OneBot 出站消息里的文字段换成一条 record 语音段；保留图片等已有附件段。
+// 语音优先口径：能发语音就不再重复发同一份文字；只有语音发不出去才回退文字。
+function voiceOnlySegments(message, voiceFile) {
+  const keep = [];
+  if (Array.isArray(message)) {
+    message.forEach(function (seg) {
+      if (isObj(seg) && String(seg.type || '') === 'text') return;
+      keep.push(seg);
+    });
+  }
+  keep.push({ type: 'record', data: { file: voiceFile } });
+  return keep;
+}
+
 function collectOneBot(payload, ctx) {
   const params = (payload && payload.params) || {};
   const action = String((payload && payload.action) || '');
@@ -626,6 +640,9 @@ function createProxy(opt) {
   const upstream = o.upstream || DEFAULT_CONFIG.qq.upstream;
   const check = o.check || function () { return { verdict: 'pass', text: '' }; };
   const log = o.log || function () { };
+  // 预合成语音：命中直接语音且纯文字时，转发前先合成；成功则把消息段换成 record，
+  // 不再先发文字再补语音（避免文字 + 语音重复）；合成失败才回退发原文字。
+  const preVoice = o.preVoice || null;
   let server = null;
 
   function forward(req, res, rawBody, onSuccess) {
@@ -705,6 +722,11 @@ function createProxy(opt) {
         } catch (e) { /* 忽略 */ }
         return;
       }
+      Promise.resolve(handleBody(req, res, raw)).catch(function (e) { log('[gate] 出站处理异常: ' + ((e && e.message) || e)); });
+    });
+  }
+
+  async function handleBody(req, res, raw) {
       let payload = null;
       try { payload = raw ? JSON.parse(raw) : null; } catch (e) {
         forward(req, res, raw);
@@ -737,7 +759,7 @@ function createProxy(opt) {
             text: text,
             hasAt: !!(cc.mentions && cc.mentions.length),
             attachments: (cc.attachments || []).slice(),
-            skipVoice: skipVoice
+            skipVoice: skipVoice || !!cc.skipVoice
           })).catch(function (e) { log('[gate] 发送后钩子异常: ' + ((e && e.message) || e)); });
         } catch (e) { log('[gate] 发送后钩子异常: ' + ((e && e.message) || e)); }
       };
@@ -775,7 +797,27 @@ function createProxy(opt) {
         if (trimmed !== c.texts[0]) changed = true;
       }
       if (blocked) { fail(res, blocked); return; }
-      if (!changed) { forward(req, res, raw, function () { afterSendFor(c); }); return; }
+      // 语音优先：命中直接语音、且本条是纯文字（无图片/语音附件）时，转发前先合成语音；
+      // 成功就把消息段换成 record，不再重复发文字；失败/不命中保持原文字转发。
+      let voiceFile = '';
+      if (preVoice && !skipVoice && c.texts.length === 1 && !c.attachments.length) {
+        const voiceCtx = { chatType: c.chatType, chatId: c.chatId, text: c.texts[0], hasAt: !!(c.mentions && c.mentions.length) };
+        try {
+          if (typeof preVoice.shouldVoiceDirect === 'function' && preVoice.shouldVoiceDirect(voiceCtx)) {
+            const voice = await preVoice.synthesizeVoice(voiceCtx.text);
+            if (voice && voice.ok && voice.file && fs.existsSync(voice.file)) {
+              voiceFile = voice.file;
+            } else {
+              const err = String((voice && (voice.breezeError || voice.silkError || voice.error)) || '语音合成失败');
+              if (typeof preVoice.noteDirectVoice === 'function') preVoice.noteDirectVoice(false, Object.assign({}, voiceCtx, { provider: (voice && voice.provider) || '', error: err }));
+              log('[gate] 直接语音预合成失败，回退文字：' + err);
+            }
+          }
+        } catch (e) {
+          log('[gate] 直接语音预合成异常，回退文字：' + ((e && e.message) || e));
+        }
+      }
+      if (!changed && !voiceFile) { forward(req, res, raw, function () { afterSendFor(c); }); return; }
       // 有打码 / 情绪收字：按段重写后再转发
       const mapper = function (t) {
         const r = check(t, { channel: 'qq', chatType: c.chatType, chatId: c.chatId });
@@ -787,17 +829,22 @@ function createProxy(opt) {
         return out;
       };
       let next = payload;
-      if (payload.params && payload.params.message !== undefined) {
+      if (voiceFile) {
+        // 语音已合成：去掉文字段，只保留 record（连同可能存在的图片段），不再补发文字。
+        next = Object.assign({}, payload, { params: Object.assign({}, payload.params, {
+          message: voiceOnlySegments(payload.params && payload.params.message, voiceFile)
+        }) });
+      } else if (payload.params && payload.params.message !== undefined) {
         next = Object.assign({}, payload, { params: Object.assign({}, payload.params, { message: rewriteSegments(payload.params.message, mapper, 0) }) });
       }
-      if (payload.params && payload.params.messages !== undefined) {
+      if (!voiceFile && payload.params && payload.params.messages !== undefined) {
         next = Object.assign({}, next, { params: Object.assign({}, (next && next.params) || payload.params, { messages: rewriteSegments(payload.params.messages, mapper, 0) }) });
       }
       // send_group_notice / 其它把正文放 content / notice 的动作：同样要打码，不能只改 message
-      if (next.params && typeof next.params.content === 'string') {
+      if (!voiceFile && next.params && typeof next.params.content === 'string') {
         next = Object.assign({}, next, { params: Object.assign({}, next.params, { content: mapper(next.params.content) }) });
       }
-      if (next.params && typeof next.params.notice === 'string') {
+      if (!voiceFile && next.params && typeof next.params.notice === 'string') {
         next = Object.assign({}, next, { params: Object.assign({}, next.params, { notice: mapper(next.params.notice) }) });
       }
       const body = JSON.stringify(next);
@@ -805,8 +852,15 @@ function createProxy(opt) {
       headers['content-length'] = Buffer.byteLength(body);
       req.headers = headers;
       const outCtx = collectOneBot(next, {});
+      // 语音已由本段发出：回写钩子跳过补语音，避免 afterSend 再合成一条重复的。
+      if (voiceFile) {
+        outCtx.skipVoice = true;
+        if (typeof preVoice.noteDirectVoice === 'function') {
+          preVoice.noteDirectVoice(true, { chatType: outCtx.chatType, chatId: outCtx.chatId, provider: '', bytes: 0, error: '' });
+        }
+        log('[gate] 直接语音预合成成功，本条只发语音 ' + outCtx.chatType + ':' + outCtx.chatId);
+      }
       forward(req, res, body, function () { afterSendFor(outCtx); });
-    });
   }
 
   return {
@@ -1071,6 +1125,7 @@ function createService(opts) {
       unknownAction: svc.cfg.unknownAction,
       log: log,
       check: function (text, ctx) { return check(text, ctx); },
+      preVoice: media,
       afterSend: function (ctx) { return afterQqSend(ctx); }
     });
     try {
@@ -1322,22 +1377,30 @@ function createService(opts) {
     const url = String(qq.onebotHttp || '').trim();
     if (!url) return { ok: false, error: 'QQ 协议端地址为空（qq-bridge.config.json onebotHttp）' };
 
-    // 先发正文，再发媒体：语音段/表情段协议端不认时，正文不能跟着一起丢。
-    // 两步都在闸门里，路径都已校验；第二步失败会作为 mediaError 返回，不静默吞。
+    // 语音优先：带了语音就只发语音段，不再重复发一份相同文字；
+    // 只有语音发不出去（白名单/协议端失败）才回退正文兜底。表情图仍和媒体一起发，不跟文字冲突。
     let messageId = '';
+    let mediaError = mediaErrors.join('；');
+    if (voiceFile) {
+      const voiceSegments = [{ type: 'record', data: { file: voiceFile } }];
+      if (imageFile) voiceSegments.unshift({ type: 'image', data: { file: imageFile, sub_type: 1 } });
+      const voiceResult = await postQqGroupAction(url, qq, groupId, voiceSegments);
+      if (voiceResult.ok) {
+        messageId = voiceResult.messageId;
+        return { ok: true, messageId: messageId, text: finalText, verdict: g.verdict, image: !!imageFile, voice: true, mediaError: '' };
+      }
+      // 语音没发出去：记失败，落到下面的文字兜底；表情不再硬塞（避免文字 + 一张孤图）。
+      mediaError = mediaError || ('语音发送失败：' + voiceResult.error);
+    }
     if (finalText) {
       const textResult = await postQqGroupAction(url, qq, groupId, [{ type: 'text', data: { text: finalText } }]);
       if (!textResult.ok) return textResult;
       messageId = textResult.messageId;
     }
-    let mediaError = mediaErrors.join('；');
-    if (imageFile || voiceFile) {
-      const segments = [];
-      if (imageFile) segments.push({ type: 'image', data: { file: imageFile, sub_type: 1 } });
-      if (voiceFile) segments.push({ type: 'record', data: { file: voiceFile } });
-      const mediaResult = await postQqGroupAction(url, qq, groupId, segments);
-      if (!mediaResult.ok) mediaError = mediaError || mediaResult.error;
-      else messageId = messageId || mediaResult.messageId;
+    if (imageFile && !voiceFile) {
+      const imageResult = await postQqGroupAction(url, qq, groupId, [{ type: 'image', data: { file: imageFile, sub_type: 1 } }]);
+      if (!imageResult.ok) mediaError = mediaError || imageResult.error;
+      else messageId = messageId || imageResult.messageId;
     }
     // 只有媒体、媒体又没发出去 —— 不能报 ok（否则界面说「已确认」而对面什么都没收到）。
     if (!finalText && mediaError) return { ok: false, error: mediaError, image: !!imageFile, voice: !!voiceFile };
@@ -1466,20 +1529,27 @@ function createService(opts) {
     if (!url) return { ok: false, error: 'QQ 协议端地址为空（qq-bridge.config.json onebotHttp）' };
 
     let messageId = '';
+    let mediaError = mediaErrors.join('；');
+    // 语音优先：带了语音就只发语音段，不再重复发一份相同文字；语音发不出去才回退正文兜底。
+    if (voiceFile) {
+      const voiceSegments = [{ type: 'record', data: { file: voiceFile } }];
+      if (imageFile) voiceSegments.unshift({ type: 'image', data: { file: imageFile } });
+      const voiceResult = await postQqPrivateAction(url, qq, userId, voiceSegments);
+      if (voiceResult.ok) {
+        messageId = voiceResult.messageId;
+        return { ok: true, messageId: messageId, text: finalText, verdict: g.verdict, image: !!imageFile, voice: true, mediaError: '' };
+      }
+      mediaError = mediaError || ('语音发送失败：' + voiceResult.error);
+    }
     if (finalText) {
       const textResult = await postQqPrivateAction(url, qq, userId, [{ type: 'text', data: { text: finalText } }]);
       if (!textResult.ok) return textResult;
       messageId = textResult.messageId;
     }
-    let mediaError = mediaErrors.join('；');
-    if (imageFile || voiceFile) {
-      const segments = [];
-      // 私聊图片不带 sub_type（群聊的 sub_type=1 是群相册语义，私聊用不到）。
-      if (imageFile) segments.push({ type: 'image', data: { file: imageFile } });
-      if (voiceFile) segments.push({ type: 'record', data: { file: voiceFile } });
-      const mediaResult = await postQqPrivateAction(url, qq, userId, segments);
-      if (!mediaResult.ok) mediaError = mediaError || mediaResult.error;
-      else messageId = messageId || mediaResult.messageId;
+    if (imageFile && !voiceFile) {
+      const imageResult = await postQqPrivateAction(url, qq, userId, [{ type: 'image', data: { file: imageFile } }]);
+      if (!imageResult.ok) mediaError = mediaError || imageResult.error;
+      else messageId = messageId || imageResult.messageId;
     }
     // 只有媒体、媒体又没发出去 —— 不能报 ok（否则界面说「已确认」而对面什么都没收到）。
     if (!finalText && mediaError) return { ok: false, error: mediaError, image: !!imageFile, voice: !!voiceFile };

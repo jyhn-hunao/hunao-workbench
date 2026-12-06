@@ -365,17 +365,43 @@ function scoreProjectDoc(doc, tokens) {
   return { score, hit, titleHit }
 }
 
-/** 只收「标题命中」或「≥2 个词同现」且分数 ≥2 的条目，压掉一个通用二字词造成的噪声 */
+/** 项目正文 → 代谢单元：与 外壳\memory-metabolism.js 的 projectMetaOf 同一口径
+    （unitId = mem:项目·<名字>/memory/<路径>；S 起点与「架构/接口豁免」也由核心算，插件不另存） */
+function projectMetaFor(d, project, doc) {
+  if (!d || typeof d.projectMetaOf !== 'function') return null
+  try {
+    return d.projectMetaOf(project, doc, 'memory/' + String(doc.path || '').replace(/\\/g, '/'))
+  } catch { return null }
+}
+
+/** 只收「标题命中」或「≥2 个词同现」且分数 ≥2 的条目，压掉一个通用二字词造成的噪声
+//  2026-12-03：项目正文接代谢 —— mode=on 时冻结正文不自动喂，排序 = 关键词分 + 权重×R
+//  （与场景 related() 同一口径）；真正注入后由 reviewInjected 记一次 good */
 function projectRecall(project, query, limit = 3) {
   const docs = projectIndex(project)
   if (!docs.length || !String(query || '').trim()) return { total: docs.length, hits: [] }
   const tokens = expandProjTokens(projGrams(query), project)
   if (!tokens.length) return { total: docs.length, hits: [] }
+  const d = decayOf()
+  const dst = d ? d.loadState() : null
+  const mode = dst ? String(dst.settings.mode || 'off') : 'off'
+  const weight = dst ? Number(dst.settings.weight) || 0 : 0
+  const now = Date.now()
   const hits = []
   for (const doc of docs) {
     const s = scoreProjectDoc(doc, tokens)
     if (!s || !(s.titleHit || s.hit >= 2) || s.score < 2) continue
-    hits.push({ doc, score: s.score })
+    let meta = null
+    let score = s.score
+    if (d && dst) {
+      meta = projectMetaFor(d, project, doc)
+      if (meta) {
+        const u = d.decorate(meta, dst, now, 0)
+        if (u.frozen && mode === 'on') continue
+        if (mode === 'on') score += weight * u.R
+      }
+    }
+    hits.push({ doc, score, meta })
   }
   hits.sort((a, b) => b.score - a.score || String(b.doc.date || '').localeCompare(String(a.doc.date || '')))
   return { total: docs.length, hits: hits.slice(0, limit) }
@@ -417,9 +443,13 @@ function logProjectRecall(project, q, hits, total, top) {
  *  2026-11-30：原来「薄卡当前状态必带 260 字」+ 标题，让程序开发每轮固定多背 308 字；
  *  单 agent 8 工位共用 5800 字预算，改成按需 —— 完整状态仍可用 `memory.mjs recall` 取。
  *  路径相对项目根（面板会话 cwd = 项目根），比三条绝对路径省一半字符。 */
-function projectBlock(project, query) {
+function projectBlock(project, query, out) {
   const { total, hits } = projectRecall(project, query)
   logProjectRecall(project, query, hits.length, total, hits.map((h) => String(h.doc.path || '')))
+  // 选中且带代谢单元的正文记进 out.proj：真注入后 reviewInjected 只在标题仍在最终文本里时才计一次 good
+  if (out && Array.isArray(out.proj)) {
+    hits.forEach((h) => { if (h.meta) out.proj.push({ e: h.doc, meta: h.meta }) })
+  }
   if (!hits.length) {
     const first = String(projectStatus(project, 200) || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)[0] || ''
     if (!first) return ''
@@ -1062,8 +1092,8 @@ function petSettingsOf() {
 /** 主动度 → 人话（设置里存 low / normal / high，模型看要能直接照做） */
 const PROACTIVE_TEXT = {
   low: '少吭声 —— 只答不说，没被问就不主动开口',
-  normal: '有事才说 —— 该提醒就提醒，不闲聊',
-  high: '会主动找你 —— 想到就说，仍受免打扰约束'
+  normal: '正常聊天 —— 接得住话题，聊得起来时会顺着说、带个话头，不冷场也不硬找话',
+  high: '会主动找你 —— 想到就说，主动关心和延伸话题，仍受免打扰约束'
 }
 
 /** 她怎么自称：名字（selfName）和场景定位（name）分开，定位用于记忆目录/会话归属，名字进开口。 */
@@ -1380,7 +1410,7 @@ function toolsBrief(card) {
 function lazyIndex(scene, panel, m) {
   const q = '"' + scene + '"'
   const out = ['## 可查上下文（需要时先取再答；不取就答 = 编）', '工具都在 `12-源码照搬\\工具\\`，用 node 跑。']
-  if (m.spec) out.push('- 个人规范全文（铁律 13 条 / 提交规则 / 技术栈）：`standards-card.mjs show`')
+  if (m.spec) out.push('- 个人规范全文（铁律 14 条 / 提交规则 / 技术栈）：`standards-card.mjs show`')
   out.push('- 本场景 §〇 全文：`scene-memory.mjs 读 --场景 ' + q + ' --节 §〇`；单条召回：`scene-memory.mjs 召回 --场景 ' + q + ' --词 "<关键词>"`')
   if (panel) out.push('- 本工位能力清单（面板 / 按钮 / 常用命令）：`scene-capability.mjs 列`')
   if (m.project) out.push('- 项目记忆（' + m.project + '）：`memory.mjs recall --project "<项目根>" "<关键词>"`')
@@ -1426,14 +1456,15 @@ function buildRaw(hit, query, skip, out, lazy, opts) {
   const relLines = rel.map((e) => {
     const relDir = e._dir || dir
     const from = e._scene && e._scene !== scene ? '〔' + e._scene + '〕' : ''
-    return '- ' + from + String(e.date || '').slice(0, 10) + ' ' + String(e.kind || '') + ' · ' + String(e.title || '') + ' → `' + path.join(relDir, String(e.path || '')).replace(/\\/g, '/') + '`'
+    const conf = e.confidence === 'guess' ? '推测·' : e.confidence === 'state' ? '状态·' : ''
+    return '- ' + from + String(e.date || '').slice(0, 10) + ' ' + String(e.kind || '') + ' · ' + conf + String(e.title || '') + ' → `' + path.join(relDir, String(e.path || '')).replace(/\\/g, '/') + '`'
   })
   const hands = handsBlock(query)
   const flow = backflowBlock()
   // 当前工位卡（壳写的）：一条会话挂多个面板时，靠它说清「此刻在哪张桌子」
   const seat = String((hit && hit.card) || '').trim()
   // 3. 项目记忆：薄卡当前状态必带 + 本轮命中 top 3（只给指针）
-  const projBlock = project ? projectBlock(project, query) : ''
+  const projBlock = project ? projectBlock(project, query, out) : ''
   // 3a. pin 有值却没挂上项目（2026-12-01）：别静默 —— 用户会以为「这个项目根本没记忆」。
   //     只报定位与原因，不注正文；补登记 / 补索引的口子在功能台 → 项目。
   const pinOnly = (!persona && !project && hit && String(hit.pin || '').trim()) ? String(hit.pin).trim() : ''
@@ -1613,7 +1644,7 @@ export function apply(ctx, config) {
       const sidNow = sessionIdOf(payload.agent)
       const turnKey = turn === undefined || turn === null ? '' : sidNow + '#' + String(turn)
       if (turnKey && turns.has(turnKey)) return downstream
-      const relOut = { rel: [] }
+      const relOut = { rel: [], proj: [] }
       // 首轮判定（2026-12-01）：这个会话第一次进 pre-step ⇒ 第一句是「继续」「嗯」也去捞上次的活
       const isFirst = !seenSessions.has(sidNow)
       if (isFirst) {
@@ -1639,8 +1670,8 @@ export function apply(ctx, config) {
           turns.set(turnKey, 1)
           if (turns.size > 200) turns.delete(turns.keys().next().value)
         }
-        const mem = reviewInjected(text, relOut.rel)
-        noteInject(hit, mode, text.length, null, { rel: relOut.rel.length, mem: mem, bus: 1 })
+        const mem = reviewInjected(text, relOut.rel.concat(relOut.proj || []))
+        noteInject(hit, mode, text.length, null, { rel: relOut.rel.length, proj: (relOut.proj || []).length, mem: mem, bus: 1 })
         return downstream
       }
       const msg = {
@@ -1654,8 +1685,8 @@ export function apply(ctx, config) {
         if (turns.size > 200) turns.delete(turns.keys().next().value)
       }
       // 3. 真注入了才算「顺利想起」（good）：被 4000 字预算截掉的条目不记
-      const mem = reviewInjected(text, relOut.rel)
-      noteInject(hit, mode, text.length, null, { rel: relOut.rel.length, mem: mem })
+      const mem = reviewInjected(text, relOut.rel.concat(relOut.proj || []))
+      noteInject(hit, mode, text.length, null, { rel: relOut.rel.length, proj: (relOut.proj || []).length, mem: mem })
       return { ...downstream, messages: [...downstream.messages, msg] }
     } catch (e) {
       try { ctx.logger.warn('[memory-recall] 注入失败：' + String((e && e.message) || e)) } catch {}

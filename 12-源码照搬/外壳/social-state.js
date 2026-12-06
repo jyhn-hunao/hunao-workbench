@@ -38,14 +38,14 @@ function defaultDshHome() {
 // maxChars / maxSentences 为 0 表示不额外限制；系数 1 表示不改变原通道概率。
 const DEFAULT_MOOD_EFFECTS = {
   平静: { maxChars: 0, maxSentences: 0, emojiFactor: 1, stickerFactor: 1, voiceFactor: 1, groupFactor: 1 },
-  开心: { maxChars: 70, maxSentences: 2, emojiFactor: 1.2, stickerFactor: 1, voiceFactor: 1.1, groupFactor: 1.1 },
-  兴奋: { maxChars: 70, maxSentences: 2, emojiFactor: 1.3, stickerFactor: 1, voiceFactor: 1.2, groupFactor: 1.2 },
-  得意: { maxChars: 65, maxSentences: 2, emojiFactor: 1.1, stickerFactor: 1, voiceFactor: 1.1, groupFactor: 1.1 },
-  低落: { maxChars: 24, maxSentences: 1, emojiFactor: 0, stickerFactor: 0, voiceFactor: 0, groupFactor: 0.7 },
-  委屈: { maxChars: 22, maxSentences: 1, emojiFactor: 0, stickerFactor: 0, voiceFactor: 0, groupFactor: 0.7 },
-  烦躁: { maxChars: 18, maxSentences: 1, emojiFactor: 0, stickerFactor: 0, voiceFactor: 0, groupFactor: 0.6 },
-  疲惫: { maxChars: 20, maxSentences: 1, emojiFactor: 0, stickerFactor: 0, voiceFactor: 0.3, groupFactor: 0.6 },
-  心虚: { maxChars: 30, maxSentences: 1, emojiFactor: 0.5, stickerFactor: 0.5, voiceFactor: 0.8, groupFactor: 0.8 }
+  开心: { maxChars: 160, maxSentences: 3, emojiFactor: 1.2, stickerFactor: 1, voiceFactor: 1.1, groupFactor: 1.1 },
+  兴奋: { maxChars: 180, maxSentences: 4, emojiFactor: 1.3, stickerFactor: 1, voiceFactor: 1.2, groupFactor: 1.2 },
+  得意: { maxChars: 150, maxSentences: 3, emojiFactor: 1.1, stickerFactor: 1, voiceFactor: 1.1, groupFactor: 1.1 },
+  低落: { maxChars: 40, maxSentences: 1, emojiFactor: 0, stickerFactor: 0, voiceFactor: 0, groupFactor: 0.7 },
+  委屈: { maxChars: 40, maxSentences: 1, emojiFactor: 0, stickerFactor: 0, voiceFactor: 0, groupFactor: 0.7 },
+  烦躁: { maxChars: 35, maxSentences: 1, emojiFactor: 0, stickerFactor: 0, voiceFactor: 0, groupFactor: 0.6 },
+  疲惫: { maxChars: 40, maxSentences: 1, emojiFactor: 0, stickerFactor: 0, voiceFactor: 0.3, groupFactor: 0.6 },
+  心虚: { maxChars: 60, maxSentences: 2, emojiFactor: 0.5, stickerFactor: 0.5, voiceFactor: 0.8, groupFactor: 0.8 }
 }
 
 // 所有默认值都进 DEFAULT_CONFIG；2026-11-24 起分数 / 曲线 / 联动表是固定标准，面板只读。
@@ -177,12 +177,12 @@ const FAM_BANDS = [
 
 const STAGE_GUIDE = {
   hate: '只回必要信息，1 句；不主动、不接玩笑；不讽刺、不阴阳、不翻旧账。',
-  cold: '礼貌但短，1 句；不主动找话，不接玩笑；不假装亲热。',
-  stranger: '1 句，客气；不追问私事、不用昵称；他问正事就答。',
-  known: '1–2 句；被问才多接一句；可轻度接梗。',
-  friend: '1–2 句；可以接梗；偶尔主动一句。',
-  close: '1–2 句；可以损一句，不用客气；别拿雷点开玩笑。',
-  inner: '1–2 句；可以主动关心、记得细节；不替对方做主。'
+  cold: '礼貌但简短，1–2 句；不主动找话，不接玩笑；不假装亲热。',
+  stranger: '1–2 句，客气；不追问私事、不用昵称；他问正事就答，可以顺带说一句自己的看法。',
+  known: '2–3 句；可以顺着话题多接一句、带个轻松话头；可轻度接梗。',
+  friend: '2–3 句；可以接梗、补一句感受；聊得起来时主动带个话头。',
+  close: '2–4 句；可以损一句，不用客气；会顺着话题往下聊，别拿雷点开玩笑。',
+  inner: '2–4 句；可以主动关心、记得细节；像真人聊天那样接话、延伸、抛话头，不替对方做主。'
 }
 
 // 关系档位 → 可执行表达参数（2026-11-27 补：原来只有 STAGE_GUIDE 一句软话，模型可以不听）。
@@ -191,13 +191,13 @@ const STAGE_GUIDE = {
 // initiative 0–1 主动开口强度；tease 0–1 玩笑尺度；address none|name|nick 称呼策略；
 // care 0–1 主动关心；voiceFactor 0–2 语音概率；maxChars/maxSentences 为 0 表示不额外限（与 moodPlan 同语义）。
 const STAGE_PLAN = {
-  hate: { maxChars: 30, maxSentences: 1, initiative: 0, tease: 0, address: 'none', emojiFactor: 0, stickerFactor: 0, voiceFactor: 0, care: 0, note: '只回必要信息，不主动、不接玩笑' },
-  cold: { maxChars: 40, maxSentences: 1, initiative: 0, tease: 0, address: 'none', emojiFactor: 0.4, stickerFactor: 0, voiceFactor: 0, care: 0, note: '礼貌但短，不假装亲热' },
-  stranger: { maxChars: 45, maxSentences: 1, initiative: 0, tease: 0, address: 'none', emojiFactor: 0.6, stickerFactor: 0.5, voiceFactor: 0, care: 0, note: '客气，不追问私事、不用昵称' },
-  known: { maxChars: 60, maxSentences: 2, initiative: 0.2, tease: 0.2, address: 'name', emojiFactor: 0.9, stickerFactor: 0.8, voiceFactor: 0.5, care: 0.2, note: '被问才多接一句，可轻度接梗' },
-  friend: { maxChars: 75, maxSentences: 2, initiative: 0.4, tease: 0.4, address: 'name', emojiFactor: 1, stickerFactor: 1, voiceFactor: 1, care: 0.4, note: '可以接梗，偶尔主动' },
-  close: { maxChars: 90, maxSentences: 2, initiative: 0.6, tease: 0.6, address: 'nick', emojiFactor: 1.1, stickerFactor: 1.1, voiceFactor: 1.2, care: 0.7, note: '可以损一句，不用客气' },
-  inner: { maxChars: 110, maxSentences: 2, initiative: 0.85, tease: 0.7, address: 'nick', emojiFactor: 1.2, stickerFactor: 1.2, voiceFactor: 1.3, care: 1, note: '可以主动关心、记得细节' }
+  hate: { maxChars: 40, maxSentences: 1, initiative: 0, tease: 0, address: 'none', emojiFactor: 0, stickerFactor: 0, voiceFactor: 0, care: 0, note: '只回必要信息，不主动、不接玩笑' },
+  cold: { maxChars: 70, maxSentences: 2, initiative: 0.1, tease: 0, address: 'none', emojiFactor: 0.4, stickerFactor: 0, voiceFactor: 0, care: 0, note: '礼貌但简短，不假装亲热' },
+  stranger: { maxChars: 90, maxSentences: 2, initiative: 0.15, tease: 0.1, address: 'none', emojiFactor: 0.6, stickerFactor: 0.5, voiceFactor: 0, care: 0.1, note: '客气，不追问私事、不用昵称' },
+  known: { maxChars: 130, maxSentences: 3, initiative: 0.35, tease: 0.3, address: 'name', emojiFactor: 0.9, stickerFactor: 0.8, voiceFactor: 0.5, care: 0.3, note: '可顺着话题多接一句、带话头，轻度接梗' },
+  friend: { maxChars: 160, maxSentences: 3, initiative: 0.55, tease: 0.5, address: 'name', emojiFactor: 1, stickerFactor: 1, voiceFactor: 1, care: 0.5, note: '接梗、补感受，聊起来会主动带话头' },
+  close: { maxChars: 200, maxSentences: 4, initiative: 0.7, tease: 0.7, address: 'nick', emojiFactor: 1.1, stickerFactor: 1.1, voiceFactor: 1.2, care: 0.8, note: '顺着话题往下聊，可以损一句' },
+  inner: { maxChars: 240, maxSentences: 4, initiative: 0.9, tease: 0.8, address: 'nick', emojiFactor: 1.2, stickerFactor: 1.2, voiceFactor: 1.3, care: 1, note: '像真人闲聊：接话、延伸、抛话头，主动关心记得细节' }
 }
 
 // 不传档位 = 关系层不参与（保持纯情绪的老行为，外发闸门和语音概率这类不知道「对谁」的地方用这条）。
