@@ -13,6 +13,7 @@
 //   node 工具\dispatch.mjs --to "mlw" "任务" --dry        # 只核对会话与派发单，不投递
 //   node 工具\dispatch.mjs --to "mlw" "任务" --mandate "只改 工具\X.mjs，不动引擎、不提交"   # 本次授权范围
 //   node 工具\dispatch.mjs --to "程序开发·项目" --parent <外层单号> "工单内容"           # 分层派发：回执自动上浮到根派发方
+//   node 工具\dispatch.mjs "排查技能面板为什么是空的"        # 不写目标：按「话里的项目名 > 会话 cwd > 当前 pin」自动认；歧义列候选退出
 //
 // 约定：--from 不写就是当前会话（DSH_SESSION_ID）；--to 按会话标题逐字相等或 session id 认；
 //   --词 用 `外壳\scene-capability.js` 的 KEYWORDS 按原话认场景（认不出列候选并退出，不静默猜）；
@@ -29,16 +30,18 @@ import {
   ROOT, DSH_HOME, loadSessions, resolveSession, transcriptOf, readEvents, turnStats,
   newTicket, findTicketFile, readTicket, getCookie, promptSession
 } from './dispatch-common.mjs';
+import { resolveProject } from './project-resolver.mjs';
 
 const requireC = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ticketStore = requireC(path.join(HERE, '..', '外壳', 'ticket-store.js')).createStore({ dshHome: DSH_HOME });
 const argv = process.argv.slice(2);
 const has = (k) => argv.includes(k);
 const val = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? (argv[i + 1] || d) : d; };
 
 let toWant = val('--to', '');
 const wordWant = val('--词', '');
-const projectWant = val('--project', '');
+let projectWant = val('--project', '');
 const fromId = val('--from', process.env.DSH_SESSION_ID || '');
 const taskFile = val('--file', '');
 // 任务正文：--file 读文件（长任务别在命令行里拼引号），否则取位置参数
@@ -76,28 +79,44 @@ if (!toWant && !projectWant && wordWant) {
 // 任务正文缺省就用 --词 的原话（"它要什么就派什么"）
 const taskText = task || wordWant;
 
-if ((!toWant && !projectWant) || !taskText) {
-  console.error('用法：node 工具\\dispatch.mjs （--to "<会话标题或 id>" | --词 "<原话>" | --project "<项目名/别称>"） "<任务>" [--file 任务.md] [--from <派发方会话id>] [--mandate "本次授权范围"] [--no-watch] [--timeout 秒] [--dry]');
+if (!taskText) {
+  console.error('用法：node 工具\\dispatch.mjs [--to "<会话标题或 id>" | --project "<项目名/别称>" | --词 "<原话>"] "<任务>" [--file 任务.md] [--from <派发方会话id>] [--mandate "本次授权范围"] [--no-watch] [--timeout 秒] [--dry]');
+  console.error('  不写 --to / --project / --词 时，按「话里的项目名 > 当前会话目录 > 当前项目 pin > 最近一张单（仅限「继续/接着/刚才/这个」）」自动认；认不唯一会列候选退出。');
   process.exit(2);
 }
 if (!fromId) { console.error('✗ 拿不到派发方会话：设 DSH_SESSION_ID 或显式 --from'); process.exit(2); }
 
-// 1. 认会话：标题逐字相等 / 直接给 id / --project 先查项目台账
+// 1. 载入会话索引：标题逐字相等 / 直接给 id / --project 先查项目台账
 const sessions = loadSessions();
 const from = sessions.get(fromId) || { id: fromId, title: '(未知会话)' };
+
+// 1b. 没指定对象：先按证据认项目（不猜；歧义列候选）
+if (!toWant && !projectWant) {
+  const auto = resolveProject({ text: taskText, sessionId: fromId, cwd: from.cwd, source: 'dispatch' });
+  if (!auto.ok) {
+    console.error('✗ ' + auto.say);
+    (auto.candidates || []).forEach((c) => console.error('   - ' + c.name + ((c.aliases || []).length ? '（' + c.aliases.join('/') + '）' : '') + ' → ' + (c.paths || []).join(' , ')));
+    console.error('→ 补 --project "<项目名>" 或 --to "<会话标题>"；也可以先打开对应项目会话再说。');
+    process.exit(2);
+  }
+  projectWant = auto.project;
+  console.error('· ' + auto.say);
+}
 let to = null;
+let projectName = '';
 if (projectWant) {
   // 1a. 工作区会话只拿得到「项目名/别称」⇒ 先查登记表，再按 cwd 找该项目当前会话
   const r = resolveProjectSession(sessions, projectWant, fromId);
   if (!r.ok) {
     console.error('✗ ' + r.err);
     if (r.candidates && r.candidates.length) {
-      console.error('候选（请挑一个再派，别猜）：');
+      console.error('可选（别猜，挑一个）：');
       for (const c of r.candidates) console.error('   - ' + c);
     }
     process.exit(1);
   }
   to = r.session;
+  projectName = r.project;
   console.log('项目  ：' + r.project + ' → 会话「' + (to.title || to.id) + '」');
 } else {
   to = resolveSession(sessions, toWant);
@@ -138,6 +157,34 @@ const { ticket, file } = newTicket({
   text: taskText, turnsBefore, mandate, parent: parentTicket ? parentTicket.id : '', rootFrom, rootFromTitle
 });
 
+// 3b. 工单影子层（2026-12-03 · Super-agent 适配 P0）：派发单回答「谁派给谁」，工单回答「这活归谁」。
+//     P0 只双写、不改行为：影写失败只告警，派发照常；--dry 的单记 observed，不冒充在跑。
+let mirrorTicket = null;
+try {
+  const isDry = has('--dry');
+  const nowMs = Date.now();
+  const mr = ticketStore.create({
+    kind: 'dispatch',
+    state: isDry ? 'observed' : 'running',
+    mode: isDry ? 'observe' : 'live',
+    title: taskText.slice(0, 60),
+    prompt: taskText,
+    mandate: mandate,
+    project: projectName,
+    cwd: to.cwd || '',
+    dispatchId: ticket.id,
+    parent: parentTicket ? parentTicket.id : '',
+    root: rootFrom,
+    source: { id: 'dispatch', kind: 'dispatch', thread: {} },
+    requester: { id: fromId, name: from.title || '' },
+    holder: isDry ? {} : { kind: 'project', sessionId: to.id, title: to.title || '', since: nowMs, lastBeatAt: nowMs, leaseUntil: 0 }
+  });
+  if (mr.ok) mirrorTicket = mr.ticket.id;
+  else console.warn('! 工单影写失败（派发继续）：' + mr.err);
+} catch (e) {
+  console.warn('! 工单影写异常（派发继续）：' + ((e && e.message) || e));
+}
+
 // 4. 正文 = 授权 + 用户任务 + 回执协议（写死绝对路径，目标会话照抄就能跑）
 const msg = taskText + '\n\n'
   + '—— 授权（Mandate · 一次一单）——\n'
@@ -157,10 +204,20 @@ if (has('--dry')) {
   process.exit(0);
 }
 
-// 5. 投递（失败就报错退出，别让派发单永远 pending 却没人知道）
-const cookie = await getCookie();
-await promptSession(to.id, msg, cookie);
-console.log('✓ 已投递到「' + (to.title || to.id) + '」 派发单 ' + ticket.id);
+// 5. 投递（失败就报错退出，别让派发单永远 pending 却没人知道；镜像工单同时标 failed）
+try {
+  const ck = await getCookie();
+  await promptSession(to.id, msg, ck);
+} catch (e) {
+  const why = String((e && e.message) || e).slice(0, 300);
+  if (mirrorTicket) {
+    try { ticketStore.close(mirrorTicket, { state: 'failed', summary: '投递失败：' + why }); }
+    catch (e2) { console.warn('! 工单标失败也失败了（派发单仍是 pending）：' + ((e2 && e2.message) || e2)); }
+  }
+  console.error('✗ 投递失败：' + why);
+  process.exit(1);
+}
+console.log('✓ 已投递到「' + (to.title || to.id) + '」 派发单 ' + ticket.id + (mirrorTicket ? ' · 工单 ' + mirrorTicket : ''));
 
 // 6. 起后台等回执：目标完成那一轮 → 自动把结论投回本会话（--no-watch 关掉）
 if (!has('--no-watch')) {
@@ -219,7 +276,7 @@ function resolveProjectSession(sessions, want, fromId) {
   });
   // 2a. 该项目唯一的会话就是派发方自己 ⇒ 明说，别让人以为项目没会话
   if (inProj.length === 1 && inProj[0].id === fromId) {
-    return { ok: false, err: '项目「' + proj.name + '」当前的会话就是派发方自己（' + fromId + '）', candidates: ['换一种派法：--to <另一个场景的会话标题>'] };
+    return { ok: false, err: '你要派的就是自己所在的项目「' + proj.name + '」', candidates: ['直接在本会话做（项目任务默认不派给自己）；要派给别的项目就写 --project / --to'] };
   }
   const cands = inProj.filter((s) => s.id !== fromId)
     .map((s) => ({ s, exact: names.includes(String(s.title || '').trim().toLowerCase()) }))

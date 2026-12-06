@@ -12,10 +12,16 @@
 // 不写 --ticket 时：按 --to 或「当前会话」找最近一张 pending 单（派发方反查）。
 
 import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import {
   DISPATCH_DIR, findTicketFile, readTicket, saveTicket, appendLog,
   getCookie, promptSession, tail, nowStamp
 } from './dispatch-common.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ticketStore = createRequire(import.meta.url)(path.join(HERE, '..', '外壳', 'ticket-store.js')).createStore({});
 
 const argv = process.argv.slice(2);
 const val = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? (argv[i + 1] || d) : d; };
@@ -77,6 +83,14 @@ if (ticket && file) {
   ticket.state = 'done'; ticket.replyAt = Date.now(); ticket.reply = tail(summary, 4000);
   saveTicket(file, ticket);
   appendLog('[' + stamp + '] 回执 ' + ticket.id + ' → ' + (ticket.fromTitle || ticket.from) + '（目标会话主动）');
+  // 5b. 工单影子层同步收口（2026-12-03 · P0）：派发单是投影，工单跟着结，面板不会一直显示「在跑」
+  try {
+    const mt = ticketStore.findByDispatch(ticket.id);
+    if (mt) {
+      const cr = ticketStore.close(mt.id, { state: 'done', summary: tail(summary, 800) });
+      if (!cr.ok) console.warn('! 工单收口失败（派发单已结）：' + cr.err);
+    }
+  } catch (e) { console.warn('! 工单收口异常（派发单已结）：' + ((e && e.message) || e)); }
 }
 
 // 6. 分层上浮（2026-11-14 加）：本单挂在外层单上 ⇒ 结论同时冒到根派发方，并把外层单结掉。

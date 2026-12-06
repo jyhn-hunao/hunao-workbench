@@ -57,8 +57,10 @@ function cmdRoute() {
 /* ── 待批准队列（2026-11-14）───────────────────────────────────────
  * 为什么落文件：confirm 级原来只能在聊天里点头，人一离开会话就卡死。
  * 现在未确认的派发先入队（外壳\data\pet\待批准.json），总入口「胡闹的大肥鱼」场景的「派发巡检」面板点【批准】即可。
- * 队列只存原话与目标；批准 = 当场派一次，派成功即出队（不存「已批准」的空壳）。 */
-const APPROVAL_FILE = path.join(ROOT, '外壳', 'data', 'pet', '待批准.json');
+ * 队列只存原话与目标；批准 = 当场执行：派活走 dispatch，主动开口（to='__outbound__'）走 channel-send；
+ * 成功即出队（不存「已批准」的空壳）。 */
+const APPROVAL_FILE = path.join(process.env.DSH_SHELL_DATA || path.join(ROOT, '外壳', 'data'), 'pet', '待批准.json');
+const CHANNEL_TOOL = path.join(ROOT, '工具', 'channel-send.mjs');
 
 function readApprovals() {
   try {
@@ -177,19 +179,38 @@ function cmdDispatch() {
 function cmdApprovals() {
   const list = readApprovals().filter((x) => x.state === 'pending');
   if (has('--json')) { say(JSON.stringify(list, null, 2)); return 0; }
-  if (!list.length) { say('（没有待批准的派发）'); return 0; }
+  if (!list.length) { say('（没有待批准的事项）'); return 0; }
   say('待批准 ' + list.length + ' 条：');
   list.forEach((x) => say('  ' + x.id + '  「' + (x.toTitle || x.to) + '」  ' + String(x.text || '').slice(0, 60)));
   return 0;
 }
 
-// 4. 批准：把队列里那一条当场派出去；成功即出队（失败保留，可稍后再点）
+// 4. 批准：把队列里那一条当场执行；成功即出队（失败保留，可稍后再点）
+//    2026-12-03：`to === '__outbound__'` 是主动开口的待发送，不是派活——批准后走 channel-send 发出去。
+//    批准是一次性授权：只把 DSH_OUTBOUND_APPROVED=1 传给本次 channel-send 子进程，
+//    下游 bilibili-ops 等出口不再拿 approval.outbound=confirm 拦第二次；不写设置、不改全局状态。
 function cmdApprove() {
   const id = String(argv[1] || '').trim();
   if (!id) { say('✗ 用法：pet.mjs 批准 <待批准id>'); return 2; }
   const list = readApprovals();
   const item = list.find((x) => x.state === 'pending' && x.id === id);
   if (!item) { say('✗ 队列里没有 ' + id + '（可能已批准或已忽略）'); return 2; }
+  if (item.to === '__outbound__') {
+    if (!fs.existsSync(CHANNEL_TOOL)) { say('✗ 找不到 channel-send.mjs：' + CHANNEL_TOOL); return 4; }
+    const r = spawnSync(process.execPath || 'node', [CHANNEL_TOOL, '发', '--说', String(item.text || '')], {
+      cwd: ROOT, encoding: 'utf8', timeout: 60000,
+      env: { ...process.env, DSH_OUTBOUND_APPROVED: '1' }
+    });
+    const out = String((r.stdout || '') + (r.stderr || '')).trim();
+    if (r.status === 0) {
+      writeApprovals(list.filter((x) => x.id !== id));
+      say('✓ 已批准并发出：' + id);
+      return 0;
+    }
+    say('✗ 批准了但没发出去（队列保留，可稍后重试）：' + id);
+    if (out) say(out);
+    return 4;
+  }
   const r = runDispatch(item.text, { confirmed: true, timeoutSec: item.timeoutSec });
   if (r.code === 0) {
     writeApprovals(list.filter((x) => x.id !== id));

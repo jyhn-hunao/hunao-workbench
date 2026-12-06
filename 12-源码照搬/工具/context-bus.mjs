@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @功能台 {"name":"上下文总线","group":"引擎","freq":"按需","plain":"把记忆回响 / 回信路由 / 社交策略的每轮注入合并成一条消息：统一排序、总预算、统一台账","why":"之前三个插件各追加一条 role:user，模型要分辨哪条是真用户，预算与去重也各算各的","label":"上下文总线","timeout":180000}
+// @功能台 {"name":"上下文总线","group":"引擎","freq":"按需","plain":"把记忆回响 / 回信路由 / 社交策略的每轮注入合并成一条消息：统一排序、总预算、统一台账","why":"之前三个插件各追加一条 role:user，模型要分辨哪条是真用户，预算与去重也各算各的","label":"上下文总线","timeout":180000,"args":["--check"],"okCodes":[1]}
 // context-bus.mjs —— 把 dsh-context-bus 装进当前 profile（2026-12-01）
 //
 // 为什么走 patch 的 `- insert:` 而不是 bundle：

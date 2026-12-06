@@ -140,17 +140,30 @@ async function probeQQ() {
   const c = qqCfg();
   if (!c) return { key: 'qq', ok: false, why: '没找到 ~/.dsh/qq-bridge.config.json（QQ 桥接没配）' };
   const base = String(c.onebotHttp || 'http://127.0.0.1:3100/').replace(/\/$/, '');
-  try {
-    const r = await getJson(base + '/get_login_info?access_token=' + encodeURIComponent(c.token), 3000);
-    const j = r.j || {};
-    if (Number(j.retcode) !== 0 || !(j.data && j.data.user_id)) return { key: 'qq', ok: false, why: '协议端没登录（retcode ' + j.retcode + '）' };
-    const to = String(c.ownerUin || c.peerUin || '');
-    if (!to) return { key: 'qq', ok: false, why: '桥接没配 ownerUin（发给谁？）' };
-    return { key: 'qq', ok: true, why: '协议端在线 · 小号 ' + j.data.user_id + '（' + (j.data.nickname || '') + '）', to };
-  } catch (e) { return { key: 'qq', ok: false, why: 'OneBot 连不上：' + ((e && e.message) || e) }; }
+  const url = base + '/get_login_info?access_token=' + encodeURIComponent(c.token);
+  // 桥接自己的 requestTimeoutMs 是 8 秒；这里原来写死 3 秒，SnowLuma 刚重启/QQ 忙时
+  // 会误判「连不上」，于是顺位落到后面的 B站（2026-12-03 用户看到的就是这个）。
+  const ms = Math.min(15000, Math.max(3000, Number(c.requestTimeoutMs) || 8000));
+  let last = '';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await getJson(url, ms);
+      const j = r.j || {};
+      if (Number(j.retcode) !== 0 || !(j.data && j.data.user_id)) {
+        return { key: 'qq', ok: false, why: '协议端没登录（retcode ' + j.retcode + '）' };
+      }
+      const to = String(c.ownerUin || c.peerUin || '');
+      if (!to) return { key: 'qq', ok: false, why: '桥接没配 ownerUin（发给谁？）' };
+      return { key: 'qq', ok: true, why: '协议端在线 · 小号 ' + j.data.user_id + '（' + (j.data.nickname || '') + '）', to };
+    } catch (e) {
+      last = (e && e.message) || String(e);
+      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+  }
+  return { key: 'qq', ok: false, why: 'OneBot 连不上（已重试 1 次）：' + last };
 }
-async function sendQQ(text, imageFile) {
-  const p = await probeQQ();
+async function sendQQ(text, imageFile, knownProbe) {
+  const p = knownProbe || await probeQQ();
   if (!p.ok) return { ok: false, error: p.why };
   try {
     const svc = gate.createService({ log: function () {} });
@@ -190,6 +203,8 @@ function probeOther() {
 function sendOther(text) {
   const p = probeOther();
   if (!p.ok) return { ok: false, error: p.why };
+  // 从待批准队列点「批准」时，pet.mjs 会给本次进程带 DSH_OUTBOUND_APPROVED=1；
+  // 原样传给 bilibili-ops，让已经点过头的这一条不再被出口审批拦第二次。
   const r = spawnSync(process.execPath, [BILI_TOOL, '私信', '--说', text], { encoding: 'utf8', timeout: 60000, env: process.env });
   if (r.status !== 0) return { ok: false, error: String((r.stdout || r.stderr || '').trim()).slice(0, 240) || ('B站私信 exit ' + r.status) };
   return { ok: true, detail: '→ B站 ' + p.ownerMid };
@@ -227,7 +242,7 @@ async function send(text, opts) {
     if (image && k !== 'qq') { tried.push({ key: k, label: LABEL[k], skipped: '这条出口暂不支持带图（--图 只走 QQ）' }); continue; }
     let r;
     if (k === 'wechat') r = await sendWechat(text, cfg);
-    else if (k === 'qq') r = await sendQQ(text, image);
+    else if (k === 'qq') r = await sendQQ(text, image, p);
     else if (k === 'other') r = sendOther(text);
     else r = { ok: false, error: '飞书出口未接' };
     if (r.ok) {

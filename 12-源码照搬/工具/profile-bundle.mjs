@@ -39,6 +39,26 @@ const APP_VERSION = (() => {
   try { return JSON.parse(fs.readFileSync(path.join(ROOT, '外壳', 'package.json'), 'utf8')).version || '' } catch { return '' }
 })()
 
+// 1.1 插件版本（2026-12-03）：指南要求换机前「记录插件版本」。
+//     只读 package.json 的 name@version，不把插件代码打进包（代码跟安装包/仓库走）。
+function readPluginVersions() {
+  const roots = [path.join(ROOT, '引擎定制', 'plugins'), path.join(ROOT, '插件')]
+  const out = {}
+  for (const dir of roots) {
+    let list = []
+    try { list = fs.readdirSync(dir, { withFileTypes: true }) } catch { continue }
+    for (const ent of list) {
+      if (!ent.isDirectory()) continue
+      try {
+        const pkg = JSON.parse(fs.readFileSync(path.join(dir, ent.name, 'package.json'), 'utf8'))
+        const key = String(pkg.name || ent.name)
+        out[key] = String(pkg.version || '')
+      } catch { /* 没 package.json 的目录跳过 */ }
+    }
+  }
+  return out
+}
+
 // 2. 打包范围（唯一真源）：一组 = 源目录 + 包内前缀 + 白名单/排除
 const GROUPS = [
   {
@@ -194,7 +214,7 @@ function cmdExport() {
 
     const manifest = {
       schemaVersion: SCHEMA_VERSION, kind: 'profile-bundle', generator: '工具/profile-bundle.mjs 导出',
-      generatedAt: stamp(), machine: os.hostname(), appVersion: APP_VERSION, entries, excluded: EXCLUDED,
+      generatedAt: stamp(), machine: os.hostname(), appVersion: APP_VERSION, plugins: readPluginVersions(), entries, excluded: EXCLUDED,
     }
     fs.writeFileSync(path.join(pkg, '清单.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8')
     fs.writeFileSync(path.join(pkg, '恢复说明.md'), noteOf(manifest, counts, missing), 'utf8')
@@ -241,6 +261,7 @@ function noteOf(m, counts, missing) {
   return `# 个性化包 · ${m.generatedAt}
 
 来源：${m.machine} · 工作台 ${m.appVersion || '未知版本'} · schema v${m.schemaVersion}
+插件：${Object.keys(m.plugins || {}).length ? Object.keys(m.plugins).map((k) => k + '@' + (m.plugins[k] || '?')).join(' · ') : '（本机没登记插件版本）'}
 内容：${Object.keys(counts).map((k) => k + ' ' + counts[k]).join(' · ')}（共 ${m.entries.length} 个文件）
 ${missing.length ? '\n没有内容、已跳过：' + missing.join('、') + '\n' : ''}
 ## 里面是什么
@@ -264,6 +285,12 @@ ${m.excluded.map((x) => '- ' + x).join('\n')}
 2. \`node 工具\\scene-memory.mjs check --all\`（结构闸，恢复时已自动跑一次）
 3. 检查 \`设置\\pet\\定时.json\` 里的路径类任务（复盘目录等是本机路径）
 4. 生图配置只恢复非密钥字段；密钥由本机自己配
+5. 对照插件版本：上面「插件」一行是本机导出时的版本；恢复机缺哪个、版本不同，先补插件再验人格（插件不同，注入与工具面对不上）
+6. 「她还是她」四项核对（指南交接清单，逐条看一眼，不对就先修再继续用）：
+   - 称呼：她叫你什么、自称什么，跟导出前一致（不是默认「主人」）
+   - 旧记忆：抽 2 条旧事问她，能说出来；不是只记得最近几条
+   - 删除：导出前明确删掉的事，她不再提；回收站里也没被恢复回来
+   - 主动限制：免打扰时段 / 每小时次数 / 审批档位跟导出前一致
 `
 }
 
@@ -275,10 +302,12 @@ function cmdList() {
     const bad = verifyPack(dir, m)
     const counts = {}
     for (const e of m.entries) counts[e.class] = (counts[e.class] || 0) + 1
+    const plugins = m.plugins || {}
     if (process.argv.includes('--json')) {
-      console.log(JSON.stringify({ ok: !bad.length, machine: m.machine, generatedAt: m.generatedAt, appVersion: m.appVersion, entries: m.entries.length, counts, excluded: m.excluded, bad }))
+      console.log(JSON.stringify({ ok: !bad.length, machine: m.machine, generatedAt: m.generatedAt, appVersion: m.appVersion, entries: m.entries.length, counts, plugins, excluded: m.excluded, bad }))
     } else {
       console.log('包：' + m.machine + ' · ' + m.generatedAt + ' · 工作台 ' + (m.appVersion || '未知') + ' · schema v' + m.schemaVersion)
+      console.log('插件：' + (Object.keys(plugins).length ? Object.keys(plugins).map((k) => k + '@' + (plugins[k] || '?')).join(' · ') : '（没记录；旧包）'))
       console.log('条目：' + m.entries.length + ' 个（' + Object.keys(counts).map((k) => k + ' ' + counts[k]).join(' · ') + '）')
       if (bad.length) { console.log('✗ 校验不过 ' + bad.length + ' 项：'); bad.slice(0, 10).forEach((b) => console.log('  ' + b)) } else console.log('✓ 校验通过')
     }

@@ -63,6 +63,12 @@ function bar(x, n) {
 }
 function pad(s, n) { s = String(s == null ? '' : s); return s.length >= n ? s.slice(0, n) : s + ' '.repeat(n - s.length) }
 function padL(s, n) { s = String(s == null ? '' : s); return s.length >= n ? s : ' '.repeat(n - s.length) + s }
+/** 条目路径：场景条目是相对场景目录；项目正文带项目根（否则 memory/ 路径看不出是哪个项目） */
+function fullPathOf(u) {
+  const rel = String((u && u.rel) || '').replace(/\\/g, '/')
+  if (!rel) return ''
+  return u.root ? String(u.root).replace(/\\/g, '/') + '/' + rel : rel
+}
 
 function printRows(d) {
   const st = d.settings || {}
@@ -81,7 +87,7 @@ function printRows(d) {
     console.log('  ' + pad(state, 6) + padL(u.R.toFixed(2), 6) + '  ' + pad(u.R30 == null ? '—' : u.R30.toFixed(2), 7)
       + padL(u.S.toFixed(1), 7) + padL(u.D.toFixed(1), 7) + padL(u.reps, 6) + '  ' + pad(u.lastReview || '—', 12)
       + u.scene + ' / ' + u.kind + ' · ' + u.title)
-    console.log('        ' + bar(u.R, 10) + '  ' + u.rel)
+    console.log('        ' + bar(u.R, 10) + '  ' + fullPathOf(u))
   })
   if (d.filtered > d.units.length) console.log('\n· 只显示前 ' + d.units.length + ' 条（共 ' + d.filtered + ' 条命中，--条 改上限）');
 }
@@ -104,7 +110,7 @@ function cmdGet() {
   const u = core.decorate(meta, st, Date.now(), 30)
   if (jsonOn()) { out({ ok: true, unit: u, settings: st.settings }); return 0 }
   console.log(u.scene + ' / ' + u.kind + ' · ' + u.title)
-  console.log('  路径 ' + u.rel)
+  console.log('  路径 ' + fullPathOf(u))
   const why = u.exempt ? ' · 豁免（定论/核心）' : (u.frozen ? ' · 已冻结（查询仍可见）' : '')
   console.log(`  S ${u.S} 天 · D ${u.D} · R ${u.R.toFixed(3)} · ${u.ageDays} 天没想起 · 想起 ${u.reps} 次${why}`)
   return 0

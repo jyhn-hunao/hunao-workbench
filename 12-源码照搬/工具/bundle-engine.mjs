@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @功能台 {"name":"打引擎包","group":"引擎","freq":"发版前","plain":"把当前引擎目录打成自包含 tar.gz（含 node_modules），算 sha256，输出可直接填进 engine.source 的一段 JSON。","why":"首启下载不能依赖 pnpm 重装依赖，必须发一份装好依赖的整目录包；sha256 必须和包一起发。","label":"打引擎包"}
+// @功能台 {"name":"打引擎包","group":"引擎","freq":"发版前","plain":"把当前引擎目录打成自包含 tar.gz（含 node_modules），算 sha256，输出可直接填进 engine.source 的一段 JSON。","why":"首启下载不能依赖 pnpm 重装依赖，必须发一份装好依赖的整目录包；sha256 必须和包一起发。","label":"打引擎包","verify":false}
 // bundle-engine.mjs —— 发版前置：把 12-源码照搬\引擎 打成可首启下载的自包含包
 //
 // 用法：

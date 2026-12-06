@@ -110,8 +110,11 @@ function diaryPrompt(material, marker, d = today()) {
     '3. 写四样：' + when + '主要聊了什么 / 记住了谁、记下哪件事 / 现在什么感受 / 明天想做什么或提醒自己什么。',
     '4. 只写 8~14 句，最多 3 段。',
     '5. 正文写完后，空一行，再写两块给系统提炼用（没有就写「（无）」）：',
+    '记忆候选每条开头标性质：事实 / 状态 / 推测。',
     '【记忆候选】',
-    '- 一句话标题 ｜ 要点一 ｜ 要点二',
+    '- 事实：他明确说过、你确认过的偏好或事实 ｜ 要点一 ｜ 要点二',
+    '- 状态：最近 / 这几天 / 今天的状态，会过时（能写就写「至 YYYY-MM-DD」）｜ 要点',
+    '- 推测：你自己的判断、感觉、猜的 ｜ 要点',
     '【待办候选】',
     '- 谁答应了谁、要办什么',
     '6. 记忆候选只写「以后还会用到」的事；当天流水、空泛总结（如「今天没什么可记」「各干各的」）不要写；没有就写（无）。',
@@ -149,17 +152,45 @@ function splitCandidates(text) {
 }
 
 // 3.2 候选写回人格记忆：仍走 persona-memory.mjs 的闸门（相似拒写 / 确认开关都在它那边）
+//     2026-12-03：候选必须带性质（事实 / 状态 / 推测），避免「她自己的判断」被当成用户事实；
+//     没标性质按「推测」处理（宁可标轻，不把猜测写成事实），状态没写截止日就默认 30 天后过期。
+function addDays(d, n) {
+  const x = new Date(String(d) + 'T00:00:00');
+  x.setDate(x.getDate() + Number(n || 0));
+  const p = (v) => String(v).padStart(2, '0');
+  return x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate());
+}
+
+function parseMemoryCandidate(raw, d) {
+  let text = String(raw || '').replace(/^\d{4}-\d{2}-\d{2}\s*/, '').trim();
+  let conf = '推测';
+  const tag = text.match(/^(事实|状态|推测|猜测|判断)\s*[:：]\s*/);
+  if (tag) {
+    conf = tag[1] === '事实' ? '事实' : tag[1] === '状态' ? '状态' : '推测';
+    text = text.slice(tag[0].length).trim();
+  }
+  let expires = '';
+  const exp = text.match(/[（(]?\s*至\s*(\d{4}-\d{2}-\d{2})\s*[）)]?/);
+  if (exp) { expires = exp[1]; text = text.replace(exp[0], '').trim(); }
+  if (conf === '状态' && !expires) expires = addDays(d, 30);
+  return { text, conf, expires };
+}
+
 function rememberCandidates(cands, d = today()) {
   let mem = 0, todo = 0;
   const run = (args) => spawnSync(process.execPath || 'node', [PERSONA_TOOL, ...args], {
     cwd: ROOT, encoding: 'utf8', timeout: 60000
   });
   for (const r of cands.memory) {
-    const parts = r.split(/[｜|]/).map((x) => x.trim()).filter(Boolean);
+    const parsed = parseMemoryCandidate(r, d);
+    const parts = parsed.text.split(/[｜|]/).map((x) => x.trim()).filter(Boolean);
     if (!parts.length) continue;
     const title = parts[0].replace(/^\d{4}-\d{2}-\d{2}\s*/, '').trim();
     if (!title || trivialCandidate(title)) continue;
-    const res = run(['写', '--类', '记忆', '--标题', title, '--要点', parts.slice(1).join('|') || title, '--日期', d]);
+    const args = ['写', '--类', '记忆', '--标题', title, '--要点', parts.slice(1).join('|') || title, '--日期', d,
+      '--来源', '日记', '--性质', parsed.conf, '--自动'];
+    if (parsed.expires) args.push('--过期', parsed.expires);
+    const res = run(args);
     if (res.status === 0) mem++;
   }
   for (const r of cands.todo) {

@@ -1,4 +1,4 @@
-// @功能台 {"name":"安装需求工具","group":"引擎插件","freq":"按需","plain":"把需求台账的增删改查工具装进 DSH profile","why":"让工作台 agent 能直接读改需求库；装完需重启整壳","label":"安装 / 检查"}
+// @功能台 {"name":"安装需求工具","group":"引擎插件","freq":"按需","plain":"把需求台账的增删改查工具装进 DSH profile","why":"让工作台 agent 能直接读改需求库；装完需重启整壳","label":"安装 / 检查","args":["--check"],"okCodes":[1]}
 // requirement-tools.mjs —— 把 dsh-requirements 装进当前 profile（2026-11-30）
 //
 // 用法：

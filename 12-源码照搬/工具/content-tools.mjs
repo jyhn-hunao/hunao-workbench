@@ -1,4 +1,4 @@
-// @功能台 {"name":"安装内容工具","group":"引擎插件","freq":"按需","plain":"把 life_content_status/browse/read/note 四个工具装进 DSH profile","why":"脑用手里的工具刷内容，手不替脑挑；装完需重启整壳","label":"安装 / 检查"}
+// @功能台 {"name":"安装内容工具","group":"引擎插件","freq":"按需","plain":"把 life_content_status/browse/read/note 四个工具装进 DSH profile","why":"脑用手里的工具刷内容，手不替脑挑；装完需重启整壳","label":"安装 / 检查","args":["--check"],"okCodes":[1]}
 // content-tools.mjs —— 把 dsh-life-content 装进当前 profile（2026-11-30）
 //
 // 用法：

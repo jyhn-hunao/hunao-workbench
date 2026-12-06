@@ -60,6 +60,13 @@ const trackRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mem-track-'))
 r = run(['init', '--project', trackRoot, '--track'])
 ok('init --track 不写 .gitignore', r.code === 0 && !fs.existsSync(path.join(trackRoot, '.gitignore')))
 
+const keepRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mem-keep-'))
+write(path.join(keepRoot, 'AGENTS.md'), '# 项目自己的规则\n')
+r = run(['init', '--project', keepRoot, '--keep-agents'])
+const giKeep = read(path.join(keepRoot, '.gitignore'))
+ok('--keep-agents 不忽略已有 AGENTS.md', r.code === 0 && !/^AGENTS\.md$/m.test(giKeep))
+ok('--keep-agents 仍忽略 memory/', /^memory\/$/m.test(giKeep))
+
 // 2. index / recall
 //    2026-11-13：决策/坑现在必须有 evidence（或 no_evidence），样本一律带锚点；
 //    锚点必须落在**临时项目内**（体检按 --project 解析路径）
