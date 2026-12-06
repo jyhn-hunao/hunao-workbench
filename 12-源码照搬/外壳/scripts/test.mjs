@@ -330,6 +330,7 @@ function checkScenarios() {
   const files = listDir(path.join(SHELL, 'scenarios'), (n) => n.endsWith('.json'));
   const ids = new Map(); const names = new Map(); const bad = [];
   const types = new Set();
+  const sharedSession = new Map(); // sessionId → 归属面板列表（铁律 8：所有 AI 面板共用一条主会话）
   for (const f of files) {
     let json;
     try { json = JSON.parse(read(f)); } catch (e) { bad.push(rel(f) + ' → JSON 解析失败：' + e.message); continue; }
@@ -360,6 +361,11 @@ function checkScenarios() {
     if (harnesses.length > 1) {
       bad.push(where + ' → 有 ' + harnesses.length + ' 块 AI 面板（只留一块，多视图换场景）');
     }
+    for (const h of harnesses) {
+      if (!h.sessionId) continue;
+      if (!sharedSession.has(h.sessionId)) sharedSession.set(h.sessionId, []);
+      sharedSession.get(h.sessionId).push(where + ' · ' + h.id);
+    }
     // ── 工具条「能力」按钮必须最后一枚（2026-11-30 用户定）：以后新增按钮一律插在它前面。
     //    渲染层 renderers.rail 还会再兜一次（把 scene-abil:* 挪到最后），这里管的是 json 数据本身写对。
     for (const r of panels.filter((p) => p.type === 'rail')) {
@@ -389,6 +395,10 @@ function checkScenarios() {
       for (let i = 1; i <= rows; i++) if (!rowHit[i]) holes.push('第 ' + i + ' 行');
       if (holes.length) bad.push(where + ' → 网格有空位（界面上就是一块留白）：' + holes.join(' / '));
     }
+  }
+  // ── 铁律 8：所有 AI 面板共用一条主会话，「换会话」不再按面板轮换。
+  if (sharedSession.size > 1) {
+    bad.push('AI 面板分属 ' + sharedSession.size + ' 条主会话：' + [...sharedSession.entries()].map(([s, l]) => s.slice(0, 12) + '… ×' + l.length).join(' / '));
   }
   if (bad.length) add('场景 JSON 契约', 'fail', '违规 ' + bad.length + ' 条', bad);
   else add('场景 JSON 契约', 'ok', files.length + ' 个场景 · id/name 唯一 · 面板字段齐全 · AI 面板 id 成对 · 工具条「能力」收尾');
