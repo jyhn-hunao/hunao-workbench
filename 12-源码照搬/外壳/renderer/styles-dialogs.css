@@ -1230,7 +1230,9 @@ html[data-theme] .scene-grid > .panel.panel-expanded {
 .req-item.is-on { background: var(--accent-soft); }
 .req-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .req-item-top { display: flex; align-items: center; gap: 6px; }
-.req-code { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--text-dim); font-family: var(--mono, Consolas, monospace); }
+/* 需求编号必须能选中复制：body 是全局 user-select:none（styles.css 第 53 行），
+   这里覆盖回来；列表项整行是可点的，所以只让编号这一截恢复文本光标，别的区域仍按按钮走。 */
+.req-code { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--text-dim); font-family: var(--mono, Consolas, monospace); -webkit-user-select: text; user-select: text; cursor: text; }
 .req-draft-tag { flex: 0 0 auto; font-size: 10px; line-height: 1.6; padding: 0 6px; border-radius: 999px; border: 1px dashed var(--warn); color: var(--warn); }
 .req-dot { flex: 0 0 auto; font-size: 10.5px; line-height: 1.6; padding: 0 6px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); }
 .req-dot.todo { color: var(--text-dim); }

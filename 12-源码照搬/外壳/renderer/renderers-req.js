@@ -656,6 +656,16 @@ renderers.requirements = (body, meta, head) => {
     stCard.box.appendChild(stBox)
   }
 
+  // 选中区是否落在某个元素里（拖选编号复制时用来吞掉那次 click：复制不该顺带打开记录）
+  function pickedIn(box) {
+    try {
+      const s = window.getSelection()
+      if (!s || s.isCollapsed) return false
+      const n = s.anchorNode
+      return !!(n && (n === box || (box.contains && box.contains(n))))
+    } catch (e) { return false }
+  }
+
   function paintList() {
     listBox.innerHTML = ''
     if (!state.rows.length) {
@@ -670,7 +680,10 @@ renderers.requirements = (body, meta, head) => {
       it.setAttribute('role', 'button')
       it.tabIndex = 0
       const top = el('div', 'req-item-top')
-      top.appendChild(el('span', 'req-code', r.code || ''))
+      // 编号可选中复制（2026-12-06 宿主）：窄了会被省略号截断，完整值挂 title
+      const codeEl = el('span', 'req-code', r.code || '')
+      codeEl.title = (r.code || '') + ' · 可选中复制'
+      top.appendChild(codeEl)
       if (state.draftMarks[r.id]) top.appendChild(el('span', 'req-draft-tag', '草稿'))
       top.appendChild(el('span', 'req-dot ' + statusTone(r.status), r.status || ''))
       it.appendChild(top)
@@ -684,7 +697,15 @@ renderers.requirements = (body, meta, head) => {
       it.appendChild(metaRow)
       it.title = '创建 ' + (fmtTime(r.created_at) || '-') + ' · 更新 ' + (fmtTime(r.updated_at) || '-')
       const open = function () { openRow(r.id) }
-      it.addEventListener('click', open)
+      // 拖选编号复制时那次 click 不打开记录：按下先清零，松手时选中区落在本行内才算「在复制」
+      // （按在标题上会先清掉旧选中，所以不会把正常点击误吞）
+      let pickedNow = false
+      it.addEventListener('mousedown', function () { pickedNow = false })
+      it.addEventListener('mouseup', function () { pickedNow = pickedIn(it) })
+      it.addEventListener('click', function () {
+        if (pickedNow) { pickedNow = false; return }
+        open()
+      })
       it.addEventListener('keydown', function (ev) {
         if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open() }
       })
@@ -1473,7 +1494,10 @@ renderers.requirements = (body, meta, head) => {
     // ① 基本信息
     const s1 = sec('①', '基本信息', '编号自动生成；标题必填')
     const codeLine = el('div', 'req-code-line')
-    codeLine.appendChild(el('span', 'req-code', d.code || 'REQ-（保存后生成）'))
+    // 编辑区的编号同样可选中复制（窄了省略号，完整值在 title 上）
+    const codeEl = el('span', 'req-code', d.code || 'REQ-（保存后生成）')
+    codeEl.title = d.code ? (d.code + ' · 可选中复制') : '保存后自动生成编号'
+    codeLine.appendChild(codeEl)
     const statusWrap = el('div', 'req-chips')
     ;(((state.meta && state.meta.statuses) || ['待开发'])).forEach(function (sv) {
       const b = el('button', 'req-chip req-chip-st' + (d.status === sv ? ' is-on' : ''), sv)
