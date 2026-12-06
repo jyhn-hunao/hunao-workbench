@@ -3,7 +3,7 @@
   "auditedAt": "2026-12-01",
   "linesHint": 634,
   "whyKept": "dispatch-board：派发巡检弹窗复用（renderers-dev.js 里 dispatchDialog 直接调 renderers['dispatch-board']），不是死代码。reserved：模板/场景-最小示例.json 用 type=\"reserved\" 占位，新场景骨架会用到。",
-  "deleteRule": "删之前确认三件事：① 没有弹窗/脚本按 type 字符串调（含 app_pin_override 的 panel 字段）；② renderer/渲染分区.json 的 starts/ends 里没有它的边界；③ 对应 styles-*.css 里的选择器一起清。",
+  "deleteRule": "删之前确认三件事：① 没有弹窗/脚本按 type 字符串调（含 app_pin_override 的 panel 字段）；② renderer/renderer-partitions.json 的 starts/ends 里没有它的边界；③ 对应 styles-*.css 里的选择器一起清。",
   "types": [
     "dispatch-board",
     "reserved"

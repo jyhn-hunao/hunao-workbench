@@ -6,7 +6,7 @@
 //   pet:persona-status / persona-sync / body-restart / body-open-settings
 //   pet:body-say / voice-get / voice-set / voice-test
 //
-// 参数落在 外壳\data\pet\设置.json（本机不入库），默认值在 外壳\pet\设置.默认.json；
+// 参数落在 外壳\data\pet\设置.json（本机不入库），默认值在 外壳\pet\settings.default.json；
 // 这里只做读写 + 展示最近派发记录，不碰引擎、不启停通道。
 //
 // ⚠ 5 个 let 状态（petBodyClient / petBodyTimer / petBodyStarting / petProcSvc / petSocialEcho）
@@ -32,7 +32,7 @@ module.exports = function register(ctx) {
 
   // ---- 桌宠设置（胡闹的大肥鱼，2026-11-13）----
   // 用户要求：桌宠不是一堆散文件，要有一个可看可改的面板。参数落在 外壳\data\pet\设置.json（本机不入库），
-  //   默认值在 外壳\pet\设置.默认.json；这里只做读写 + 展示最近派发记录，不碰引擎、不启停通道。
+  //   默认值在 外壳\pet\settings.default.json；这里只做读写 + 展示最近派发记录，不碰引擎、不启停通道。
   ipcMain.handle('pet:settings-get', () => ({
     settings: petSvc.getSettings(),
     files: { 默认值: petSvc.DEFAULT_FILE, 运行值: petSvc.DATA_FILE },

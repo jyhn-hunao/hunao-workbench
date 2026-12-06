@@ -106,7 +106,7 @@ const PROACTIVE_TEXT = {
   high: '会主动找你 —— 想到就说，主动关心和延伸话题，仍受免打扰约束'
 };
 function personaBlock(sceneName) {
-  const def = readJson(path.join(root, 'pet', '设置.默认.json')) || {};
+  const def = readJson(path.join(root, 'pet', 'settings.default.json')) || {};
   const cur = readJson(path.join(root, 'data', 'pet', '设置.json')) || {};
   const p = Object.assign({}, def.persona || {}, cur.persona || {});
   if (!p.name || String(p.name) !== String(sceneName || '')) return '';   // 只注入给这条人格场景

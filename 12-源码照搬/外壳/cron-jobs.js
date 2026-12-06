@@ -65,7 +65,7 @@ function createService(ctx) {
     return last;
   }
 
-  // 1. 列：文件在就用文件，没有就按 定时.默认.json 的示例显示（默认全关）
+  // 1. 列：文件在就用文件，没有就按 timer.default.json 的示例显示（默认全关）
   function list() {
     const rd = readCfg();
     const tasks = (rd.cfg.tasks || []).filter((t) => t && typeof t === 'object');

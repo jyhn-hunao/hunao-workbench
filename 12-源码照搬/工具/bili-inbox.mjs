@@ -39,7 +39,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import * as biliSrc from './内容源/bilibili.mjs';
+import * as biliSrc from './content-sources/bilibili.mjs';
 import { submit, wait } from './task-client.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));

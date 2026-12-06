@@ -1,13 +1,13 @@
 // oa-context.js —— 从 main.js 搬出（2026-12-01 · M2 · 批 30）
 //
-// 和 ipc/OA.js 的分工：那边是 37 个 IPC 通道（界面点一下走一条），这边是**给 AI 用的 OA 材料**：
+// 和 ipc/oa.js 的分工：那边是 37 个 IPC 通道（界面点一下走一条），这边是**给 AI 用的 OA 材料**：
 //   · oaUrls()            云控台 config.json urls 里那几张网址（管理后台 / 教师端 / 家长端 / 官网 / APK）；
 //   · webCheck(urls)      逐条探活（keepAlive Agent 复用连接，别每条都新建）；
 //   · collectOaContext()  把 OA 状态、项目、备份、最近动作收成一份上下文；
 //   · buildOaSystem(c)    把上面那份拼成系统提示（她开口前先知道这家公司什么情况）。
 //
-// ⚠ 采集缓存必须能作废：切公司 / 切场景后旧数据一律不许复用（见 ipc/OA.js 的 invalidate 回传）。
-// ⚠ 这里只读 oaStore / getOaState()，不写：OA 的落盘入口在 ipc/OA.js 与 oa-store。
+// ⚠ 采集缓存必须能作废：切公司 / 切场景后旧数据一律不许复用（见 ipc/oa.js 的 invalidate 回传）。
+// ⚠ 这里只读 oaStore / getOaState()，不写：OA 的落盘入口在 ipc/oa.js 与 oa-store。
 
 module.exports = function register(ctx) {
   const fs = ctx.fs;

@@ -83,13 +83,13 @@ check('外壳文件', miss.length === 0, miss.length ? '缺: ' + miss.join(',') 
 
 // 4.1) 样式分区文件（2026-11-27：styles.css 按段拆成 styles-<组>.css，缺一份界面就少一块样式）
 try {
-  const plan = JSON.parse(fs.readFileSync(path.join(SHELL, 'renderer', '样式分区.json'), 'utf8'));
+  const plan = JSON.parse(fs.readFileSync(path.join(SHELL, 'renderer', 'style-partitions.json'), 'utf8'));
   const parts = plan.groups.filter((g) => !g.inMain);
   const missCss = parts.filter((g) => !fs.existsSync(path.join(SHELL, 'renderer', 'styles-' + g.name + '.css')));
   check('样式分区文件', missCss.length === 0,
-    missCss.length ? '缺: ' + missCss.map((g) => 'styles-' + g.name + '.css').join(',') : parts.length + ' 个分区都在（清单 renderer/样式分区.json）');
+    missCss.length ? '缺: ' + missCss.map((g) => 'styles-' + g.name + '.css').join(',') : parts.length + ' 个分区都在（清单 renderer/style-partitions.json）');
 } catch (e) {
-  check('样式分区文件', false, '读不到 renderer/样式分区.json：' + e.message);
+  check('样式分区文件', false, '读不到 renderer/style-partitions.json：' + e.message);
 }
 
 // 5) 端口（只是提示）

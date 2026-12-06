@@ -9,7 +9,7 @@
 //   · 会话 id 在 外壳\scenarios\pet.json（换会话脚本回写），这里只显示不存
 //
 // 落点：外壳\data\pet\设置.json（本机，整个 外壳/data/ 已 gitignore）；
-//   默认值在 外壳\pet\设置.默认.json（入库，可当模板/换机器重建用）。
+//   默认值在 外壳\pet\settings.default.json（入库，可当模板/换机器重建用）。
 'use strict';
 
 const fs = require('fs');
@@ -17,7 +17,7 @@ const path = require('path');
 
 const SHELL = __dirname;
 const ROOT = path.resolve(SHELL, '..');
-const DEFAULT_FILE = path.join(SHELL, 'pet', '设置.默认.json');
+const DEFAULT_FILE = path.join(SHELL, 'pet', 'settings.default.json');
 const DATA_FILE = path.join(process.env.DSH_SHELL_DATA || path.join(SHELL, 'data'), 'pet', '设置.json');
 const DSH_HOME = process.env.DSH_CUSTOMER_HOME || path.join(ROOT, '引擎数据', '.dsh');
 

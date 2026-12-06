@@ -18,7 +18,7 @@
        ⚠ 顺序铁律不变 —— 它必须排在所有 styles-*.css **之前**（原来它是首屏第一份样式），
        因为「加载顺序 = 覆盖关系」，.CodeMirror 的主题覆盖在最后一份 styles-dialogs.css 里。
        ensureCodeMirror 是 insertBefore 到第一份 stylesheet 之前，不是 append —— 改它时别改成后面。
-       2026-11-27：styles.css 按段拆成 styles-<组>.css，**加载顺序 = 覆盖关系**，清单见 样式分区.json。 -->
+       2026-11-27：styles.css 按段拆成 styles-<组>.css，**加载顺序 = 覆盖关系**，清单见 style-partitions.json。 -->
 
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="styles-chrome.css" />

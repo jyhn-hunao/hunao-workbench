@@ -24,7 +24,7 @@ export const FILES = [
   'timer-tick.js', 'topbar-service.js', 'webai-bridge.js', 'window-manager.js',
   // 配置与入口
   'package.json', 'package-lock.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
-  'start.vbs', 'icon.ico', 'icon.png', 'installer.nsh', '引擎源.json',
+  'start.vbs', 'icon.ico', 'icon.png', 'installer.nsh', 'engine-source.json',
   // 说明
   '项目信息.md', '架构索引.md'
 ];

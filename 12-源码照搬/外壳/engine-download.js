@@ -2,7 +2,7 @@
 //
 // 安装包不随引擎分发：缺引擎时由启动页按「下载源」补齐。三个通道 + 两条路径：
 //   · engine:status      装了没 / 版本 / 布局 / 下载源配好没；
-//   · engine:download    按 引擎源.json（或机器配置）下载 → sha256 → 解包 → 整目录替换 → 起服务；
+//   · engine:download    按 engine-source.json（或机器配置）下载 → sha256 → 解包 → 整目录替换 → 起服务；
 //   · engine:pick-local  没网 / 内网：直接选本机 .tar.gz，走同一套校验与安装。
 //
 // ⚠ 下载与本地包必须共用 installEngineThenStart：两条路若各写一遍，早晚一条忘了校验。
@@ -26,7 +26,7 @@ module.exports = function register(ctx) {
   function engineSourceNow() {
     return engineBoot.readSource({
       configPath: MACHINE_FILE_EARLY,
-      shippedPath: path.join(__dirname, '引擎源.json')
+      shippedPath: path.join(__dirname, 'engine-source.json')
     });
   }
   ipcMain.handle('engine:status', () => {

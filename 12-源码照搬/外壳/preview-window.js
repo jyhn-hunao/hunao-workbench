@@ -7,7 +7,7 @@
 // 自持状态：PREVIEW_PIDS（which → pid）/ PREVIEW_PINNED（which → 是否钉住）/ previewServer。
 // 端口被占（同时开了两份工作台）时只记一条日志、本实例不提供包装页，不抛错。
 //
-// ⚠ ipc/OA.js 通过 ctx 拿 PREVIEW_ROOT / PREVIEW_PORT / PREVIEW_APPS / PREVIEW_PIDS / PREVIEW_PINNED
+// ⚠ ipc/oa.js 通过 ctx 拿 PREVIEW_ROOT / PREVIEW_PORT / PREVIEW_APPS / PREVIEW_PIDS / PREVIEW_PINNED
 //   与 startPreviewServer / findBrowser / doPinPreview —— 改这里要同步改 main.js 的 require 参数。
 
 module.exports = function register(ctx) {
@@ -164,7 +164,7 @@ module.exports = function register(ctx) {
     for (const c of cands) { try { if (fs.existsSync(c)) return c; } catch (e) { warnOnce("main", e) } }
     return '';
   }
-  // → ipc/OA.js（37 个通道已搬走）
+  // → ipc/oa.js（37 个通道已搬走）
 
   // ★ 2026-09-23 「置顶预览窗口」核心：按 pid 找窗口句柄，调 user32.SetWindowPos 切 HWND_TOPMOST/NOTOPMOST。
   // 为什么用 powershell：Node 里没有现成的 Win32 绑定；不引第三方依赖，调系统 PowerShell 一行脚本最稳。

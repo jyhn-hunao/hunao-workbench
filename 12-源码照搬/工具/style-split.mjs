@@ -10,7 +10,7 @@
 //   ③ CSS 变量是级联解析的，不依赖文本顺序；但同名变量后定义覆盖前定义 ⇒ 同样靠保序。
 //
 // 用法：列 | 拆 [--dry]
-//   清单真源：外壳\renderer\样式分区.json（groups 按序覆盖 1..N，第一组 inMain 留主文件）
+//   清单真源：外壳\renderer\style-partitions.json（groups 按序覆盖 1..N，第一组 inMain 留主文件）
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -20,7 +20,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const RENDERER = path.join(HERE, '..', '外壳', 'renderer')
 const CSS = path.join(RENDERER, 'styles.css')
 const INDEX = path.join(RENDERER, 'index.html')
-const PLAN = path.join(RENDERER, '样式分区.json')
+const PLAN = path.join(RENDERER, 'style-partitions.json')
 
 const readText = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n')
 const writeText = (p, t) => fs.writeFileSync(p, t.replace(/\r\n/g, '\n').replace(/\n/g, '\r\n'), 'utf8')
@@ -94,7 +94,7 @@ function cmdList() {
   const { end } = depthMap(lines)
   console.log('styles.css ' + lines.length + ' 行 · 结束深度 ' + end + (plan && plan.groups ? ' · 清单 ' + plan.groups.length + ' 组' : ' · 还没有清单'))
   if (!plan || !plan.groups) {
-    console.log('先写 样式分区.json，或按章级 banner 手工定区间。')
+    console.log('先写 style-partitions.json，或按章级 banner 手工定区间。')
     return 0
   }
   const errs = validate(lines, plan)
@@ -116,7 +116,7 @@ function cmdList() {
 function cmdSplit(dry) {
   const lines = readText(CSS).split('\n')
   const plan = loadPlan()
-  if (!plan || !plan.groups) return { ok: false, why: '没有 外壳/renderer/样式分区.json' }
+  if (!plan || !plan.groups) return { ok: false, why: '没有 外壳/renderer/style-partitions.json' }
   // 原文已经拆走，再跑只会把 styles.css 覆盖成空壳、把分区文件写成重复片段
   if (isSplit()) return { ok: false, why: '已经拆过（styles.css 只剩 base + 哨兵注释），重跑会写出重复片段；要重拆先把原文恢复回来' }
   const errs = validate(lines, plan)
@@ -133,13 +133,13 @@ function cmdSplit(dry) {
       '/* 样式分区 · ' + g.name + '（从 styles.css 拆出 · 2026-11-27 · M2）\n' +
       '   原始位置 L' + g.from + '-' + g.to + '。\n' +
       '   ⚠ 加载顺序就是语义：本文件里的规则会覆盖前面文件里的同名选择器，\n' +
-      '     顺序颠倒界面直接变样 —— 顺序由 index.html 与 样式分区.json 保证，别单改一处。 */\n\n'
+      '     顺序颠倒界面直接变样 —— 顺序由 index.html 与 style-partitions.json 保证，别单改一处。 */\n\n'
     out.push({ g, text: head + body + '\n' })
   }
 
   const mainText = main
     ? lines.slice(main.from - 1, main.to).join('\n') +
-      '\n\n/* 其余样式已按顺序拆到 styles-<组>.css（2026-11-27 · M2；清单见 样式分区.json，\n' +
+      '\n\n/* 其余样式已按顺序拆到 styles-<组>.css（2026-11-27 · M2；清单见 style-partitions.json，\n' +
       '   ⛔ 那张清单的顺序 = 加载顺序，动它等于改覆盖关系） */\n'
     : ''
 

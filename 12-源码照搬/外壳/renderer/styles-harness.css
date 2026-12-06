@@ -1,7 +1,7 @@
 /* 样式分区 · harness（从 styles.css 拆出 · 2026-11-27 · M2）
    原始位置 L1430-1868。
    ⚠ 加载顺序就是语义：本文件里的规则会覆盖前面文件里的同名选择器，
-     顺序颠倒界面直接变样 —— 顺序由 index.html 与 样式分区.json 保证，别单改一处。 */
+     顺序颠倒界面直接变样 —— 顺序由 index.html 与 style-partitions.json 保证，别单改一处。 */
 
 /* ---------- harness：内嵌 DSH 引擎 对话窗口 ---------- */
 .panel-body.harness-panel { display: flex; flex-direction: column; padding: 0; overflow: hidden; min-height: 0; }

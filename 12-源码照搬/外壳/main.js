@@ -174,7 +174,7 @@ const petChatMod = require('./pet-dialog'); // 桌面「对话」输入框的本
 //   · standalone（默认）：壳拉 dsh-pet 独立模式，端口/令牌从它写出的 runtime 文件读，不需要引擎装插件；
 //   · engine：连引擎 profile 里装的 dsh-pet 插件，基址 = DSH 端口 + /dsh-pet-7340，令牌 = 引擎 token。
 // 进程没装 / 还没起来时只记一次日志，自动重试，不影响工作台启动。
-let oaMod = null;                     // ipc/OA.js 的 exports（切场景要作废采集缓存）
+let oaMod = null;                     // ipc/oa.js 的 exports（切场景要作废采集缓存）
 let oaState = { logs: null, sync: null };  // OA 跨段共享状态：真实日志摘要 / 同步结果（collectOaContext 读）
 // ---- 桌面身体（连接 / ticker / 说话 / 右键菜单 / 通知 / 上游检查）→ pet-body-service.js（2026-12-01 搬出 568 行）----
 // 上游检查的脚本路径必须先算再传：搬模块时它留在 1632 行的「待批准 / 定时」段里没跟着走，
@@ -507,7 +507,7 @@ const PET_TOOL = path.join(__dirname, '..', '工具', 'pet.mjs');
 const APPROVAL_FILE = path.join(SHELL_DATA_DIR, 'pet', '待批准.json');
 const TIMER_FILE = path.join(SHELL_DATA_DIR, 'pet', '定时.json');
 const TIMER_STATE = path.join(SHELL_DATA_DIR, 'pet', '定时-已跑.json');
-const TIMER_DEFAULT = path.join(__dirname, 'pet', '定时.默认.json');
+const TIMER_DEFAULT = path.join(__dirname, 'pet', 'timer.default.json');
 
 // 待批准条数：桌面身体的气泡/状态用它；与 pet.mjs 读同一个文件，不另存一份账
 function pendingApprovalCount() {
@@ -684,13 +684,13 @@ const { engineHttp } = require('./engine-http')({ http, warnOnce, BASE, getHarne
 
 // ---- OA 运维场景：数据读写（D 盘 data/oa.db，与股票完全隔离）----
 
-  // OA 采集缓存与 getOaStatus 已整体搬进 ipc/OA.js（2026-11-27）
-// → ipc/OA.js（37 个通道已搬走）
+  // OA 采集缓存与 getOaStatus 已整体搬进 ipc/oa.js（2026-11-27）
+// → ipc/oa.js（37 个通道已搬走）
 // 真实日志：SSH 已连接 → 抓取 pm2 后端 / nginx / mysql 日志；结果缓存供 AI 上下文引用（面板轮询 30s + 30s TTL）
   // let oaLogsCache = null;  → 改由 ctx.oaState 持有（collectOaContext 与本域共用同一份）
-// → ipc/OA.js（37 个通道已搬走）
+// → ipc/oa.js（37 个通道已搬走）
 // 云端文件：SSH 已连接 → 真实 SFTP 列表（60s TTL）；否则回退演示缓存
-// → ipc/OA.js（37 个通道已搬走）
+// → ipc/oa.js（37 个通道已搬走）
 // ---- 列目录时问 git（哪些条目被 .gitignore 忽略）→ git-ignore.js（2026-12-01 搬出 36 行）----
 const { gitIgnoredNames } = require('./git-ignore')({ spawn, warnOnce });
 // 公开版：OA / SSH 业务实现不随包发布（保留空桩，等价于「未连接 / 无数据」）
@@ -703,29 +703,29 @@ const oaSsh = __stubModule();
 // 本地文件：项目目录浏览（与云端无关，始终可用）
 //   降噪（2026-11-13 用户要求）：默认不显示被 .gitignore 忽略的目录/文件（node_modules、引擎、工作区…一列就是一屏），
 //   面板标题行给一个「已忽略 N」开关，点开才显示；不在 git 仓库里的普通目录行为一个字不变。
-// → ipc/OA.js（37 个通道已搬走）
+// → ipc/oa.js（37 个通道已搬走）
 // 切换当前 OA 场景（多公司模板：切换后 SSH/服务/映射/日志/网址 全部随场景走）
-// → ipc/OA.js（37 个通道已搬走）
+// → ipc/oa.js（37 个通道已搬走）
 // 实时同步状态（本地 ↔ 云端 mtime+size 比对）；结果缓存 120s 供 AI 上下文引用，避免每次对话/轮询都全量比对
   // let oaSyncCache = null;  → 改由 ctx.oaState 持有（collectOaContext 与本域共用同一份）
 // ★ 原生拖拽：把面板里的文件拖到资源管理器 / 别的窗口
-// → ipc/OA.js（37 个通道已搬走）
+// → ipc/oa.js（37 个通道已搬走）
 // ★ 读图（返回 dataURL，供面板大图显示）：支持本地绝对路径
-// → ipc/OA.js（37 个通道已搬走）
+// → ipc/oa.js（37 个通道已搬走）
 // ★ OA 场景专用：打开本地文件夹 / 打开本地文件（保持场景隔离，只用 oa 命名空间）
-// → ipc/OA.js（37 个通道已搬走）
-  // runSyncTransfer 已搬进 ipc/OA.js（它只被 oa:sync:push / oa:sync:pull 调用）
-// → ipc/OA.js（37 个通道已搬走）
+// → ipc/oa.js（37 个通道已搬走）
+  // runSyncTransfer 已搬进 ipc/oa.js（它只被 oa:sync:push / oa:sync:pull 调用）
+// → ipc/oa.js（37 个通道已搬走）
 
 // ---- OA 相关网址与探活 → oa-context.js（2026-12-01 搬出 121 行）----
 const oaCtx = require('./oa-context')({ fs, path, log, warnOnce, http, oaStore,
   getOaState: function () { return oaState; }, readJsonSafe, scenarioMeta });
 const { oaUrls, webCheck } = oaCtx;
-// → ipc/OA.js（37 个通道已搬走）
+// → ipc/oa.js（37 个通道已搬走）
 
 // ---- 「手机预览」→ preview-window.js（2026-12-01 搬出 199 行 / 8 个入口）----
 const previewSvc = require('./preview-window')({ fs, path, http, log, warnOnce, machinePort });
-// → ipc/OA.js（37 个通道已搬走）
+// → ipc/oa.js（37 个通道已搬走）
 
 // ---- AI 助手权限：读代码 / 改代码 / 同步 开关 + 确认模式（ask 写入同步确认｜auto 全自动｜strict 全确认） ----
 const AI_PERM_DEFAULTS = { read: true, write: true, sync: true, confirmMode: 'ask' };
@@ -745,7 +745,7 @@ function saveAiPermissions(p) {
   oaStore.setConfig('ai.permission', JSON.stringify(clean));
   return clean;
 }
-// → ipc/OA.js（37 个通道已搬走）
+// → ipc/oa.js（37 个通道已搬走）
 
 // ---- AI 代码修改（安全边界：仅 backend/ 与 web/ 源码；禁止 .env；写入前自动备份到 D 盘 data/oa-code-backups） ----
 const OA_CODE_ROOTS = ['backend', 'web'];
@@ -762,7 +762,7 @@ function resolveOaCodePath(rel) {
   if (/(^|[\\/])\.env($|\.)/.test(full)) return null;
   return full;
 }
-// → ipc/OA.js（37 个通道已搬走）
+// → ipc/oa.js（37 个通道已搬走）
 // ---- 助手→SSH 终端可见通道：助手把命令写入 inbox，SSH 面板拾取后走与手动输入相同的执行路径，结果回写 outbox ----
 const AGENT_INBOX = path.join(SHELL_DATA_DIR, 'agent-shell-inbox.jsonl');
 const AGENT_OUTBOX = path.join(SHELL_DATA_DIR, 'agent-shell-outbox.jsonl');
@@ -779,7 +779,7 @@ const agentWriteLines = (f, arr) => {
   // ---- OA 域 IPC：37 个通道 + 采集缓存 + 预览窗口 + AI 代码读写 ----
   // ⚠ oa: 前缀下其实是两簇：OA 运维（status/logs/files/sync/...）与预览窗口（appWindow*，依赖 PREVIEW_*）。
   //    两簇共用 oa: 命名但不是同一个域；真要再拆，先给预览窗口换前缀再拆。
-  oaMod = require('./ipc/OA')({
+  oaMod = require('./ipc/oa')({
     ipcMain: ipcMain, fs: fs, path: path, warnOnce: warnOnce,
     oaStore: oaStore, oaSsh: oaSsh, oaState: oaState,
     // OA 运维侧 helper / 常量
@@ -794,15 +794,15 @@ const agentWriteLines = (f, arr) => {
     PREVIEW_PIDS: previewSvc.PREVIEW_PIDS, PREVIEW_PINNED: previewSvc.PREVIEW_PINNED,
     findBrowser: previewSvc.findBrowser, startPreviewServer: previewSvc.startPreviewServer, doPinPreview: previewSvc.doPinPreview,
   });
-// → ipc/OA.js（37 个通道已搬走）
+// → ipc/oa.js（37 个通道已搬走）
 
 // ---- OA 运维（上下文收集 / 系统提示 / 项目简介）→ oa-context.js（2026-12-01 搬出 145 行）----
 const { collectOaContext, oaProjectBrief, buildOaSystem } = oaCtx;
 
 // 执行一键操作（当前为演示：记录到操作日志；接入真实 SSH 后改为远程执行）
-  // runOaAction / runOaShell 已搬进 ipc/OA.js
+  // runOaAction / runOaShell 已搬进 ipc/oa.js
 
-  // runOaShell 已搬进 ipc/OA.js
+  // runOaShell 已搬进 ipc/oa.js
 
 
 // → ipc/market.js（45 个通道已搬走）

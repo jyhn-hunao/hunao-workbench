@@ -72,7 +72,7 @@ for (const f of files) {
 // 2. QQ 桥接配置：routes.private 全部对齐（插件重启后才会重新读）
 //    设置闸门：设置弹窗 channels.qq.autoSyncRoute === false ⇒ 不自动改（原来这个开关没人读，等于死配置）
 const SET_DATA = path.join(ROOT, '外壳', 'data', 'pet', '设置.json');
-const SET_DEF = path.join(ROOT, '外壳', 'pet', '设置.默认.json');
+const SET_DEF = path.join(ROOT, '外壳', 'pet', 'settings.default.json');
 const chanCfg = Object.assign({}, (readJson(SET_DEF) || {}).channels || {}, (readJson(SET_DATA) || {}).channels || {});
 const qqAuto = ((chanCfg.qq || {}).autoSyncRoute) !== false;
 if (!qqAuto) {

@@ -64,7 +64,7 @@ function readVersion(root) {
   } catch (e) { return ''; }
 }
 
-// 2. 读下载源：env > 机器配置.json 的 engine.source > 外壳\引擎源.json（随包默认）
+// 2. 读下载源：env > 机器配置.json 的 engine.source > 外壳\engine-source.json（随包默认）
 function readSource(opts) {
   const o = opts || {};
   const out = { url: '', sha256: '', version: '', bytes: 0, mirror: '', origin: [] };
@@ -75,7 +75,7 @@ function readSource(opts) {
 
   const files = [];
   if (o.configPath) files.push({ p: o.configPath, why: '机器配置.engine.source' });
-  if (o.shippedPath) files.push({ p: o.shippedPath, why: '引擎源.json' });
+  if (o.shippedPath) files.push({ p: o.shippedPath, why: 'engine-source.json' });
 
   // 2.1 先收文件里的，再用 env 覆盖（env 优先级最高）
   for (const f of files) {

@@ -33,7 +33,7 @@ import {
   DSH_HOME, loadSessions, resolveSession,
   getCookie, promptSession
 } from './dispatch-common.mjs';
-import { adapterFor, listAdapters } from './内容源/index.mjs';
+import { adapterFor, listAdapters } from './content-sources/index.mjs';
 import { spawnSync } from 'node:child_process';
 import { load as loadRhythm, fmtHM } from './life-rhythm.mjs';
 

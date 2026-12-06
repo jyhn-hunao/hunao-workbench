@@ -8,7 +8,7 @@
 //   node 12-源码照搬\工具\renderer-split.mjs 拆 --types msgflow,chan,channels --as social
 //   node 12-源码照搬\工具\renderer-split.mjs 删 --types <type>            # 只删不搬（清死代码用）
 //
-// 为什么边界要落成清单（renderer\渲染分区.json）而不是每次现算：
+// 为什么边界要落成清单（renderer\renderer-partitions.json）而不是每次现算：
 //   这个文件里「注册行」不等于「块起点」——flow 的注册在 L3300，但它的数据与 helper 从 L2147 就开始了。
 //   正则猜不出来「哪一行才是某块真正的开头」，只有人看得出来。所以工具只负责**执行**边界，
 //   边界本身记在清单里；`生清单` 给出自动初算，人改例外项，拆的时候一行都不偏。
@@ -26,7 +26,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SHELL = path.join(path.dirname(HERE), '外壳');
 const RENDERER = path.join(SHELL, 'renderer');
 const SRC = path.join(RENDERER, 'renderers.js');
-const MANIFEST = path.join(RENDERER, '渲染分区.json');
+const MANIFEST = path.join(RENDERER, 'renderer-partitions.json');
 const INDEX = path.join(RENDERER, 'index.html');
 const HOST = path.join(RENDERER, 'renderer.js');
 const TEST = path.join(SHELL, 'scripts', 'test.mjs');

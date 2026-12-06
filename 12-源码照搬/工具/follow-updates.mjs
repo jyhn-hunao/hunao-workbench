@@ -25,7 +25,7 @@ import {
   DSH_HOME, loadSessions, resolveSession, transcriptOf, readEvents,
   finalTextOf, getCookie, promptSession
 } from './dispatch-common.mjs';
-import { adapterFor } from './内容源/index.mjs';
+import { adapterFor } from './content-sources/index.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');

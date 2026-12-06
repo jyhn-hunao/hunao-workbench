@@ -28,7 +28,7 @@ const force = has('--force');
 
 const ENGINE_DIR = val('--dir') || process.env.DSH_ENGINE_DIR || path.join(ROOT, '引擎');
 const CONFIG = process.env.DSH_MACHINE_FILE || path.join(ROOT, '引擎数据', '.dsh', '机器配置.json');
-const SHIPPED = path.join(ROOT, '外壳', '引擎源.json');
+const SHIPPED = path.join(ROOT, '外壳', 'engine-source.json');
 
 function human(bytes) {
   if (!bytes) return '—';

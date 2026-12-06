@@ -480,7 +480,7 @@ const ALLOWED_FILES = [
   'pnpm-lock.yaml', 'pnpm-workspace.yaml',   // 本机包管理器残留（入库与否看 .gitignore，别当源码收进来）
   'first-run-data.js',   // 2026-11-21：首启建目录 / 种 skills / 写机器配置（main.js require）
   'engine-bootstrap.js',   // 2026-11-21：引擎下载 / 检测引导（功能台「引擎引导」）
-  '引擎源.json',   // 2026-11-21：引擎来源配置（engine-bootstrap.js 读）
+  'engine-source.json',   // 2026-11-21：引擎来源配置（engine-bootstrap.js 读）
   'social-state.js',   // 2026-11-21：关系与情绪数据面（main.js require；home 运行时读 env）
   'pet-body.js',   // 2026-11-20：桌宠身体 / 动画数据面
   'installer.nsh', // 2026-11-21：NSIS 安装脚本（把引擎包拷进安装目录）
@@ -646,7 +646,7 @@ if (exists('scripts/engine-after.mjs')) {
 } else {
   warn('scripts/engine-after.mjs 缺失，跳过引擎接线核对');
 }
-// 2026-11-27 起样式拆成 styles.css + styles-<组>.css，找一条规则要扫全部（顺序见 样式分区.json）
+// 2026-11-27 起样式拆成 styles.css + styles-<组>.css，找一条规则要扫全部（顺序见 style-partitions.json）
 const readCssAll = () => {
   const dir = path.join(ROOT, 'renderer');
   try {

@@ -160,7 +160,7 @@ function checkSafetyShape() {
 
 // ── 2. 静默 catch 回归：已接日志的三个文件不许再出现"块里只有注释/空"的 catch ──────────
 // 规矩：catch 里要么写日志，要么注释写 `/* 可静默：原因 */` 明确放行；两者都没有 = 吞错误。
-// 其余文件走存量水位（静默catch基线.json）：只许降不许升，新增直接 ✗。
+// 其余文件走存量水位（silent-catch-baseline.json）：只许降不许升，新增直接 ✗。
 const CATCH_RE = /catch\s*\(\s*[A-Za-z_$][\w$]*\s*\)\s*\{\s*(?:\/\*[^}]*?\*\/)?\s*\}/g;
 // 判断某个下标是否落在字符串字面量里（注入脚本里也会写 catch(e){}，不能误报）
 function outsideString(line, idx) {
@@ -194,7 +194,7 @@ const GUARDED_CATCH = ['main.js', 'renderer\\renderers.js', 'renderer\\renderer.
 
 // 存量基线：{ 文件相对路径: 允许的处数 }。规矩是「只许降不许升」——
 // 新文件吞错误 / 老文件多吞一处 → ✗；少了 → ! 提醒可以下调基线。
-const CATCH_BASE = path.join(HERE, '静默catch基线.json');
+const CATCH_BASE = path.join(HERE, 'silent-catch-baseline.json');
 
 function catchRows() {
   return listDir(SHELL, (n) => n.endsWith('.js'))
@@ -209,7 +209,7 @@ function loadCatchBase() {
     const o = JSON.parse(read(CATCH_BASE));
     return o && typeof o === 'object' && o.文件 ? o : { 文件: {} };
   } catch (e) {
-    console.error('静默catch基线.json 解析失败：' + e.message);
+    console.error('silent-catch-baseline.json 解析失败：' + e.message);
     return { 文件: {} };
   }
 }
@@ -795,12 +795,12 @@ function checkPet() {
     if (!fs.existsSync(path.join(vendor, 'node_modules', 'zod'))) warn.push('生产依赖没装（跑 工具\\pet-body.mjs install）');
   }
   try {
-    const dft = JSON.parse(read(path.join(SHELL, 'pet', '设置.默认.json')));
+    const dft = JSON.parse(read(path.join(SHELL, 'pet', 'settings.default.json')));
     const b = dft.body || {};
-    if (!b.mode) bad.push('设置.默认.json 的 body 缺 mode');
-    if (!b.port) bad.push('设置.默认.json 的 body 缺 port');
-    if (b.autoRestart === undefined) bad.push('设置.默认.json 的 body 缺 autoRestart');
-  } catch (e) { bad.push('设置.默认.json 解析失败：' + e.message); }
+    if (!b.mode) bad.push('settings.default.json 的 body 缺 mode');
+    if (!b.port) bad.push('settings.default.json 的 body 缺 port');
+    if (b.autoRestart === undefined) bad.push('settings.default.json 的 body 缺 autoRestart');
+  } catch (e) { bad.push('settings.default.json 解析失败：' + e.message); }
   const mainSrc = read(path.join(SHELL, 'main.js'));
   // 2026-12-01：桌宠的 15 个通道搬到 ipc/pet.js，通道检查要同时认两处（否则搬完必然误报）
   // 2026-12-01 批 22：身体桥 / ticker / 说话 / 右键菜单 / 通知整段搬进 pet-body-service.js，再扩一处
@@ -992,7 +992,7 @@ function checkRoutes() {
   })()
   const files = [
     // 入库模板：换机器 / 新装都从它起，必须干净
-    [path.join(SHELL, 'pet', '设置.默认.json'), true],
+    [path.join(SHELL, 'pet', 'settings.default.json'), true],
     // 本机运行配置：可能在，也可能还没生成
     [path.join(SHELL, 'data', 'pet', '设置.json'), false]
   ]

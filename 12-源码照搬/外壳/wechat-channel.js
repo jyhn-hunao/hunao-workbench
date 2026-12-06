@@ -502,7 +502,7 @@ function visionReady(home, wc) {
 // 人格真源仍在外壳\data\pet\设置.json：name 是场景定位，selfName 是她怎么自称。
 // 鲸鲸自带的 persona 只负责它原生日记/朋友圈/兜底模型，启动时同步成同一份，避免第二套性格。
 function readDesktopPersona() {
-  const def = readJson(path.join(SHELL, 'pet', '设置.默认.json')) || {};
+  const def = readJson(path.join(SHELL, 'pet', 'settings.default.json')) || {};
   const cur = readJson(path.join(DATA_DIR, 'pet', '设置.json')) || {};
   const a = def.persona || {}, b = cur.persona || {};
   return {

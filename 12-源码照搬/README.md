@@ -137,7 +137,7 @@ node 外壳\scripts\sessions.mjs --check
 |---|---|---|
 | 加 / 改场景 | `外壳\scenarios\*.json` + `_场景身份索引.md`；AI 面板统一指主会话，不新建独立会话 | `sessions.mjs --check`、`scene-capability.mjs 生成` |
 | 加面板类型 | `外壳\renderer\renderers-<组>.js` 挂 `renderers.<type>`；跨文件全局用 `/* global */` | `test.mjs`、`undefined-check.mjs` |
-| 改样式 | 按 `renderer\样式分区.json` 追加到对应 `styles-<组>.css`；加载顺序就是覆盖关系，⛔ 不重排 | 面板 ⟳ 热更新 / `test.mjs` |
+| 改样式 | 按 `renderer\style-partitions.json` 追加到对应 `styles-<组>.css`；加载顺序就是覆盖关系，⛔ 不重排 | 面板 ⟳ 热更新 / `test.mjs` |
 | 加 IPC | `外壳\ipc\<域>.js` 导出 `register(ctx)`；service 实例留在装配层 | `startup-smoke.mjs`（改 `main.js` 必跑） |
 | 加工具 | `工具\*.mjs`，头部写 `@功能台` 声明；只读脚本自动进控制台目录 | `feature-console.js --verify`、`pre-release-check.mjs` |
 | 加工位清单 | `外壳\scene-capability.js` 的 `MECHANISMS` / `KEYWORDS` / `COMMANDS` / `cardOf`；这里只登记「摆了什么、怎么做」，工具面归 preset，不按工位隔离 | `scene-capability.mjs 生成`、`scene-capability.mjs 核对` |

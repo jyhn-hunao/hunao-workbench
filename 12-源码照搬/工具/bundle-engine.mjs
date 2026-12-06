@@ -148,7 +148,7 @@ console.log('✓ ' + TGZ);
 console.log('  ' + (bytes / 1024 / 1024).toFixed(1) + ' MB · 用时 ' + secs + 's · sha256 ' + sha);
 console.log('  ' + SHA_FILE);
 console.log('');
-console.log('把下面这段填进 机器配置.json（或随包的 外壳\\引擎源.json），托管后替换 url：');
+console.log('把下面这段填进 机器配置.json（或随包的 外壳\\engine-source.json），托管后替换 url：');
 console.log(JSON.stringify({
   engine: {
     source: {

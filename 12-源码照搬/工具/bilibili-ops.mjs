@@ -7,7 +7,7 @@
 //   · 私信：默认只发主人在 生活\发布.json 里配置的 ownerMid；--to <mid> 可指定别人（回私信用）
 //   · 动态：纯文字动态
 //   · 关注/取关：官方开放平台没这个接口，只能打网页端 x/relation/modify（幂等，已关注不重复点）
-//     搜人（名字→mid）走 WBI 签名的 search/type，见 内容源\bilibili.mjs 的 searchUp
+//     搜人（名字→mid）走 WBI 签名的 search/type，见 content-sources\bilibili.mjs 的 searchUp
 //
 // 账号：壳从生活场景网页面板分区（persist:embed-bv-web）自动同步到 外壳\data\bili-account.json；
 //   用户只需在「生活」场景的网页里登录小号，不用手填 cookie。
@@ -35,7 +35,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import * as biliSrc from './内容源/bilibili.mjs';
+import * as biliSrc from './content-sources/bilibili.mjs';
 import { load as loadRhythm } from './life-rhythm.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));

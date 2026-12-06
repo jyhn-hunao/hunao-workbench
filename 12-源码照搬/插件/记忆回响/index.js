@@ -1082,11 +1082,11 @@ function reviewInjected(text, items) {
   return n
 }
 
-/** 设置弹窗的当前值：设置.json 覆盖 设置.默认.json（与 pet-settings.js 同一套口径，插件不另存） */
+/** 设置弹窗的当前值：设置.json 覆盖 settings.default.json（与 pet-settings.js 同一套口径，插件不另存） */
 function petSettingsOf() {
   const shell = C.paths.shellDir()
   const rd = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')) || {} } catch { return {} } }
-  return { def: rd(path.join(shell, 'pet', '设置.默认.json')), cur: rd(C.paths.petData('设置.json')) }
+  return { def: rd(path.join(shell, 'pet', 'settings.default.json')), cur: rd(C.paths.petData('设置.json')) }
 }
 
 /** 主动度 → 人话（设置里存 low / normal / high，模型看要能直接照做） */

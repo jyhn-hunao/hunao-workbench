@@ -71,7 +71,7 @@ module.exports = function register(ctx) {
 
   // → ipc/dispatch.js（9 个通道已搬走）
 
-  // 3. 定时任务（Trigger）：读写 定时.json；没有这个文件时按 pet\定时.默认.json 的示例显示（默认全关）
+  // 3. 定时任务（Trigger）：读写 定时.json；没有这个文件时按 pet\timer.default.json 的示例显示（默认全关）
   // → ipc/dispatch.js（9 个通道已搬走）
 
   // → ipc/dispatch.js（9 个通道已搬走）
