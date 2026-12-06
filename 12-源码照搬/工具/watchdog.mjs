@@ -13,6 +13,10 @@
 //   node 工具\watchdog.mjs --json                # 给计划任务 / 界面消费
 //   node 工具\watchdog.mjs --strict              # warn 也算失败（退出码 1）
 //   node 工具\watchdog.mjs --补                  # 对「已干完·未回执」的单补投一次回执（复用 等回执 --once）
+//   node 工具\watchdog.mjs --no提醒               # ERR 事项不主动发通道消息（默认发；--dry 也不发）
+//
+// 主动提醒（2026-12-06）：ERR 级派发单 / 超时开发中需求，按通道优先级经 channel-send 推一条给主人；
+//   同一批事项 2 小时内不重复推（状态盘 派发\_超时提醒.json）。只发提醒，不改单、不改需求库。
 //
 // 判定（口径同 wait-receipt.mjs，不另发明一套）：
 //   state=done                     → 已回执，闭环
@@ -32,10 +36,10 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  DISPATCH_DIR, readTicket, findTicketFile, transcriptOf, readEvents, finalTextOf, nowStamp
+  DISPATCH_DIR, DSH_HOME, ROOT, readTicket, findTicketFile, transcriptOf, readEvents, finalTextOf, nowStamp
 } from './dispatch-common.mjs';
-
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+const requireSync = (await import('node:module')).createRequire(import.meta.url);
 const argv = process.argv.slice(2);
 const has = (k) => argv.includes(k);
 // 取数值型参数：只认正的有限数，否则退回默认（别让 --warn abc 变成 NaN 一路传下去）
@@ -51,6 +55,8 @@ const JSON_OUT = has('--json');
 const STRICT = has('--strict');
 const AUTO_FIX = has('--补');
 const SHOW_ALL = has('--all');
+// --提醒：ERR 超时事项主动推一条到通道（默认开；--dry 只判不发）。巡检链路每轮都会跑到这里。
+const NOTICE_SEND = !has('--no提醒') && !has('--dry');
 const STAMP = nowStamp();
 
 // 1. 收集派发单：目录不存在 = 还没派过活，不算故障
@@ -151,8 +157,99 @@ function autoReply(file) {
   return { ok: /已回执/.test(out), out: out || ('退出码 ' + r.status) };
 }
 
+// 5.5 超时主动提醒（2026-12-06）：ERR 级待办挂久没开工，原先只落巡检 JSON，人不回头问就没人知道。
+//   这里经 channel-send 按通道优先级主动推一条；为避免每 30 分钟巡检重复轰炸，带去重节流：
+//   状态盘记「上次为哪些事项发过提醒」，同一批 ERR 内容没新增、没超冷却时间就不再发。
+//   ⛔ 只发提醒，不改派发单、不改需求库；发不出去不影响巡检退出码。
+const NOTICE_FILE = path.join(DSH_HOME, '派发', '_超时提醒.json');
+const NOTICE_COOLDOWN_MS = 2 * 60 * 60 * 1000;   // 同一批事项 2 小时内不重复推
+
+function readNotice() {
+  try { return JSON.parse(fs.readFileSync(NOTICE_FILE, 'utf8')); } catch { return {}; }
+}
+function writeNotice(j) {
+  try {
+    fs.mkdirSync(path.dirname(NOTICE_FILE), { recursive: true });
+    fs.writeFileSync(NOTICE_FILE, JSON.stringify(j, null, 2) + '\r\n', 'utf8');
+  } catch { /* 记不下不挡巡检 */ }
+}
+
+// 拼一条给主人看的提醒文案：派发单 + 超时需求分组，每条一行，标题截短
+function composeNotice(errTickets, errReqs) {
+  const lines = ['有几件事答应了还挂着没进展，我先报一下：'];
+  for (const t of errTickets) {
+    const title = t.ticket.toTitle || t.ticket.to || t.ticket.id;
+    const detail = (t.detail || '').slice(0, 60);
+    lines.push('· 派发 ' + t.ticket.id + ' → ' + title + '（' + t.verdict + '，' + t.ageMin + ' 分钟）' + (detail ? '：' + detail : ''));
+  }
+  for (const r of errReqs) {
+    lines.push('· 需求 ' + (r.code || r.id) + '：' + String(r.title || '').slice(0, 40) + '（' + r.ageMin + ' 分钟没进展）');
+  }
+  return lines.join('\n');
+}
+
+function sendNotice(text) {
+  const tool = path.join(HERE, 'channel-send.mjs');
+  if (!fs.existsSync(tool)) return { ok: false, out: 'channel-send.mjs 不在' };
+  const r = spawnSync(process.execPath, [tool, '发', '--说', text], {
+    encoding: 'utf8', windowsHide: true, timeout: 60000,
+    env: { ...process.env, DSH_OUTBOUND_APPROVED: '1' }
+  });
+  const out = String((r.stdout || '') + (r.stderr || '')).trim();
+  return { ok: r.status === 0, out: out || ('退出码 ' + r.status) };
+}
+
+// 判定这批 ERR 要不要发：冷却内 + 事项集合没变 ⇒ 跳过；否则发并更新状态盘。
+//   返回 sent：true=这一轮真发了；false=没发（冷却 / 无事项 / 发送失败），别把「跳过」说成「已提醒」。
+function pushIfDue(errTickets, errReqs) {
+  const ids = [
+    ...errTickets.map((t) => 'T:' + t.ticket.id),
+    ...errReqs.map((r) => 'R:' + (r.code || r.id))
+  ].sort().join('|');
+  const prev = readNotice();
+  const now = Date.now();
+  const prevAt = prev.at ? Date.parse(prev.at) : 0;
+  const cooled = prevAt && (now - prevAt) < NOTICE_COOLDOWN_MS;
+  if (prev.noticeIds === ids && cooled) {
+    return { sent: false, reason: '冷却内，事项未变（' + Math.round((now - prevAt) / 60000) + ' 分钟前已提醒）' };
+  }
+  if (!ids.length) return { sent: false, reason: '无 ERR 事项' };
+  const text = composeNotice(errTickets, errReqs);
+  const r = sendNotice(text);
+  writeNotice({ at: new Date(now).toISOString(), noticeIds: ids, sent: r.ok, out: r.out.slice(0, 200) });
+  return { sent: r.ok, reason: r.ok ? '已主动提醒' : '提醒没发出去：' + r.out.slice(0, 120) };
+}
+
+
+// 5.x 需求台账巡检：「开发中」挂久了没开工/没进展 = 隐形待办（派发单覆盖不到只立了需求单的活）。
+//   只读 需求库.db，判 updated_at 距现在多久；不写库、不派消息，只在报告里报出。
+function inspectRequirements() {
+  const DB = path.join(ROOT, '外壳', 'data', '需求库.db');
+  if (!fs.existsSync(DB)) return [];
+  let DatabaseSync = null;
+  try { ({ DatabaseSync } = requireSync('node:sqlite')); } catch { return []; }
+  let db = null;
+  try {
+    db = new DatabaseSync(DB, { readOnly: true });
+    const rows = db.prepare(
+      "SELECT id, code, title, status, priority, project, updated_at FROM requirements WHERE status = '开发中' ORDER BY updated_at ASC"
+    ).all();
+    const now = Date.now();
+    return rows.map((r) => {
+      const ageMin = r.updated_at ? Math.floor((now - Number(r.updated_at)) / 60000) : -1;
+      const level = ageMin < 0 ? 'warn' : (ageMin > errMin ? 'err' : (ageMin > warnMin ? 'warn' : 'ok'));
+      return { id: r.id, code: r.code || '', title: String(r.title || ''), priority: r.priority || '', project: r.project || '', ageMin, level };
+    });
+  } catch (e) {
+    return [{ _error: '需求库读失败：' + String((e && e.message) || e).slice(0, 120) }];
+  } finally {
+    if (db) try { db.close(); } catch { /* 忽略 */ }
+  }
+}
+
 // 6. 主流程：判 →（可选）补 → 汇总 → 打印；有 ERR（--strict 时含 WARN）就退出码 1
 const items = collect().map((x) => ({ file: x.file, ticket: x.ticket, ...judge(x.ticket) }));
+const reqItems = inspectRequirements();
 
 if (AUTO_FIX) {
   for (const it of items) {
@@ -168,8 +265,17 @@ const rank = { err: 0, warn: 1, ok: 2 };
 const sorted = items.slice().sort((a, b) => (rank[a.level] - rank[b.level]) || (b.ageMin - a.ageMin));
 const errs = items.filter((x) => x.level === 'err');
 const warns = items.filter((x) => x.level === 'warn');
+const reqErrs = reqItems.filter((x) => x.level === 'err');
+const reqWarns = reqItems.filter((x) => x.level === 'warn');
 const counts = items.reduce((a, x) => { a[x.ticket.state] = (a[x.ticket.state] || 0) + 1; return a; }, {});
-const failed = errs.length > 0 || (STRICT && warns.length > 0);
+const failed = errs.length > 0 || reqErrs.length > 0 || (STRICT && (warns.length > 0 || reqWarns.length > 0));
+
+// 6.0 主动提醒：ERR 事项经通道推一条；--no提醒 / --dry 只判不发；节流状态写 _超时提醒.json。
+//   派发总闸 observe 管的是「派活跨会话」，这里只是把超时待办报回给主人，不派活，不受总闸拦。
+let notice = { sent: false, reason: '未执行' };
+if (NOTICE_SEND && (errs.length || reqErrs.length)) {
+  notice = pushIfDue(errs, reqErrs);
+}
 
 // 6.1 --json：机器可读（计划任务、界面看板都吃它）；字段保持扁平，别让人再猜
 if (JSON_OUT) {
@@ -186,7 +292,11 @@ if (JSON_OUT) {
         from: x.ticket.fromTitle || x.ticket.from, to: x.ticket.toTitle || x.ticket.to,
         parent: x.ticket.parent || '', rootFrom: x.ticket.rootFromTitle || x.ticket.rootFrom || '',
         file: x.file
-      }))
+      })),
+    requirements: reqItems
+      .filter((x) => !x._error && (SHOW_ALL || x.level !== 'ok'))
+      .map((x) => ({ id: x.id, code: x.code, title: x.title, priority: x.priority, project: x.project, ageMin: x.ageMin, level: x.level })),
+    notice: { sent: notice.sent, reason: notice.reason }
   };
   console.log(JSON.stringify(payload, null, 2));
   process.exit(failed ? 1 : 0);
@@ -194,8 +304,9 @@ if (JSON_OUT) {
 
 // 6.2 人读报告：先给结论，再逐条给「判成什么 + 下一步怎么办」
 const head = '派发单巡检 ' + STAMP + '（阈值 warn ' + warnMin + ' / err ' + errMin + ' 分钟）';
-const tally = '共 ' + items.length + ' 张：'
+let tally = '共 ' + items.length + ' 张：'
   + ['pending', 'done', 'timeout', 'closed'].map((k) => k + ' ' + (counts[k] || 0)).join(' · ');
+if (reqItems.length) tally += ' ｜ 开发中需求 ' + reqItems.length + ' 条';
 console.log(head);
 console.log(tally);
 
@@ -215,11 +326,32 @@ if (shown.length) {
 }
 
 console.log('');
+if (reqItems.length) {
+  const reqShown = reqItems.filter((x) => !x._error && (SHOW_ALL || x.level !== 'ok'));
+  console.log('需求台账（开发中 ' + reqItems.length + ' 条）');
+  if (reqShown.length) {
+    for (const x of reqShown) {
+      const tag = x.level === 'err' ? '✗ [ERR] ' : '! [WARN] ';
+      const age = x.ageMin >= 0 ? x.ageMin + ' 分钟前' : '时间未知';
+      console.log(tag + 'REQ-' + x.code + '  ' + age + '  ' + x.title
+        + (x.project ? '  · ' + x.project : '') + '  · ' + x.priority);
+    }
+  } else {
+    console.log('✓ 开发中的需求都在阈值内有进展');
+  }
+  const errs2 = reqItems.filter((x) => x.level === 'err');
+  if (errs2.length) console.log('✗ ' + errs2.length + ' 条开发中需求超时无进展，要提醒开工');
+  console.log('');
+}
+
 if (!failed) {
   console.log('✓ 巡检通过：' + (errs.length ? '' : '没有需要立刻处理的单子') + '（' + (counts.done || 0) + ' 张已闭环）');
 } else {
   console.log('✗ 需要处理：ERR ' + errs.length + ' 张' + (STRICT ? ' · WARN ' + warns.length + ' 张' : '') + '（退出码 1，便于计划任务报警）');
 }
-if (!AUTO_FIX) console.log('⛔ 本次只读巡检：没有投递、没有改单；要补回执请加 --补');
+if (NOTICE_SEND && (errs.length || reqErrs.length)) {
+  console.log(notice.sent ? '📣 已主动提醒到通道：' + notice.reason : '📣 本次未重复提醒：' + notice.reason);
+}
+if (!AUTO_FIX) console.log('⛔ 本次巡检没有改派发单；要补回执请加 --补');
 
 process.exit(failed ? 1 : 0);

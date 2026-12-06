@@ -36,7 +36,8 @@ const TASKS = [
   { name: '项目记忆巡检', file: path.join(HERE, 'project-memory-inspect.mjs'), args: [], mustPass: true },
   { name: '场景记忆', file: path.join(HERE, 'scene-memory.mjs'), args: ['check', '--all'], mustPass: true },
   { name: '自主记忆', file: path.join(HERE, 'autonomous-memory.mjs'), args: ['status'], mustPass: true },
-  { name: '派发看门狗', file: path.join(HERE, 'watchdog.mjs'), args: [], mustPass: true },
+  // 看门狗有超阈值单 / 超时开发中需求时 exit 1，属「有待办要跟进」，不算自检失败，不拦整次巡检。
+  { name: '派发看门狗', file: path.join(HERE, 'watchdog.mjs'), args: [], mustPass: false },
 ]
 
 // 2. 跑一条：拿退出码 + 最后一行有意义的话（异常时能直接看出是哪一环）
@@ -77,13 +78,15 @@ function main() {
   }
   const at = Date.now()
   const fails = items.filter((x) => !x.ok)
-  const doc = { at: new Date(at).toISOString(), node, total: items.length, fails: fails.length, items }
+  const softFails = new Set((TASKS.filter((t) => t.mustPass === false)).map((t) => t.name))
+  const hardFails = fails.filter((x) => !softFails.has(x.name))
+  const doc = { at: new Date(at).toISOString(), node, total: items.length, fails: hardFails.length, softFails: [...softFails], items }
   try {
     fs.mkdirSync(path.dirname(OUT), { recursive: true })
     fs.writeFileSync(OUT, JSON.stringify(doc, null, 2) + '\r\n', 'utf8')
   } catch (e) { autoLog('写 巡检.json 失败：' + ((e && e.message) || e)) }
-  autoLog('巡检：' + items.length + ' 项，失败 ' + fails.length + (fails.length ? '（' + fails.map((f) => f.name).join(' / ') + '）' : ''))
-  for (const f of fails) autoLog('  ✗ ' + f.name + ' → ' + (f.tail || f.err || ('退出码 ' + f.code)))
+  autoLog('巡检：' + items.length + ' 项，失败 ' + hardFails.length + (hardFails.length ? '（' + hardFails.map((f) => f.name).join(' / ') + '）' : ''))
+  for (const f of hardFails) autoLog('  ✗ ' + f.name + ' → ' + (f.tail || f.err || ('退出码 ' + f.code)))
 
   if (process.argv.includes('--json')) {
     console.log(JSON.stringify(doc, null, 2))
@@ -93,7 +96,7 @@ function main() {
     const mark = x.ok ? '✓' : '✗'
     console.log(mark + ' ' + x.name.padEnd(14, '　') + ' ' + (x.ok ? '通过' : '失败') + ' · ' + (x.ms / 1000).toFixed(1) + 's · ' + x.tail)
   }
-  console.log('\n' + (fails.length ? '✗ ' + fails.length + ' 项失败（结果写进 ' + OUT + '）' : '✓ 全部通过（结果写进 ' + OUT + '）'))
+  console.log('\n' + (hardFails.length ? '✗ ' + hardFails.length + ' 项失败（结果写进 ' + OUT + '）' : '✓ 全部通过（结果写进 ' + OUT + '）'))
   process.exit(missing ? 2 : 0)
 }
 
