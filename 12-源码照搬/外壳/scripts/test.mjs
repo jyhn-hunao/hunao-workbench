@@ -511,11 +511,20 @@ function checkIcons() {
 // 以前是一文件一次 `node --check`，跑一遍要起 180 多个短命进程；内存紧张时它们成批崩，
 // 每次崩都留下收不回的提交额度（2026-12-01 系统提交被打满，连 git 都推不出去）。
 function checkSyntax() {
+  // 插件源码也纳入语法闸：出站扫描早就在扫插件，但语法检查漏了目录，插件 .js 写崩不会被拦。
+  let plugFiles = [];
+  try {
+    const plugDir = path.join(path.dirname(SHELL), '插件');
+    plugFiles = fs.readdirSync(plugDir, { recursive: true })
+      .map((n) => path.join(plugDir, n))
+      .filter((p) => /\.(js|mjs)$/.test(p));
+  } catch { /* 没有插件目录不算错 */ }
   const groups = [
     ...listDir(SHELL, (n) => n.endsWith('.js')),
     ...listDir(path.join(SHELL, 'renderer'), (n) => n.endsWith('.js')),
     ...listDir(path.join(SHELL, 'scripts'), (n) => n.endsWith('.mjs')),
     ...listDir(TOOLS, (n) => n.endsWith('.mjs')),
+    ...plugFiles,
   ].filter((f) => !/node_modules/.test(f));
   const bad = [];
   let how = '单进程';
