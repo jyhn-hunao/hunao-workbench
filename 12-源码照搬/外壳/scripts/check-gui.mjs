@@ -60,9 +60,16 @@ const topModules = (() => {
   try { return fs.readdirSync(ROOT).filter((f) => f.endsWith('.js') && f !== 'main.js' && f !== 'preload.js') } catch (e) { return [] }
 })();
 const topModuleSrc = topModules.map((f) => read(f)).join('\n');
+// 2026-12-07：退役模块（@ipc-retired，main.js 不再 require、preload 入口已撤，留待以后恢复）
+// 不参与 IPC 对齐采集，否则其残留的 ipcMain.handle 会被误判成「preload 未暴露的悬空通道」。
+// 口径与 test.mjs 的 @ipc-retired 豁免一致。
+const ipcSrc = ipcFiles.map((f) => {
+  const s = read('ipc/' + f);
+  return s.includes('@ipc-retired') ? '' : s;
+}).join('\n');
 const implSources = main + '\n' + topModuleSrc + '\n' +
   moduleFiles.map((f) => read('scripts/' + f)).join('\n') + '\n' +
-  ipcFiles.map((f) => read('ipc/' + f)).join('\n');
+  ipcSrc;
 const declared = new Set(), handled = new Set();
 for (const m of pre.matchAll(/ipcRenderer\.invoke\(\s*'([^']+)'/g)) declared.add(m[1]);
 for (const m of pre.matchAll(/ipcRenderer\.on\(\s*'([^']+)'/g)) declared.add(m[1] + ' (event)');
