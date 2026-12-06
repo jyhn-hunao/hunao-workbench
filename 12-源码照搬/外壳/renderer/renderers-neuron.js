@@ -39,69 +39,109 @@ renderers.neuron = (body, meta, head) => {
   const GROUP = {
     'dg-dsh': 'engine', 'dg-gui': 'ui', 'code-ai': 'code', 'dz-ai': 'ui', 'site-ai': 'content',
     'wb-ai': 'content', 'oa-ai': 'content', 'vw-ai': 'content', 'life-ai': 'content',
-    'mk-chat': 'content', 'sr-ai': 'content', 'pc-ai': 'ops'
+    'mk-chat': 'content', 'pc-ai': 'ops'
   };
   // 2026-11-13：归口色对齐设计令牌（--warn / --ok / --err），不再用自己调的一套近似色
-  const COLOR = { core: '#7fe3ff', engine: '#8fb4ff', ui: '#e5b355', code: '#b79bff', content: '#34c98f', ops: '#ef5d6d', skill: '#6f8fd6', doc: '#c9d4e6', project: '#2dd4bf', memory: '#dfe7ff', source: '#8f9bb3', chain: '#e5b355', persona: '#f0a6d0' };
-  // 记忆档型（2026-11-25）：一个场景记什么，由它怎么干活决定（与 工具\scene-memory.mjs 的 PROFILE_BY_ID 保持一致）
+  // 2026-12-03：神经元不再自带一套颜色 —— 全部从皮肤令牌读（skins.js 是唯一真源），
+  // 切皮肤 / 切深浅时重画一次，画布、连线、标签、图例整套跟着走。
+  // 这里只留透明度 / 半径这类「画法参数」，颜色一个都不写死。
+  const GROUP_TOKEN = {
+    core: '--accent', engine: '--accent', ui: '--warn', code: '--violet', content: '--ok',
+    ops: '--err', skill: '--accent', doc: '--text-dim', project: '--site-accent',
+    memory: '--text', source: '--text-dim', chain: '--warn', persona: '--violet'
+  };
+  // 记忆档型：场景 id → 档型 / 档型 → 显示名（2026-12-03 补定义；此前引用未声明，画到 area 节点会 ReferenceError）
   const PROFILE_BY_ID = {
-    'pet': 'persona', 'social': 'channel', 'pc-cleanup': 'ops',
-    'self-review': 'review', 'life': 'life', 'memory': 'meta', 'code-dev': 'project'
+    pet: 'persona', life: 'life', social: 'channel', 'self-review': 'review',
+    'pc-cleanup': 'ops', console: 'ops', 'code-dev': 'ops', memory: 'meta', stock: 'meta'
   };
-  const PROFILE_NAME = { persona: '人格', channel: '通道', ops: '运维', review: '复盘', life: '生活', content: '内容', meta: '机制', project: '项目' };
-  // ===== 2026-11-10：神经元改成「两套配色」——浅色主题下画在纸上、深色主题下仍是星空 =====
-  //   ⚠ 画布颜色全在这里，别在绘制代码里再写死 rgb：浅色下那些为深底调的高亮色（#7fe3ff 一类）
-  //     在白底上等于没有。图例小圆点也用同一份，切换主题时由 paintLegend() 重刷。
-  const COLOR_LIGHT = {
-    core: '#2563eb', engine: '#2563eb', ui: '#b45309', code: '#7c3aed', content: '#128a5b',
-    ops: '#d92d20', skill: '#4f46e5', doc: '#64748b', project: '#0d9488', memory: '#475569',
-    source: '#94a3b8', chain: '#b45309', persona: '#be185d'
+  const PROFILE_NAME = {
+    persona: '人格记忆', life: '生活记忆', review: '复盘记忆',
+    channel: '通道记忆', ops: '运维记忆', meta: '元记忆'
   };
-  // 绘制用到的全部"环境色"：浅色=纸面（无背景填充、无暗角、标签白底深字），深色=原星空
-  const KNEU_LIGHT = {
-    paper: true,
-    starRGB: '15,23,42', starK: 0.045,
-    edge: { memory: '71,85,105', project: '13,148,136', dep: '2,132,199', other: '100,116,139' },
-    edgeBaseA: 0.28, edgeGlowK: 0.10,
-    growA: '2,132,199', growB: '2,132,199',
-    scanA: '2,132,199', scanB: '2,132,199',
-    flashA: '2,132,199', flashB: '2,132,199', flashC: '2,132,199', flashK: 0.30,
-    waveA: '2,132,199', waveK: 0.30,
-    sweep0: 'rgba(2,132,199,0)', sweep1: 'rgba(2,132,199,.035)', sweep2: 'rgba(2,132,199,.10)',
-    sweepLine: '2,132,199', sweepLineK: 0.18,
-    partA: '2,132,199',
-    glowK1: 0.20, glowK2: 0.06, glowR: 2.6,
-    nodeHi: 0.40, nodeEdgeA: 0.85, glossA: 0.35,
-    ringNew: '#bfdbfe', ringCore: '#0070f3', ringRot: '#0070f3', ringSel: '#171717',
-    labelBg: '255,255,255', labelBgA: 0.82, labelBgForceA: 0.96,
-    labelFg: '#334155', labelFgForce: '#0f172a', labelDim: 'rgba(100,116,139,.45)',
-    delivery: '#d97706', archived: '#94a3b8'
-  };
-  const KNEU_DARK = {
-    paper: false,
-    starRGB: '190,215,255', starK: 0.07,
-    edge: { memory: '223,231,255', project: '45,212,191', dep: '127,227,255', other: '143,180,255' },
-    edgeBaseA: 0.22, edgeGlowK: 0.17,
-    growA: '214,242,255', growB: '120,200,255',
-    scanA: '215,235,255', scanB: '240,248,255',
-    flashA: '224,246,255', flashB: '110,200,255', flashC: '80,170,255', flashK: 1,
-    waveA: '130,214,255', waveK: 0.34,
-    sweep0: 'rgba(90,190,255,0)', sweep1: 'rgba(90,190,255,.055)', sweep2: 'rgba(180,232,255,.16)',
-    sweepLine: '190,236,255', sweepLineK: 0.22,
-    partA: '235,250,255',
-    glowK1: 0.55, glowK2: 0.16, glowR: 3.4,
-    nodeHi: 0.55, nodeEdgeA: 0.22, glossA: 0.28,
-    ringNew: '#bfe8ff', ringCore: '#7fe3ff', ringRot: '#8fd7ff', ringSel: '#cfe1ff',
-    labelBg: '6,10,18', labelBgA: 0.34, labelBgForceA: 0.62,
-    labelFg: 'rgba(226,236,255,.92)', labelFgForce: '#eaf2ff', labelDim: 'rgba(200,215,240,.35)',
-    delivery: '#f0a35e', archived: '#8b93a7'
-  };
+  function cssVar(name, fallback) {
+    try {
+      const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      return v || fallback;
+    } catch (e) { return fallback; }
+  }
+  function cssRgb(name, fallback) {
+    const v = cssVar(name, '');
+    if (!v) return fallback;
+    if (v.charAt(0) === '#') {
+      let s = v.slice(1);
+      if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+      return parseInt(s.slice(0, 2), 16) + ',' + parseInt(s.slice(2, 4), 16) + ',' + parseInt(s.slice(4, 6), 16);
+    }
+    const m = v.match(/rgba?\(([^)]+)\)/);
+    if (m) {
+      const p = m[1].split(',').map(function (x) { return parseFloat(x); });
+      return p[0] + ',' + p[1] + ',' + p[2];
+    }
+    return fallback;
+  }
   function isLightTheme() {
     try { return document.documentElement.dataset.theme === 'light'; } catch (e) { return false; }
   }
-  function kpal() { return isLightTheme() ? KNEU_LIGHT : KNEU_DARK; }
   function kcolor(group) {
-    return (isLightTheme() ? COLOR_LIGHT : COLOR)[group] || (isLightTheme() ? '#94a3b8' : '#94a3b8');
+    return cssVar(GROUP_TOKEN[group] || '--text-dim', isLightTheme() ? '#6e6960' : '#918b80');
+  }
+  function kpal() {
+    const light = isLightTheme();
+    const text = cssRgb('--text', light ? '52,49,43' : '211,205,194');
+    const dim = cssRgb('--text-dim', light ? '110,105,96' : '145,139,128');
+    const accent = cssRgb('--accent', light ? '76,107,138' : '134,162,192');
+    const site = cssRgb('--site-accent', accent);
+    const warn = cssRgb('--warn', light ? '148,98,42' : '201,162,100');
+    const card = cssRgb('--bg-card', light ? '252,249,243' : '34,33,30');
+    const canvas = cssRgb('--bg', light ? '233,230,223' : '23,22,20');
+    // 标签描边：--line 存的是 "r,g,b" 三元组（不是 hex），直接读原样，给标签卡片一圈细线，
+    // 免得「近白卡片贴在近白背景上」看不出边界（2026-12-03 用户：字看不清）
+    const line = cssVar('--line', light ? '32,52,40' : '255,255,255');
+    if (light) {
+      return {
+        paper: true,
+        starRGB: text, starK: 0.045,
+        edge: { memory: dim, project: site, dep: accent, other: dim },
+        edgeBaseA: 0.28, edgeGlowK: 0.10,
+        growA: accent, growB: accent,
+        scanA: accent, scanB: accent,
+        flashA: accent, flashB: accent, flashC: accent, flashK: 0.30,
+        waveA: accent, waveK: 0.30,
+        sweep0: 'rgba(' + accent + ',0)', sweep1: 'rgba(' + accent + ',.035)', sweep2: 'rgba(' + accent + ',.10)',
+        sweepLine: accent, sweepLineK: 0.18,
+        partA: accent,
+        glowK1: 0.20, glowK2: 0.06, glowR: 2.6,
+        nodeHi: 0.40, nodeEdgeA: 0.85, glossA: 0.35,
+        ringNew: 'rgba(' + text + ',.16)', ringCore: accent, ringRot: accent, ringSel: text,
+        labelBg: card, labelBgA: 0.95, labelBgForceA: 1,
+        // ⚠ 必须是完整颜色字符串：cssRgb 返回的是裸 "36,49,42"，直接喂 fillStyle 是非法值，
+        //   浏览器会静默保留上一次的白色 ⇒ 白字白卡（2026-12-03 用户「字看不清」的真因）
+        labelFg: 'rgb(' + text + ')', labelFgForce: 'rgb(' + text + ')', labelDim: 'rgba(' + dim + ',.92)',
+        labelLine: line,
+        delivery: warn, archived: dim
+      };
+    }
+    return {
+      paper: false,
+      starRGB: text, starK: 0.07,
+      edge: { memory: text, project: site, dep: accent, other: dim },
+      edgeBaseA: 0.22, edgeGlowK: 0.17,
+      growA: text, growB: accent,
+      scanA: text, scanB: card,
+      flashA: text, flashB: accent, flashC: accent, flashK: 1,
+      waveA: accent, waveK: 0.34,
+      sweep0: 'rgba(' + accent + ',0)', sweep1: 'rgba(' + accent + ',.055)', sweep2: 'rgba(' + text + ',.16)',
+      sweepLine: text, sweepLineK: 0.22,
+      partA: text,
+      glowK1: 0.55, glowK2: 0.16, glowR: 3.4,
+      nodeHi: 0.55, nodeEdgeA: 0.22, glossA: 0.28,
+      ringNew: text, ringCore: accent, ringRot: accent, ringSel: text,
+      labelBg: canvas, labelBgA: 0.55, labelBgForceA: 0.85,
+      labelFg: 'rgba(' + text + ',1)', labelFgForce: 'rgb(' + text + ')', labelDim: 'rgba(' + dim + ',.8)',
+      labelLine: line,
+      delivery: warn, archived: dim
+    };
   }
 
   // 项目层（2026-10-26）：不是从记忆里正则猜，而是直接列真实目录（B 盘/项目工程），归属按 area 正文里出现的名字来挂
@@ -1480,10 +1520,20 @@ renderers.neuron = (body, meta, head) => {
       if (a.force !== b.force) return a.force ? 1 : -1;              // 悬停/选中最后画，永远在最上层
       return (PRI[a.node.kind] || 9) - (PRI[b.node.kind] || 9);
     });
+    // 一次性诊断：标签到底用了什么色 / 什么字（排障时看 server.log 的 neuron 行）
+    if (!window.__wbNeuronDbg) {
+      window.__wbNeuronDbg = 1;
+      try {
+        var s0 = items[0];
+        wbWarn('标签色 fg=' + C.labelFg + ' force=' + C.labelFgForce + ' bg=' + C.labelBg + '@' + C.labelBgA
+          + ' dim=' + C.labelDim + ' line=' + C.labelLine + ' lbl=' + String((s0 && s0.node && s0.node.label) || ''), 'neuron');
+      } catch (e0) { /* 可静默：诊断失败不影响绘制 */ }
+    }
     items.forEach(function (it) {
       var n = it.node, p = it.p, r = it.r;
-      var fsz = n.kind === 'core' ? 13 : (n.kind === 'area' ? 11 : (n.kind === 'project' ? 10 : 9));
-      ctx.font = (n.kind === 'core' ? '700 13px' : (n.kind === 'area' ? '600 11px' : '500 ' + fsz + 'px')) + ' ui-sans-serif, "Microsoft YaHei", system-ui';
+      // 字号（2026-12-03 用户：字看不清）：普通节点 9 → 11，项目 10 → 12，区域 11 → 13，内芯 13 → 15
+      var fsz = n.kind === 'core' ? 15 : (n.kind === 'area' ? 13 : (n.kind === 'project' ? 12 : 11));
+      ctx.font = (n.kind === 'core' ? '700 15px' : (n.kind === 'area' ? '600 13px' : '500 ' + fsz + 'px')) + ' ui-sans-serif, "Microsoft YaHei", system-ui';
       var lbl = String(n.label || '');
       // 悬停 / 选中时画全称（条目卡片只放「日期 + 关键词」，全标题要能看到；2026-11-25）
       if (it.force && (n.full || n.title)) lbl = String(n.full || n.title);
@@ -1506,7 +1556,7 @@ renderers.neuron = (body, meta, head) => {
       for (var ci = 0; ci < cands.length; ci++) {
         var cd = cands[ci];
         var x1 = cd.align === 'left' ? cd.lx : (cd.align === 'right' ? cd.lx - tw : cd.lx - tw / 2);
-        var box = { id: n.id, x1: x1 - 2, x2: x1 + tw + 2, y1: cd.ly - 10, y2: cd.ly + 3 };
+        var box = { id: n.id, x1: x1 - 3, x2: x1 + tw + 3, y1: cd.ly - 13, y2: cd.ly + 4 };
         if (!clash(box, n.id)) { pick = cd; pickBox = box; break; }
       }
       if (!pick) {
@@ -1514,7 +1564,7 @@ renderers.neuron = (body, meta, head) => {
         var cd0 = cands[0];
         var x0 = cd0.lx - tw / 2;
         pick = cd0;
-        pickBox = { id: n.id, x1: x0 - 2, x2: x0 + tw + 2, y1: cd0.ly - 10, y2: cd0.ly + 3 };
+        pickBox = { id: n.id, x1: x0 - 3, x2: x0 + tw + 3, y1: cd0.ly - 13, y2: cd0.ly + 4 };
       }
       boxes.push(pickBox);
       var bx = pickBox.x1 - 3, by = pickBox.y1, bw = (pickBox.x2 - pickBox.x1) + 6, bh = (pickBox.y2 - pickBox.y1) + 1;
@@ -1523,6 +1573,10 @@ renderers.neuron = (body, meta, head) => {
       else { ctx.rect(bx, by, bw, bh); }
       ctx.fillStyle = 'rgba(' + C.labelBg + ',' + (it.force ? C.labelBgForceA : C.labelBgA) + ')';
       ctx.fill();
+      // 一圈细线：卡片与背景同色系时靠它把边界拎出来（浅色皮肤原本是「近白卡贴近白底」）
+      ctx.strokeStyle = 'rgba(' + (C.labelLine || '127,127,127') + ',.55)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
       ctx.fillStyle = it.force ? C.labelFgForce : (it.dim ? C.labelDim : C.labelFg);
       ctx.textAlign = pick.align;
       ctx.fillText(lbl, pick.lx, pick.ly);
@@ -1530,6 +1584,9 @@ renderers.neuron = (body, meta, head) => {
   }
 
   function hexA(hex, a) {
+    // 设计令牌读出来是裸 "r,g,b"（--line / --warn / --text-dim 都是这种格式），
+    //   直接按 hex 解析会得到 NaN ⇒ 交给 rgba() 拼，两种格式都能用（2026-12-03）
+    if (hex.indexOf(',') >= 0) return 'rgba(' + hex + ',' + a + ')';
     var h = hex.replace('#', '');
     var r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
     return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
