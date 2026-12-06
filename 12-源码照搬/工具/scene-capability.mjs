@@ -90,6 +90,13 @@ function cmdMech() {
 }
 
 // 人格的场景索引：从机制表自动重建（大脑不用记命令，看这张表就够）
+function sessionText(s) {
+  // 2026-12-03：没有 harness 面板的工位（自我复盘 / 控制台）别写成「不绑会话」——
+  //   「不绑会话」是「有 AI 面板但没钉会话」；这两类是**本来就不在这里聊天**，写清以免模型误判能接下活。
+  if (!(Array.isArray(s.sessions) && s.sessions.length)) return '无 AI 面板（只看）';
+  return s.session || '不绑会话';
+}
+
 function writePersonaIndex(list) {
   const dir = path.join(DSH, '场景记忆', '胡闹的大肥鱼');
   fs.mkdirSync(dir, { recursive: true });
@@ -105,7 +112,7 @@ function writePersonaIndex(list) {
   for (const s of list) {
     const kws = s.keywords.slice(0, 5).join(' / ') || s.name;
     const mech = s.mechanisms.length ? s.mechanisms.join('<br>') : '（还没写机制）';
-    md.push('| ' + kws + ' | ' + s.name + '（`' + s.id + '`） | ' + (s.session || '不绑会话（本会话做）') + ' | ' + mech + ' |');
+    md.push('| ' + kws + ' | ' + s.name + '（`' + s.id + '`） | ' + sessionText(s) + ' | ' + mech + ' |');
   }
   md.push('');
   md.push('## 派发与回执');
@@ -140,7 +147,7 @@ function cmdGen() {
     md.push('');
     md.push('| 项 | 内容 |');
     md.push('|---|---|');
-    md.push('| 会话 | ' + (s.session || '不绑会话') + ' |');
+    md.push('| 会话 | ' + sessionText(s) + ' |');
     md.push('| 能接 | ' + s.keywords.join(' / ') + ' |');
     md.push('| 面板 | ' + s.panels.map((p) => p.title + '（' + p.kind + '）').join(' · ') + ' |');
     if (s.entries.length) md.push('| 工具条 | ' + s.entries.map((e) => e.label + '｜' + e.desc).join('<br>') + ' |');

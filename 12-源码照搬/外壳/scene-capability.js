@@ -30,10 +30,10 @@ const MEMORY_DIR = {
 // 每个场景能接什么任务（派发口径的另一半：routes 管「原话 → 场景」，这里管「场景 → 能吃哪些词」）
 const KEYWORDS = {
   pet: ['人格', '语气', '说话方式', '好感', '情绪', '关系', '边界', '主动开口', '免打扰', '口令', '大肥鱼', '日记', '周记', '今天过得'],
-  life: ['B站', 'b站', '视频', '追更', '更新', '弹幕', 'up主', 'UP主', '发动态', '生活', '小号', '刷内容', '关注'],
+  life: ['B站', 'b站', '视频', '追更', '更新', '弹幕', 'up主', 'UP主', '发动态', '生活', '小号', '刷内容', '关注', '回评', '评论区', '@我', '评论回复', '私信', '回私信', 'DM'],
   social: ['QQ', 'qq', '微信', '飞书', '通道', '账号', '我的号', '桥接', 'SnowLuma', '群聊', '接话', '语音', '消息流', '聊天档案', '回复状态', '回了没', '表情包', '图库', '生图', '贴纸', '千问'],
   memory: ['记忆', '整理', '归档', '巡检', '体检', '换会话', '索引', '召回', '定论', '交接'],
-  'code-dev': ['代码', '项目', '仓库', 'bug', '需求', '提交', '重构', '部署', '端口', '变更'],
+  'code-dev': ['代码', '项目', '仓库', 'bug', '需求', '提交', '重构', '部署', '端口', '变更', '接口', '接入', '改造', '脚本', '功能', '面板', '修复'],
   'pc-cleanup': ['清理', '磁盘', 'C盘', 'D盘', '垃圾', '空间', '大文件', '腾地方', '扫描'],
   'self-review': ['复盘', '自动复盘', '回看', '总结', '这轮', '上次', '纠正', '失误', '踩坑', '结论', '自我'],
   console: ['功能台', '控制台', '脚本', '工具', '日志', '任务', '定时', '自动维护', '引擎更新'],
@@ -48,6 +48,8 @@ const COMMANDS = {
     'node 12-源码照搬\\工具\\refresh-content.mjs 刷 --dry',
     'node 12-源码照搬\\工具\\bilibili-ops.mjs 找系列 --名 "<系列名>"',
     'node 12-源码照搬\\工具\\bilibili-ops.mjs 关注 --mid <uid>',
+    'node 12-源码照搬\\工具\\bili-inbox.mjs 状态',
+    'node 12-源码照搬\\工具\\bili-inbox.mjs 私信',
     'node 12-源码照搬\\工具\\follow-updates.mjs 查'
   ],
   social: ['node 12-源码照搬\\工具\\social-state.mjs check', 'node 12-源码照搬\\工具\\social-strategy.mjs --check'],
@@ -87,6 +89,7 @@ const MECHANISMS = {
     '「歇着吧 / 起来吧」按身体状态类型映射：歇着 / 休息 / 困了 / 累了 / 躺 / 眯 / 小憩 / 安静 / 别动 / 停 → rest，起来 / 醒 / 起床 / 别睡 / 该干活 / 动起来 → wake；动作命令走 pet-actions.js 的 114 个真实动作名 + 语义别名（跳个舞 → 轻快摇摆舞，唱首歌 → 悠闲哼歌，打个哈欠 → 哈欠连天）；intentOf() 先认状态再认动作，第一人称自述与状态问句不误触。输入框点播的动作会先给导演加 30 秒保护窗口，窗口内不自动点播待机 / 随机动作，避免刚起势就被循环动画盖掉',
     '上游更新只看形象 / 动作：工具\\pet-upstream-monitor.mjs 读 GitHub main 与本地 v 版本，只筛 assets/webm、assets/pic、logo / main-character、动作配置；壳每 6 小时查一次，有新增弹顶栏，只暂存不覆盖本地源码',
     '人格待办真源是 场景记忆\\胡闹的大肥鱼\\_待办.md；顶栏「人格待办」直接读写 Markdown，dsh-pet /todos 保持空',
+    '设置弹窗（2026-12-03）：人格卡可改 reactions（遇事判断顺序）/ counterExamples（反例），styleGuard 五个上限（字数/句数/问号/感叹号/分条）也摆到界面，0 = 不额外限制；每次保存前把旧值留成 设置.json.bak，弹窗「恢复上一版」可整卡回滚（再点一次换回来）',
     '对话列表（人格场景左栏 pet-convs）是「胡闹的大肥鱼」的全部对话：新建 / 切换 / 归档，另有导出与永久删除（2026-11-30）——导出走引擎自带 dsh-session-log-export 的 `/api/session.markdown` 与 `/api/session.export`（md 或 zip，zip 带附件与子会话），落 `DSH_HOME\\会话导出\\<标题>-<时间>/`；永久删除先跑预览（几份文件 / 多大 / 有无投影缓存），两步确认后由 外壳\\session-manager.js 清四处落点（正文目录、投影缓存、session_projcache 总表、workspace 的归档/置顶/sessionIds），删前自动导出一份 md 当备份，导出失败就不删；当前对话、仍被别的场景面板绑着的、路由会话（QQ / 微信 / 飞书一个聊天一条上下文）一律拒删',
     '社交通道新消息由 外壳\\pet-social-echo.js 只读轮询 social.js transcript，私聊默认冒泡、群聊只 @、去重 / 免打扰 / 频率上限，不让身体 TTS 重念',
     '派活先 pet.mjs 路由：归哪个工位 / 认不出该归哪，两种结果都直说；一个 agent 多工位，认出来就当场切过去做，不开新会话',
@@ -98,9 +101,9 @@ const MECHANISMS = {
     '定时任务可管理（2026-11-30）：「派发台账」弹窗的定时段能新增 / 修改 / 删除 / 开关 / 立即执行 / 看历史（`dispatch:timerSave/timerRemove/timerToggle/timerRun/timerHistory`，数据面 外壳\\cron-jobs.js，写前自证 + .bak）；「立即执行」不算今天的定时，到点仍会照常跑',
     '要人点头的活走 待批准：confirm 级派发落成条目，人在人格场景工具条「派发台账」弹窗里批准 / 忽略',
     '右侧按钮也有 DSH 工具（插件\\工作台按钮，dsh-workbench-rail）：人格 / 形象 → workbench_pet；表达 / 关系 / 边界 / 档案 / 控制台 → workbench_social（档案批量查询仍用 chat_*）；定时 / 劲儿 / 能力 → workbench_scene；派发 → workbench_ops；新对话 → workbench_conversation。workbench_rail_map 会列出每个按钮对应的工具与缺口',
-    '身体动作与本体状态也归 workbench_pet（2026-12-02）：body_status 读在线/睡眠/动作/位置区域、body_sleep/body_wake 直接睡下/叫醒、body_move（归一化 x/y + instant/spring/line）、body_throw、body_pose、body_anim（wait=true 等真实回执）、body_playback、body_lock/body_unlock（安静）、body_say、body_bubble_clear；/pet/chat 每轮在用户原话前注入 status().line，AI 不用截图猜「身体开没开」；直接走壳托管的 dsh-pet 独立模式（standalone-runtime.json），仍不碰它的 /chat /whisper /balance',
+    '身体动作与本体状态也归 workbench_pet（2026-12-02）：body_status 读在线/睡眠/动作/位置区域、body_environment 读当前城市与天气（fresh=true 强制重查；查不到返回空字段，不编数值）、body_sleep/body_wake 直接睡下/叫醒、body_move（归一化 x/y + instant/spring/line）、body_throw、body_pose、body_anim（wait=true 等真实回执）、body_playback、body_lock/body_unlock（安静）、body_say、body_bubble_clear；/pet/chat 每轮在用户原话前注入 status().line，AI 不用截图猜「身体开没开」；dsh-pet 桌面身体就是这只 agent 的身体，身体上的动作 / 气泡 / 天气 / 状态都归我，不拆成两个角色；直接走壳托管的 dsh-pet 独立模式（standalone-runtime.json），仍不碰它的 /chat /whisper /balance',
     '能力对账：工具\\pet-capability-audit.mjs 扫 dsh-pet 全部路由 + 壳封装 + AI 动作，输出 42 条矩阵（已接 / 内部用 / 等价 / 不适用）；dsh-pet 升级后先跑它，新增路由未登记会报缺口',
-    '工作台模式下按 D 不再打开 dsh-pet 的空待办，改 POST 壳的 /pet/todo 打开人格待办（真源 _待办.md）；S 截图仍可截，但 /pet/chat 目前只收文字，图片发不出去'
+    '工作台模式下按 D 不再打开 dsh-pet 的空待办，改 POST 壳的 /pet/todo 打开人格待办（真源 _待办.md）；S 截图仍可截，但 /pet/chat 目前只收文字，图片发不出去',
   ],
   life: [
     '刷内容每天最多 2 次、每轮深读额度由配置定（劲儿不够自动停）',
@@ -113,6 +116,8 @@ const MECHANISMS = {
     '能关注 / 取关 UP（relation/modify，幂等、过外发闸门、不占评论额度）；认人先 搜人 --名，多候选 exit 3',
     '追更（2026-11-25）：盯住系列/UP 的新一期，深读素材后投给她学，笔记落 生活\\内容\\学习，一天最多 2 期、同系列 1 小时冷却；学哪期由她定，手只取素材',
     '当前视频（2026-12-03 补回）：生活场景 B 站面板每 1.5s 把地址 / 标题 / BV 报给主进程（life:current-video:set），只在变化时写 生活\\当前视频.json；她回答「总结这个视频」先读它拿 BV，再用 follow-updates.mjs 材料 --bv 取深读。⛔ 渲染层不拼路径（安装版数据目录不同）；⛔ 同步失败静默，不影响看视频',
+    '评论区 @ 入站（2026-12-04）：B 站没有消息推送，只有网页端 x/msgfeed/at。外壳\\bili-inbox.js 每 5 分钟起一次 工具\\bili-inbox.mjs 轮询 --go：只收 business_id=1 的视频评论 @（at_details 里有小号 mid 才算），按消息 id + 原评论 rpid 双去重落 外壳\\data\\B站收件.json；新条目走任务总线（kind=channel，session=人格主会话）让她写一句，清洗后由 bilibili-ops.mjs 回复（root/parent 挂在原评论下，额度 / 出口审批 / 发后回读同一套）。同一条只回一次，排队超 3 天不回，一次最多 3 条、失败最多重试 2 次；发布.json 的 replyEnabled=false ⇒ 只收不回。社交 → 通道 的 B 站卡片只读同一份状态，带「立即检查」',
+    '私信入站（2026-12-04）：同一轮轮询里读 session_svr 会话列表 + svr_sync 消息（只收文字，按 mid + msg_seqno 去重，游标按字符串比），首次跑只记游标不追旧账；官方号 8444249301xxxxx 永不回；只自动回 发布.json 的 ownerMid 与 dmAllow 名单，其他落 hold（只收不回）；发送走 bilibili-ops.mjs 私信 --to <mid> --auto（WBI 签名，msg/send 那条老路 404 已废弃）；dmReplyEnabled=false ⇒ 私信全都不回',
     '右侧按钮也有 DSH 工具：生活设置 / 生活节奏 → workbench_life（get / save / rhythm_get / rhythm_save）；能力 → workbench_scene；新对话 → workbench_conversation。刷内容仍走 life_content_*，两者不互相替代'
   ],
   social: [
@@ -134,7 +139,7 @@ const MECHANISMS = {
     '想翻就翻：召回按 标题×3 / 标签×2 / 正文×1 命中 + 牢固度 R ×0.6 排序；冻结条目默认不列，`--不含冻结` 才排除',
     '会忘（2026-11-27）：每条记忆按 FSRS-5 记 S/D，R 低于冻结线 0.5 就不再主动注入（搜索仍可见，查到一次自动解冻）；45 天热度口径作废',
     '会想起来：主动开口从人格/生活里挑 ≥14 天没被提起、R 0.5~0.9 的旧事，7 天内不重复；想起一次记 good（S 变长）',
-    '代谢面板（mem-decay）：模式（生效/影子/关闭）· 冻结线 · 冷却 · 权重可改，按场景/状态/关键词查，冻结行可解冻',
+    '代谢（记忆台账·代谢页签，mem-decay）：模式（生效/影子/关闭）· 冻结线 · 冷却 · 权重可改，按场景/状态/关键词查，冻结行可解冻；项目根 memory\\ 正文也进代谢（2026-12-03，架构 / 接口 / 手册按定论豁免）',
     '收工 = 顺手整理：索引 + 近期 + 自动沉淀定论 + check + 待确认计数',
     '自主记忆（2026-11-25）：每 10 分钟把人格面板的真实对话按天落成 对话\\YYYY-MM-DD-面板.md，自动刷索引与近期记忆；只收真人说的话，注入块 / 回执 / 通道信封不进',
     '可移植（记忆打包）：打包 / 核对 / 恢复 / 升版走 工具\\memory-bundle.mjs，全量快照带 sha256 清单，换机器先核对再恢复',
@@ -142,7 +147,7 @@ const MECHANISMS = {
     '右侧按钮也有 DSH 工具：维护 / 自动换 / 能力 → workbench_scene（配置读写，危险项要 confirm）；跑一次整理 / 巡检 → workbench_ops 的 maintenance_run（confirm=true）；新对话 → workbench_conversation',
     '归档 >180 天；被 定论.sources 或他条 evidence 引用的不搬',
     '项目记忆证据失效默认自动归档（不拦换会话/收工），待复核抽屉（mem-review）人点才写：保持归档 / 恢复 / 打开',
-    '记忆条目可纠错（2026-11-30）：「记忆条目」抽屉（mem-entries）按场景管 决策/坑/通知 分条——查看原文、改标题与正文（留 .bak）、软删进 回收站\\ 可恢复、清空才永久删除（两步确认）；只人工纠错，不手工新增（新增走自动流水线 + 写 --类 决策|坑）',
+    '记忆条目可纠错（2026-12-03）：业务场景管 决策/坑/通知，人格场景另管 记忆/对话——查看原文、改标题/正文/性质/过期（留 .bak）、软删进 回收站\\ 可恢复、清空才永久删除（两步确认）；人格记忆带 confidence（事实/状态/推测）与 expires（状态过期），**写入默认「推测」，标「事实」必须带 --证据（原话 / 文件::片段），没证据自动降成推测；日记 / 周记自动提炼走 --自动 旁路，不受「写前确认」拦截**；只人工纠错，不手工新增（新增走自动流水线 + 写 --类 决策|坑）；项目正文另走 `项目·<名字>`（memory.mjs 条目命令：改标题不改文件名、软删进 memory\\回收站，可恢复 / 清空）',
     '技能进化（2026-11-26）：四根技能（project-dsh / project-agents / user-dsh / user-agents）管理 + 自进化；采集器按轮打分落 技能进化\\待复盘，工具是 ledger 唯一写入口（hash 栅栏 + 版本 + 回收站），改 SKILL.md 前先回测，面板「技能进化台」（skills-board）六个页签',
     '技能写操作一律过 hash 栅栏：别处改过就拒写，不覆盖；删除进回收站可还原，不回滚到「没有」'
   ],
@@ -155,6 +160,8 @@ const MECHANISMS = {
     '提交 ≤8 文件 / ≤300 行，消息 type(scope): 中文摘要',
     '只推 gitee origin，不 force、不改写已推送历史',
     '项目记忆（场景记忆\\程序开发\\项目记忆\\<项目>.md）是干活时自己用的：坑、决策、口径，动手前翻一遍，不用向人汇报',
+    '接入项目（功能台 → 项目 → 接入项目）会顺手初始化项目自己的 memory 库（memory\\ + _索引.json）并登记 memoryRoot / memoryIndex：记忆条目 / 记忆代谢 / 记忆图当场认得出新项目（2026-12-03）',
+    '伞目录项目（根不是 git 仓库、下面是几个独立子仓，如 grape）的 Git 面板顶部有仓库选择器：多仓未选时明说「未选」、不硬切；选中后记进 项目.json 的 gitRepo，下次切项目自动跟',
     '多项目 = 目录（2026-12-01 起走引擎原生左列）：「项目 ▾」按钮已下线——切目录 / 新建会话 / 切会话都在 AI 面板左侧完成，切到哪个目录的会话，文件与 Git 面板就跟到那个项目根，定位卡一起换；新目录接入走 工作台控制台 → 功能台 → 项目 → 接入项目；改名 / 别名 / 取消登记走 功能台 → 项目 → 项目登记管理（scripts\\project-manage.mjs）'
   ],
   'pc-cleanup': [
@@ -168,6 +175,7 @@ const MECHANISMS = {
     '关机不丢：每次启动先 reconcile() 拿当前状态和水位比，差多少补多少；水位在 外壳\\data\\复盘水位.json，队列在 复盘队列.json',
     '产出落 复盘目录\\复盘\\YYYY-MM-DD\\HHmm-<源>-<标题>.md，同目录 _索引.md 一行一条；复盘任务由主会话写，带「【系统复盘任务】」标记，采集器跳过自己的回合',
     '「库」面板照旧可新建 / 编辑 / 重命名 / 删除（进 .回收站，可恢复）；私人档案 / 资料库保留，暂时空着也留',
+    '本工位不挂 AI 对话面板（2026-12-03 用户定）：只有预览 / 库 / DeepSeek 网页版三块，不在这里聊天；要聊回人格或对应工位',
     '面板标题行显示 开/关 · 上次 · 待处理 · 失败；开关在 记忆 / 控制台 → 自动维护 → 自动复盘（写 外壳\\data\\自动维护.json 的 review.enabled，改完重启整壳生效），执行日志走 功能台 → 自动复盘日志'
   ],
   stock: [
@@ -195,7 +203,7 @@ const MECHANISMS = {
     '网页版 AI（2026-12-03）：主进程 webai-bridge 把已登录的 DeepSeek / 豆包 / 通义 / 智谱 / Kimi 网页版借给工作台；入口 功能台 → 界面与窗口 → 网页版 AI：看可用 / 看派给谁 / 看排队 / 问一个；底层 scripts\\webai.mjs',
     '环境适配（2026-12-03）：功能台 → 自检与发布 → 环境适配（换机器）：只检查 / 重算并写回 / 重建钉空会话（会归档旧会话）',
     '自动复盘日志（2026-12-03）：功能台 → 自动维护 → 自动复盘日志，只读 data\\logs\\auto-review.jsonl 与常驻日志，不触发复盘',
-    '个性化包（2026-12-03）：换机搬人格 / 场景记忆 / 关系情绪 / 技能 / 规范 / 表情包，不含项目记忆与密钥；导出 → 工具\\profile-bundle.mjs（tar.gz + sha256 清单），入口在 功能台「数据与迁移」与顶栏 ⋯ 更多；恢复默认合并、覆盖先快照，恢复后按本机引擎形态重装记忆回响'
+    '个性化包（2026-12-03）：换机搬人格 / 场景记忆 / 关系情绪 / 技能 / 规范 / 表情包，不含项目记忆与密钥；导出 → 工具\\profile-bundle.mjs（tar.gz + sha256 清单），清单记插件的 name@version，恢复说明补「称呼 / 旧记忆 / 删除 / 主动限制」四项核对，入口在 功能台「数据与迁移」与顶栏 ⋯ 更多；恢复默认合并、覆盖先快照，恢复后按本机引擎形态重装记忆回响'
   ],
 };
 
@@ -439,7 +447,9 @@ function find(text, all) {
     for (const k of s.keywords) {
       if (t.includes(k)) { score += k.length; hit.push(k); }
     }
-    if (score > 0 && (!best || score > best.score)) best = { scene: s, score, matched: hit };
+    // 同分时代码类优先：接接口 / 改面板 / 修功能这类话常带通道词，按字面容易落进社交，
+    // 实际要动代码，归程序开发工位（2026-12-06）。
+    if (score > 0 && (!best || score > best.score || (score === best.score && s.id === 'code-dev' && best.scene.id !== 'code-dev'))) best = { scene: s, score, matched: hit };
   }
   return best;
 }
