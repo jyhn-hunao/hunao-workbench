@@ -902,7 +902,7 @@ async function showTools() {
         const gbox = mkEl('div');
         gbox.style.marginTop = '10px';
         const gh = mkEl('div', 'stat-sub');
-        gh.style.cssText = 'cursor:pointer;user-select:none;padding:7px 8px;border:1px solid rgba(255,255,255,.09);border-radius:8px;';
+        gh.style.cssText = 'cursor:pointer;user-select:none;padding:7px 8px;border:1px solid rgba(255,255,255,.09);border-radius:var(--r-md, 8px);';
         const title = (g.title || '') + '（' + countOf(g) + '）' + (g.note ? ' · ' + g.note : '');
         gh.textContent = '▾ ' + title;
         const content = mkEl('div');
@@ -982,12 +982,12 @@ async function showRemoteAccess() {
     body.appendChild(box);
 
     const statusBox = document.createElement('div');
-    statusBox.style.cssText = 'padding:10px 12px;border:1px solid ' + NS + ';border-radius:10px;';
+    statusBox.style.cssText = 'padding:10px 12px;border:1px solid ' + NS + ';border-radius:var(--r-md, 10px);';
     statusBox.textContent = '正在读取隧道状态…';
     box.appendChild(statusBox);
 
     const addrBox = document.createElement('div');
-    addrBox.style.cssText = 'margin:10px 0 4px;padding:9px 10px;border:1px solid ' + NS + ';border-radius:8px;'
+    addrBox.style.cssText = 'margin:10px 0 4px;padding:9px 10px;border:1px solid ' + NS + ';border-radius:var(--r-md, 8px);'
       + 'font:12px/1.5 ui-monospace,Consolas,monospace;word-break:break-all;opacity:.85;display:none;';
     box.appendChild(addrBox);
 
@@ -1007,7 +1007,7 @@ async function showRemoteAccess() {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = label;
-      b.style.cssText = 'padding:7px 14px;border-radius:9px;border:1px solid ' + NS + ';'
+      b.style.cssText = 'padding:7px 14px;border-radius:var(--r-md, 9px);border:1px solid ' + NS + ';'
         + 'background:rgba(255,255,255,.05);color:inherit;cursor:pointer;font-size:13px;';
       b.addEventListener('click', fn);
       return b;
@@ -1020,7 +1020,7 @@ async function showRemoteAccess() {
       const num = document.createElement('div');
       num.textContent = String(n);
       num.style.cssText = 'flex:0 0 24px;height:24px;line-height:24px;text-align:center;border-radius:50%;'
-        + 'background:rgba(120,170,255,.18);color:#8ab4ff;font-size:12.5px;';
+        + 'background:var(--accent-soft);color:var(--accent);font-size:12.5px;';
       const main = document.createElement('div');
       main.style.cssText = 'flex:1 1 auto;min-width:0;';
       const t = document.createElement('div');
@@ -1035,7 +1035,7 @@ async function showRemoteAccess() {
         const img = document.createElement('img');
         img.src = imgUrl;
         img.alt = '步骤 ' + n + ' 配图';
-        img.style.cssText = 'display:block;width:176px;margin-top:9px;background:#fff;padding:7px;border-radius:9px;';
+        img.style.cssText = 'display:block;width:176px;margin-top:9px;background:#fff;padding:7px;border-radius:var(--r-md, 9px);';
         main.appendChild(img);
       } else {
         const ph = document.createElement('div');
@@ -1342,17 +1342,19 @@ function applyTheme(mode) {
   const light = window.matchMedia('(prefers-color-scheme: light)').matches;
   const resolved = mode === 'system' ? (light ? 'light' : 'dark') : mode;
   document.documentElement.dataset.theme = resolved;
+  // 皮肤令牌按深浅重铺（2026-12-03）：skins.js 是唯一真源，深浅只是选它的哪一套
+  try { if (window.__wbSkins) window.__wbSkins.refresh(); } catch (e) { wbWarn(e) }
   const btn = document.getElementById('btn-theme');
   if (btn) {
     btn.textContent = resolved === 'light' ? '☀️' : '🌙';
     btn.title = '外观：' + (mode === 'system' ? '跟随系统' : (mode === 'dark' ? '深色' : '浅色'))
       + '（当前 ' + (resolved === 'light' ? '浅色' : '深色') + '）';
   }
-  // 同步窗口底色，避免浅色下缩放/重绘闪黑
+  // 同步窗口底色，避免浅色下缩放/重绘闪黑；颜色跟当前皮肤的画布走
   try {
     if (window.app.theme && window.app.theme.setWindowBg) {
-      // 与 styles.css「2026-11-19 视觉分层」的 --bg 同值：浅色 #e9edf2 / 深色 #04060a
-      window.app.theme.setWindowBg(resolved === 'light' ? '#e9edf2' : '#04060a');
+      const core = window.__wbSkins ? window.__wbSkins.current().core : null;
+      window.app.theme.setWindowBg(core ? core.canvas : (resolved === 'light' ? '#e9e6df' : '#171614'));
     }
   } catch (e) { wbWarn(e) }
 }
@@ -1379,8 +1381,25 @@ function initTheme() {
       });
       menu.appendChild(b);
     });
+    // 2026-12-03：底部补「皮肤」入口 —— 「外观」本来就该能换整套材质。
+    //   点一下等于点顶栏 🎨（skins.js 的 btn-skin），不在这里重复实现一套 picker。
+    var skinEntry = mkEl('button', 'theme-item theme-item-skin');
+    skinEntry.type = 'button';
+    skinEntry.appendChild(mkEl('span', 'theme-item-ico', '🎨'));
+    skinEntry.appendChild(mkEl('span', 'theme-item-txt', '皮肤（雾墨 / 经典 / 青玉）'));
+    skinEntry.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      closeMenu();
+      var sb = document.getElementById('btn-skin');
+      if (sb) sb.click();
+    });
+    menu.appendChild(skinEntry);
     document.body.appendChild(menu);
-    const r = btn.getBoundingClientRect();
+    // 2026-12-03 修「⋯ 里的外观点了没反应」：btn-theme 被 .tb-moved 设成 display:none 之后
+    //   getBoundingClientRect() 全是 0，菜单会被算到 (top 5, right 窗口宽) 直接飞出屏幕。
+    //   按钮不可见时退到右上角（⋯ 所在位置），菜单就出现在用户点的地方。
+    var r = btn.getBoundingClientRect();
+    if (!r.width) r = { bottom: 46, right: window.innerWidth - 12 };
     menu.style.top = (r.bottom + 5) + 'px';
     menu.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
     setTimeout(() => document.addEventListener('click', onDoc, true), 0);
@@ -1395,6 +1414,9 @@ function initTheme() {
   if (mq.addEventListener) mq.addEventListener('change', onSys);
   else if (mq.addListener) mq.addListener(onSys);
   applyTheme(currentThemeMode());
+  // 2026-12-03：兜底补建顶栏 🎨（skins.js 的 mountPicker 走 DOMContentLoaded，
+  //   外壳这边已经确定 DOM 就绪；幂等，已存在就直接返回）
+  try { if (window.__wbSkinPicker) window.__wbSkinPicker(); } catch (e) { wbWarn(e) }
 }
 
 // ---------- 余额实时显示（DeepSeek 平台；密钥只在主进程，渲染层只拿数值） ----------
@@ -1810,7 +1832,8 @@ const SCENE_GUEST_MAX = (function () {
   } catch (e) { wbWarn(e, 'sceneGuestMax') }
   return Math.min(3, SCENE_CACHE_MAX);
 })();
-const sceneStages = new Map();   // sceneId -> { id, name, el, grid, cleanups, alive, lastUsed, lifeOn, placeholder }
+const sceneStages = new Map();   // sceneId -> { id, name, el, grid, cleanups, alive, lastUsed, lastUsedAt, lifeOn, placeholder }
+let hibernateQueue = [];         // 待休眠的 AI 面板（{ st, w }）：每片只拆一块，见 pumpHibernate
 const scJsonCache = new Map();   // sceneId -> 场景 JSON 快照（冷建重新进入时不再读盘；force 重建会清）
 let stageSeq = 0;                // LRU 序号
 let activeStageId = '';          // 当前显示的本地场景（它的网格带 id="grid"）
@@ -1850,6 +1873,7 @@ function activateStage(stage) {
   stage.el.classList.add('active');
   stage.grid.id = 'grid';
   stage.lastUsed = ++stageSeq;
+  stage.lastUsedAt = Date.now();   // 拆 guest 的宽限期按它算：刚离开的场景不立刻拆
   activeStageId = stage.id;
   setStageLife(stage, true);
   // 场景 A⇄B：旧 stage 里的 webview 必须立刻停车（Electron guest view 不认父级的透明）
@@ -1892,6 +1916,8 @@ function disposeStage(stage) {
     sceneStages.delete(stage.id);
     if (activeStageId === stage.id) activeStageId = '';
   }
+  // 休眠队列里属于这份 stage 的条目一并作废（否则会对已拆的面板再跑一次）
+  try { hibernateQueue = hibernateQueue.filter(function (it) { return it.st !== stage; }); } catch (e) { wbWarn(e) }
   try { stage.el.remove(); } catch (e) { wbWarn(e) }
 }
 
@@ -1987,39 +2013,77 @@ function reviveHibernatedPanels(stage) {
   return n;
 }
 
-// 活动场景永不休眠；其余按 lastUsed 从旧到新，直到全局 AI 面板 webview 数回到 SCENE_GUEST_MAX 以内
-function trimGuests(keepId) {
-  const rows = [];
+// 空闲回调：拆 guest 进程 = 同步销毁 webview + 主进程回收，整批做会把渲染线程钉住几百毫秒，
+// 正好落在"刚切过来点工具栏"的时间窗里 ⇒ 点击全丢。所以一律排到浏览器空闲时，并且一次只拆一块。
+function whenIdle(fn, timeout) {
+  try {
+    if (window.requestIdleCallback) { window.requestIdleCallback(function () { fn(); }, { timeout: timeout || 3000 }); return; }
+  } catch (e) { wbWarn(e) }
+  setTimeout(fn, 1200);
+}
+
+// 刚离开的场景给 30 秒宽限：来回切两个场景是最常见的操作，不该"刚走就拆、刚回来又建"，
+// 拆和建两笔开销都比多留一个 guest 贵得多。
+const GUEST_GRACE_MS = 30000;
+let guestTrimTimer = null;
+
+// 活动场景永不休眠；其余按 lastUsed 从旧到新，把超出 SCENE_GUEST_MAX 的部分排进休眠队列
+function planTrim(keepId) {
   let total = 0;
+  const rows = [];
+  const nowMs = Date.now();
   sceneStages.forEach(function (st) {
     const n = hibernatableOf(st).length;
     if (!n) return;
     total += n;
     if (st.id === activeStageId || st.id === keepId) return;
+    if (nowMs - (st.lastUsedAt || 0) < GUEST_GRACE_MS) return;   // 刚离开的仍在宽限期
     rows.push({ st: st, n: n });
   });
-  if (total <= SCENE_GUEST_MAX || !rows.length) return;
+  if (total <= SCENE_GUEST_MAX) { hibernateQueue = []; return { total: total, pending: 0 }; }
   rows.sort(function (a, b) { return a.st.lastUsed - b.st.lastUsed; });
-  while (total > SCENE_GUEST_MAX && rows.length) {
-    const v = rows.shift();
-    let slept = 0;
-    hibernatableOf(v.st).forEach(function (w) {
-      if (hibernatePanel(v.st, w)) slept += 1;
-    });
-    total -= (slept || v.n);
-    if (slept) sceneLog('休眠 ' + v.st.id + ' 的 webview（' + slept + ' 块）· 壳保留');
+  const queue = [];
+  let need = total - SCENE_GUEST_MAX;
+  for (let i = 0; i < rows.length && need > 0; i++) {
+    const list = hibernatableOf(rows[i].st);
+    for (let k = 0; k < list.length && need > 0; k++) { queue.push({ st: rows[i].st, w: list[k] }); need -= 1; }
   }
-  sceneLog('缓存现状 壳 ' + sceneStages.size + '/' + SCENE_CACHE_MAX + ' · AI webview ' + total + '/' + SCENE_GUEST_MAX);
+  hibernateQueue = queue;
+  return { total: total, pending: queue.length };
 }
 
-let guestTrimTimer = null;
-// 淘汰放在切换之后 600ms：拆 guest 进程是重活，压在切换那一帧里做就是"切场景掉帧"的体感来源
-function scheduleGuestTrim(keepId) {
+// 一次空闲只拆一块：剩下的一块一块排后续，体感上就是"后台慢慢收"，界面全程可点
+function pumpHibernate() {
+  guestTrimTimer = null;
+  if (!hibernateQueue.length) return;
+  const item = hibernateQueue.shift();
+  try {
+    if (!item.st || !item.st.alive) { /* 场景已被淘汰：这块不用管了 */ }
+    else if (hibernatePanel(item.st, item.w)) {
+      sceneLog('休眠 ' + item.st.id + ' 的 webview（剩 ' + hibernateQueue.length + ' 块待处理）· 壳保留');
+    }
+  } catch (e) { wbWarn(e) }
+  if (hibernateQueue.length) { guestTrimTimer = setTimeout(function () { whenIdle(pumpHibernate); }, 300); return; }
+  sceneLog('缓存现状 壳 ' + sceneStages.size + '/' + SCENE_CACHE_MAX + ' · AI webview '
+    + countGuests() + '/' + SCENE_GUEST_MAX);
+}
+
+function countGuests() {
+  let total = 0;
+  sceneStages.forEach(function (st) { total += hibernatableOf(st).length; });
+  return total;
+}
+
+function scheduleGuestTrim(keepId, delay) {
   if (guestTrimTimer) clearTimeout(guestTrimTimer);
   guestTrimTimer = setTimeout(function () {
-    guestTrimTimer = null;
-    try { trimGuests(keepId); } catch (e) { wbWarn(e) }
-  }, 600);
+    try {
+      const r = planTrim(keepId);
+      if (r && r.pending > 0) { whenIdle(pumpHibernate); return; }
+      // 还被宽限挡着（total 仍超限但一块都没得拆）⇒ 过一会儿再看一眼，别让内存一直超着
+      if (r && r.total > SCENE_GUEST_MAX) { scheduleGuestTrim(keepId, 10000); return; }
+    } catch (e) { wbWarn(e); guestTrimTimer = null; }
+  }, delay || 800);
 }
 
 // 预热：鼠标停在标签上 400ms，就把那个场景休眠中的 AI 窗口提前叫醒（隐藏着加载），
@@ -2037,7 +2101,7 @@ function schedulePrewarm(id) {
       sceneStages.forEach(function (x) { live += hibernatableOf(x).length; });
       if (live > SCENE_GUEST_MAX) return;              // 已经超了：不额外加内存
       const n = reviveHibernatedPanels(st);
-      if (n) { st.lastUsed = ++stageSeq; sceneLog(id + ' 预热 ' + n + ' 块 AI 窗口'); }
+      if (n) { st.lastUsed = ++stageSeq; st.lastUsedAt = Date.now(); sceneLog(id + ' 预热 ' + n + ' 块 AI 窗口'); }
     } catch (e) { wbWarn(e) }
   }, 400);
 }
@@ -2071,6 +2135,7 @@ function createStage(id, sc, gridCols) {
     cleanups: [],
     alive: true,
     lastUsed: 0,
+    lastUsedAt: 0,
     lifeOn: false,
     placeholder: false
   };
@@ -2097,14 +2162,17 @@ function nextPaint() {
 }
 
 // ---------- 抽屉面板（2026-11-24）----------
-// 场景 json 里带 "drawer": "left|right|modal|swap" 的面板**不走常驻网格排布**：
-//   left/right = 侧抽屉；modal = 居中弹窗（带遮罩，点遮罩空白 / ✕ / Esc 关闭）；
+// 场景 json 里带 "drawer": "left|right|top|modal|swap" 的面板**不走常驻网格排布**：
+//   left/right = 侧抽屉（贴左 / 贴右）；top/bottom = 顶部 / 底部抽屉（整宽、从上下边界滑入，高度用 json 的 height）；
+//   modal = 居中弹窗（带遮罩，点遮罩空白 / ✕ / Esc 关闭）；
 //   swap = 占住 `swap` 指定面板的网格位（打开时把原面板藏起来，关掉还原；不浮层，见 code-dev 右侧功能条）。
 //   为什么：低频入口不该占常驻网格位（宿主 2026-11-24 原话：「不作为常驻面板，作为可打开可收起的面板」）。
-//   现在 `cd-search`（全局搜索）用 modal；`cd-req`（需求记录）用 left 左侧抽屉；swap 目前无人使用，但代码保留（后续要「同格两视图」时直接写 `drawer: "swap"` + `swap: "<原面板id>"`）。
+//   现在 `cd-search`（全局搜索）用 modal；`cd-req`（需求记录）用 left 左侧抽屉；`mem-ledger`（记忆台账）用 top（2026-12-04 宿主：条目与代谢合成一个顶部抽屉）；swap 目前无人使用，但代码保留（后续要「同格两视图」时直接写 `drawer: "swap"` + `swap: "<原面板id>"`）。
 // 入口：`drawerLauncher` 指定面板标题栏上的文字按钮（找不到就退到场景右上角一颗胶囊，不做黑盒）；
 // 关闭：再点入口 / 抽屉自己的 ✕ / Esc。
 // 内容：首次打开才渲染（AI webview 不预热）；关掉只隐藏不销毁，场景重建时随 stage.cleanups 回收。
+// 普通抽屉先把内容挂好再滑入（隐藏态也有真实宽高，DOM 构建不占动画帧）；swap 收起时 display:none，
+// 必须先 paint 成 flex 再挂，否则量不到尺寸（2026-12-04 卡顿修复时分的两支）。
 function mountDrawerPanels(stage, items) {
   if (!items || !items.length) return;
   const renderers = kRender();
@@ -2116,6 +2184,13 @@ function mountDrawerPanels(stage, items) {
     if (s.layer) s.layer.classList.toggle('is-open', s.open);
     // swap 模式：不浮在场景上，而是占住原面板的网格位；打开时把原面板藏起来，关掉再还原。
     if (s.base) s.base.style.display = s.open ? 'none' : '';
+    // 拉耳只在顶部 / 底部抽屉上有（见 items.forEach 里的挂法），状态与入口按钮同步
+    if (s.grab) {
+      const label = (s.open ? '收起' : '展开') + (s.meta.title || s.meta.id);
+      s.grab.setAttribute('aria-expanded', s.open ? 'true' : 'false');
+      s.grab.setAttribute('aria-label', label);
+      s.grab.title = label + '（Esc 也行）';
+    }
     if (!s.btn) return;
     s.btn.classList.toggle('is-on', s.open);
     s.btn.setAttribute('aria-expanded', s.open ? 'true' : 'false');
@@ -2129,6 +2204,14 @@ function mountDrawerPanels(stage, items) {
       const f = s.wrap.querySelector('[data-drawer-autofocus]');
       if (f && typeof f.focus === 'function') f.focus();
     } catch (e) { wbWarn(e); }
+  }
+  // 打开完成后统一聚焦；抽屉内容第二次及以后打开才补发 drawer-open
+  // （首次挂载的渲染器自己在初始化时就会拉数据，再来一发等于同一份数据读两遍）
+  function notifyOpen(s, first) {
+    if (!first) {
+      try { s.wrap.dispatchEvent(new CustomEvent('drawer-open', { detail: { id: s.meta.id } })); } catch (e) { wbWarn(e); }
+    }
+    setTimeout(function () { if (s.open) focusIn(s); }, 0);
   }
   // 快捷键解析：只支持 Ctrl/Cmd + Shift + Alt + 单键 这种简单组合，够用即可
   function shortcutHit(e, spec) {
@@ -2171,6 +2254,28 @@ function mountDrawerPanels(stage, items) {
     (s.frame.head.querySelector('.file-head-acts') || s.frame.head).appendChild(close);
     if (s.open) focusIn(s);
   }
+  // 抽屉开合的两个卡顿来源（2026-12-04 用户实报"动画不太流畅、有点卡顿感"）：
+  //   ① 大面板第一次滑入时才被 Chromium 升成合成层，整块内容 + --sh-3 投影先重画一遍 ⇒ 起步"卡一下"；
+  //   ② 首次打开的抽屉原来在 rAF 里挂内容，DOM 构建 / 换行和第一帧动画撞在同一帧 ⇒ 滑到一半突然顿一下。
+  // 做法：开合前先挂 is-anim（will-change: transform）并强制一次样式落地，让层在动画前就位；
+  //   首次打开的内容也改成同步挂好（面板此刻已有真实宽高，隐藏态也能量尺寸），下一帧只做合成。
+  const ANIM_MS = 420;
+  function armAnim(s) {
+    if (s.meta.drawer === 'swap') return;   // swap 不浮层、没有位移动画
+    try {
+      s.wrap.classList.add('is-anim');
+      void s.wrap.offsetWidth;   // 强制样式 / 布局落地，别等动画第一帧才建层
+    } catch (e) { wbWarn(e); }
+    if (s.animTimer) { clearTimeout(s.animTimer); s.animTimer = 0; }
+    // 打开期间一直保留合成层：等收起时再加 will-change 等于关闭第一帧才升层，
+    // 整块重新栅格化，收起照样会顿一下。收起动画走完再把层摘掉。
+    if (!s.open) {
+      s.animTimer = setTimeout(function () {
+        s.animTimer = 0;
+        try { s.wrap.classList.remove('is-anim'); } catch (e) { wbWarn(e); }
+      }, ANIM_MS);
+    }
+  }
   function setOpen(id, on) {
     const s = states.filter(function (x) { return x.meta.id === id; })[0];
     if (!s) return;
@@ -2179,7 +2284,7 @@ function mountDrawerPanels(stage, items) {
       // 一次只开一个抽屉 / 弹窗：同时开两块会把预览区盖成两层
       states.forEach(function (x) {
         if (x === s) return;
-        if (x.open) { x.open = false; paint(x); }
+        if (x.open) { x.open = false; armAnim(x); paint(x); }
         const i = openStack.indexOf(x);
         if (i >= 0) openStack.splice(i, 1);   // 被自动关掉的也要从栈里摘掉，否则 Esc 会去关一个已经关着的面板
       });
@@ -2188,19 +2293,58 @@ function mountDrawerPanels(stage, items) {
     const at = openStack.indexOf(s);
     if (at >= 0) openStack.splice(at, 1);
     if (on) openStack.push(s);
-    paint(s);
     try {
       document.dispatchEvent(new CustomEvent('kun-drawer-change', {
         detail: { id: s.meta.id, open: s.open, swap: s.meta.drawer === 'swap' }
       }));
     } catch (e) { wbWarn(e); }
-    // 先把抽屉显示出来（webview 要量到真实尺寸），下一帧再挂内容
-    if (on && !s.rendered) requestAnimationFrame(function () { if (s.open) renderNow(s); });
     if (on) {
-      // 通知抽屉内容：项目可能换了 / 搜索框要重新聚焦；内容还没渲染时由 renderNow 兜底
-      try { s.wrap.dispatchEvent(new CustomEvent('drawer-open', { detail: { id: s.meta.id } })); } catch (e) { wbWarn(e); }
-      setTimeout(function () { if (s.open) focusIn(s); }, 40);
+      const isSwap = s.meta.drawer === 'swap';
+      const firstOpen = !s.rendered;   // 首次挂载：渲染器自己会拉数据，不再补发 drawer-open
+      // 首次打开：普通抽屉隐藏态也有真实宽高，先挂内容再滑入（DOM 构建与首帧动画分开）；
+      // swap 收起时是 display:none，量不到尺寸 ⇒ 必须先 paint 成 flex 再挂。
+      if (!s.rendered) {
+        if (isSwap) {
+          paint(s);
+          try { renderNow(s); } catch (e) { wbWarn(e); }
+        } else {
+          try { renderNow(s); } catch (e) { wbWarn(e); }
+        }
+      }
+      if (isSwap) {
+        paint(s);
+        notifyOpen(s, firstOpen);
+      } else {
+        armAnim(s);   // 内含一次强制布局：内容尺寸 / 换行在滑入前就算完，且 will-change 先升层
+        nextPaint().then(function () {
+          if (!s.open) return;   // 这一帧里又被关掉 / 被别的抽屉顶掉，就不再打开
+          paint(s);
+          notifyOpen(s, firstOpen);
+        });
+      }
+    } else {
+      armAnim(s);
+      paint(s);
     }
+  }
+
+  // 拉耳里的箭头用 SVG 画：文字 glyph（⌃ / ⌄）在不同系统上胖瘦、基线都不一样，会把水滴撑歪
+  function grabIcon(side) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 8');
+    svg.setAttribute('class', 'panel-drawer-grab-i');
+    svg.setAttribute('aria-hidden', 'true');
+    const pl = document.createElementNS(NS, 'polyline');
+    // 顶部抽屉：箭头朝上（收起方向）；底部抽屉：朝下
+    pl.setAttribute('points', side === 'top' ? '2,7 8,2 14,7' : '2,1 8,6 14,1');
+    pl.setAttribute('fill', 'none');
+    pl.setAttribute('stroke', 'currentColor');
+    pl.setAttribute('stroke-width', '1.8');
+    pl.setAttribute('stroke-linecap', 'round');
+    pl.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(pl);
+    return svg;
   }
 
   items.forEach(function (it) {
@@ -2208,9 +2352,11 @@ function mountDrawerPanels(stage, items) {
     const wrap = it.frame.wrap;
     const modal = m.drawer === 'modal';
     const swap = m.drawer === 'swap';
+    // 抽屉方向：top 必须显式认出来，否则会落到默认 right（顶部抽屉就变成右侧抽屉）
+    const side = modal ? 'modal' : (m.drawer === 'left' ? 'left' : (m.drawer === 'top' ? 'top' : (m.drawer === 'bottom' ? 'bottom' : (swap ? 'swap' : 'right'))));
     wrap.id = 'drawer-' + (m.id || states.length);
     wrap.classList.add('panel-drawer');
-    wrap.dataset.drawerSide = modal ? 'modal' : (m.drawer === 'left' ? 'left' : (swap ? 'swap' : 'right'));
+    wrap.dataset.drawerSide = side;
     // swap 抽屉占原面板的网格位，不是浮层；普通抽屉 / 弹窗清掉网格坐标。
     if (swap) {
       wrap.style.gridColumn = (m.col || 1) + ' / span ' + (m.w || 1);
@@ -2224,7 +2370,12 @@ function mountDrawerPanels(stage, items) {
       wrap.setAttribute('aria-modal', 'true');
       wrap.setAttribute('aria-label', m.title || '弹窗');
     }
-    if (Number(m.width) > 0 && !swap) wrap.style.setProperty('--drawer-w', Math.round(Number(m.width)) + 'px');
+    // 侧抽屉用 width（--drawer-w），顶部 / 底部抽屉用 height（--drawer-h）；swap 不浮层，两者都不设
+    if (!swap && (side === 'top' || side === 'bottom')) {
+      if (Number(m.height) > 0) wrap.style.setProperty('--drawer-h', Math.round(Number(m.height)) + 'px');
+    } else if (!swap && Number(m.width) > 0) {
+      wrap.style.setProperty('--drawer-w', Math.round(Number(m.width)) + 'px');
+    }
     // 弹窗：单独一层遮罩（只在本场景范围内），点遮罩空白处关闭；侧抽屉仍直接贴在场景上
     let layer = null;
     if (modal) {
@@ -2243,8 +2394,28 @@ function mountDrawerPanels(stage, items) {
         base = stage.grid.querySelector('.panel[data-panel-id="' + String(m.swap).replace(/"/g, '\\"') + '"]');
       } catch (e) { wbWarn(e); base = null; }
     }
-    const s = { meta: m, frame: it.frame, wrap: wrap, layer: layer, base: base, open: false, rendered: false, btn: null };
+    const s = { meta: m, frame: it.frame, wrap: wrap, layer: layer, base: base, open: false, rendered: false, btn: null, grab: null };
     states.push(s);
+    // 拉耳（2026-12-04）：顶部 / 底部抽屉在朝向内容那条边的中点挂一枚水滴把手，暗示「这块能拉」，
+    // 点它收起（展开入口仍是标题栏那颗按钮）。左右抽屉没有这条横边、弹窗 / swap 不浮层，都不挂。
+    if (side === 'top' || side === 'bottom') {
+      const grab = mkEl('button', 'panel-drawer-grab');
+      grab.type = 'button';
+      grab.setAttribute('aria-controls', wrap.id);
+      grab.setAttribute('aria-label', '收起' + (m.title || '面板'));
+      grab.appendChild(grabIcon(side));
+      grab.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        setOpen(m.id, false);
+      });
+      (function () {
+        const U = window.APP_RENDER_UTILS;
+        if (U && U.wireHeadNoDrag) U.wireHeadNoDrag(grab);
+      })();
+      wrap.appendChild(grab);
+      s.grab = grab;
+    }
     if (layer) {
       layer.addEventListener('click', function (ev) {
         if (ev.target === layer) { ev.preventDefault(); setOpen(m.id, false); }
@@ -2389,7 +2560,11 @@ async function mountPanels(sc, stage) {
   const restBatch = order.filter(function (i) { return panels[i].type !== 'harness'; });
   if (!await batch(firstBatch)) return;
   if (restBatch.length) {
+    // 这一帧是"等浏览器把 AI 面板的加载排进去"的等待：主线程被 guest 创建占住时它能到 1 秒，
+    // 单独计时记进明细 —— 否则明细里面板各 3~7ms，整场却 1000ms，看不出钱花在哪
+    const w0 = now();
     await nextPaint();
+    timings.push('等一帧 ' + Math.round(now() - w0) + 'ms');
     if (!await batch(restBatch)) return;
   }
   // 3. 抽屉面板装配（入口按钮 + 开合状态）；内容仍然等第一次打开才渲染
@@ -3019,7 +3194,7 @@ async function init() {
   // 初始显示 Harness
   showView('harness');
   // 起一次就把缓存口径记在日志里：排查"切场景慢"时先看这一行对不对
-  sceneLog('场景缓存 壳≤' + SCENE_CACHE_MAX + ' · AI窗口≤' + SCENE_GUEST_MAX);
+  sceneLog('场景缓存 壳≤' + SCENE_CACHE_MAX + ' · AI窗口≤' + SCENE_GUEST_MAX + ' · 拆guest按空闲分片（宽限30s）');
   try {
     await loadHarness();
   } catch (err) {
