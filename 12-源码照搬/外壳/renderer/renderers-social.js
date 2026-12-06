@@ -200,9 +200,12 @@ renderers.embed = (body, meta, head) => {  body.classList.add('embed-panel');
   let retryLeft = 0;
   let urlResolving = false;   // @site: 前缀解析进行中（2026-11-18，防重复挂载）
 
-  // 记住"内置还是没内置"：默认内置；用户点了取消内置就一直是取消状态，直到自己切回来
+  // 记住"内置还是没内置"：默认内置，换场景 / 重启都保持。
   let embedded = true;
-  try { if (window.localStorage.getItem(storeKey) === '0') embedded = false; } catch (e) { wbWarn(e) }
+  try {
+    const saved = window.localStorage.getItem(storeKey);
+    if (saved === '0') embedded = false;
+  } catch (e) { wbWarn(e) }
   const remember = (on) => { try { window.localStorage.setItem(storeKey, on ? '1' : '0'); } catch (e) { wbWarn(e) } };
 
   const msg = el('div', 'embed-msg', '');
@@ -261,7 +264,7 @@ renderers.embed = (body, meta, head) => {  body.classList.add('embed-panel');
   // 默认那条白条在深色面板里特别扎眼 ⇒ 往 guest 里注一层同款深色细条（meta.scrollbar === false 可关）
   const SCROLL_CSS = '::-webkit-scrollbar{width:10px;height:10px}'
     + '::-webkit-scrollbar-track{background:transparent}'
-    + '::-webkit-scrollbar-thumb{background:rgba(148,163,184,.42);border-radius:5px;border:2px solid transparent;background-clip:content-box}'
+    + '::-webkit-scrollbar-thumb{background:rgba(148,163,184,.42);border-radius:var(--r-sm, 5px);border:2px solid transparent;background-clip:content-box}'
     + '::-webkit-scrollbar-thumb:hover{background:rgba(148,163,184,.62);background-clip:content-box}'
     + '::-webkit-scrollbar-corner{background:transparent}';
   const applyScrollCss = () => {
@@ -410,7 +413,8 @@ renderers.embed = (body, meta, head) => {  body.classList.add('embed-panel');
       toggleBtn.classList.toggle('embed-toggle-off', !embedded);
     }
     if (reloadBtn) reloadBtn.style.display = embedded ? '' : 'none';
-    if (embedded) { hideMsg(); mount(); } else { unmount(); showOff(); }
+    if (embedded) { hideMsg(); mount(); }
+    else { unmount(); showOff(); }
   };
 
   // ---- 标题行按钮：桌面启动 · 内置开关 · 刷新 · 浏览器打开 ----

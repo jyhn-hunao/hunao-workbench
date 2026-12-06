@@ -56,6 +56,6 @@
 | `book-open.svg` | 自我复盘 · 复盘库 |
 | `network.svg` | 程序开发 · 端口 |
 | `git-branch.svg` | 程序开发 · 变更单 |
-| `list-checks.svg` | 总入口 · 派发台账（弹窗） |
+| `list-checks.svg` | 总入口 · 派发巡检（弹窗） |
 | `monitor.svg` | 社交 · SnowLuma 控制台（弹窗） |
 | `plus.svg` | 新对话 · 各场景右侧功能条（新建主会话） |

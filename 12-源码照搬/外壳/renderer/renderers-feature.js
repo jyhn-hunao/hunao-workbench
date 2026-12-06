@@ -1397,6 +1397,52 @@ renderers.rail = (body, meta) => {
   const onChange = function () { paint(); };
   document.addEventListener('kun-drawer-change', onChange);
   paint();
+  // 命中区间自检（2026-12-03 · 宿主实报「按钮点图标中间没反应、往右一点才行」）：
+  // 每个按钮内取 5×5 个点做 elementFromPoint，**只在这个按钮有点被别的东西盖住时才写一行日志**——
+  // 平时零噪音，真出问题时日志会直接告诉你是谁盖的、盖在按钮的第几像素（省得靠猜）。
+  try {
+    const probeLog = function (m) { try { if (window.app && window.app.diagLog) window.app.diagLog(m); else console.log(m); } catch (e) { wbWarn(e, 'rail-dead-probe'); } };
+    const describe = function (e) {
+      if (!e) return 'null';
+      return e.tagName.toLowerCase() + '.' + String(e.className || '').replace(/\s+/g, '.');
+    };
+    const deadPoints = function (b) {
+      const r = b.getBoundingClientRect();
+      const out = [];
+      if (r.width < 4 || r.height < 4) return out;
+      for (let ix = 1; ix <= 5; ix++) {
+        for (let iy = 1; iy <= 5; iy++) {
+          const x = r.left + (r.width * ix) / 6;
+          const y = r.top + (r.height * iy) / 6;
+          const e = document.elementFromPoint(x, y);
+          if (e !== b && !(e && b.contains(e))) {
+            out.push(describe(e) + '@' + Math.round(x - r.left) + ',' + Math.round(y - r.top));
+          }
+        }
+      }
+      return out;
+    };
+    setTimeout(function () {
+      try {
+        const bad = [];
+        Array.prototype.forEach.call(body.querySelectorAll('.code-rail-btn'), function (b) {
+          const dead = deadPoints(b);
+          if (dead.length) bad.push((b.title || '?') + ' ' + dead.length + '/25 死点 ' + dead.join('|'));
+        });
+        const stage = body.closest('.scene-stage');
+        if (stage) {
+          Array.prototype.forEach.call(stage.querySelectorAll('.panel-head button, .panel-head-acts button'), function (b) {
+            const dead = deadPoints(b);
+            if (dead.length) {
+              const p = b.closest('.panel');
+              bad.push('标题栏 ' + ((p && p.id) || '?') + '/' + (b.title || b.getAttribute('aria-label') || '?') + ' ' + dead.length + '/25 死点 ' + dead.join('|'));
+            }
+          });
+        }
+        if (bad.length) probeLog('[button-dead] ' + bad.join(' || '));
+      } catch (e) { wbWarn(e, 'rail-dead-probe'); }
+    }, 700);
+  } catch (e) { wbWarn(e, 'rail-dead-probe'); }
   return function () {
     try { document.removeEventListener('kun-drawer-change', onChange); } catch (e) { wbWarn(e); }
   };

@@ -9,6 +9,10 @@
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: file: http://127.0.0.1:31238; media-src 'self' data: blob: file:; frame-src 'self' file: http://127.0.0.1:3080 http://127.0.0.1:31238;">
   <title>DSH 引擎 · 胡闹的工作台</title>
+  <!-- 皮肤注册表（2026-12-03）：必须放在 <head> 里同步执行 —— 先把深浅与皮肤令牌铺到
+       <html> 上，再让下面的 styles-*.css 解析，首帧就是对的（否则浅色会先闪一帧深色）。
+       ⛔ 不要挪到 body 末尾，也不要改成 defer。 -->
+  <script src="skins.js"></script>
   <!-- CodeMirror 5（2026-11-25 接入）：预览面板代码编辑/着色的成熟引擎，替换自写的全量重渲染着色层。
        2026-12-01 起 codemirror.css 也改成按需注入（见 renderers-view.js 的 ensureCodeMirror）：
        ⚠ 顺序铁律不变 —— 它必须排在所有 styles-*.css **之前**（原来它是首屏第一份样式），
@@ -39,6 +43,10 @@
   <!-- 股市场景（2026-12-03）：必须排在 styles-dialogs.css 之前，弹窗层仍要能压过面板 -->
   <link rel="stylesheet" href="styles-stock.css" />
   <link rel="stylesheet" href="styles-dialogs.css" />
+  <!-- 皮肤形态层（2026-12-03）：必须最后加载；圆角 / 密度 / 标签形状按 data-skin 整套换 -->
+  <link rel="stylesheet" href="styles-skins.css" />
+  <!-- 性能档（2026-12-04）：压过前面所有装饰规则，只在 html[data-perf="busy"] 下生效（真源见 perf-guard.js） -->
+  <link rel="stylesheet" href="styles-perf.css" />
 </head>
 <body>
   <!-- 自定义标题栏（无边框窗口） -->
@@ -184,7 +192,15 @@
   <script id="renderers-part-chan" src="renderers-chan.js"></script>
   <!-- 渲染分区 msgflow（2026-11-27 从 renderers.js 拆出）：必须在 renderers.js **之后** —— 它往 renderers 对象上挂 type -->
   <script id="renderers-part-msgflow" src="renderers-msgflow.js"></script>
+  <!-- 自绘 select 下拉（2026-12-03）：接管全壳原生 select 的弹层，躲开遮罩 blur / 抽屉 transform / webview
+       合成层导致的"点开闪一下"；事件用 document 捕获代理，后建的 select 也能接管。
+       必须在 renderer.js 之前；id 故意用 renderers-part-*：⟳ 热更新链会照着 DOM 重新加载它
+       （见 renderer.js 的 reloadRendererParts）。 -->
+  <script id="renderers-part-select" src="select-menu.js"></script>
   <script src="renderer.js"></script>
+  <!-- 引擎同源主题（2026-12-03）：把引擎聊天界面的 --dsw-* 令牌映射到外壳「雾墨」配色，
+       跟随深浅主题实时切换；只作用于 persist:harness* 的 webview，网页 AI 不碰。 -->
+  <script src="engine-skin.js"></script>
   <!-- 设置弹窗骨架（2026-12-01）：微信 / 外发闸门两个弹窗共用的 分节 / 行 / 开关行 构造；必须在两者之前 -->
   <script src="settings-kit.js"></script>
   <!-- 微信通道设置弹窗（2026-11-18）：入口在社交「通道」微信卡标题行，配置读写走 wechat:settings-* -->
@@ -207,5 +223,7 @@
   <script src="public-links.js"></script>
   <!-- 客户版启动落地：开机直接进指定场景（2026-11-04 补引用；原来漏引，导致启动一直停在引擎页） -->
   <script src="customer-start.js"></script>
+  <!-- 性能档（2026-12-04）：只收主进程 perf:state 并挂 html[data-perf]，不采样、不改布局 -->
+  <script src="perf-guard.js"></script>
 </body>
 </html>

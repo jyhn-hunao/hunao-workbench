@@ -2175,7 +2175,12 @@ renderers['review-doc'] = function (body, meta, head) {
 // 触发点＝用户手动的那个动作：窗口重新拿到系统焦点（alt-tab 回来）／页面重新可见／面板动画结束。
 // 生效：改本文件 → 点顶栏 **⟳**（renderer 热更新），**不用重启**。排查用：控制台 `__kunFocusHealNow()`。
 (function () {
-  if (window.__kunFocusHeal) return;          // ⟳ 重跑只是重新执行本文件 ⇒ 装一次就够
+  // 2026-12-04：改成「可重装」——原来 `if (window.__kunFocusHeal) return` 让 ⟳ 永远沿用第一份闭包，
+  //   改了护栏也热更不进去（本次 select 护栏就吃过这个亏：不重启壳，旧 heal 还在抢下拉焦点）。
+  //   现在重跑先解绑上一份监听，再装新的一份，⟳ 即生效、且不会越叠越多。
+  if (window.__kunFocusHealCleanup) {
+    try { window.__kunFocusHealCleanup(); } catch (e) { /* 可静默：旧实例清理失败不影响新实例接管 */ }
+  }
   window.__kunFocusHeal = true;
   var HEAL = '(function(){try{' +
     'function ok(el){return !!el&&(el.tagName==="TEXTAREA"||el.tagName==="INPUT"||el.isContentEditable===true);}' +
@@ -2219,10 +2224,16 @@ renderers['review-doc'] = function (body, meta, head) {
   }
   function heal(why) {
     var wv = panelWv();
-    if (!wv || !wv.focus) return;
+    // 2026-12-03：未 attach / 未 dom-ready 的 webview 只有壳元素，没有 executeJavaScript
+    //   （实测报 `wv.executeJavaScript is not a function` 和 `The WebView must be attached to the DOM…`）。
+    //   这时候自愈也做不了，直接跳过等下一轮，别每 60ms 刷一条 warn。
+    if (!wv || typeof wv.focus !== 'function' || typeof wv.executeJavaScript !== 'function') return;
     var ae = document.activeElement;                                   // ①② 两道护栏
     if (ae && ae !== document.body) {
       if (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable) return;
+      // 2026-12-04：下拉（含自绘菜单）正在用 ⇒ 不抢。原来只挡输入框，select 一拿到焦点就被 heal 送回 guest，
+      //   自绘菜单跟着 focusout 收掉，用户看到的就是「下拉点开闪一下就没了」。
+      if (ae.tagName === 'SELECT') return;
       if (ae.tagName === 'WEBVIEW' && ae !== wv) return;
     }
     try { wv.focus(); } catch (e) { wbWarn(e) }
@@ -2237,13 +2248,23 @@ renderers['review-doc'] = function (body, meta, head) {
     var t = Date.now(); if (t - last < 300) return; last = t;           // ③ 防抖
     setTimeout(function () { heal(why); }, 60);
   }
-  window.addEventListener('focus', function () { healSoon('win-focus'); });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) healSoon('visible'); });
-  document.addEventListener('transitionend', function (e) {
+  function onWinFocus() { healSoon('win-focus'); }
+  function onVisible() { if (!document.hidden) healSoon('visible'); }
+  function onTrans(e) {
     var c = e.target && e.target.classList;
     if (c && (c.contains('panel-body') || c.contains('view-body') || c.contains('webai-body'))) healSoon('anim');
-  }, true);
+  }
+  window.addEventListener('focus', onWinFocus);
+  document.addEventListener('visibilitychange', onVisible);
+  document.addEventListener('transitionend', onTrans, true);
   window.__kunFocusHealNow = function () { heal('manual'); return 'ok'; };   // 手动触发（排查用）
+  window.__kunFocusHealCleanup = function () {
+    window.removeEventListener('focus', onWinFocus);
+    document.removeEventListener('visibilitychange', onVisible);
+    document.removeEventListener('transitionend', onTrans, true);
+    if (window.__kunFocusHealNow) window.__kunFocusHealNow = null;
+    window.__kunFocusHealCleanup = null;
+  };
 })();
 
 // ================= 独立窗口「置顶」（2026-09-23 第十一轮；第十二轮修"刷新多一个" + 换线性图钉）=================

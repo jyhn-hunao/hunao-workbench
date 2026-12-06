@@ -1056,7 +1056,7 @@ function decorateBrand() {
 //   noWarm   ：不参加启动预热（点开时才建 webview，省一份常驻 guest 内存）；
 //   userAgent：'chrome' = 换成纯 Chrome UA（站点认 Electron 就会盖一层「使用环境异常」弹窗）。
 // ⚠ deepseek 这一项**故意**用 `persist:embed-sr-site-bl`：它和自我复盘场景（scenarios\self-review.json）
-//   左下角那个 DeepSeek 面板（面板 id `sr-site-bl`，同一个 chat.deepseek.com）**是同一个 webview 分区**
+//   下排整行那个 DeepSeek 面板（面板 id `sr-site-bl`，同一个 chat.deepseek.com）**是同一个 webview 分区**
 //   ⇒ 登录态/会话完全**联通**：在场景面板里登录过，顶栏点开就是登录好的，反过来也一样。
 //   不是"两套各登一次"；也别把这个分区名改掉 —— 改了两边同时掉登录。
 var WEB_AI = [
@@ -1929,7 +1929,11 @@ function initScenarioTabBar(opts) {
     if (e.target.closest('.tab-detach')) return;         // ⧉ 有自己的逻辑
     if (tabListOf(nav).some(function (x) { return x.classList.contains('tab-dragging'); })) return;  // 上一次还没落位
     drag = { tab: t, id: e.pointerId, startX: e.clientX, startY: e.clientY, started: false, scrollAt: nav.scrollLeft };
-    try { t.setPointerCapture(e.pointerId); } catch (err) { wbWarn(err) }
+    try { t.setPointerCapture(e.pointerId); } catch (err) {
+      // 2026-12-03：「No active pointer with the given id is found」= 指针已经抬起/被系统收走
+      //   （快速点击、触控笔常见）。拖拽还有 pointermove + 全局兜底，这里失败不影响功能，不报 warn。
+      try { console.debug('[tabs] pointer capture 跳过：' + ((err && err.message) || err)); } catch (e2) { /* 可静默：调试输出失败无副作用 */ }
+    }
   };
 
   var onMove = function (e) {
@@ -2094,16 +2098,19 @@ function widenMainHarnessView() {
     var wv = document.getElementById('harness-webview');
     if (!wv) return;
     var apply = function () {
+      // 2026-12-03：webview 还没 attach / 没过 dom-ready 时，insertCSS / executeJavaScript
+      //   是**同步抛**（"The WebView must be attached to the DOM…"），不是 reject。
+      //   这是冷启动的正常时序（下面 dom-ready / did-finish-load / 1.5s / 4s 都会补投），
+      //   原来按 warn 报，每次冷启动都刷两条红字，看起来像故障 ⇒ 降级成 debug。
       try {
         var p = wv.insertCSS(HARNESS_MAIN_WIDE_CSS);
-      
         if (p && p.catch) p.catch(function () { /* 页面还没就绪，后面还有补投 */ });
-      } catch (e) { wbWarn(e) }
+      } catch (e) { try { console.debug('[wv] 铺满 CSS 未就绪，等 dom-ready 补投：' + ((e && e.message) || e)); } catch (err) { /* 可静默：调试输出失败无副作用 */ } }
       // JS 那一半：既压变量又量宽度；页面没就绪时 executeJavaScript 会 reject，忽略即可。
       try {
         var q = wv.executeJavaScript(HARNESS_WIDE_PIN_JS);
         if (q && q.catch) q.catch(function () { /* 同上 */ });
-      } catch (e) { wbWarn(e) }
+      } catch (e) { try { console.debug('[wv] 铺满 JS 未就绪，等 dom-ready 补投：' + ((e && e.message) || e)); } catch (err) { /* 可静默：调试输出失败无副作用 */ } }
     };
     apply();
     if (wv.getAttribute('data-wide-hook') !== '1') {

@@ -138,6 +138,27 @@ renderers.chan = function (body, meta) {
       draw();
     });
   }
+  // B站回评（2026-12-04）：手动起一轮「收 + 回」，判定与真实发送都在 工具\bili-inbox.mjs
+  function pollBili() {
+    var api = window.app && window.app.bili;
+    if (!api || typeof api.pollNow !== 'function') { toast('B站回评没接上：重启一次工作台', true, 8000); return; }
+    if (st.action) return;
+    st.action = 'poll'; draw();
+    Promise.resolve(api.pollNow()).then(function (r) {
+      st.action = '';
+      if (!r || r.ok === false) toast('检查失败：' + ((r && r.error) || '未知原因'), true, 10000);
+      else {
+        toast('消息中心 ' + (Number(r.fetched) || 0) + ' 条 · 新收 ' + (Number(r.added) || 0) + ' 条 · 回了 '
+          + ((r.replied || []).length) + ' 条' + (r.skipped ? '（' + r.skipped + '）' : ''), false, 6000);
+      }
+      load();
+    }).catch(function (e) {
+      st.action = '';
+      toast('检查失败：' + String((e && e.message) || e), true);
+      draw();
+    });
+  }
+
   function sendTest() {
     if (!wxReady() || st.action) return;
     st.action = 'test'; draw();
@@ -316,6 +337,12 @@ renderers.chan = function (body, meta) {
       if (bads.length) add('bad', '自检 ' + bads.length + ' 项未通过：' + names(bads, 3) + (bads.length > 3 ? ' 等' : ''));
       else if (warns.length) add('warn', '自检 ' + warns.length + ' 项待确认：' + names(warns, 3) + (warns.length > 3 ? ' 等' : ''));
     }
+    // 通用问题条（2026-12-04）：主进程给的 level + text，渲染层只负责画
+    if (c && Array.isArray(c.problems)) {
+      c.problems.forEach(function (p) {
+        if (p && p.text) add(p.level === 'bad' ? 'bad' : 'warn', p.text);
+      });
+    }
     if (!out.length && c && c.state !== 'ok') {
       add(c.state === 'warn' ? 'warn' : 'bad', short(c.detail || '通道没在听', 110));
     }
@@ -377,6 +404,12 @@ renderers.chan = function (body, meta) {
       } else {
         out.push({ text: '会话隔离 未上报', title: '重启一次通道再看', cls: 'is-warn' });
       }
+    }
+    // 通用标签（2026-12-04）：主进程已经算好的只读摘要，渲染层不再按平台写第二份判定
+    if (c && Array.isArray(c.chips)) {
+      c.chips.forEach(function (x) {
+        if (x && x.text) out.push({ text: String(x.text), title: x.title || '', cls: x.cls || '' });
+      });
     }
     return out;
   }
@@ -507,6 +540,34 @@ renderers.chan = function (body, meta) {
       } else {
         line(box, '还没跑过自检。点上面的「自检」逐项检查鲸鲸内核 / 桥接 / UIA / 账号 / 插件 / 适配器 / DSH 会话 / 真实发送。');
       }
+    } else if (KEY === 'bilibili') {
+      var bi = (c && c.bili) || null;
+      var bd = (bi && bi.dm) || null;
+      subTitle(box, '待回的 @');
+      if (!bi || !(bi.pending || []).length) line(box, '没有待回的 @。');
+      else {
+        bi.pending.forEach(function (p) {
+          line(box, hhmm(p.at) + ' ' + p.who + '：' + p.text + (p.error ? '（' + p.error + '）' : ''), p.error ? 'is-warn' : '');
+        });
+      }
+      subTitle(box, '私信');
+      if (!bd || !(bd.pending || []).length) line(box, '没有待回的私信。');
+      else {
+        (bd.pending || []).forEach(function (p) {
+          line(box, hhmm(p.at) + ' ' + p.who + '：' + p.text + (p.error ? '（' + p.error + '）' : ''), p.error ? 'is-warn' : '');
+        });
+      }
+      if (bd && (bd.hold || []).length) {
+        (bd.hold || []).forEach(function (p) {
+          line(box, '只收不回 ' + hhmm(p.at) + ' ' + p.who + '（mid ' + p.mid + '）：' + p.text, 'is-warn');
+        });
+      }
+      subTitle(box, '规则');
+      line(box, '只收视频评论里的 @ 和私信文字；同一条只回一次；排队超过 3 天不再回');
+      line(box, '自动回评 ' + (bi && bi.auto ? '开' : '关') + ' · 自动回私信 ' + (bd && bd.auto ? '开' : '关') + ' · 上次检查 ' + (bi && bi.lastPollAt ? hhmm(bi.lastPollAt) : '还没'));
+      line(box, '私信只自动回主人和名单里的人（发布.json 的 dmAllow），官方号与陌生人不回');
+      if (bi && bi.lastError) line(box, '上次错误：' + bi.lastError, 'is-bad');
+      if (bd && bd.lastError) line(box, '私信错误：' + bd.lastError, 'is-bad');
     } else {
       line(box, (c && c.detail) || '（还没有状态）');
     }
@@ -607,6 +668,14 @@ renderers.chan = function (body, meta) {
       acts.appendChild(chBtn(st.action === 'test' ? '发送中…' : '发测试',
         '往文件传输助手发一条，走鲸鲸账号保护与桥接队列；confirmed 才是落屏证据',
         sendTest, busy));
+    }
+    if (KEY === 'bilibili') {
+      acts.appendChild(chBtn(st.action === 'poll' ? '检查中…' : '立即检查',
+        '现在就拉一次 B 站消息中心；有新的 @ 会按她的语气回（额度与出口审批照旧）',
+        pollBili, !!st.action));
+      acts.appendChild(chBtn('生活设置', '改自动回评开关与评论额度（发布出口那一栏）', function () {
+        try { if (typeof window.openLifeConfig === 'function') window.openLifeConfig(); else toast('生活设置没接上，重启一次工作台', true); } catch (e) { wbWarn(e); }
+      }, false));
     }
     if (KEY === 'qq' && meta.console) {
       acts.appendChild(chBtn('控制台', '确保 SnowLuma 桥接在跑，并滚到下面对应面板展开（本地页面，随工作台启停）', openConsole));
