@@ -30,10 +30,11 @@
    - **会话带项目走**：`cd-ai` 写 `sessionProjectFollow: {files, git}`。用户点引擎左侧别的会话时，壳 **2 秒一拍直读本分区 `localStorage['dsh.sessions.current']`**（⛔ 不读 `__pinDiag.stored`：钉住成功后那份快照停更，且旧实现只在前 10 秒轮询，10 秒后切换一律看不见 —— 2026-12-01 用户实测踩到）→ `scene:sessions` 查它的 `cwd` → `scene:switch-project` 只改 pinTarget / repo（⛔ 不动 sessionId）→ `__kunFiles[files].open(root)` + `__kunGit[git].setRepo(root)` 两个面板原地跟，⛔ 不重建场景、不重挂 AI 面板（会清掉聊天滚动与输入框）。面板刚加载时等钉会话放手（`free`）再按「实际停在哪条」判一次，8 秒等不到就按现状判；未登记 / 不在项目列表的目录只提示一次，不切。
 10. **只剩一个 agent preset（`pet`）**：`引擎定制\profile\cordis.patch.yml` 已删除 7 个「手」preset 与 `preset-pet` 的 `delegation` 组，8 个 UI 场景共用 `pet` 的全套工具；`workbench-capability` 的 `scenes` 白名单只写 `pet`。⛔ 不要再加回场景 preset、不要再挂 `tool-subagent*`。上游 `standard` / `ptc` / `minimal` / `cordis` 是 DSH 自带，不在删除范围；base 全局的 `subagent` / `agent-team` / `workflow` 行仍被 `standard` 使用，不能只删 patch 就关。
 11. **注入默认懒加载**：记忆回响每轮只注本轮真会用到的（身份一行 + 工位卡两行 + 人格卡 + 面板交接 + 近期 + §〇 尾巴 400 字 + 「## 可查上下文」索引），`config.lazy:false` 一步回滚。**规范正文只在 `DEV_SCENES`（`程序开发` / `code-dev` / `工作台定制` / `console`）注**，人格场景与其余工位只给读法；能力边界只报「允许 N 项 / 不做 M 项」。预算业务 5800 / 人格 6000 字（`capOf` 是唯一真源），超预算先砍项目记忆、规范段最后砍。⛔ 别把正文再塞回常驻段——省的是注意力，不是 token 账单。改源文件后 `standards-card.mjs check` 报漂移，`--fix` 重算指纹。
-12. **切项目只换 pin 不换会话**：`scene:switch-project` 只写 `pinTarget`、只改「当前项目」行、只改索引表会话名 / pin 那一格，**sessionId / sessionTitle 一个字节不动**（写前自证，动到就 `ok:false` 且不落盘）。`needOnboard` = 「`项目.json` 里没登记」，不是「没会话」；`attach-project.mjs` 默认不建会话。自检 `node 12-源码照搬\外壳\scripts\project-switch-selfcheck.mjs`（48 项）。
+12. **切项目只换 pin 不换会话**：`scene:switch-project` 只写 `pinTarget`、只改「当前项目」行、只改索引表会话名 / pin 那一格，**sessionId / sessionTitle 一个字节不动**（写前自证，动到就 `ok:false` 且不落盘）。`needOnboard` = 「`项目.json` 里没登记」，不是「没会话」；`attach-project.mjs` 默认不建会话。伞目录项目（根不是 git 仓库）按**一级子仓**认：`项目.json.gitRepo` 记住上次用的仓，多仓未选不硬切（Git 面板顶部给选择器）。自检 `node 12-源码照搬\外壳\scripts\project-switch-selfcheck.mjs`（85 项）。
 13. **数据层是唯一落盘入口**：`外壳\database.js` 统一「校验 / 原子写 / 备份 / 改前自证」，自证三选一：`allowFields`（删掉声明字段后语义必须等价）/ `maxChangedLines` / `requireNonEmpty`（空内容拒写）；写盘自动留 `.bak`。⛔ 模块里不许 `fs.writeFileSync('*.json', ...)` 直写配置；⛔ 不许在调用点拼好 `.replace()` 就落盘——落盘一律 `db.write(file, text, { 允许动哪些字段 })`。自检 `database-selfcheck.mjs`（14 项）。
 14. **三处大文件已拆，改代码先进对应分区**：渲染器 40 个 type 全拆到 `外壳\renderer\renderers-<组>.js`（主文件只剩共享区），边界真源是 `renderer\渲染分区.json`（⛔ 分区文件不声明 `var renderers = {}`，顶层声明一律 `function`）；样式在 20 份 `styles-<组>.css`，**加载顺序即覆盖关系、不能重排**，新增样式先判它要压过谁；`main.js` 是「装配层 + `ipc\<域>.js` 各导出 `register(ctx)`」，**service 实例留装配层、可变状态传容器对象、`require` 必须晚于所有被依赖声明**（TDZ 线上崩过）。
 15. **改完必验**：改 `main.js` 必跑 `startup-smoke.mjs`（唯一能抓 TDZ 与「同通道注册两次」的手段）；改外壳跑 `test.mjs`；改渲染 / 样式分区点一次 ⟳ 确认热更新生效；交付前跑 `pre-release-check.mjs`。
+16. **工单租约（P0 影子层）**：事件先开单、当面才动手；一张单同一时刻只有一个 holder，一条会话同一时刻只持一张单，换手必须写 `done / next / traps`。工单落盘只走 `外壳\ticket-store.js`（命令行入口 `工具\ticket-store.mjs`），策略只走 `外壳\ticket-policy.js`（命令行入口 `工具\ticket-policy.mjs`）；P0 只记录不投递，派发单与工单双写，详见 `08-升级与改造清单\Super-agent-适配设计-2026-12-03.md`。**多项目不点名时先跑 `工具\project-resolver.mjs`（显式名字/路径 > 会话 cwd > 当前 pin > 最近单）；判不唯一就列候选问人，不按「最近活跃」猜。**
 
 ## 2. 目录与代码归属
 
@@ -68,7 +69,7 @@
 | 场景与会话核对 | `node 12-源码照搬\外壳\scripts\sessions.mjs --check` |
 | 工位注入预演（8 工位逐条核 §〇 / 规范 / 交接 / 工位卡 / 项目各多长、是否截断） | `node 12-源码照搬\工具\workstation-probe.mjs`（`--json`；exit 1 = 硬问题） |
 | 规范卡指纹核对 | `node 12-源码照搬\工具\standards-card.mjs check [--fix] [--json]` |
-| 切项目自检（48 项） | `node 12-源码照搬\外壳\scripts\project-switch-selfcheck.mjs` |
+| 切项目自检（85 项） | `node 12-源码照搬\外壳\scripts\project-switch-selfcheck.mjs` |
 | 数据层自检（14 项） | `node 12-源码照搬\外壳\scripts\database-selfcheck.mjs` |
 | 场景能力与引擎对账 | `node 12-源码照搬\工具\scene-capability.mjs 核对`（exit 1 = 对不上） |
 | 场景记忆自检 | `node 12-源码照搬\工具\scene-memory.mjs check --场景 <目录名>` |
@@ -76,6 +77,8 @@
 | 功能台按钮体检 | `node 12-源码照搬\外壳\feature-console.js --verify` |
 | 发布前检查（红线 + 本机路径 + 可移植性 + 场景记忆闸门 + 桌宠闸门 + 未定义闸） | `node 12-源码照搬\工具\pre-release-check.mjs` |
 | 新建对话 / 换会话 | `node 12-源码照搬\外壳\scripts\create-session.mjs --title "场景名"`；`node 12-源码照搬\外壳\scripts\switch-session.mjs <面板id> --go` |
+| 工单（P0 影子层） | `node 12-源码照搬\工具\ticket-store.mjs 列`（查 / 开 / 关 / 持有 / 释放 / 交接）；`node 12-源码照搬\工具\ticket-policy.mjs 看`（策略）；`node 12-源码照搬\工具\trigger.mjs --source <源> --text "…" --dry`（只判不写） |
+| 项目解析（多项目不点名） | `node 12-源码照搬\工具\project-resolver.mjs 列`；`node 12-源码照搬\工具\project-resolver.mjs 判 --text "…" --session <sid> --json`（唯一 exit 0；歧义 / 无证据 exit 2 + 候选） |
 | 记忆体检（外部项目；exit 0 才算健康） | `node 12-源码照搬\工具\memory.mjs 体检 --project "<项目根>"` |
 
 > 其余 40+ 条业务命令（场景记忆读写 / 派发回执 / 资产 / 桌宠 / 记忆打包 / 环境适配 / 渲染分区 / 样式分区 / 引擎部署 / 会话体征…）见 **`doc/命令速查.md` 全表**。跑任何脚本前先查它，不要凭记忆猜命令名或参数。
@@ -92,7 +95,7 @@
 | 文本编码 | UTF-8，无 BOM；换行统一 CRLF | 本仓全部文本文件的现状 |
 | 文件名 | **代码文件一律英文小写 + 连字符**（`create-session.mjs`、`scene-memory.mjs`、`pre-release-check.mjs`）；⛔ 不新造中文名、拼音名、无意义缩写（2026-12-01 全仓改名，旧中文名不再保留别名）；目录名沿用现状 | `12-源码照搬/工具/` 现有文件 |
 | 注释 | 中文；主流程用 `// 1. xxx` 编号伪代码标业务语义 | `12-源码照搬/外壳/scripts/create-session.mjs:54`、`12-源码照搬/外壳/main.js:503` |
-| 界面样式 | **一律用设计令牌 + 组件类**（`--bg`/`--bg-panel`/`--border`/`--text`/`--text-dim`/`--accent`/`--ok`/`--warn`/`--err`/`--sh-*`）；⛔ 禁止内联写死颜色（浅色主题下会白字白底）、禁止裸 `<button>`（渲染成系统灰按钮）；正文 ≥12px、次要文字对比度 ≥4.5:1 |`12-源码照搬/外壳/renderer/styles.css:5016`、`08-升级与改造清单/外观皮肤与设计令牌.md` |
+| 界面样式 | **一律用设计令牌 + 组件类**（`--bg`/`--bg-panel`/`--border`/`--text`/`--text-dim`/`--accent`/`--ok`/`--warn`/`--err`/`--sh-*`，形状用 `--r-*`/`--btn-*`/`--tag-*`/`--card-*`/`--field-*`）；⛔ 禁止内联写死颜色（浅色主题下会白字白底）、禁止写死 px 圆角/裸 `<button>`（渲染成系统灰按钮）；正文 ≥12px、次要文字对比度 ≥4.5:1；**新增任何样式/小部件前先读 `12-源码照搬\引擎数据\.dsh\场景记忆\_共享记忆\areas\外观皮肤.md`**（颜色只写 skins.js core、形状只写 styles-skins.css、引擎只认 `--dsw-*` 注入）；**⛔ 面板之间不许留缝**：`#scenario-view` padding 0、`#grid` gap 0、网格面板 `border-radius:0` + `box-shadow:none` |`12-源码照搬/外壳/renderer/styles.css:5016`、`08-升级与改造清单/外观皮肤与设计令牌.md` §14.11、`场景记忆\_共享记忆\areas\外观皮肤.md` |
 | 操作反馈 | **面板上的操作反馈一律用顶栏通知组件** `window.__tbsToast(msg, bad, ms)`（错误 ≥8 秒、可点关闭，文案要能读全）；⛔ 禁止在面板标题行/小字里放会消失的进度或结果文字 | `12-源码照搬/外壳/renderer/topbar-status.js:150`、`12-源码照搬/外壳/renderer/renderers.js` 换会话按钮 |
 | 界面交互 | 通用判据见 `12-源码照搬/引擎数据/.dsh/standards/specs/附录-界面与交互设计.md`；本仓细则见 `doc/界面与交互规范.md`。核心入口必须常驻可见；默认不勾选 / 默认看内容；一次只做一件事；危险操作两步确认；交付附正常 / 边界 / 异常三个交互用例 | `doc/界面与交互规范.md`、`12-源码照搬/引擎数据/.dsh/standards/specs/附录-界面与交互设计.md` |
 | 依赖 | 工具脚本只用 Node 内置模块（`fs`/`path`/`node:net`）；新增依赖必须在提交正文说明理由 | `12-源码照搬/外壳/scripts/selfcheck.mjs:3` |
