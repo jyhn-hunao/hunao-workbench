@@ -932,7 +932,9 @@ function checkPet() {
   if (!/pet:persona-sync/.test(petChSrc)) bad.push('main.js / ipc/pet.js 没挂 pet:persona-sync（设置面板无法手动同步）');
   if (!/pet:body-open-settings/.test(petChSrc)) bad.push('main.js / ipc/pet.js 没挂 pet:body-open-settings（设置页只能裸开，会 chat HTTP 403）');
   const preloadSrc = read(path.join(SHELL, 'preload.js'));
-  const gitRenderer = read(path.join(SHELL, 'renderer', 'renderers-git.js'));
+  // 2026-12-07：桌宠设置 / 形象弹窗已拆到 renderers-pet-settings.js，契约扫描要跟过去
+  const gitRenderer = read(path.join(SHELL, 'renderer', 'renderers-git.js'))
+    + '\n' + read(path.join(SHELL, 'renderer', 'renderers-pet-settings.js'));
   // 形象面板：右侧按钮 → openPetAppearance；所有外观字段走 pet:appearance-get/set；
   // 只改 display/size/position/fixed/font/clickSound/confine，不碰人格与台词。
   const lookFile = path.join(SHELL, 'pet-appearance.js');
