@@ -347,7 +347,7 @@ function sceneFiles() {
 // 这个场景在引擎里登记没有、能不能派活、工具面有哪些（读不到就明说读不到，不假装有）
 function engineOf(id, eng) {
   if (!eng) return { 登记: false, 原因: '还没读到引擎导出的能力清单（引擎没起或没导出）' };
-  // 2026-11-30：引擎只剩一个 agent preset（pet），8 个 UI 场景共用它。
+  // 2026-11-30：引擎只剩一个 agent preset（pet），9 个 UI 场景共用它。
   // 有同名 preset 就用同名的；没有就落到默认 preset，并标明「共用默认」。
   const exact = eng.byId.get(String(id));
   const fallbackId = String(eng.doc.默认场景 || (eng.doc.场景 && eng.doc.场景[0] && eng.doc.场景[0].id) || '');

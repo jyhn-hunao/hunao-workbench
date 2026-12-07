@@ -164,7 +164,7 @@ function cmdGen() {
   return 0;
 }
 
-// 核对：2026-11-30 起引擎只有一个 agent preset（pet），壳仍有 8 个 UI 场景；
+// 核对：2026-11-30 起引擎只有一个 agent preset（pet），壳仍有 9 个 UI 场景；
 // 同名优先，没有同名就落到默认 preset，不把「UI 场景多」误判成缺 preset。
 function cmdCheck() {
   const list = abil.all();
