@@ -18,6 +18,7 @@
  *   node scene-memory.mjs check   --场景 刷抖音       # 结构/指纹/§〇/项目/归档/分条 全检（--all 全场景）
  *   node scene-memory.mjs 写      --场景 刷抖音 --类 决策|坑|通知 --标题 "…" [--正文 <md>|--要点 "a|b|c"] [--证据 "路径::片段"]
  *                              # 一条一个文件：自动 frontmatter + 登记索引 + 同轮 check
+ *                              # 归属（2026-12-07）：命中登记项目 + 技术信号 ⇒ 自动改投 项目根\memory\；--场景内 强制留本场景；--项目 <名字> 显式指定
  *                              # 拿不准加 --不确定 "要问用户的疑问" ⇒ 进 _待确认.md，不生效；用户点头后 确认 --序号 N
  *                              # 和已有条目像但不是一回事：--不是同一条 "词：区别" ⇒ 写进 distinct，联想层不再用该词连边
  *                              # 取代/过期/逻辑多归属：--取代 "<场景>/<类>/<日期>-<标题>.md" --过期 YYYY-MM-DD --相关 <场景id,…>
@@ -36,6 +37,7 @@ import crypto from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { withLock } from './dispatch-common.mjs'
 import memoryDecay from '../外壳/memory-metabolism.js'
+import { classifyMemory, writeProjectMemory } from './memory-attribution.mjs'
 
 // 公开模板：根 = --root 参数 > 脚本所在目录的上一级；记忆在 <根>\引擎数据\.dsh\场景记忆
 import { fileURLToPath as __f2u } from 'node:url'
@@ -730,6 +732,29 @@ function cmdCheck(name) {
     const leaked = names.filter((n) => shared.includes(n))
     if (leaked.length) warns.push('场景私有记忆里出现项目名（' + leaked.join('、') + '）：业务知识应写 项目记忆\\<项目>.md，这里只放跨项目规矩')
   }
+
+  // 2026-12-07：人格场景的 记忆\ 不许放项目知识（写入口已自动改投，这里兜手工编辑 / 历史漏网）。
+  //   判据与写入口同一套：命中登记项目 + 技术信号；标了 scope: personal 的个人事实跳过。
+  if (profileOf(name) === 'persona') {
+    let leakedN = 0
+    for (const kind of ['记忆', '决策', '坑']) {
+      for (const ent of entryFilesOf(dir, kind)) {
+        const baseName = ent.file.split('\\').pop()
+        if (/^_/.test(baseName)) continue   // _索引 / _近期 这类派生文件不扫
+        const abs = path.join(dir, kind, ent.file)
+        let txt = ''
+        try { txt = fs.readFileSync(abs, 'utf8') } catch { continue }
+        if (/^scope:\s*personal\s*$/m.test(txt)) continue
+        const c = classifyMemory({ title: titleOf(abs), body: txt, memRoot: MEMROOT })
+        if (c.target === 'project') {
+          leakedN += 1
+          problems.push('人格记忆里有 ' + c.project.name + ' 的项目知识：' + kind + '\\' + ent.file
+            + ' ⇒ 用 memory.mjs 写 --project "' + c.project.root + '" --类 ' + c.category + ' 迁走；确认是个人事实就加 scope: personal')
+        }
+      }
+    }
+    if (leakedN) warns.push('人格记忆里 ' + leakedN + ' 条项目知识（写入口 2026-12-07 起已自动改投，存量按上面路径迁）')
+  }
   if (sec0Bytes > 4096) problems.push('§〇 ' + sec0Bytes + ' B 超 4 KB（红线 4096）')
   const mainBytes = Buffer.byteLength(main)
   // 2026-11-13（用户问「文件越来越大怎么办」）：主文件红线从 warn 升级成 ✗，>12 KB 提前提醒该拆。
@@ -1292,6 +1317,28 @@ function cmdWrite(arg) {
   if (badTag) { console.error('✗ 标签「' + badTag + '」像整句/超长（≤12 字、不含标点）：改成词表里的主题词，一条最多 3 个'); return 2 }
   if (tags.length > 3) { console.error('✗ 标签最多 3 个（多了就是没想清主题）：' + tags.join(' / ')); return 2 }
   const ev = vals('--证据').concat(vals('--evidence')).flatMap((s) => s.split(/[;；]/)).map((s) => s.trim()).filter(Boolean)
+
+  // 2.5 归属判定（2026-12-07）：本场景只是工作面；命中登记项目 + 技术信号 ⇒ 改投项目记忆。
+  //     工作台机制常提到项目名但没有技术信号（如「按钮换会话把 mlw 建到工作区」），不会被误投。
+  if (!flagOn('--个人')) {
+    const cls = classifyMemory({ title, body, memRoot: MEMROOT, project: String(val('--项目') || '').trim() })
+    if (cls.target === 'project') {
+      if (flagOn('--场景内')) {
+        console.log('· 归属：项目知识（' + cls.project.name + '），按 --场景内 留在本场景')
+      } else {
+        if (flagOn('--dry')) { console.log('[dry] 将改投项目记忆：' + cls.project.name + ' / ' + cls.category + ' · ' + title); return 0 }
+        const r = writeProjectMemory({
+          project: cls.project, category: cls.category, title, body, evidence: ev,
+          noEvidence: ev.length ? '' : '场景写入自动改投（原场景：' + name + '）',
+        })
+        if (r.out.trim()) console.log(r.out.trim().split(/\r?\n/).map((l) => '  ' + l).join('\n'))
+        console.log((r.code === 0 ? '✓' : '✗') + ' 已改投项目记忆：' + cls.project.name + ' / ' + cls.category + '（不写场景）')
+        return r.code === 0 ? 0 : 4
+      }
+    } else if (cls.target === 'ask') {
+      console.log('⚠ 这段像项目知识但没点名项目：' + cls.reasons.join('；') + ' ⇒ 加 --项目 <名字>；确认是场景机制就加 --场景内')
+    }
+  }
 
   // 3.5 消歧：词像但不是一回事 ⇒ 正文留一段说明 + distinct（联想层不再用这个词连边）
   if (distinctRaw.length) {

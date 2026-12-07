@@ -10,6 +10,9 @@
 //
 // 用法：
 //   node 工具\persona-memory.mjs 写 --类 记忆 --标题 "用户偏好直接写代码交付" --要点 "不喜欢反复开浏览器验收|要求交付时就给代码" --性质 事实 --证据 "原话：以后别开浏览器测了" [--过期 2026-12-31] [--关于 胡闹]
+//   node 工具\persona-memory.mjs 写 --类 记忆 --标题 "mlw 本地库名" --项目 mlw --要点 "..."   # 项目知识强制改投项目记忆
+//   node 工具\persona-memory.mjs 写 --类 记忆 --标题 "他今天在 mlw 加班" --个人 --要点 "..."   # 个人事实，留在人格记忆
+//   node 工具\persona-memory.mjs 写 --类 记忆 --标题 "..." --dry                                # 只判归属，不落盘
 //   node 工具\persona-memory.mjs 写 --类 对话 --来源 QQ --标题 "和他在 QQ 上聊了桌宠设置" --正文 _临时\对话草稿.md
 //   node 工具\persona-memory.mjs 写 --类 待办 --标题 "把 QQ 的主动钟接到人格设置"
 //   node 工具\persona-memory.mjs 写 --类 记忆 --标题 "补昨天的日记提炼" --要点 "…" --日期 2026-11-24  （补写时用，默认今天）
@@ -18,6 +21,7 @@
 //   node 工具\persona-memory.mjs 软删 --路径 "记忆\…md" --原因 "记错了"
 //   node 工具\persona-memory.mjs 回收站 / 恢复 --路径 … / 清空回收站
 //   node 工具\persona-memory.mjs 归档 --天 180 [--dry]
+//   node 工具\persona-memory.mjs 归档 --路径 "记忆\2026-12-01-xxx.md" [--到 项目迁移-20261207]   # 按条归档（迁出用）
 //   node 工具\persona-memory.mjs 体检
 //
 // 退出码：0 成功 / 2 参数或前置不成立 / 3 需要人确认（设置里开了「写前确认」）/ 4 写失败或自检没过
@@ -27,6 +31,7 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { withLock } from './dispatch-common.mjs';
+import { classifyMemory, writeProjectMemory, findProject, suggestCommand } from './memory-attribution.mjs';
 
 const require = createRequire(import.meta.url);
 const pet = require('../外壳/pet-settings.js');
@@ -205,19 +210,61 @@ function cmdWriteInner() {
   if (!title) { say('✗ 缺 --标题 "<一句话标题>"'); return 2; }
   if (!validDay(date)) { say('✗ --日期 要真实存在的 YYYY-MM-DD：' + date); return 2; }
   if (kind === '待办') {
+    // 待办是「答应没办」，留在人格层；但明确属于某个项目时加 [项目名] 前缀，方便一眼归类
+    const p = findProject(title, path.dirname(MEM));
+    const named = p && [p.name].concat(p.aliases).some((n) => title.toLowerCase().startsWith(String(n).toLowerCase()));
+    const text = p && !named && !title.startsWith('[' + p.name + ']') ? '[' + p.name + '] ' + title : title;
+    if (has('--dry')) { say('[dry] 将登记待办：' + text); return 0; }
     ensureDirs();
-    const line = '- [ ] ' + title + '（' + date + '）';
+    const line = '- [ ] ' + text + '（' + date + '）';
     const t = fs.readFileSync(TODO, 'utf8');
-    const near = todoNearDuplicate(title);
-    if (t.includes(title)) { say('✓ 待办里已有这条，不重复登记：' + title); return 0; }
+    const near = todoNearDuplicate(text);
+    if (t.includes(text)) { say('✓ 待办里已有这条，不重复登记：' + text); return 0; }
     if (near) { say('✓ 待办里已有相近条目，不重复登记：' + near); return 0; }
     fs.writeFileSync(TODO, t.replace(/\s*$/, '\n') + line + '\n', 'utf8');
     rebuildRecent();
     refreshSceneIndex();
-    say('✓ 已登记待办：' + title);
+    say('✓ 已登记待办：' + text);
     return 0;
   }
   if (kind !== '记忆' && kind !== '对话') { say('✗ --类 只认 记忆 / 对话 / 待办'); return 2; }
+
+  // 1.5 正文先组出来：归属判定要看内容（--正文 优先，其次 --要点）
+  let body = '';
+  const src = String(val('--正文', ''));
+  if (src) {
+    const p = path.isAbsolute(src) ? src : path.resolve(process.cwd(), src);
+    if (!fs.existsSync(p)) { say('✗ --正文 指向的文件不存在：' + p); return 2; }
+    body = fs.readFileSync(p, 'utf8').trim();
+  } else {
+    const pts = String(val('--要点', '')).split(/[|｜]/).map((x) => x.trim()).filter(Boolean);
+    if (!pts.length) { say('✗ 缺内容：给 --要点 "a|b" 或 --正文 <md路径>'); return 2; }
+    body = pts.map((x) => '- ' + x).join('\n');
+  }
+  body = body.replace(/^\s*#\s+[^\r\n]*\r?\n/, '').trim().replace(/\r?\n/g, '\r\n');
+
+  // 1.6 归属判定（2026-12-07）：项目业务知识改投 项目根\memory\；技术味重但没点名项目先问。
+  //   为什么放在人格设置/去重之前：否则会先被「已有相近条目」挡住，项目记忆永远补不上。
+  if (kind === '记忆' && !has('--个人')) {
+    const cls = classifyMemory({ title, body, memRoot: path.dirname(MEM), project: String(val('--项目', '')).trim() });
+    if (cls.target === 'project') {
+      const ev = String(val('--证据', '')).trim();
+      const r = writeProjectMemory({
+        project: cls.project, category: cls.category, title, body,
+        evidence: ev ? [ev] : [],
+        noEvidence: ev ? '' : '人格场景自动改投（来源：' + String(val('--来源', '工作台')) + '）',
+        dry: has('--dry'),
+      });
+      say('· 归属：项目知识 → 项目记忆 ' + cls.project.name + ' / ' + cls.category + '（不写人格记忆）');
+      if (r.out.trim()) say(r.out.trim());
+      return r.code === 0 ? 0 : 4;
+    }
+    if (cls.target === 'ask') {
+      say('✗ 这段像项目知识，但没点名项目：' + cls.reasons.join('；'));
+      say('  补 --项目 <名字> 再写；确认是个人事实就加 --个人。示例：' + suggestCommand({ root: '<项目根>' }, cls.category, title));
+      return 3;
+    }
+  }
 
   // 开关与确认：设置里关掉就不写；开了「写前确认」必须人点头。
   //   `--自动` 只给 日记 / 周记 这类系统流水线用：它们写的是「从她自己的记录里提炼」，
@@ -263,18 +310,6 @@ function cmdWriteInner() {
   const file = path.join(dir, name);
   if (fs.existsSync(file)) { say('✓ 同标题已有同一天的条目，不覆盖：' + path.relative(MEM, file)); return 0; }
 
-  let body = '';
-  const src = String(val('--正文', ''));
-  if (src) {
-    const p = path.isAbsolute(src) ? src : path.resolve(process.cwd(), src);
-    if (!fs.existsSync(p)) { say('✗ --正文 指向的文件不存在：' + p); return 2; }
-    body = fs.readFileSync(p, 'utf8').trim();
-  } else {
-    const pts = String(val('--要点', '')).split(/[|｜]/).map((x) => x.trim()).filter(Boolean);
-    if (!pts.length) { say('✗ 缺内容：给 --要点 "a|b" 或 --正文 <md路径>'); return 2; }
-    body = pts.map((x) => '- ' + x).join('\n');
-  }
-
   // 2. 落盘：前置元数据 + 正文；日期/类/来源写进 frontmatter，索引只加一行指针。
   //    人格记忆多三格：confidence（事实/状态/推测）、expires（状态会过期）、about（关于谁）。
   const fmLines = [
@@ -289,9 +324,11 @@ function cmdWriteInner() {
     if (evidence && confidence === 'fact') fmLines.push('evidence: ' + evidence.replace(/\s*\r?\n\s*/g, ' ').slice(0, 300));
     if (expires) fmLines.push('expires: ' + expires);
     if (about) fmLines.push('about: ' + about);
+    if (has('--个人')) fmLines.push('scope: personal');   // check 的归属扫描见到它就跳过
   }
   fmLines.push('---', '', '# ' + title, '', body, '');
   const fm = fmLines.join('\n');
+  if (has('--dry')) { say('[dry] 将写人格记忆：' + path.relative(MEM, file) + '（' + Buffer.byteLength(fm) + ' B）'); return 0; }
   fs.writeFileSync(file, fm, 'utf8');
   const rel = path.relative(MEM, file).replace(/\\/g, '\\');
   const mark = kind === '记忆'
@@ -349,6 +386,33 @@ function cmdArchive() {
   const days = Number(val('--天', 180)) || 180;
   const dry = has('--dry');
   ensureDirs();
+
+  // 1. 按条归档（2026-12-07 加）：迁出人格记忆时用，支持 --到 指定 记忆\归档\ 下的子目录
+  const one = String(val('--路径', '')).trim();
+  if (one) {
+    const abs = path.resolve(MEM, one);
+    if (!abs.startsWith(MEM + path.sep) || !abs.endsWith('.md') || !fs.existsSync(abs)) {
+      say('✗ --路径 必须是 胡闹的大肥鱼 下的 .md：' + one); return 2;
+    }
+    const rel = path.relative(MEM, abs);
+    const sub = String(val('--到', '')).trim() || String(new Date().getFullYear());
+    const dst = path.join(DIR_LONG, '归档', sub, rel.replace(/^记忆[\\/]/, ''));
+    if (fs.existsSync(dst)) { say('✗ 归档目标已存在：' + path.relative(MEM, dst)); return 2; }
+    if (dry) { say('[dry] 将归档：' + rel + ' → ' + path.relative(MEM, dst)); return 0; }
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.renameSync(abs, dst);
+    // 索引指针跟着走，_近期 和召回不会指向旧位置
+    const oldRel = rel.replace(/\//g, '\\');
+    const newRel = path.relative(MEM, dst).replace(/\//g, '\\');
+    const idx = fs.readFileSync(IDX_LONG, 'utf8').split('`' + oldRel + '`').join('`' + newRel + '`');
+    fs.writeFileSync(IDX_LONG, idx, 'utf8');
+    rebuildRecent();
+    refreshSceneIndex();
+    say('✓ 已归档：' + oldRel + ' → ' + newRel);
+    return 0;
+  }
+
+  // 2. 按天数批量归档（原逻辑）
   const cut = Date.now() - days * 24 * 3600 * 1000;
   const moved = [];
   for (const f of fs.readdirSync(DIR_LONG)) {

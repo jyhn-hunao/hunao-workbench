@@ -27,6 +27,7 @@ import {
   DSH_HOME, SHELL, loadSessions, resolveSession, transcriptOf, nowStamp
 } from './dispatch-common.mjs';
 import { submitAndWait } from './task-client.mjs';
+import { classifyMemory, writeProjectMemory } from './memory-attribution.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -118,6 +119,7 @@ function diaryPrompt(material, marker, d = today()) {
     '【待办候选】',
     '- 谁答应了谁、要办什么',
     '6. 记忆候选只写「以后还会用到」的事；当天流水、空泛总结（如「今天没什么可记」「各干各的」）不要写；没有就写（无）。',
+    '7. 项目里的技术细节（库名 / 端口 / 依赖 / 构建 / 接口 / 配置 / 报错）不要写进「记忆候选」——那是项目记忆的事；「记忆候选」只写关于他、你们关系、你自己的感受。',
     '这两块不进日记正文，正文里不要提到它们。',
     '',
     '这一天的素材（只有这些，别编）：',
@@ -187,7 +189,26 @@ function rememberCandidates(cands, d = today()) {
     if (!parts.length) continue;
     const title = parts[0].replace(/^\d{4}-\d{2}-\d{2}\s*/, '').trim();
     if (!title || trivialCandidate(title)) continue;
-    const args = ['写', '--类', '记忆', '--标题', title, '--要点', parts.slice(1).join('|') || title, '--日期', d,
+
+    // 1. 归属判定：项目知识改投 项目根\memory\，技术味重但没项目名不进人格记忆
+    const points = parts.slice(1).length ? parts.slice(1) : [title];
+    const cls = classifyMemory({ title, body: points.join('\n'), memRoot: path.dirname(MEM) });
+    if (cls.target === 'project') {
+      const w = writeProjectMemory({
+        project: cls.project, category: cls.category, title, points,
+        noEvidence: '日记候选自动改投（' + d + '）',
+      });
+      if (w.code === 0) { mem++; say('· 项目记忆：' + cls.project.name + ' / ' + cls.category + ' · ' + title); }
+      else say('✗ 项目记忆写入失败：' + title + ' → ' + (w.out.trim().split(/\r?\n/).pop() || w.code));
+      continue;
+    }
+    if (cls.target === 'ask') {
+      say('· 跳过疑似项目知识（没点名项目）：' + title + ' ⇒ ' + cls.reasons.join('；'));
+      continue;
+    }
+
+    // 2. 个人事实：仍走 persona-memory 的闸门（相似拒写 / 确认开关都在它那边）
+    const args = ['写', '--类', '记忆', '--标题', title, '--要点', points.join('|'), '--日期', d,
       '--来源', '日记', '--性质', parsed.conf, '--自动'];
     if (parsed.expires) args.push('--过期', parsed.expires);
     const res = run(args);
@@ -199,7 +220,7 @@ function rememberCandidates(cands, d = today()) {
     const res = run(['写', '--类', '待办', '--标题', title, '--日期', d]);
     if (res.status === 0) todo++;
   }
-  if (mem || todo) say('✓ 从日记提炼：记忆 ' + mem + ' 条 · 待办 ' + todo + ' 条');
+  if (mem || todo) say('✓ 从日记提炼：记忆 ' + mem + ' 条（含项目改投）· 待办 ' + todo + ' 条');
   return mem + todo;
 }
 
