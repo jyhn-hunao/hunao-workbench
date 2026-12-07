@@ -5,9 +5,9 @@
 export const FILES = [
   // 顶层源码
   'main.js', 'preload.js', 'crash.js',
-  'qq-auto-inject.js', 'feature-console.js', 'outbound-gate.js', 'wechat-channel.js',
+  'qq-auto-inject.js', 'feature-console.js', 'feature-console-data.js', 'outbound-gate.js', 'wechat-channel.js',
   'qq-session.js', 'qq-group.js', 'qq-capability.js', 'social-profile.js', 'social-profile-store.js',
-  'pet-settings.js', 'pet-state.js', 'pet-body.js', 'social.js', 'social-reply.js', 'social-state.js', 'bridge.js',
+  'pet-settings.js', 'pet-state.js', 'pet-body.js', 'social.js', 'social-reply.js', 'social-state.js', 'social-state-model.js', 'bridge.js',
   'project-switch.js', 'project-search.js', 'usage.js', 'tool-manifest.js', 'first-run-data.js', 'engine-bootstrap.js',
   // 2026-11-25 ~ 11-27 新增的数据面 / 进程面（之前漏登记，回滚会丢）
   'scene-capability.js', 'scene-config.js', 'sound.js', 'database.js', 'pet-process.js', 'pet-social-echo.js', 'pet-persona.js', 'pet-appearance.js', 'pet-dialog.js', 'pet-behavior.js',

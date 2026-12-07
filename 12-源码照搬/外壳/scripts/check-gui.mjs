@@ -165,8 +165,10 @@ const icoSrc = read('renderer/scene-icons.js');
 const libMap = {};   // 场景 id → 库图标名
 const mapBlock = (icoSrc.match(/var MAP = \{[\s\S]*?\};/) || [''])[0];
 for (const m of mapBlock.matchAll(/'([^']+)'\s*:\s*'([^']+)'/g)) libMap[m[1]] = m[2];
-const customIds = new Set();   // 手绘图 / 官方 logo（renderers.js 的 SCENARIO_ICONS）
-const customBlock = (renderersSrc.match(/var SCENARIO_ICONS = \{[\s\S]*?\n\};/) || [''])[0];
+const customIds = new Set();   // 手绘图 / 官方 logo（renderers*.js 的 SCENARIO_ICONS）
+// 2026-12-07：SCENARIO_ICONS 随 renderers.js 拆分搬到了 renderers-topbar.js，
+//   只扫主文件会把 pet 判成「没登记图标」⇒ 按全部分区一起找。
+const customBlock = (renderersAllSrc.match(/var SCENARIO_ICONS = \{[\s\S]*?\n\};/) || [''])[0];
 for (const m of customBlock.matchAll(/^ {2,6}'([^']+)':/gm)) customIds.add(m[1]);
 const owner = {};   // 图标名 → 先用它的场景 id（撞车就报出来）
 for (const id of sceneIds) {
@@ -270,7 +272,15 @@ if (!nsBad) ok('所有渲染器只访问自己场景的命名空间');
 head('7. 稳定性护栏');
 // 2026-12-03：主进程护栏已随拆分搬进顶层模块（crash.js 的异常兜底 / window-manager.js 的窗口控制），
 // 只读 main.js 会把「搬走」判成「丢了」⇒ 主进程类护栏在 main.js + 顶层模块里找。
-const guardSrcOf = (file) => (file === 'main.js' ? (main + '\n' + topModuleSrc) : read(file));
+const guardSrcOf = (file) => {
+  if (file === 'main.js') return main + '\n' + topModuleSrc;
+  // 2026-12-07：renderer.js 的 init() 调用随超线拆分搬进 renderer-start.js，
+  //   护栏扫描必须带上这个 part，否则「搬走」会被误判成「丢了」。
+  if (file === 'renderer/renderer.js') {
+    return read(file) + (exists('renderer/renderer-start.js') ? '\n' + read('renderer/renderer-start.js') : '');
+  }
+  return read(file);
+};
 const GUARDS = [
   ['main.js', /uncaughtException/, '主进程未捕获异常兜底'],
   ['main.js', /unhandledRejection/, '主进程 Promise 拒绝兜底'],
@@ -479,6 +489,7 @@ const ALLOWED_FILES = [
   'qq-auto-inject.js', // 2026-11-19：QQ 按号注入 SnowLuma（bridge.js 调用）
   'qq-session.js', 'qq-group.js', 'qq-capability.js', 'social-profile.js', 'social-profile-store.js',   // 2026-11-20：QQ 私聊/群聊/媒体/聊天档案数据面（main.js 或 社交档案 require）
   'feature-console.js',     // 2026-11-18：功能台动作登记表（功能台面板读）
+  'feature-console-data.js', // 2026-12-07：功能台分组与手写登记表（feature-console.js require；超线拆分）
   'usage.js',       // 2026-11-13：用量统计数据面（main.js require）
   'tool-manifest.js',   // 2026-11-13：工具白名单元数据（渲染层取名字用）
   '架构索引.md',  // 2026-11-13：外壳架构索引（改 main.js / renderers.js 前先查；手写导航说明，随源码快照一起回退）
@@ -489,6 +500,7 @@ const ALLOWED_FILES = [
   'engine-bootstrap.js',   // 2026-11-21：引擎下载 / 检测引导（功能台「引擎引导」）
   'engine-source.json',   // 2026-11-21：引擎来源配置（engine-bootstrap.js 读）
   'social-state.js',   // 2026-11-21：关系与情绪数据面（main.js require；home 运行时读 env）
+  'social-state-model.js', // 2026-12-07：关系 / 情绪纯函数与标准表（social-state.js require；超线拆分）
   'pet-body.js',   // 2026-11-20：桌宠身体 / 动画数据面
   'installer.nsh', // 2026-11-21：NSIS 安装脚本（把引擎包拷进安装目录）
   'scene-capability.js',   // 2026-11-25：场景能力目录现算（面板「能力」按钮 + 工具\scene-capability.mjs / 工位探针读）
