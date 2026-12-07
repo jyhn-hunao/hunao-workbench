@@ -40,6 +40,7 @@ const INTERNAL = [
   'machine-config.mjs', 'engine-token.mjs', 'dispatch-common.mjs', 'plugin-common.mjs', '_shared-scene-memory.mjs', 'handoff-gate.mjs',
   'profile-bundle-lib.mjs',   // 个性化包的共享零件：被 profile-bundle.mjs import，没有自己的卡片
   'skill-evolution-lib.mjs',  // 技能进化的纯函数零件：被 skill-evolution.mjs import，入口在它那张卡
+  'scene-memory-parts.mjs',   // 场景记忆的检查 / 索引 / 分条命令分区：入口在 scene-memory 那张卡
   'dispatch.mjs', 'receipt.mjs', 'wait-receipt.mjs', 'watchdog.mjs', 'handoff-switch-session.mjs',
   'sync-bridge-route.mjs', 'message-flow.mjs', 'auto-memory-organize.mjs',
   // 壳维护 / 面板按钮 / 调试用：入口在顶栏或场景里，不重复占功能台
