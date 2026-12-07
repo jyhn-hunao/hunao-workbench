@@ -161,6 +161,12 @@
        php 依赖 clike/xml/javascript/css/htmlmixed）在那边的 CM_FILES 里维护，别在这里加回来。 -->
 
   <script id="renderers-script" src="renderers.js"></script>
+  <!-- 渲染分区 webai（2026-12-07 超线拆分）：顶栏五个网页版 AI 浮动窗 -->
+  <script id="renderers-part-webai" src="renderers-webai.js"></script>
+  <!-- 渲染分区 topbar（2026-12-07 超线拆分）：标题栏图标 + 场景标签栏 -->
+  <script id="renderers-part-topbar" src="renderers-topbar.js"></script>
+  <!-- 渲染分区 tooltip（2026-12-07 超线拆分）：全局 data-tip / title 悬浮提示 -->
+  <script id="renderers-part-tooltip" src="renderers-tooltip.js"></script>
   <!-- 渲染分区 memory（2026-11-27 从 renderers.js 拆出）：必须在 renderers.js **之后** —— 它往 renderers 对象上挂 type -->
   <script id="renderers-part-memory" src="renderers-memory.js"></script>
   <!-- 渲染分区 memory-（2026-12-07 超线拆分）：必须在 renderers-memory.js 之后 —— 它往 renderers 对象上挂 type -->
@@ -182,7 +188,16 @@
   <!-- 渲染分区 （2026-12-07 超线拆分）：必须在 renderers-devfiles.js 之后 —— 它往 renderers 对象上挂 type -->
   <script id="renderers-part-review-tools" src="renderers-review-tools.js"></script>
   <!-- 渲染分区 dev（2026-11-27 从 renderers.js 拆出）：必须在 renderers.js **之后** —— 它往 renderers 对象上挂 type -->
+  <!-- 渲染分区 dev-shared（2026-12-07 超线拆分）：项目下拉 / 会话列表共享 helper，必须最先 -->
+  <script id="renderers-part-dev-shared" src="renderers-dev-shared.js"></script>
+  <!-- 渲染分区 harness-inject（2026-12-07 超线拆分）：harnessFixJs 注入模板，必须在 dev 之前 -->
+  <script id="renderers-part-harness-inject" src="renderers-harness-inject.js"></script>
+  <!-- 渲染分区 dev-harness（2026-12-07 超线拆分）：必须在 dev-shared 之后 —— 用它的会话 helper -->
   <script id="renderers-part-dev" src="renderers-dev.js"></script>
+  <!-- 渲染分区 dev-conv（2026-12-07 超线拆分）：人格场景对话列表，必须在 dev-shared 之后 -->
+  <script id="renderers-part-dev-conv" src="renderers-dev-conv.js"></script>
+  <!-- 渲染分区 dev-dispatch（2026-12-07 超线拆分）：派发 / 审批 / 定时 / 工单，必须在 dev-shared 之后 -->
+  <script id="renderers-part-dev-dispatch" src="renderers-dev-dispatch.js"></script>
   <!-- 渲染分区 req（2026-11-30）：程序开发 · 需求记录左侧抽屉；必须在 renderers.js 之后 —— 往 renderers 对象上挂 type -->
   <script id="renderers-part-req" src="renderers-req.js"></script>
   <!-- 渲染分区 pc（2026-11-27 从 renderers.js 拆出）：必须在 renderers.js **之后** —— 它往 renderers 对象上挂 type -->
@@ -192,6 +207,10 @@
   <!-- 渲染分区 social（2026-11-27 从 renderers.js 拆出）：必须在 renderers.js **之后** —— 它往 renderers 对象上挂 type -->
   <script id="renderers-part-social" src="renderers-social.js"></script>
   <!-- 渲染分区 view（2026-11-27 从 renderers.js 拆出）：必须在 renderers.js **之后** —— 它往 renderers 对象上挂 type -->
+  <!-- 渲染分区 view-find（2026-12-07 超线拆分）：view 面板的文件内查找工厂，必须在 view 之前 -->
+  <script id="renderers-part-view-find" src="renderers-view-find.js"></script>
+  <!-- 渲染分区 view-codemirror（2026-12-07 超线拆分）：CodeMirror 按需加载，必须在 view 之前 -->
+  <script id="renderers-part-view-codemirror" src="renderers-view-codemirror.js"></script>
   <script id="renderers-part-view" src="renderers-view.js"></script>
   <!-- 渲染分区 ops（2026-11-27 从 renderers.js 拆出）：必须在 renderers.js **之后** —— 它往 renderers 对象上挂 type -->
   <script id="renderers-part-ops" src="renderers-ops.js"></script>
@@ -204,7 +223,15 @@
        必须在 renderer.js 之前；id 故意用 renderers-part-*：⟳ 热更新链会照着 DOM 重新加载它
        （见 renderer.js 的 reloadRendererParts）。 -->
   <script id="renderers-part-select" src="select-menu.js"></script>
+  <!-- 渲染分区 boot（2026-12-07 超线拆分）：等上面所有 part 就位后再 decorateShell() -->
+  <script id="renderers-part-boot" src="renderers-boot.js"></script>
   <script src="renderer.js"></script>
+  <!-- renderer 分区 panels（2026-12-07 超线拆分）：模型 / 工具 / 远程 / 设置 / 标题栏 / 主题 / 余额 / 启动页 -->
+  <script id="renderer-part-panels" src="renderer-panels.js"></script>
+  <!-- renderer 分区 drawer（2026-12-07 超线拆分）：抽屉 / swap 面板 -->
+  <script id="renderer-part-drawer" src="renderer-drawer.js"></script>
+  <!-- renderer 启动（2026-12-07 超线拆分）：等两个 part 就位后再 init() -->
+  <script id="renderer-start" src="renderer-start.js"></script>
   <!-- 引擎同源主题（2026-12-03）：把引擎聊天界面的 --dsw-* 令牌映射到外壳「雾墨」配色，
        跟随深浅主题实时切换；只作用于 persist:harness* 的 webview，网页 AI 不碰。 -->
   <script src="engine-skin.js"></script>

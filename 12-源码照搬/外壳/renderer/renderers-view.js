@@ -7,6 +7,7 @@
 // ⚠ 本文件**不声明** var renderers = {}（那是 renderers.js 的活），只往上面挂 type；
 // ⚠ 顶层声明一律 function，不用 const/let —— ⟳ 会带时间戳重复加载本文件，重复声明会直接报错；
 // ⚠ 加载顺序：renderers.js 在前（建对象 + 共享 helper），本文件在后（挂 type）。
+/* global createViewFind, ensureCodeMirror */
 //
 // ============ view：通用预览 / 编辑面板（视频工作流 窗口1 用）============
 // 干什么：把"当前这一步要看的东西"摊在一个面板里 —— 文本(md/txt，**能直接改、能存盘**) / 图片 / 视频 / 音频 / 网页。
@@ -27,76 +28,6 @@
 //   拿不到（内部复用调用，例如自我复盘 review-doc 把 view 挂进自己内容区）⇒ 退回原来的体内工具行，单独渲染也不会瞎。
 /* global VIEW_LANG, el, flowPathParts, makePanel, renderers, wbWarn, wireHeadNoDrag */
 
-// ============ CodeMirror 按需加载（2026-12-01 · 性能体检 P0-1）============
-// 为什么：首屏同步加载 core 392 KB + 21 个语言模式 316 KB = 718 KB / 22 个文件，
-//   占首屏同步字节的 19.6%；而首屏场景（人格 3 块面板）根本不开编辑器 —— 纯浪费。
-// 什么时候加载：首次打开文本预览/编辑时（本文件 openText 里是唯一调用点），之后全程复用。
-// 顺序铁律：core → 基础模式（xml / css / javascript / clike）→ 依赖它们的（htmlmixed / php）。
-//   与 2026-11-27 版 index.html 的静态加载顺序逐行一致，只是搬到这里执行。
-// 降级：任何一步失败都 resolve(false)，调用方退回纯 textarea（原来就有的 else 分支），不抛给面板。
-// P1-1：rust / dockerfile 两个模式依赖 addon/mode/simple.js（仓库里没有这个 addon），
-//   静态加载时就在首屏抛 TypeError；这里不再加载它们 —— 它们本来也没注册成功，
-//   去掉后行为一致（该语言无高亮），且首屏不再刷两条错误。要恢复就先补 addon。
-// ⚠ 不声明顶层 const/let：本文件会被 ⟳ 带时间戳重复加载。状态挂在 window 上，重复加载也不会重复注入。
-function ensureCodeMirror() {
-  if (window.CodeMirror) return Promise.resolve(true);
-  if (window.__cmLoadPromise) return window.__cmLoadPromise;
-  // 1. 样式：必须插在第一份 stylesheet **之前** —— 「加载顺序 = 覆盖关系」，
-  //    .CodeMirror 的主题覆盖在最后一份 styles-dialogs.css 里，插到后面会把主题盖掉。
-  try {
-    if (!document.querySelector('link[data-cm-css="1"]')) {
-      const css = document.createElement('link');
-      css.rel = 'stylesheet';
-      css.href = 'vendor/codemirror/lib/codemirror.css';
-      css.setAttribute('data-cm-css', '1');
-      const firstSheet = document.querySelector('head link[rel="stylesheet"]');
-      if (firstSheet && firstSheet.parentNode) firstSheet.parentNode.insertBefore(css, firstSheet);
-      else document.head.appendChild(css);
-    }
-  } catch (e) { wbWarn(e, 'cm-css'); }
-  // 2. 脚本：串行注入，数组顺序就是依赖顺序（别重排）
-  const files = [
-    'vendor/codemirror/lib/codemirror.js',
-    'vendor/codemirror/mode/xml/xml.js',
-    'vendor/codemirror/mode/css/css.js',
-    'vendor/codemirror/mode/javascript/javascript.js',
-    'vendor/codemirror/mode/clike/clike.js',
-    'vendor/codemirror/mode/htmlmixed/htmlmixed.js',
-    'vendor/codemirror/mode/php/php.js',
-    'vendor/codemirror/mode/python/python.js',
-    'vendor/codemirror/mode/sql/sql.js',
-    'vendor/codemirror/mode/shell/shell.js',
-    'vendor/codemirror/mode/powershell/powershell.js',
-    'vendor/codemirror/mode/yaml/yaml.js',
-    'vendor/codemirror/mode/properties/properties.js',
-    'vendor/codemirror/mode/toml/toml.js',
-    'vendor/codemirror/mode/lua/lua.js',
-    'vendor/codemirror/mode/r/r.js',
-    'vendor/codemirror/mode/go/go.js',
-    'vendor/codemirror/mode/markdown/markdown.js',
-    'vendor/codemirror/mode/ruby/ruby.js'
-  ];
-  function oneScript(src) {
-    return new Promise(function (resolve, reject) {
-      const s = document.createElement('script');
-      s.src = src;
-      s.async = false;          // 串行靠 Promise 链保证，这个属性只是别让浏览器自己去并行抢
-      s.onload = function () { resolve(true); };
-      s.onerror = function () { reject(new Error('CodeMirror 资源加载失败: ' + src)); };
-      document.head.appendChild(s);
-    });
-  }
-  window.__cmLoadPromise = files.reduce(function (p, src) {
-    return p.then(function () { return oneScript(src); });
-  }, Promise.resolve()).then(function () {
-    return !!window.CodeMirror;
-  }).catch(function (e) {
-    wbWarn(e, 'cm-load');
-    window.__cmLoadPromise = null;   // 失败不缓存：磁盘临时抖动不该让编辑器永久降级
-    return false;
-  });
-  return window.__cmLoadPromise;
-}
 
 renderers.view = (body, meta, head) => {
   body.classList.add('view-panel');
@@ -120,11 +51,6 @@ renderers.view = (body, meta, head) => {
   let flash = { text: '', cls: '', until: 0 };
   let flashTimer = null;
   // 文件内查找（Ctrl+F）：匹配结果只作用于当前编辑器，不碰磁盘、不碰全局搜索。
-  const find = {
-    open: false, query: '', caseSensitive: false, matches: [], index: -1, truncated: false,
-    dirty: false, timer: 0, bar: null, input: null, countEl: null, prev: null, next: null,
-    caseBtn: null, closeBtn: null, marks: [], curMark: null
-  };
 
   const EXT = {
     text: ['md', 'markdown', 'txt', 'json', 'jsonc', 'js', 'mjs', 'cjs', 'ts', 'css', 'py', 'bat', 'cmd', 'ps1', 'vbs',
@@ -224,6 +150,27 @@ renderers.view = (body, meta, head) => {
   }
 
   const B = {};
+
+  // ---- 文件内查找（Ctrl+F，2026-11-24 起改走 CodeMirror）----
+  // 实现搬到 renderers-view-find.js（2026-12-07）；这里只把当前编辑器 / 查找条 / 状态以 getter 接进去。
+  const viewFind = createViewFind({
+    el: el,
+    wbWarn: wbWarn,
+    B: B,
+    editorText: editorText,
+    get cm() { return cm; },
+    get taEl() { return taEl; },
+    get disposed() { return disposed; },
+    get cur() { return cur; }
+  });
+  const find = viewFind.find;
+  const resetFindState = viewFind.resetFindState;
+  const buildFindBar = viewFind.buildFindBar;
+  const onFindKey = viewFind.onFindKey;
+  const openFind = viewFind.openFind;
+  const closeFind = viewFind.closeFind;
+  const noteFindTextChanged = viewFind.noteFindTextChanged;
+  const scheduleFind = viewFind.scheduleFind;
   function mkBtn(key, label, title, cls) {
     const b = el('button', 'file-refresh' + (cls ? ' ' + cls : ''), label);
     b.type = 'button';
@@ -657,261 +604,7 @@ renderers.view = (body, meta, head) => {
     paint();
   }
 
-  // ---- 文件内查找（Ctrl+F，2026-11-24 起改走 CodeMirror）----
-  // 作用域只有当前编辑器。匹配全部高亮、当前命中单独标色；导航（Enter / ↑ / ↓）才选中命中，
-  // 文档变更触发的重搜只刷新高亮与计数，绝不抢光标。⛔ 不读盘、不调用全局搜索、不改文件。
-  const FIND_MAX = 2000;
-  const FIND_MARK_MAX = 1000;   // 实际画高亮的匹配数上限：大文件 + 超长列表时别一次 markText 上千个
-  function resetFindState() {
-    if (find.timer) { clearTimeout(find.timer); find.timer = 0; }
-    clearFindMarks();
-    find.open = false; find.query = ''; find.matches = []; find.index = -1; find.truncated = false; find.dirty = false;
-    find.bar = null; find.input = null; find.countEl = null; find.prev = null; find.next = null;
-    find.caseBtn = null; find.closeBtn = null;
-    if (B && B.find) B.find.classList.remove('is-active');
-  }
-  function escapeFindRe(s) {
-    return String(s == null ? '' : s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  }
-  function clearFindMarks() {
-    if (find.curMark) { try { find.curMark.clear(); } catch (e) { wbWarn(e) } find.curMark = null; }
-    (find.marks || []).forEach(function (m) { try { m.clear(); } catch (e) { wbWarn(e) } });
-    find.marks = [];
-  }
-  function applyFindMarks() {
-    clearFindMarks();
-    if (!cm || !find.open || find.dirty || !find.matches.length) return;
-    const limit = Math.min(find.matches.length, FIND_MARK_MAX);
-    for (let i = 0; i < limit; i++) {
-      if (i === find.index) continue;   // 当前命中单独标
-      const m = find.matches[i];
-      find.marks.push(cm.markText(cm.posFromIndex(m.start), cm.posFromIndex(m.end), { className: 'view-find-hit' }));
-    }
-    updateFindActive();
-  }
-  function updateFindActive() {
-    if (find.curMark) { try { find.curMark.clear(); } catch (e) { wbWarn(e) } find.curMark = null; }
-    if (!cm || find.index < 0 || find.index >= find.matches.length) return;
-    const m = find.matches[find.index];
-    find.curMark = cm.markText(cm.posFromIndex(m.start), cm.posFromIndex(m.end), { className: 'view-find-hit view-find-cur' });
-  }
-  function updateFindCount() {
-    if (!find.countEl) return;
-    const q = String(find.input ? find.input.value : find.query || '');
-    find.query = q;
-    const has = find.matches.length > 0;
-    if (!q) find.countEl.textContent = '';
-    else if (find.dirty) find.countEl.textContent = '…';
-    else if (!has) find.countEl.textContent = '无结果';
-    else find.countEl.textContent = (find.index + 1) + '/' + find.matches.length + (find.truncated ? '+' : '');
-    find.countEl.classList.toggle('is-bad', !!q && !find.dirty && !has);
-    if (find.prev) find.prev.disabled = !has;
-    if (find.next) find.next.disabled = !has;
-  }
-  function lineNumberAt(text, offset) {
-    let line = 1;
-    const stop = Math.max(0, Math.min(offset, text.length));
-    for (let i = 0; i < stop; i++) if (text.charCodeAt(i) === 10) line++;
-    return line;
-  }
-  function scrollToFindMatch(selectMatch) {
-    if (!find.matches.length || find.index < 0) return;
-    const m = find.matches[find.index];
-    // 文档变更触发的重搜（selectMatch=false）只刷新高亮，绝不抢光标 / 选字，
-    // 否则用户点别处接着打字时，命中词会被重新选中、把输入顶成替换（2026-11-25 修复）。
-    if (selectMatch === false) { updateFindActive(); return; }
-    if (cm) {
-      const from = cm.posFromIndex(m.start);
-      const to = cm.posFromIndex(m.end);
-      try { cm.focus(); } catch (e) { wbWarn(e) }
-      cm.setSelection(from, to);
-      cm.scrollIntoView({ from: from, to: to }, 80);
-    } else if (taEl) {
-      const text = editorText();
-      const line = lineNumberAt(text, m.start);
-      const lineStart = text.lastIndexOf('\n', Math.max(0, m.start - 1)) + 1;
-      const col = Math.max(0, m.start - lineStart);
-      try { taEl.focus(); taEl.setSelectionRange(m.start, m.end); } catch (e) { wbWarn(e) }
-      const lh = parseFloat(getComputedStyle(taEl).lineHeight) || 24;
-      const cw = (parseFloat(getComputedStyle(taEl).fontSize) || 14) * 0.6;
-      taEl.scrollTop = Math.max(0, (line - 1) * lh - taEl.clientHeight / 3);
-      taEl.scrollLeft = Math.max(0, col * cw - taEl.clientWidth / 3);
-    }
-    updateFindActive();
-  }
-  function runFind(keepIndex, selectMatch) {
-    if (!taEl) return;
-    const prev = find.index;
-    const q = String(find.input ? find.input.value : '');
-    find.query = q;
-    find.dirty = false;
-    find.matches = [];
-    find.index = -1;
-    find.truncated = false;
-    clearFindMarks();
-    if (q) {
-      const text = editorText();
-      let re = null;
-      try { re = new RegExp(escapeFindRe(q), find.caseSensitive ? 'g' : 'gi'); } catch (e) { re = null; }
-      if (re) {
-        let m;
-        while ((m = re.exec(text)) !== null) {
-          if (!m[0]) { re.lastIndex++; continue; }
-          find.matches.push({ start: m.index, end: m.index + m[0].length });
-          if (find.matches.length >= FIND_MAX) { find.truncated = true; break; }
-        }
-      }
-      if (find.matches.length) {
-        let idx = 0;
-        if (keepIndex && prev >= 0) idx = Math.min(prev, find.matches.length - 1);
-        else {
-          const base = cm ? cm.indexFromPos(cm.getCursor('from')) : (cur.mode === 'edit' ? Number(taEl.selectionStart) || 0 : 0);
-          let at = -1;
-          for (let i = 0; i < find.matches.length; i++) {
-            if (find.matches[i].start >= base) { at = i; break; }
-          }
-          idx = at >= 0 ? at : 0;
-        }
-        find.index = idx;
-      }
-    }
-    applyFindMarks();
-    updateFindCount();
-    if (find.matches.length) scrollToFindMatch(selectMatch);
-  }
-  function scheduleFind(keepIndex, selectMatch) {
-    if (find.timer) { clearTimeout(find.timer); find.timer = 0; }
-    find.timer = setTimeout(function () {
-      find.timer = 0;
-      if (!find.open || disposed) return;
-      runFind(keepIndex, selectMatch);
-    }, 180);
-  }
-  function noteFindTextChanged() {
-    if (!find.open) return;
-    find.dirty = true;
-    find.matches = [];
-    find.index = -1;
-    clearFindMarks();
-    updateFindCount();
-    scheduleFind(false, false);   // 文档被改动了：只重算高亮与计数，不抢光标 / 不跳滚动
-  }
-  function openFind() {
-    if (!find.bar || !find.input) return;
-    find.open = true;
-    find.bar.classList.remove('is-hidden');
-    if (B.find) B.find.classList.add('is-active');
-    try { find.input.focus(); find.input.select(); } catch (e) { wbWarn(e) }
-    if (find.input.value) {
-      if (!find.matches.length) { find.dirty = true; updateFindCount(); }
-      scheduleFind(true);
-    } else updateFindCount();
-  }
-  function closeFind() {
-    if (!find.open) return;
-    find.open = false;
-    if (find.timer) { clearTimeout(find.timer); find.timer = 0; }
-    find.matches = []; find.index = -1; find.truncated = false; find.dirty = false;
-    clearFindMarks();
-    updateFindCount();
-    if (find.bar) find.bar.classList.add('is-hidden');
-    if (B.find) B.find.classList.remove('is-active');
-    if (cm) { try { cm.focus(); } catch (e) { wbWarn(e) } }
-    else if (taEl) { try { taEl.focus({ preventScroll: true }); } catch (e) { wbWarn(e) } }
-  }
-  function ensureFindResults(keepIndex) {
-    if (!find.input) return;
-    if (find.timer || find.query !== find.input.value) {
-      if (find.timer) { clearTimeout(find.timer); find.timer = 0; }
-      runFind(!!keepIndex);
-    }
-  }
-  function moveFind(delta) {
-    const hadMatches = find.matches.length;
-    ensureFindResults(false);
-    if (!find.matches.length) return;
-    if (!hadMatches) {
-      // 刚搜完（输入后立刻按 Enter）：先停在第一个 / 最后一个，不要再多跳一格
-      if (delta < 0) find.index = find.matches.length - 1;
-      updateFindCount();
-      scrollToFindMatch();
-      return;
-    }
-    find.index = (find.index + delta + find.matches.length) % find.matches.length;
-    updateFindCount();
-    scrollToFindMatch();
-  }
-  function buildFindBar(wrap) {
-    const bar = el('div', 'view-find is-hidden');
-    const input = el('input', 'view-find-input');
-    input.type = 'text';
-    input.placeholder = '在文件内查找…';
-    input.spellcheck = false;
-    input.autocomplete = 'off';
-    input.setAttribute('aria-label', '在文件内查找');
-    const count = el('span', 'view-find-count', '');
-    const mk = function (label, title) {
-      const b = el('button', 'view-find-btn', label);
-      b.type = 'button'; b.title = title; return b;
-    };
-    const prev = mk('↑', '上一个（Shift+Enter）');
-    const next = mk('↓', '下一个（Enter）');
-    const caseBtn = mk('Aa', '区分大小写');
-    const close = mk('✕', '关闭查找（Esc）');
-    bar.appendChild(input); bar.appendChild(count); bar.appendChild(prev); bar.appendChild(next);
-    bar.appendChild(caseBtn); bar.appendChild(close);
-    find.bar = bar; find.input = input; find.countEl = count;
-    find.prev = prev; find.next = next; find.caseBtn = caseBtn; find.closeBtn = close;
-    input.addEventListener('input', function () {
-      find.query = input.value;
-      find.dirty = false;
-      if (!find.query) {
-        if (find.timer) { clearTimeout(find.timer); find.timer = 0; }
-        find.matches = []; find.index = -1; find.truncated = false;
-        clearFindMarks(); updateFindCount();
-      } else {
-        find.dirty = true;
-        find.matches = []; find.index = -1; find.truncated = false;
-        clearFindMarks();
-        updateFindCount();
-        scheduleFind(false);
-      }
-    });
-    input.addEventListener('keydown', function (ev) {
-      ev.stopPropagation();
-      if (ev.key === 'Escape') { ev.preventDefault(); closeFind(); return; }
-      if (ev.key === 'Enter') { ev.preventDefault(); moveFind(ev.shiftKey ? -1 : 1); }
-    });
-    [prev, next, caseBtn].forEach(function (b) {
-      b.addEventListener('mousedown', function (ev) { ev.preventDefault(); });  // 点按钮不把焦点从输入框抢走
-    });
-    prev.addEventListener('click', function () { moveFind(-1); });
-    next.addEventListener('click', function () { moveFind(1); });
-    caseBtn.addEventListener('click', function () {
-      find.caseSensitive = !find.caseSensitive;
-      caseBtn.classList.toggle('is-on', find.caseSensitive);
-      caseBtn.title = find.caseSensitive ? '区分大小写：开（点击切换）' : '区分大小写：关（点击切换）';
-      if (find.input && find.input.value) scheduleFind(true);
-    });
-    close.addEventListener('click', function () { closeFind(); });
-    bar.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape') { ev.preventDefault(); closeFind(); }
-    });
-    wrap.appendChild(bar);
-    find.caseSensitive = false;
-    caseBtn.classList.remove('is-on');
-    updateFindCount();
-  }
-  function onFindKey(ev) {
-    if (disposed) return;
-    if (ev.key === 'Escape' && find.open) { ev.preventDefault(); ev.stopPropagation(); closeFind(); return; }
-    if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.shiftKey) return;  // Ctrl+Shift+F 留给全局搜索
-    if (String(ev.key || '').toLowerCase() !== 'f') return;
-    if (cur.kind !== 'text' || !taEl) return;
-    ev.preventDefault();
-    ev.stopPropagation();
-    openFind();
-  }
+  // 文件内查找实现见 renderers-view-find.js（2026-12-07 拆出）
 
   // ---- git diff：只读着色视图（2026-11-12 宿主反馈「预览里没有颜色区分」）----
   //   为什么不用 textarea：diff 的价值全在 "+/-"，文本框只能一片同色；而且临时 diff 本来也不该改。

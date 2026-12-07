@@ -30,10 +30,19 @@
 (function () {
   var old = document.getElementById('webai-bridge-script');
   if (old && old.parentNode) old.parentNode.removeChild(old);
-  var s = document.createElement('script');
-  s.id = 'webai-bridge-script';
-  s.src = 'webai-bridge.js?v=' + Date.now();
-  (document.body || document.documentElement).appendChild(s);
+  var oldAsk = document.getElementById('webai-ask-src-script');
+  if (oldAsk && oldAsk.parentNode) oldAsk.parentNode.removeChild(oldAsk);
+  var ask = document.createElement('script');
+  ask.id = 'webai-ask-src-script';
+  ask.src = 'webai-bridge-ask-src.js?v=' + Date.now();
+  ask.onerror = function () { if (window.console) console.warn('[webai-bridge] 输入脚本加载失败'); };
+  ask.onload = function () {
+    var s = document.createElement('script');
+    s.id = 'webai-bridge-script';
+    s.src = 'webai-bridge.js?v=' + Date.now();
+    (document.body || document.documentElement).appendChild(s);
+  };
+  (document.body || document.documentElement).appendChild(ask);
 })();
 
 // ============ 面板对话框「焦点自愈」（2026-09-21）============
