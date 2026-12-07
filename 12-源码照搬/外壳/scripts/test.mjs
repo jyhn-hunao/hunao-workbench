@@ -19,6 +19,7 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { evaluateHandoff, RECEIPT_FLAG } from '../../工具/handoff-gate.mjs';
+import { DEFAULT_PORTS } from '../../工具/machine-config.mjs';
 const req = createRequire(import.meta.url);
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -43,10 +44,18 @@ const listDir = (dir, filter) => {
   try { return fs.readdirSync(dir).filter(filter).map((n) => path.join(dir, n)); } catch { return []; }
 };
 
-// ── 1. 端口单一真源：3083 只许出现在两处（外壳入口默认值 + 工具/machine-config.mjs 的 DEFAULT_PORTS）────
+// ── 1. 端口单一真源：机器端口只许出现在 工具/machine-config.mjs 的 DEFAULT_PORTS ──────────
+// 2026-12-07 扩：原来只查 3083；现在按 DEFAULT_PORTS 全表查（dsh/site/preview/webAi/wechat/pet/qqGate），
+// 外壳 CJS 也 require 同一份真源，3099 / 3100 这类「顺手写的兜底」不会再散到各模块里。
+function codeLines(src) {
+  // 只跳过整行注释（//、*、#）：注释里提端口是说明，代码 / 字符串里的端口才是真兜底。
+  // 不猜行尾注释与块注释边界——正则字面量里的 " ' 会把状态机带偏，宁可让人把说明写成整行注释。
+  return src.split(/\r?\n/).map((line) => (/^\s*(\/\/|\*|#)/.test(line) ? '' : line));
+}
 function checkPorts() {
   const files = [
     ...listDir(SHELL, (n) => n.endsWith('.js')),
+    ...listDir(path.join(SHELL, 'ipc'), (n) => n.endsWith('.js')),
     ...listDir(path.join(SHELL, 'renderer'), (n) => n.endsWith('.js')),
     ...listDir(path.join(SHELL, 'scripts'), (n) => n.endsWith('.mjs')),
     ...listDir(TOOLS, (n) => n.endsWith('.mjs')),
@@ -54,19 +63,20 @@ function checkPorts() {
   const hits = [];
   for (const f of files) {
     const base = path.basename(f);
-    if (base === 'test.mjs') continue;                                // 本脚本自身要提 3083，不算违规
-    read(f).split(/\r?\n/).forEach((line, i) => {
-      if (!/3083/.test(line)) return;
-      if (/^\s*(\/\/|\*|#)/.test(line.trim())) return;                 // 注释里的说明不算
-      // 白名单：外壳入口的默认值 + machine-config.mjs 的 DEFAULT_PORTS（真源）
-      // 2026-11-20：外壳也支持「机器配置.ports」覆盖，默认值仍只写一次
-      if (base === 'main.js' && (/process\.env\.DSH_PORT\s*\|\|\s*'3083'/.test(line) || /process\.env\.DSH_PORT\s*\|\|\s*machinePort\('dsh',\s*3083\)/.test(line))) return;
-      if (base === 'machine-config.mjs' && /dsh:\s*3083/.test(line)) return;
-      hits.push(rel(f) + ':' + (i + 1) + '  ' + line.trim().slice(0, 100));
+    if (base === 'test.mjs') continue;                                // 本脚本自身要提端口，不算违规
+    codeLines(read(f)).forEach((code, i) => {
+      for (const [name, value] of Object.entries(DEFAULT_PORTS)) {
+        const re = new RegExp('(^|[^0-9])' + value + '([^0-9]|$)');
+        if (!re.test(code)) continue;
+        // 白名单：唯一真源那一行（DEFAULT_PORTS 整张表）
+        if (base === 'machine-config.mjs' && /DEFAULT_PORTS/.test(code)) continue;
+        hits.push(rel(f) + ':' + (i + 1) + '  [' + name + ']  ' + code.trim().slice(0, 100));
+      }
     });
   }
-  if (hits.length) add('端口单一真源', 'fail', '有 ' + hits.length + ' 处硬编码 3083（应走 工具\\machine-config.mjs 的 port()）', hits);
-  else add('端口单一真源', 'ok', '3083 只在 main.js 入口默认值与 工具\\machine-config.mjs 的 DEFAULT_PORTS');
+  const names = Object.keys(DEFAULT_PORTS).join(' / ');
+  if (hits.length) add('端口单一真源', 'fail', '有 ' + hits.length + ' 处硬编码端口（应走 工具\\machine-config.mjs 的 port()）', hits);
+  else add('端口单一真源', 'ok', '端口只在 工具\\machine-config.mjs 的 DEFAULT_PORTS（' + names + '）');
 }
 
 // ── 1b. 外发安全闸门：机制自检要真跑；源码里不许绕过闸门直连发送端 ───────────────────
@@ -519,7 +529,10 @@ function checkIcons() {
   // 2026-11-27：手绘图 / 官方图那一层（renderers.js 的 SCENARIO_ICONS）也算"有图标" ——
   //   「胡闹的大肥鱼」换成自己的立绘图标后不再进 MAP，原来这里会把它算成未登记，
   //   未登记数刚好顶满兜底池（6 = 6），再加一个场景就误报"必然撞图"。两层一起看才对。
-  const customBlock = (read(path.join(SHELL, 'renderer', 'renderers.js')).match(/var SCENARIO_ICONS = \{[\s\S]*?\n\};/) || [''])[0];
+  // 2026-12-07：SCENARIO_ICONS 随超线拆分搬到 renderers-topbar.js，按全部分区一起找。
+  const renderersAll = listDir(path.join(SHELL, 'renderer'), (n) => /^renderers(-[\w-]+)?\.js$/.test(n))
+    .map(read).join('\n');
+  const customBlock = (renderersAll.match(/var SCENARIO_ICONS = \{[\s\S]*?\n\};/) || [''])[0];
   const customIds = new Set();
   for (const m of customBlock.matchAll(/^ {2,6}'([^']+)':/gm)) customIds.add(m[1]);
   const unregistered = ids.filter((id) => !map[id] && !customIds.has(id));
@@ -872,7 +885,7 @@ function checkPet() {
     const dft = JSON.parse(read(path.join(SHELL, 'pet', 'settings.default.json')));
     const b = dft.body || {};
     if (!b.mode) bad.push('settings.default.json 的 body 缺 mode');
-    if (!b.port) bad.push('settings.default.json 的 body 缺 port');
+    if (typeof b.port !== 'number') bad.push('settings.default.json 的 body 缺 port（0 = 用 工具\\machine-config.mjs 的默认口）');
     if (b.autoRestart === undefined) bad.push('settings.default.json 的 body 缺 autoRestart');
   } catch (e) { bad.push('settings.default.json 解析失败：' + e.message); }
   const mainSrc = read(path.join(SHELL, 'main.js'));
