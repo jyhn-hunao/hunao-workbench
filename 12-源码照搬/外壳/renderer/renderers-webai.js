@@ -19,9 +19,10 @@
 //
 // 宿主侧没有任何配套改动（不开新 BrowserWindow、不加新 IPC）：webview 的 partition 不需要主进程
 // 白名单，登录态默认落在各自的 `persist:webai-<key>` 分区里，互不串味、也不会污染对话那条链路。
-// ★唯一的例外是 deepseek★：它在站点表里显式写了 `partition`，**和自我复盘场景左下角那个 DeepSeek
-//   面板共用同一个分区**（`persist:embed-sr-site-bl`；embed 面板的分区规则 = `persist:embed-<面板id>`，
-//   见本文件 renderers.embed）⇒ 两边同一份 cookie、同一个登录态，「联通」不是两套各登一次。
+// ★唯一的例外是 deepseek★：它在站点表里显式写了 `partition` = `persist:embed-sr-site-bl`。
+//   这个分区名来自自我复盘场景原来那块 embed 面板（面板 id `sr-site-bl`，2026-12-07 用户要求已摘掉；
+//   embed 面板的分区规则 = `persist:embed-<面板id>`，见本文件 renderers.embed）——名字留着是为了
+//   **不丢已经登录的 cookie**，⛔ 别改名，改名等于要重新登录。
 // ⚠ 已知限制（主进程的既有策略，不是本功能的 bug）：这几个站点里 `window.open` 弹出来的
 //   第三方登录小窗会被统一丢给系统默认浏览器（main.js 的 setWindowOpenHandler）⇒ 扫码/授权类
 //   登录建议直接在系统浏览器里登完，本窗口用账号密码登录没问题。
@@ -29,15 +30,14 @@
 //   partition：覆盖默认的 `persist:webai-<key>`（**只在"要跟别的面板共用登录态"时才写**）；
 //   noWarm   ：不参加启动预热（点开时才建 webview，省一份常驻 guest 内存）；
 //   userAgent：'chrome' = 换成纯 Chrome UA（站点认 Electron 就会盖一层「使用环境异常」弹窗）。
-// ⚠ deepseek 这一项**故意**用 `persist:embed-sr-site-bl`：它和自我复盘场景（scenarios\self-review.json）
-//   下排整行那个 DeepSeek 面板（面板 id `sr-site-bl`，同一个 chat.deepseek.com）**是同一个 webview 分区**
-//   ⇒ 登录态/会话完全**联通**：在场景面板里登录过，顶栏点开就是登录好的，反过来也一样。
-//   不是"两套各登一次"；也别把这个分区名改掉 —— 改了两边同时掉登录。
+// ⚠ deepseek 这一项**故意**用 `persist:embed-sr-site-bl`：这块分区原来是和自我复盘场景
+//   （scenarios\self-review.json）那块 DeepSeek embed 面板（面板 id `sr-site-bl`）共用的；
+//   那份面板 2026-12-07 已按用户要求摘掉，分区名**保留不改** —— 改了就丢登录态，要在顶栏这里重登一次。
 var WEB_AI = [
   { key: 'deepseek', name: 'DeepSeek', icon: 'assets/webai/deepseek.png', fallback: 'D',
     url: 'https://chat.deepseek.com/', partition: 'persist:embed-sr-site-bl',
     userAgent: 'chrome', noWarm: true,
-    tip: '与自我复盘场景的 DeepSeek 面板共用登录态（同一个 webview 分区）' },
+    tip: '登录态沿用 persist:embed-sr-site-bl（改分区名会掉登录）' },
   { key: 'doubao', name: '豆包', icon: 'assets/webai/doubao.png', fallback: '豆',
     url: 'https://www.doubao.com/chat/' },
   { key: 'tongyi', name: '通义千问', icon: 'assets/webai/tongyi.png', fallback: '通',
