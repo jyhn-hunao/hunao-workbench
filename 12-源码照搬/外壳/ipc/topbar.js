@@ -32,6 +32,25 @@ module.exports = function register(ctx) {
   const TOPBAR_CARD = ctx.TOPBAR_CARD;
   const topbarRunAsync = ctx.topbarRunAsync;
   const topbarRecentFolders = ctx.topbarRecentFolders;
+  // 2026-12-07（性能体检 P1-3）：顶栏是 5 秒轮询入口，同步读盘会卡整个主进程。
+  //   这里统一走 fs.promises + mtime/size 缓存：文件没变就不重复读、不重复解析。
+  const fsp = fs.promises;
+  const readCache = new Map();   // file -> { mtimeMs, size, text }
+  async function statOrNull(p) {
+    try { return await fsp.stat(p); } catch (e) { return null; }
+  }
+  async function pathExists(p) {
+    try { await fsp.access(p); return true; } catch (e) { return false; }
+  }
+  async function readCachedText(p) {
+    const st = await fsp.stat(p);
+    const hit = readCache.get(p);
+    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return hit.text;
+    const text = await fsp.readFile(p, 'utf8');
+    readCache.set(p, { mtimeMs: st.mtimeMs, size: st.size, text: text });
+    return text;
+  }
+  let snapCache = { at: 0, val: null };
   // ↓↓↓ 以下语句从 main.js 原样搬出，改动请回原注释核对语义
   ipcMain.handle('topbar:recent-folders', () => {
     try { return { ok: true, at: Date.now(), rows: topbarRecentFolders(6) }; }
@@ -40,7 +59,7 @@ module.exports = function register(ctx) {
   ipcMain.handle('topbar:pending', async () => {
     const items = [];
     try {
-      const t = fs.readFileSync(TOPBAR_CARD, 'utf8');
+      const t = await readCachedText(TOPBAR_CARD);
       const after = t.split(/\n##\s*六、/)[1];
       const seg = after ? after.split(/\n##\s*七、/)[0] : '';
       for (const line of seg.split(/\r?\n/)) {
@@ -58,16 +77,18 @@ module.exports = function register(ctx) {
       }
     } catch (e) { warnOnce("main", e) }
     try {
-      for (const d of fs.readdirSync(TOPBAR_MEM)) {
+      for (const d of await fsp.readdir(TOPBAR_MEM)) {
         const f = path.join(TOPBAR_MEM, d, '项目信息.md');
-        if (!fs.existsSync(f)) continue;
+        const st = await statOrNull(f);
+        if (!st || !st.isFile()) continue;
         let head = '';
         try {
-          const fd = fs.openSync(f, 'r');
-          const b = Buffer.alloc(12000);
-          const n = fs.readSync(fd, b, 0, b.length, 0);
-          fs.closeSync(fd);
-          head = b.slice(0, n).toString('utf8');
+          const fh = await fsp.open(f, 'r');
+          try {
+            const b = Buffer.alloc(12000);
+            const n = await fh.read(b, 0, b.length, 0);
+            head = b.slice(0, n).toString('utf8');
+          } finally { await fh.close(); }
         } catch (e) { continue; }
         const m = head.match(/卡点[：:]\s*([^\n\r]{2,200})/);
         if (m) items.push({ kind: 'scene', date: '', from: d, status: '卡点', text: m[1].replace(/\*\*/g, '').trim(), file: f });
@@ -98,13 +119,22 @@ module.exports = function register(ctx) {
     }
     return personaTodoWrite(op, a);
   });
-  ipcMain.handle('topbar:snapshots', () => {
+  ipcMain.handle('topbar:snapshots', async () => {
     try {
-      const names = fs.readdirSync(TOPBAR_BK)
-        .filter((n) => n.indexOf('gui-') === 0 && fs.statSync(path.join(TOPBAR_BK, n)).isDirectory());
-      const rows = names.map((n) => ({ name: n, at: fs.statSync(path.join(TOPBAR_BK, n)).mtimeMs, pre: n.indexOf('gui-prerestore-') === 0 }))
+      // 2 秒内重复点开菜单不再扫目录（快照目录只在备份/回退时变化）
+      if (snapCache.val && Date.now() - snapCache.at < 2000) return snapCache.val;
+      const names = await fsp.readdir(TOPBAR_BK);
+      const rows = (await Promise.all(names
+        .filter((n) => n.indexOf('gui-') === 0)
+        .map(async (n) => {
+          const st = await statOrNull(path.join(TOPBAR_BK, n));
+          return st && st.isDirectory() ? { name: n, at: st.mtimeMs, pre: n.indexOf('gui-prerestore-') === 0 } : null;
+        })))
+        .filter(Boolean)
         .sort((a, b) => b.at - a.at);
-      return { ok: true, dir: TOPBAR_BK, rows: rows.slice(0, 5), total: rows.length };
+      const val = { ok: true, dir: TOPBAR_BK, rows: rows.slice(0, 5), total: rows.length };
+      snapCache = { at: Date.now(), val: val };
+      return val;
     } catch (e) { return { ok: false, error: String((e && e.message) || e), rows: [], total: 0, dir: TOPBAR_BK }; }
   });
   ipcMain.handle('topbar:snapshot', () => {
@@ -113,10 +143,10 @@ module.exports = function register(ctx) {
     const m = out.match(/快照完成[:：]\s*(.+)/);
     return { ok: r.ok, name: m ? m[1].trim() : null, error: r.ok ? null : out.slice(0, 300) };
   });
-  ipcMain.handle('topbar:restore', (e, name) => {
+  ipcMain.handle('topbar:restore', async (e, name) => {
     const n = String(name || '');
     if (!/^gui-[A-Za-z0-9._-]+$/.test(n)) return { ok: false, error: '快照名不合法' };
-    if (!fs.existsSync(path.join(TOPBAR_BK, n))) return { ok: false, error: '找不到这个快照：' + n };
+    if (!(await pathExists(path.join(TOPBAR_BK, n)))) return { ok: false, error: '找不到这个快照：' + n };
     let go = false;
     try {
       const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0] || null;
@@ -134,21 +164,21 @@ module.exports = function register(ctx) {
     const tail = String(r.out || '').trim().split(/\r?\n/).slice(-5).join(' | ');
     return { ok: r.ok, error: r.ok ? null : tail.slice(0, 400), out: tail.slice(0, 600) };
   });
-  ipcMain.handle('topbar:engine-status', () => {
+  ipcMain.handle('topbar:engine-status', async () => {
     try {
-      const meta = JSON.parse(fs.readFileSync(path.join(SHELL_DATA_DIR, 'engine-good', 'meta.json'), 'utf8'));
+      const meta = JSON.parse(await readCachedText(path.join(SHELL_DATA_DIR, 'engine-good', 'meta.json')));
       return { ok: true, meta };
     } catch (e) { return { ok: false, error: '还没有“正常点”（先打一份）', meta: null }; }
   });
-  ipcMain.handle('topbar:engine-snapshot', () => {
+  ipcMain.handle('topbar:engine-snapshot', async () => {
     const tool = path.join(TOPBAR_ROOT, '工具', 'engine-snapshot.mjs');
-    if (!fs.existsSync(tool)) return { ok: false, error: '找不到 工具\\engine-snapshot.mjs' };
+    if (!(await pathExists(tool))) return { ok: false, error: '找不到 工具\\engine-snapshot.mjs' };
     const r = topbarRun(tool, ['--save'], 120000);
     return { ok: r.ok, out: String(r.out || '').slice(0, 500), error: r.ok ? null : String(r.out || '').slice(0, 300) };
   });
-  ipcMain.handle('topbar:engine-restore', () => {
+  ipcMain.handle('topbar:engine-restore', async () => {
     const tool = path.join(TOPBAR_ROOT, '工具', 'engine-snapshot.mjs');
-    if (!fs.existsSync(tool)) return { ok: false, error: '找不到 工具\\engine-snapshot.mjs' };
+    if (!(await pathExists(tool))) return { ok: false, error: '找不到 工具\\engine-snapshot.mjs' };
     let go = false;
     try {
       const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0] || null;
@@ -164,9 +194,9 @@ module.exports = function register(ctx) {
     const r = topbarRun(tool, ['--restore', '--yes'], 120000);
     return { ok: r.ok, out: String(r.out || '').slice(0, 600), error: r.ok ? null : String(r.out || '').slice(0, 400) };
   });
-  ipcMain.handle('topbar:engine-gens', () => {
+  ipcMain.handle('topbar:engine-gens', async () => {
     const tool = path.join(TOPBAR_ROOT, '工具', 'engine-snapshot.mjs');
-    if (!fs.existsSync(tool)) return { ok: false, error: '找不到 工具\\engine-snapshot.mjs', rows: [] };
+    if (!(await pathExists(tool))) return { ok: false, error: '找不到 工具\\engine-snapshot.mjs', rows: [] };
     const r = topbarRun(tool, ['--list'], 20000);
     const rows = [];
     String(r.out || '').split(/\r?\n/).forEach((ln) => {
@@ -176,11 +206,11 @@ module.exports = function register(ctx) {
     });
     return { ok: r.ok, rows: rows.slice(0, 5), error: r.ok ? null : String(r.out || '').slice(0, 300) };
   });
-  ipcMain.handle('topbar:engine-restore-gen', (e, gen) => {
+  ipcMain.handle('topbar:engine-restore-gen', async (e, gen) => {
     const g = String(gen || '');
     if (!/^gen-\d{8,}$/.test(g)) return { ok: false, error: '这一代的编号不合法：' + g };
     const tool = path.join(TOPBAR_ROOT, '工具', 'engine-snapshot.mjs');
-    if (!fs.existsSync(tool)) return { ok: false, error: '找不到 工具\\engine-snapshot.mjs' };
+    if (!(await pathExists(tool))) return { ok: false, error: '找不到 工具\\engine-snapshot.mjs' };
     let go = false;
     try {
       const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0] || null;
@@ -224,9 +254,9 @@ module.exports = function register(ctx) {
     return topbarRunAsync(tool, ['升版'], 60000).then((r) => ({ ok: r.ok, out: String(r.out || '').slice(0, 400) }));
   });
   ipcMain.handle('topbar:update-status', () => updateRun(['status', '--json'], 30000));
-  ipcMain.handle('topbar:update-check', () => {
+  ipcMain.handle('topbar:update-check', async () => {
     const tool = path.join(TOPBAR_ROOT, '工具', 'engine-update-check.mjs');
-    if (!fs.existsSync(tool)) return { ok: false, error: '找不到 工具\\engine-update-check.mjs' };
+    if (!(await pathExists(tool))) return { ok: false, error: '找不到 工具\\engine-update-check.mjs' };
     return topbarRunAsync(tool, ['--json'], 120000).then((r) => {
       const txt = String((r && r.out) || '');
       const i = txt.indexOf('{');

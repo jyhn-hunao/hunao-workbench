@@ -31,6 +31,33 @@ module.exports = function register(ctx) {
   const sceneAbilSvc = ctx.sceneAbilSvc;
   const sceneCardOf = ctx.sceneCardOf;
   const ACTIVE_SCENE_FILE = ctx.ACTIVE_SCENE_FILE;
+  // 2026-12-07（性能体检 P1-3）：当前场景.json 的读写改异步；读-改-写必须串行，
+  //   否则连续切场景时两次读会拿到同一份旧 seats，后写覆盖先写（同步时代天然串行）。
+  const fsp = fs.promises;
+  let sceneWriteChain = Promise.resolve();
+  function withSceneLock(fn) {
+    const run = sceneWriteChain.then(fn, fn);
+    sceneWriteChain = run.catch(function () {});
+    return run;
+  }
+  async function pathExists(p) {
+    try { await fsp.access(p); return true; } catch (e) { return false; }
+  }
+  let sceneTmpSeq = 0;
+  async function writeJsonAtomic(file, value) {
+    const tmp = file + '.tmp-' + process.pid + '-' + (++sceneTmpSeq);
+    await fsp.writeFile(tmp, JSON.stringify(value, null, 2), 'utf8');
+    try { await fsp.rename(tmp, file); }
+    catch (e) {
+      if (e && (e.code === 'EEXIST' || e.code === 'EPERM')) {
+        await fsp.unlink(file).catch(function () {});
+        await fsp.rename(tmp, file);
+      } else {
+        await fsp.unlink(tmp).catch(function () {});
+        throw e;
+      }
+    }
+  }
   // ↓↓↓ 以下语句从 main.js 原样搬出，改动请回原注释核对语义
   ipcMain.handle('scenarios:list', () => listScenarios());
   ipcMain.handle('scenario:get', (e, id) => getScenario(id));
@@ -184,7 +211,7 @@ module.exports = function register(ctx) {
     log('[scene:sessions] 新建临时会话「' + title + '」 ' + r.id + ' cwd=' + cwd);
     return { ok: true, id: r.id, title, cwd, log: r.log };
   });
-  ipcMain.handle('scenes:order:get', () => ({ saved: fs.existsSync(SCENE_ORDER_FILE), ids: readSceneTabOrder() }));
+  ipcMain.handle('scenes:order:get', async () => ({ saved: await pathExists(SCENE_ORDER_FILE), ids: readSceneTabOrder() }));
   ipcMain.handle('scenes:order:set', (e, ids) => saveSceneTabOrder(ids));
   ipcMain.handle('scene:cfg:list', (e, sceneId) => {
     try { return { ok: true, scenes: sceneCfgSvc.scenes(), items: sceneCfgSvc.list(String(sceneId || '')) }; }
@@ -230,7 +257,7 @@ module.exports = function register(ctx) {
       return { ok: true, id: r.scene.id, name: r.scene.name, session: r.scene.session, matched: r.matched };
     } catch (err) { warnOnce('scene-abil-find', err); return { ok: false, error: String((err && err.message) || err) }; }
   });
-  ipcMain.handle('scene:active', (e, sceneId) => {
+  ipcMain.handle('scene:active', async (e, sceneId) => {
     try {
       const s = sceneAbilSvc.list(String(sceneId || ''));
       if (!s) return { ok: false, error: '没有这个场景：' + sceneId };
@@ -252,10 +279,12 @@ module.exports = function register(ctx) {
       // 2026-12-01：body 是整体重写，别把 seats 冲掉 —— 冲掉就等于「用户在程序开发里切到的会话」
       // 一到别的场景再回来就没了归属，记忆回响只给最小身份段（用户实测踩到）。
       // 只继承 seats（工位会话表），其余字段一律按当前工位重算。
-      let prev = {};
-      try { prev = JSON.parse(fs.readFileSync(ACTIVE_SCENE_FILE, 'utf8')) || {}; } catch (ex) { prev = {}; }
-      if (Array.isArray(prev.seats) && prev.seats.length) body.seats = prev.seats.slice(0, 20);
-      fs.writeFileSync(ACTIVE_SCENE_FILE, JSON.stringify(body, null, 2), 'utf8');
+      await withSceneLock(async function () {
+        let prev = {};
+        try { prev = JSON.parse(await fsp.readFile(ACTIVE_SCENE_FILE, 'utf8')) || {}; } catch (ex) { prev = {}; }
+        if (Array.isArray(prev.seats) && prev.seats.length) body.seats = prev.seats.slice(0, 20);
+        await writeJsonAtomic(ACTIVE_SCENE_FILE, body);
+      });
       return { ok: true, sceneId: body.sceneId, sceneDir: body.sceneDir };
     } catch (err) { warnOnce('scene-active', err); return { ok: false, error: String((err && err.message) || err) }; }
   });
@@ -263,15 +292,13 @@ module.exports = function register(ctx) {
   //   为什么：记忆回响原来只认「当前场景.json 的 sessionId（主会话）+ 场景 json 绑的 + 社交表」，
   //   用户在程序开发里切到别的目录的会话时，那条会话在引擎侧查不到归属 ⇒ 被当成「不属于任何场景」。
   //   写进 当前场景.json 的 seats（按 sessionId 去重、最多 20 条），记忆回响按它认工位。
-  ipcMain.handle('scene:seat-session', (e, scene, panelId, sessionId, extra) => {
+  ipcMain.handle('scene:seat-session', async (e, scene, panelId, sessionId, extra) => {
     try {
       const sid = String(sessionId || '');
       const sceneId = String(scene || '');
       if (!sid || !sceneId) return { ok: false, err: '缺 sessionId / scene' };
       const s = sceneAbilSvc.list(sceneId);
       if (!s) return { ok: false, err: '没有这个场景：' + sceneId };
-      let body = {};
-      try { body = JSON.parse(fs.readFileSync(ACTIVE_SCENE_FILE, 'utf8')) || {}; } catch (ex) { body = {}; }
       const ex2 = (extra && typeof extra === 'object') ? extra : {};
       const seat = {
         sessionId: sid,
@@ -282,11 +309,15 @@ module.exports = function register(ctx) {
         card: sceneCardOf(s),
         at: Date.now(),
       };
-      const seats = (Array.isArray(body.seats) ? body.seats : [])
-        .filter((x) => x && String(x.sessionId || '') !== sid);
-      seats.unshift(seat);
-      body.seats = seats.slice(0, 20);
-      fs.writeFileSync(ACTIVE_SCENE_FILE, JSON.stringify(body, null, 2), 'utf8');
+      await withSceneLock(async function () {
+        let body = {};
+        try { body = JSON.parse(await fsp.readFile(ACTIVE_SCENE_FILE, 'utf8')) || {}; } catch (ex) { body = {}; }
+        const seats = (Array.isArray(body.seats) ? body.seats : [])
+          .filter((x) => x && String(x.sessionId || '') !== sid);
+        seats.unshift(seat);
+        body.seats = seats.slice(0, 20);
+        await writeJsonAtomic(ACTIVE_SCENE_FILE, body);
+      });
       return { ok: true, seat: { sessionId: sid, scene: seat.sceneDir } };
     } catch (err) {
       warnOnce('scene-seat', err);

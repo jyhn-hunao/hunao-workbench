@@ -81,10 +81,10 @@ module.exports = function register(ctx) {
     catch (e) { return { ok: false, err: String((e && e.message) || e) }; }
   });
 
-  ipcMain.handle('session:open-export-dir', (e, dir) => {
+  ipcMain.handle('session:open-export-dir', async (e, dir) => {
     try {
       const d = String(dir || mgr.exportDir);
-      if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
+      await fs.promises.mkdir(d, { recursive: true });
       shell.openPath(d);
       return { ok: true, dir: d };
     } catch (err) { return { ok: false, err: String((err && err.message) || err) }; }

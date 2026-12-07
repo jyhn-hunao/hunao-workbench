@@ -21,14 +21,25 @@ module.exports = function register(ctx) {
       catch (e) { return { ok: false, err: String((e && e.message) || e) } }
     }
   }
+  // 2026-12-07（性能体检 P1-3）：缩略图要读盘，改成异步；异步版单独包一层，Promise 里的异常也能兜住。
+  const fsp = fs.promises
+  function wrapAsync(fn) {
+    return async function () {
+      try { return await fn.apply(null, arguments) }
+      catch (e) { return { ok: false, err: String((e && e.message) || e) } }
+    }
+  }
 
   // 主进程侧补缩略图：原图 ≤480 宽就原样转 PNG，大图缩到 480；失败只记日志，界面退回原图
-  function buildThumb(entry) {
+  async function buildThumb(entry) {
     if (!entry || !entry.rel || !entry.thumb_rel) return
     try {
       const src = reqSvc.pathOf(entry.rel)
       const dest = reqSvc.pathOf(entry.thumb_rel)
-      if (!src || !dest || !fs.existsSync(src) || fs.existsSync(dest)) return
+      if (!src || !dest) return
+      const srcSt = await fsp.stat(src).catch(function () { return null })
+      if (!srcSt || !srcSt.isFile()) return
+      try { await fsp.access(dest); return } catch (e) { /* 缩略图不存在才生成 */ }
       const img = nativeImage && nativeImage.createFromPath ? nativeImage.createFromPath(src) : null
       if (!img || (typeof img.isEmpty === 'function' && img.isEmpty())) return
       const size = typeof img.getSize === 'function' ? img.getSize() : { width: 0, height: 0 }
@@ -37,27 +48,27 @@ module.exports = function register(ctx) {
       const thumb = entry.w && entry.w > 480 ? img.resize({ width: 480, quality: 'good' }) : img
       const png = thumb.toPNG()
       if (!png || !png.length) return
-      fs.writeFileSync(dest, png)
+      await fsp.writeFile(dest, png)
     } catch (e) {
       log('[req] 缩略图生成失败（界面会用原图）：' + String((e && e.message) || e))
     }
   }
 
-  function decorate(list) {
-    return (list || []).map(function (en) {
-      buildThumb(en)
+  async function decorate(list) {
+    return Promise.all((list || []).map(async function (en) {
+      await buildThumb(en)
       return reqSvc.uiEntryOf(en)
-    })
+    }))
   }
 
   // 把若干本机图片加进「还没保存的编辑现场」：先复制 + 出缩略图，返回给界面挂在草稿上
   // folder = 目标文件夹（界面按 需求编号 / 草稿-xxx 传；没传就由服务层现生成一个草稿目录）
-  function addPaths(paths, folder) {
+  async function addPaths(paths, folder) {
     const r = reqSvc.importImages(paths, folder)
     if (!r.images.length) {
       return { ok: false, err: (r.skipped || []).join('；') || '没有可加入的图片', folder: r.folder, dir: r.dir }
     }
-    return { ok: true, images: decorate(r.images), skipped: r.skipped, folder: r.folder, dir: r.dir }
+    return { ok: true, images: await decorate(r.images), skipped: r.skipped, folder: r.folder, dir: r.dir }
   }
 
   ipcMain.handle('req:meta', wrap(() => reqSvc.meta()))
@@ -103,19 +114,19 @@ module.exports = function register(ctx) {
       if (!picked || picked.canceled || !picked.filePaths || !picked.filePaths.length) {
         return { ok: true, canceled: true, images: [] }
       }
-      return addPaths(picked.filePaths, folder)
+      return await addPaths(picked.filePaths, folder)
     } catch (e) {
       return { ok: false, err: String((e && e.message) || e) }
     }
   })
   // 2. 拖进来的图：渲染层先拿真实路径（webUtils.getPathForFile），这里只负责复制
-  ipcMain.handle('req:attach-images', wrap((e, paths, folder) => {
+  ipcMain.handle('req:attach-images', wrapAsync((e, paths, folder) => {
     const list = Array.isArray(paths) ? paths : []
     if (!list.length) return { ok: false, err: '没有收到图片路径：拖拽没被识别，试试点「选择图片」' }
     return addPaths(list, folder)
   }))
   // 3. 粘贴截图：从剪贴板读图（读不到就说清，不假装成功）
-  ipcMain.handle('req:paste-image', wrap((e, folder) => {
+  ipcMain.handle('req:paste-image', wrapAsync(async (e, folder) => {
     if (!clipboard || typeof clipboard.readImage !== 'function') return { ok: false, err: '当前环境读不了剪贴板' }
     const img = clipboard.readImage()
     if (!img || (typeof img.isEmpty === 'function' && img.isEmpty())) {
@@ -124,6 +135,6 @@ module.exports = function register(ctx) {
     const png = img.toPNG()
     const r = reqSvc.importBuffer(png, '.png', '剪贴板图-' + Date.now() + '.png', folder)
     if (!r || !r.ok) return { ok: false, err: (r && r.err) || '图片保存失败' }
-    return { ok: true, images: decorate([r.image]), skipped: [], folder: r.folder, dir: r.dir }
+    return { ok: true, images: await decorate([r.image]), skipped: [], folder: r.folder, dir: r.dir }
   }))
 }

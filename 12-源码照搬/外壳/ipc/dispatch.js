@@ -29,6 +29,11 @@ module.exports = function register(ctx) {
   const SHELL_ROOT = ctx.SHELL_ROOT;
   const ticketSvc = ctx.ticketSvc;
   const ticketPolicySvc = ctx.ticketPolicySvc;
+  // 2026-12-07（性能体检 P1-3）：派发面板的路径检查改异步，不再同步读盘。
+  const fsp = fs.promises;
+  async function pathExists(p) {
+    try { await fsp.access(p); return true; } catch (e) { return false; }
+  }
   // ↓↓↓ 以下语句从 main.js 原样搬出，改动请回原注释核对语义
   ipcMain.handle('dispatch:dog', () => {
     const r = runToolSync(DOG_TOOL, [
@@ -42,11 +47,11 @@ module.exports = function register(ctx) {
     if (!data) return { ok: false, err: r.err || r.out || ('退出码 ' + r.code) };
     return { ok: true, at: Math.floor(Date.now() / 1000), data: data };
   });
-  ipcMain.handle('dispatch:dogFix', (e, id) => {
+  ipcMain.handle('dispatch:dogFix', async (e, id) => {
     const key = String(id || '').trim();
     if (!key || !/^[\w-]+$/.test(key)) return { ok: false, err: '单号不合法' };
     const file = path.join(DISPATCH_DIR, key + '.json');
-    if (!fs.existsSync(file)) return { ok: false, err: '找不到派发单：' + key };
+    if (!(await pathExists(file))) return { ok: false, err: '找不到派发单：' + key };
     const r = runToolSync(DOG_WAIT_TOOL, ['--ticket', file, '--once'], 120000);
     if (!r.ok) return r;
     if (/已回执/.test(r.out)) return { ok: true, msg: '已补投回执' };
@@ -56,7 +61,7 @@ module.exports = function register(ctx) {
     const key = String(id || '').trim();
     if (!key || !/^[\w-]+$/.test(key)) return { ok: false, err: '单号不合法' };
     const file = path.resolve(DISPATCH_DIR, key + '.json');
-    if (!file.startsWith(path.resolve(DISPATCH_DIR) + path.sep) || !fs.existsSync(file)) return { ok: false, err: '找不到派发单：' + key };
+    if (!file.startsWith(path.resolve(DISPATCH_DIR) + path.sep) || !(await pathExists(file))) return { ok: false, err: '找不到派发单：' + key };
     const err = await shell.openPath(file);
     return err ? { ok: false, err: err } : { ok: true };
   });
@@ -78,7 +83,7 @@ module.exports = function register(ctx) {
     const key = String(id || '').trim();
     if (!key || !/^[\w-]+$/.test(key)) return { ok: false, err: '工单号不合法' };
     const file = path.resolve(ticketSvc.fileOf(key));
-    if (!file.startsWith(path.resolve(ticketSvc.root) + path.sep) || !fs.existsSync(file)) {
+    if (!file.startsWith(path.resolve(ticketSvc.root) + path.sep) || !(await pathExists(file))) {
       return { ok: false, err: '找不到工单：' + key };
     }
     const err = await shell.openPath(file);
@@ -90,13 +95,13 @@ module.exports = function register(ctx) {
   //     只在没传时才回退场景主会话 —— 其余 7 个场景共用一条，回退安全；code-dev 切过会话后
   //     场景 json 里的 sessionId 就不代表现状了，回退会把回执送到主会话。
   //   · 「按原话自动认场景」下线：8 个场景共用一条主会话，认出来也是派给自己。
-  ipcMain.handle('dispatch:send', function (e, payload) {
+  ipcMain.handle('dispatch:send', async function (e, payload) {
     const p = payload || {};
     const text = String(p.text || '').trim();
     const to = String(p.to || '').trim();
     if (!text) return { ok: false, err: '先写「要派的事」' };
     if (!to) return { ok: false, err: '先选一条派给谁（本场景的项目会话）' };
-    if (!fs.existsSync(DISPATCH_TOOL)) return { ok: false, err: '缺工具：' + DISPATCH_TOOL };
+    if (!(await pathExists(DISPATCH_TOOL))) return { ok: false, err: '缺工具：' + DISPATCH_TOOL };
     const from = String(p.from || '').trim() || sceneMainSession(String(p.scene || 'pet'));
     if (!from) return { ok: false, err: '找不到派发方会话：这个场景没绑 AI 面板？' };
     if (from === to) return { ok: false, err: '目标就是派发方自己，不派发' };
@@ -144,7 +149,7 @@ module.exports = function register(ctx) {
   });
   // 立即执行：照 timerTick 的方式起一次 pet.mjs 派，但**不写 定时-已跑.json**
   //   —— 手点一次不等于今天这格跑过，否则到点那一格会被补偿逻辑当成已完成而跳过。
-  ipcMain.handle('dispatch:timerRun', (e, id) => {
+  ipcMain.handle('dispatch:timerRun', async (e, id) => {
     const key = String(id || '').trim();
     if (!key) return { ok: false, err: '没有指定任务' };
     let t = null;
@@ -153,7 +158,7 @@ module.exports = function register(ctx) {
     }
     if (!t) return { ok: false, err: '没有这个定时任务：' + key };
     if (!String(t.text || '').trim()) return { ok: false, err: '这条任务没有内容' };
-    if (!fs.existsSync(PET_TOOL)) return { ok: false, err: '桌宠工具不在：' + PET_TOOL };
+    if (!(await pathExists(PET_TOOL))) return { ok: false, err: '桌宠工具不在：' + PET_TOOL };
     let child = null;
     try {
       const nodeExe = typeof resolveNodeExe === 'function' ? resolveNodeExe() : null;

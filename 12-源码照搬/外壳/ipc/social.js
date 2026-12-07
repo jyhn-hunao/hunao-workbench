@@ -40,34 +40,56 @@ module.exports = function register(ctx) {
   //   localStorage 可能被清理软件连带清掉；这里丢了也只是回默认，不影响消息源（transcript 只读）。
   // 不引入 SQLite：消息缓存是进程内派生数据，重启重算一次即可，这点量级用不着数据库。
   const SOCIAL_RANGES = ['today', '7', '30', 'all'];
+  // 2026-12-07（性能体检 P1-3）：视图偏好读盘改异步 + mtime 缓存；写用串行链，
+  //   避免两次 set 同时读旧值、后写覆盖先写。
+  const fsp = fs.promises;
+  let socialViewCache = { mtimeMs: -1, val: null };
+  let socialViewChain = Promise.resolve();
   function socialViewFile() { return path.join(app.getPath('userData'), 'social-view.json'); }
-  function readSocialView() {
+  async function readSocialView() {
     const def = { range: '7', archivedBefore: 0, exists: false };
     try {
-      const o = JSON.parse(fs.readFileSync(socialViewFile(), 'utf8'));
-      return {
+      const st = await fsp.stat(socialViewFile());
+      if (socialViewCache.val && socialViewCache.mtimeMs === st.mtimeMs) return Object.assign({}, socialViewCache.val);
+      const o = JSON.parse(await fsp.readFile(socialViewFile(), 'utf8'));
+      const val = {
         range: SOCIAL_RANGES.indexOf(o.range) >= 0 ? o.range : '7',
         archivedBefore: Number.isFinite(Number(o.archivedBefore)) ? Math.max(0, Number(o.archivedBefore)) : 0,
         exists: true
       };
+      socialViewCache = { mtimeMs: st.mtimeMs, val: val };
+      return Object.assign({}, val);
     } catch (e) {
       if (e && e.code !== 'ENOENT') warnOnce('main', e);   // 文件不存在是正常态（第一次跑）
       return def;
     }
   }
   function writeSocialView(patch) {
-    const cur = readSocialView();
-    const p = patch || {};
-    const next = {
-      range: SOCIAL_RANGES.indexOf(p.range) >= 0 ? p.range : cur.range,
-      archivedBefore: p.archivedBefore !== undefined && Number.isFinite(Number(p.archivedBefore))
-        ? Math.max(0, Number(p.archivedBefore)) : cur.archivedBefore
-    };
-    try {
-      fs.mkdirSync(path.dirname(socialViewFile()), { recursive: true });
-      fs.writeFileSync(socialViewFile(), JSON.stringify(next, null, 2) + '\n', 'utf8');
-    } catch (e) { warnOnce('main', e); }
-    return Object.assign({}, next, { exists: true });
+    const run = socialViewChain.then(async function () {
+      const cur = await readSocialView();
+      const p = patch || {};
+      const next = {
+        range: SOCIAL_RANGES.indexOf(p.range) >= 0 ? p.range : cur.range,
+        archivedBefore: p.archivedBefore !== undefined && Number.isFinite(Number(p.archivedBefore))
+          ? Math.max(0, Number(p.archivedBefore)) : cur.archivedBefore
+      };
+      try {
+        const file = socialViewFile();
+        await fsp.mkdir(path.dirname(file), { recursive: true });
+        const tmp = file + '.tmp-' + process.pid + '-' + Date.now();
+        await fsp.writeFile(tmp, JSON.stringify(next, null, 2) + '\n', 'utf8');
+        try { await fsp.rename(tmp, file); }
+        catch (e) {
+          if (e && (e.code === 'EEXIST' || e.code === 'EPERM')) { await fsp.unlink(file).catch(function () {}); await fsp.rename(tmp, file); }
+          else { await fsp.unlink(tmp).catch(function () {}); throw e; }
+        }
+        const st = await fsp.stat(file);
+        socialViewCache = { mtimeMs: st.mtimeMs, val: Object.assign({}, next, { exists: true }) };
+      } catch (e) { warnOnce('main', e); }
+      return Object.assign({}, next, { exists: true });
+    });
+    socialViewChain = run.catch(function () {});
+    return run;
   }
 
   // ↓↓↓ 以下语句从 main.js 原样搬出，改动请回原注释核对语义
@@ -133,9 +155,9 @@ module.exports = function register(ctx) {
     const r = outGateService.testText(String(a.text || ''), String(a.channel || 'qq'));
     return { ok: true, result: r };
   });
-  ipcMain.handle('outbound:open-dir', function () {
+  ipcMain.handle('outbound:open-dir', async function () {
     const dir = path.join(SHELL_DATA_DIR, '安全闸门');
-    try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { warnOnce('outbound', e); }
+    try { await fsp.mkdir(dir, { recursive: true }); } catch (e) { warnOnce('outbound', e); }
     try { shell.openPath(dir); } catch (e) { warnOnce('outbound', e); }
     return { ok: true, dir: dir };
   });

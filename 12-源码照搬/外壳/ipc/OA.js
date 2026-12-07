@@ -159,6 +159,18 @@ module.exports = function register(ctx) {
   }
 
   // ↓↓↓ 以下语句从 main.js 原样搬出，改动请回原注释核对语义
+  // 2026-12-07（性能体检 P1-3）：IPC 热路径不再同步读盘；统一 fs.promises。
+  const fsp = fs.promises;
+  async function pathExists(p) {
+    try { await fsp.access(p); return true; } catch (e) { return false; }
+  }
+  // 写代码仍是「读旧文件 → 备份 → 写新文件」的读改写，异步化后必须串行，否则两个 AI 同时改同一个文件会丢更新。
+  let oaCodeWriteChain = Promise.resolve();
+  function withCodeWriteLock(fn) {
+    const run = oaCodeWriteChain.then(fn, fn);
+    oaCodeWriteChain = run.catch(function () {});
+    return run;
+  }
   ipcMain.handle('oa:status', (e, force) => getOaStatus(!!force));
   ipcMain.handle('oa:logs', (e, limit) => oaStore.getLogs(limit));
   ipcMain.handle('oa:files', async (e, remotePath, force) => {
@@ -211,7 +223,9 @@ module.exports = function register(ctx) {
     // ★ 任何一步异常都不能外抛，否则主进程崩溃 = 整个工作台退出
     try {
       const fp = String(filePath || '');
-      if (!fp || !fs.existsSync(fp)) return;
+      if (!fp) return;
+      // 2026-12-07：拖拽必须在事件里同步 startDrag，不能先 await 再起；
+      //   文件不存在时 startDrag 会抛，统一由外层 catch 吞掉（原行为也是静默返回）。
       // 图标必须是非空 NativeImage；空图会让 startDrag 直接抛异常
       let icon = null;
       try {
@@ -228,20 +242,20 @@ module.exports = function register(ctx) {
   ipcMain.handle('oa:image', async (e, p) => {
     try {
       const fp = String(p || '');
-      if (!fp || !fs.existsSync(fp)) return { ok: false, err: '文件不存在' };
-      const st = fs.statSync(fp);
+      if (!fp) return { ok: false, err: '文件不存在' };
+      const st = await fsp.stat(fp);
       if (st.size > 12 * 1024 * 1024) return { ok: false, err: '图片过大（>12MB）' };
       const ext = path.extname(fp).slice(1).toLowerCase();
       const mime = ext === 'png' ? 'image/png' : ext === 'gif' ? 'image/gif'
         : ext === 'webp' ? 'image/webp' : ext === 'bmp' ? 'image/bmp' : 'image/jpeg';
-      const b64 = fs.readFileSync(fp).toString('base64');
+      const b64 = (await fsp.readFile(fp)).toString('base64');
       return { ok: true, dataUrl: 'data:' + mime + ';base64,' + b64, name: path.basename(fp) };
     } catch (ex) { return { ok: false, err: String((ex && ex.message) || ex) }; }
   });
   ipcMain.handle('oa:openFolder', async (e, dir) => {
     try {
       const d = String(dir || '');
-      if (!d || !fs.existsSync(d)) return { ok: false, err: '目录不存在: ' + d };
+      if (!d || !(await pathExists(d))) return { ok: false, err: '目录不存在: ' + d };
       const r = await shell.openPath(d);
       return r ? { ok: false, err: r } : { ok: true };
     } catch (ex) { return { ok: false, err: String((ex && ex.message) || ex) }; }
@@ -251,7 +265,7 @@ module.exports = function register(ctx) {
       const t = String(p || '');
       if (!t) return { ok: false, err: 'empty' };
       if (/^https?:\/\//i.test(t)) { shell.openExternal(t); return { ok: true }; }
-      if (!fs.existsSync(t)) return { ok: false, err: '文件不存在: ' + t };
+      if (!(await pathExists(t))) return { ok: false, err: '文件不存在: ' + t };
       const r = await shell.openPath(t);
       return r ? { ok: false, err: r } : { ok: true };
     } catch (ex) { return { ok: false, err: String((ex && ex.message) || ex) }; }
@@ -281,7 +295,7 @@ module.exports = function register(ctx) {
     try { shell.openExternal(String(url)); return { ok: true }; }
     catch (ex) { return { ok: false, err: String((ex && ex.message) || ex) }; }
   });
-  ipcMain.handle('oa:appWindow', (e, which) => {
+  ipcMain.handle('oa:appWindow', async (e, which) => {
     try {
       const app = PREVIEW_APPS[String(which)];
       if (!app) return { ok: false, err: '未知的预览端：' + which };
@@ -289,7 +303,7 @@ module.exports = function register(ctx) {
       if (!exe) return { ok: false, err: '没找到 Edge / Chrome，请先装一个浏览器' };
       startPreviewServer();   // 包装页服务：窗口内容走本地页（含 📌 置顶按钮）
       const prof = path.join(PREVIEW_ROOT, 'data', String(which));
-      try { if (!fs.existsSync(prof)) fs.mkdirSync(prof, { recursive: true }); } catch (ex) { warnOnce("main", ex) }
+      try { await fsp.mkdir(prof, { recursive: true }); } catch (ex) { warnOnce("main", ex) }
       const args = [
         '--app=http://127.0.0.1:' + PREVIEW_PORT + '/' + String(which),
         '--window-size=400,830',
@@ -314,36 +328,39 @@ module.exports = function register(ctx) {
   ipcMain.handle('oa:appWindow:pinState', (e, which) => ({ ok: true, pinned: !!PREVIEW_PINNED[String(which)], pid: PREVIEW_PIDS[String(which)] || 0 }));
   ipcMain.handle('oa:ai:perms', () => getAiPermissions());
   ipcMain.handle('oa:ai:perms:set', (e, p) => saveAiPermissions(p || {}));
-  ipcMain.handle('oa:code:read', (e, rel) => {
+  ipcMain.handle('oa:code:read', async (e, rel) => {
     if (!getAiPermissions().read) return { ok: false, err: 'AI 读取代码权限已关闭（请在 AI 助手面板的权限开关里开启）' };
     const full = resolveOaCodePath(rel);
     if (!full) return { ok: false, err: '路径不允许：仅可读写 backend/ 与 web/ 源码，禁止 .env' };
     try {
-      const content = fs.readFileSync(full, 'utf8');
+      const content = await fsp.readFile(full, 'utf8');
       return { ok: true, rel: String(rel), path: full, lines: content.split('\n').length, content };
     } catch (ex) {
       return { ok: false, err: '读取失败：' + String((ex && ex.message) || ex) };
     }
   });
-  ipcMain.handle('oa:code:write', (e, rel, content) => {
+  ipcMain.handle('oa:code:write', async (e, rel, content) => {
     if (!getAiPermissions().write) return { ok: false, err: 'AI 修改代码权限已关闭（请在 AI 助手面板的权限开关里开启）' };
     const full = resolveOaCodePath(rel);
     if (!full) return { ok: false, err: '路径不允许：仅可读写 backend/ 与 web/ 源码，禁止 .env' };
     const body = String(content == null ? '' : content);
     const newLines = body.split('\n').length;
     try {
-      let backupRel = null;
-      if (fs.existsSync(full)) {
-        const orig = fs.readFileSync(full, 'utf8');
-        const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-        const safeName = String(rel).replace(/[\\/]+/g, '__');
-        backupRel = ts + '__' + safeName;
-        fs.mkdirSync(OA_CODE_BACKUP_DIR, { recursive: true });
-        fs.writeFileSync(path.join(OA_CODE_BACKUP_DIR, backupRel), orig, 'utf8');
-      }
-      fs.writeFileSync(full, body, 'utf8');
-      oaStore.addLog('info', 'code', 'AI 修改文件 ' + rel + '（新 ' + newLines + ' 行）' + (backupRel ? '，已备份' : '（新建）'));
-      return { ok: true, rel: String(rel), path: full, lines: newLines, backup: backupRel };
+      return await withCodeWriteLock(async function () {
+        let backupRel = null;
+        let orig = null;
+        try { orig = await fsp.readFile(full, 'utf8'); } catch (ex) { orig = null; }
+        if (orig != null) {
+          const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+          const safeName = String(rel).replace(/[\\/]+/g, '__');
+          backupRel = ts + '__' + safeName;
+          await fsp.mkdir(OA_CODE_BACKUP_DIR, { recursive: true });
+          await fsp.writeFile(path.join(OA_CODE_BACKUP_DIR, backupRel), orig, 'utf8');
+        }
+        await fsp.writeFile(full, body, 'utf8');
+        oaStore.addLog('info', 'code', 'AI 修改文件 ' + rel + '（新 ' + newLines + ' 行）' + (backupRel ? '，已备份' : '（新建）'));
+        return { ok: true, rel: String(rel), path: full, lines: newLines, backup: backupRel };
+      });
     } catch (ex) {
       return { ok: false, err: '写入失败：' + String((ex && ex.message) || ex) };
     }
