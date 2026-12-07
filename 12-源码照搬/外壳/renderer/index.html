@@ -200,6 +200,8 @@
   <script id="renderers-part-dev-shared" src="renderers-dev-shared.js"></script>
   <!-- 渲染分区 harness-inject（2026-12-07 超线拆分）：harnessFixJs 注入模板，必须在 dev 之前 -->
   <script id="renderers-part-harness-inject" src="renderers-harness-inject.js"></script>
+  <!-- 渲染分区 dev-css（2026-12-07 超线拆分）：harness 面板纯样式字符串，必须在 dev 之前 -->
+  <script id="renderers-part-dev-css" src="renderers-dev-css.js"></script>
   <!-- 渲染分区 dev-harness（2026-12-07 超线拆分）：必须在 dev-shared 之后 —— 用它的会话 helper -->
   <script id="renderers-part-dev" src="renderers-dev.js"></script>
   <!-- 渲染分区 dev-conv（2026-12-07 超线拆分）：人格场景对话列表，必须在 dev-shared 之后 -->
