@@ -363,7 +363,7 @@ function checkScenarios() {
       }
       // ── 网格坐标合法：常驻面板必须给正整数 col/w/row/h，且横向不越出 cols（抽屉面板无坐标，不在此列）。
       if (!p.drawer && p.col !== undefined && p.col !== null) {
-        const cols = Number(json.cols) || 24;
+        const cols = Number(json.cols) || 4;
         const c = Number(p.col), w = Number(p.w), r = Number(p.row), h = Number(p.h);
         if (!Number.isInteger(c) || c < 1) bad.push(tag + ' → col 非法（应 ≥1 整数）：' + p.col);
         if (!Number.isInteger(w) || w < 1) bad.push(tag + ' → w 非法（应 ≥1 整数）：' + p.w);
@@ -410,7 +410,7 @@ function checkScenarios() {
     //    记忆场景就因为 mem-chat 只写到 w:6（占 17–22 列）而把第 23 列整列空着，右侧看着就是一条空白带。
     const grid = panels.filter((p) => !p.drawer && p.col && p.w);
     if (grid.length) {
-      const cols = Number(json.cols) || 24;
+      const cols = Number(json.cols) || 4;
       const rows = Math.max(...grid.map((p) => (Number(p.row) || 1) + Math.max(1, Number(p.h) || 1) - 1));
       const colHit = new Array(cols + 1).fill(0); const rowHit = new Array(rows + 1).fill(0);
       for (const p of grid) {
