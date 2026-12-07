@@ -180,6 +180,12 @@
   <!-- 渲染分区 git（2026-11-27 从 renderers.js 拆出）：必须在 renderers.js **之后** —— 它往 renderers 对象上挂 type -->
   <script id="renderers-part-git" src="renderers-git.js"></script>
   <!-- 渲染分区 neuron（2026-11-27 从 renderers.js 拆出）：必须在 renderers.js **之后** —— 它往 renderers 对象上挂 type -->
+  <!-- 渲染分区 neuron-palette（2026-12-07 超线拆分）：调色工厂先加载，neuron 主文件用 -->
+  <script id="renderers-part-neuron-palette" src="renderers-neuron-palette.js"></script>
+  <script id="renderers-part-neuron-data" src="renderers-neuron-data.js"></script>
+  <script id="renderers-part-neuron-anom" src="renderers-neuron-anom.js"></script>
+  <script id="renderers-part-neuron-detail" src="renderers-neuron-detail.js"></script>
+  <script id="renderers-part-neuron-drill" src="renderers-neuron-drill.js"></script>
   <script id="renderers-part-neuron" src="renderers-neuron.js"></script>
   <!-- 渲染分区 devfiles（2026-11-27 从 renderers.js 拆出）：必须在 renderers.js **之后** —— 它往 renderers 对象上挂 type -->
   <script id="renderers-part-devfiles" src="renderers-devfiles.js"></script>

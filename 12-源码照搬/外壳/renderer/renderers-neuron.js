@@ -8,7 +8,7 @@
 // ⚠ 顶层声明一律 function，不用 const/let —— ⟳ 会带时间戳重复加载本文件，重复声明会直接报错；
 // ⚠ 加载顺序：renderers.js 在前（建对象 + 共享 helper），本文件在后（挂 type）。
 //
-/* global el, isLightTheme, renderers, wbWarn */
+/* global el, isLightTheme, renderers, wbWarn, createNeuronData, createNeuronPalette, createNeuronDetail, createNeuronAnomalies, createNeuronDrill */
 renderers.neuron = (body, meta, head) => {
   body.classList.add('kneu-wrap');
   body.innerHTML = '';
@@ -50,6 +50,13 @@ renderers.neuron = (body, meta, head) => {
     ops: '--err', skill: '--accent', doc: '--text-dim', project: '--site-accent',
     memory: '--text', source: '--text-dim', chain: '--warn', persona: '--violet'
   };
+  const NEURON_PALETTE = createNeuronPalette({ GROUP_TOKEN: GROUP_TOKEN })
+  function cssVar(name, fallback) { return NEURON_PALETTE.cssVar(name, fallback) }
+  function cssRgb(name, fallback) { return NEURON_PALETTE.cssRgb(name, fallback) }
+  function isLightTheme() { return NEURON_PALETTE.isLightTheme() }
+  function kcolor(group) { return NEURON_PALETTE.kcolor(group) }
+  function kpal() { return NEURON_PALETTE.kpal() }
+
   // 记忆档型：场景 id → 档型 / 档型 → 显示名（2026-12-03 补定义；此前引用未声明，画到 area 节点会 ReferenceError）
   const PROFILE_BY_ID = {
     pet: 'persona', life: 'life', social: 'channel', 'self-review': 'review',
@@ -59,90 +66,6 @@ renderers.neuron = (body, meta, head) => {
     persona: '人格记忆', life: '生活记忆', review: '复盘记忆',
     channel: '通道记忆', ops: '运维记忆', meta: '元记忆'
   };
-  function cssVar(name, fallback) {
-    try {
-      const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-      return v || fallback;
-    } catch (e) { return fallback; }
-  }
-  function cssRgb(name, fallback) {
-    const v = cssVar(name, '');
-    if (!v) return fallback;
-    if (v.charAt(0) === '#') {
-      let s = v.slice(1);
-      if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
-      return parseInt(s.slice(0, 2), 16) + ',' + parseInt(s.slice(2, 4), 16) + ',' + parseInt(s.slice(4, 6), 16);
-    }
-    const m = v.match(/rgba?\(([^)]+)\)/);
-    if (m) {
-      const p = m[1].split(',').map(function (x) { return parseFloat(x); });
-      return p[0] + ',' + p[1] + ',' + p[2];
-    }
-    return fallback;
-  }
-  function isLightTheme() {
-    try { return document.documentElement.dataset.theme === 'light'; } catch (e) { return false; }
-  }
-  function kcolor(group) {
-    return cssVar(GROUP_TOKEN[group] || '--text-dim', isLightTheme() ? '#6e6960' : '#918b80');
-  }
-  function kpal() {
-    const light = isLightTheme();
-    const text = cssRgb('--text', light ? '52,49,43' : '211,205,194');
-    const dim = cssRgb('--text-dim', light ? '110,105,96' : '145,139,128');
-    const accent = cssRgb('--accent', light ? '76,107,138' : '134,162,192');
-    const site = cssRgb('--site-accent', accent);
-    const warn = cssRgb('--warn', light ? '148,98,42' : '201,162,100');
-    const card = cssRgb('--bg-card', light ? '252,249,243' : '34,33,30');
-    const canvas = cssRgb('--bg', light ? '233,230,223' : '23,22,20');
-    // 标签描边：--line 存的是 "r,g,b" 三元组（不是 hex），直接读原样，给标签卡片一圈细线，
-    // 免得「近白卡片贴在近白背景上」看不出边界（2026-12-03 用户：字看不清）
-    const line = cssVar('--line', light ? '32,52,40' : '255,255,255');
-    if (light) {
-      return {
-        paper: true,
-        starRGB: text, starK: 0.045,
-        edge: { memory: dim, project: site, dep: accent, other: dim },
-        edgeBaseA: 0.28, edgeGlowK: 0.10,
-        growA: accent, growB: accent,
-        scanA: accent, scanB: accent,
-        flashA: accent, flashB: accent, flashC: accent, flashK: 0.30,
-        waveA: accent, waveK: 0.30,
-        sweep0: 'rgba(' + accent + ',0)', sweep1: 'rgba(' + accent + ',.035)', sweep2: 'rgba(' + accent + ',.10)',
-        sweepLine: accent, sweepLineK: 0.18,
-        partA: accent,
-        glowK1: 0.20, glowK2: 0.06, glowR: 2.6,
-        nodeHi: 0.40, nodeEdgeA: 0.85, glossA: 0.35,
-        ringNew: 'rgba(' + text + ',.16)', ringCore: accent, ringRot: accent, ringSel: text,
-        labelBg: card, labelBgA: 0.95, labelBgForceA: 1,
-        // ⚠ 必须是完整颜色字符串：cssRgb 返回的是裸 "36,49,42"，直接喂 fillStyle 是非法值，
-        //   浏览器会静默保留上一次的白色 ⇒ 白字白卡（2026-12-03 用户「字看不清」的真因）
-        labelFg: 'rgb(' + text + ')', labelFgForce: 'rgb(' + text + ')', labelDim: 'rgba(' + dim + ',.92)',
-        labelLine: line,
-        delivery: warn, archived: dim
-      };
-    }
-    return {
-      paper: false,
-      starRGB: text, starK: 0.07,
-      edge: { memory: text, project: site, dep: accent, other: dim },
-      edgeBaseA: 0.22, edgeGlowK: 0.17,
-      growA: text, growB: accent,
-      scanA: text, scanB: card,
-      flashA: text, flashB: accent, flashC: accent, flashK: 1,
-      waveA: accent, waveK: 0.34,
-      sweep0: 'rgba(' + accent + ',0)', sweep1: 'rgba(' + accent + ',.055)', sweep2: 'rgba(' + text + ',.16)',
-      sweepLine: text, sweepLineK: 0.22,
-      partA: text,
-      glowK1: 0.55, glowK2: 0.16, glowR: 3.4,
-      nodeHi: 0.55, nodeEdgeA: 0.22, glossA: 0.28,
-      ringNew: text, ringCore: accent, ringRot: accent, ringSel: text,
-      labelBg: canvas, labelBgA: 0.55, labelBgForceA: 0.85,
-      labelFg: 'rgba(' + text + ',1)', labelFgForce: 'rgb(' + text + ')', labelDim: 'rgba(' + dim + ',.8)',
-      labelLine: line,
-      delivery: warn, archived: dim
-    };
-  }
 
   // 项目层（2026-10-26）：不是从记忆里正则猜，而是直接列真实目录（B 盘/项目工程），归属按 area 正文里出现的名字来挂
   const PROJECT_ROOTS = P.projectRoots || [];
@@ -228,8 +151,8 @@ renderers.neuron = (body, meta, head) => {
   body.appendChild(tabs);
 
   // ---------- 状态 ----------
-  let nodes = [];        // {id,label,kind,group,path,size,x,y,z,r,deg,hover}
-  let edges = [];        // {a,b,kind}
+  const nodes = [];        // {id,label,kind,group,path,size,x,y,z,r,deg,hover}
+  const edges = [];        // {a,b,kind}
   // 异常清单数据（每次 load 重算）：点顶部「悬空边 / 路径失效 / 孤立」红标时展开给人看
   var anomData = { dangling: [], depSkip: [], missing: [], lone: [], areaIdByLabel: {} };
   let ry = -0.35, rx = 0.18, zoom = 1.42;
@@ -237,9 +160,8 @@ renderers.neuron = (body, meta, head) => {
   var nAssoc = 0;       // 联想边条数（2026-11-13：主题 → 场景 的边，stat 里报数）
   var nTopics = 0;      // 主题节点数（一个主题可挂多个场景 ⇒ 一对多/多对一）
   let hover = null, sel = null, auto = true, disposed = false, raf = 0, last = 0;
-  let drill = null, savedView = null;   // drill = 当前下钻的项目节点 id（null = 全局视图）
-  // 场景下钻的页签状态（2026-11-25）：一页一类，页签常驻，画布只画当前页
-  var drillProfile = '', drillPages = [], drillPageKey = '', drillScene = null;
+  // 下钻状态（2026-12-07 拆出下钻工厂后集中放这里）：drill = 当前下钻的项目节点 id（null = 全局视图）
+  var DRILL_STATE = { drill: null, savedView: null, drillPages: [], drillPageKey: '', drillScene: null, drillProfile: '' };
   var ownerSkill = {};   // skill 节点 id → 面板 id（layout 贴 owner 用）
   let labelMode = 1;   // 1=全部（默认，宿主 2026-10-26：所有点都要有文字标签） 0=自动 2=关
   let fx = true;       // 动效（星点/流光/呼吸）；卡就一键关
@@ -254,273 +176,66 @@ renderers.neuron = (body, meta, head) => {
       stars.push({ x: Math.random() * W, y: Math.random() * H, r: 0.4 + Math.random() * 1.1, ph: Math.random() * 6.28, sp: 0.4 + Math.random() * 1.2 });
     }
   }
+  const NEURON_DATA = createNeuronData({
+    F: F, P: P, nodes: nodes, edges: edges, wbWarn: wbWarn,
+    setNAssoc: function (v) { nAssoc = v }, setNTopics: function (v) { nTopics = v }
+  })
+  const NEURON_ANOM = createNeuronAnomalies({
+    anom: anom, stat: stat, nodes: nodes, ROOT: ROOT, EDGE_LABEL: EDGE_LABEL,
+    el: el, wbWarn: wbWarn, load: load,
+    getAnomData: function () { return anomData },
+    getOpenNode: function () { return NEURON_DETAIL.openNode }
+  })
+  const NEURON_DETAIL = createNeuronDetail({
+    OPEN: OPEN, detail: detail, stat: stat, nodes: nodes, edges: edges,
+    PROFILE_NAME: PROFILE_NAME, EDGE_LABEL: EDGE_LABEL, el: el, wbWarn: wbWarn, load: load,
+    anomToast: NEURON_ANOM.anomToast, openPathOf: NEURON_ANOM.openPathOf
+  })
+  function openNode(n) { return NEURON_DETAIL.openNode(n) }
+  function showDetail(n) { return NEURON_DETAIL.showDetail(n) }
+  function anomToast(m, b, ms) { return NEURON_ANOM.anomToast(m, b, ms) }
+  function anomClose() { return NEURON_ANOM.anomClose() }
+  function nodeById(id) { return NEURON_ANOM.nodeById(id) }
+  function openPathOf(p, d) { return NEURON_ANOM.openPathOf(p, d) }
+  function anomRebuild(b) { return NEURON_ANOM.anomRebuild(b) }
+  function whyDangling(r) { return NEURON_ANOM.whyDangling(r) }
+  function anomOpen(t) { return NEURON_ANOM.anomOpen(t) }
+
+  const NEURON_DRILL = createNeuronDrill({
+    state: DRILL_STATE, nodes: nodes, edges: edges,
+    stat: stat, detail: detail, anom: anom, crumb: crumb, crumbText: crumbText, crumbBack: crumbBack, tabs: tabs, legend: legend,
+    PROFILE_NAME: PROFILE_NAME, el: el, wbWarn: wbWarn,
+    readText: readText, heatOf: heatOf, shortLabelOf: shortLabelOf, memFullPath: memFullPath, pagesOfScene: pagesOfScene,
+    refitZoom: refitZoom, pick: pick, pos: pos, openNode: openNode, load: load,
+    getView: function () { return { ry: ry, rx: rx, zoom: zoom, sel: sel, hover: hover } },
+    setView: function (v) { if (!v) return; ry = v.ry; rx = v.rx; zoom = v.zoom; sel = v.sel; hover = v.hover },
+    clearSelHover: function () { sel = null; hover = null },
+    setBornAt: function (t) { bornAt = t }
+  })
+  function decoratePersona() { return NEURON_DRILL.decoratePersona() }
+  function layoutPetals() { return NEURON_DRILL.layoutPetals() }
+  function enterDrill(p) { return NEURON_DRILL.enterDrill(p) }
+  function enterSceneDrill(p, k) { return NEURON_DRILL.enterSceneDrill(p, k) }
+  function exitDrill() { return NEURON_DRILL.exitDrill() }
+  function onDbl(ev) { return NEURON_DRILL.onDbl(ev) }
+  function onKey(ev) { return NEURON_DRILL.onKey(ev) }
+
+  function readText(p) { return NEURON_DATA.readText(p) }
+  function paintAutoHealth() { return NEURON_DATA.paintAutoHealth() }
+  function statSize(p) { return NEURON_DATA.statSize(p) }
+  function statOk(p) { return NEURON_DATA.statOk(p) }
+  function gramsOf(s) { return NEURON_DATA.gramsOf(s) }
+  function heatOf(d) { return NEURON_DATA.heatOf(d) }
+  function cleanText(s) { return NEURON_DATA.cleanText(s) }
+  function lcsOf(a, b) { return NEURON_DATA.lcsOf(a, b) }
+  function buildAssociations() { return NEURON_DATA.buildAssociations() }
+  function attachProjectMemory() { return NEURON_DATA.attachProjectMemory() }
+  function memFullPath(b, r) { return NEURON_DATA.memFullPath(b, r) }
+  function shortLabelOf(e) { return NEURON_DATA.shortLabelOf(e) }
+  function pagesOfScene(p, rows) { return NEURON_DATA.pagesOfScene(p, rows) }
+
   let W = 0, H = 0, dpr = 1, q = '';
 
-  function readText(p) {
-    if (!F || !F.read) return Promise.resolve('');
-    return Promise.resolve(F.read(p)).then(function (r) {
-      return (typeof r === 'string') ? r : ((r && (r.text || r.content)) || '');
-    }).catch(function () { return ''; });
-  }
-  // 自动记忆健康：2026-12-02（用户）标题行不再放副标题 ⇒ 失败改用顶栏通知，同一条错误只提示一次；
-  //   不新增按钮、不弹窗，用户不打开命令行也能看到「上次采集挂了」。
-  var lastAutoErr = '';
-  function paintAutoHealth() {
-    if (!P.dataDir) return;
-    readText(P.dataDir + '\\pet\\自主记忆.json').then(function (txt) {
-      if (!txt) return;
-      var st = null;
-      try { st = JSON.parse(txt); } catch (e) { return; }
-      var err = st && st.error ? String(st.error) : '';
-      if (!err) { lastAutoErr = ''; return; }
-      if (err === lastAutoErr) return;
-      lastAutoErr = err;
-      try {
-        if (typeof window.__tbsToast === 'function') window.__tbsToast('自动记忆失败：' + err.slice(0, 60), true, 8000);
-      } catch (e) { wbWarn(e) }
-    }).catch(function (e) { wbWarn(e); });
-  }
-  function statSize(p) {
-    if (!F || !F.stat) return Promise.resolve(0);
-    return Promise.resolve(F.stat(p)).then(function (r) {
-      return (r && (r.size || (r.stat && r.stat.size))) || 0;
-    }).catch(function () { return 0; });
-  }
-  // 2026-10-27 审计⑤：路径存在校验（kun:file:stat 缺失时返回 {ok:true, exists:false}，不抛错）
-  function statOk(p) {
-    if (!F || !F.stat || !p) return Promise.resolve(false);
-    return Promise.resolve(F.stat(p)).then(function (r) {
-      if (!r || r.ok === false) return false;
-      if (r.exists === false) return false;
-      return !!(r.isDir || r.size != null || r.stat);
-    }).catch(function () { return false; });
-  }
-
-  // ---------- 联想层（2026-11-13 B 层） ----------
-  //   数据面：每个场景的 `_索引.json`（工具\scene-memory.mjs 索引 产出，含 title/date/tags/evidence）。
-  //   连线规则：标题 + 标签切中文二元词（bigram）与英文词，按 IDF 加权；同一对条目重合越多分越高。
-  //   汇总到场景对 → 取最强 3 条 → 够阈值才连，每个场景最多 3 条联想边。
-  //   宁可少连也不糊成一团：标签里大量「决策」「坑」这类通用词，靠 IDF 自动压掉。
-  var ASSOC_STOP = {
-    '决策': 1, '坑': 1, '通知': 1, '记忆': 1, '场景': 1, '项目': 1, '会话': 1, '问题': 1, '不能': 1,
-    '不要': 1, '必须': 1, '工作台': 1, '目录': 1, '文件': 1, '一个': 1, '没有': 1, '时候': 1,
-    '还是': 1, '不是': 1, '就是': 1, '这个': 1, '那个': 1, '可以': 1, '需要': 1, '已经': 1,
-    '工具': 1, '面板': 1, '代码': 1, '规则': 1, '文档': 1
-  };
-  function gramsOf(s) {
-    var out = {};
-    var run = String(s || '').toLowerCase().match(/[\u4e00-\u9fff]+/g) || [];
-    run.forEach(function (r) {
-      for (var i = 0; i < r.length - 1; i++) {
-        var g = r.slice(i, i + 2);
-        if (!ASSOC_STOP[g]) out[g] = 1;
-      }
-    });
-    (String(s || '').toLowerCase().match(/[a-z0-9][a-z0-9_.\-]{2,}/g) || []).forEach(function (w) {
-      if (!ASSOC_STOP[w]) out[w] = 1;
-    });
-    return out;
-  }
-  // 新鲜度：45 天线性衰减到 0 —— 新写的记忆亮，旧的自然暗下去
-  function heatOf(dateStr) {
-    var d = String(dateStr || '').slice(0, 10);
-    if (!d) return 0.45;
-    var t = Date.parse(d + 'T00:00:00');
-    if (!isFinite(t)) return 0.45;
-    var days = (Date.now() - t) / 86400000;
-    return Math.max(0, Math.min(1, 1 - days / 45));
-  }
-
-  // 主题标签：标题里最长公共子串（「改混合行尾」「工作区」这种），比二元词拼接可读
-  function cleanText(s) {
-    return String(s || '').replace(/[`~"'“”‘’（）()【】\[\]{}<>:：,，。.!！?？/\\|]+/g, ' ').replace(/\s+/g, ' ').trim();
-  }
-  function lcsOf(a, b) {
-    a = String(a || ''); b = String(b || '');
-    if (!a || !b) return '';
-    var best = '', dp = new Array(b.length + 1);
-    for (var z = 0; z < dp.length; z++) dp[z] = 0;
-    for (var i = 1; i <= a.length; i++) {
-      var prev = 0;
-      for (var j = 1; j <= b.length; j++) {
-        var tmp = dp[j];
-        if (a.charAt(i - 1) === b.charAt(j - 1)) {
-          dp[j] = prev + 1;
-          if (dp[j] > best.length) best = a.slice(i - dp[j], i);
-        } else dp[j] = 0;
-        prev = tmp;
-      }
-    }
-    return best.trim();
-  }
-
-  function buildAssociations() {
-    nAssoc = 0;                                  // 每次重读重算，别留上一轮的数
-    var areaNodes = nodes.filter(function (n) { return n.kind === 'area'; });
-    var projNodes = nodes.filter(function (n) { return n.kind === 'project'; });
-    var loads = areaNodes.map(function (n) {
-      if (!n.sceneIndex) return Promise.resolve();
-      return readText(n.sceneIndex).then(function (txt) {
-        var d = null;
-        try { d = txt ? JSON.parse(txt) : null; } catch (e) { d = null; }
-        var es = [];
-        if (d && Array.isArray(d.entries)) {
-          d.entries.forEach(function (e) {
-            var g = gramsOf(String(e.title || '') + ' ' + (Array.isArray(e.tags) ? e.tags.join(' ') : ''));
-            var ds = Array.isArray(e.distinct) ? e.distinct.map(String) : [];
-            // distinct：作者标了「这词跟别处不是一回事」⇒ 联想层不再拿它连边（词像义不同的硬保护）
-            if (ds.length) {
-              Object.keys(g).forEach(function (k) {
-                if (ds.some(function (w) { return w && k.indexOf(w) >= 0; })) delete g[k];
-              });
-            }
-            es.push({
-              title: String(e.title || ''),
-              ct: cleanText(e.title),
-              date: String(e.date || '').slice(0, 10),
-              g: g,
-              distinct: ds,
-              // 条目的相对路径（`决策\xxx.md`）：主题节点要能打开"来源"的真实文件
-              rawPath: String(e.path || ''),
-              // 下钻卡片要的展示字段（2026-11-25）：标题不再硬截断、摘要与人物/通道进详情
-              kind: String(e.kind || ''),
-              displayTitle: String(e.displayTitle || e.title || ''),
-              summary: String(e.summary || ''),
-              channel: String(e.channel || e.source || ''),
-              person: String(e.person || ''),
-              status: String(e.status || ''),
-              archived: !!e.archived
-            });
-          });
-        }
-        n.entries = es;
-        n.entryRows = es;
-        n.hasIndex = !!(d && Array.isArray(d.entries));
-        n.profile = String((d && d.profile) || n.profile || '');
-        n.entryCount = es.length;
-        n.empty = !!(d && Array.isArray(d.entries)) && !es.length;   // 索引就绪但 0 条：画空核，不画实心点
-        n.freshAt = es.reduce(function (m, e) { return e.date > m ? e.date : m; }, '');
-      });
-    });
-    var projLoads = projNodes.map(function (n) {
-      if (!n.memoryIndex) return Promise.resolve();
-      return readText(n.memoryIndex).then(function (txt) {
-        var d = null;
-        try { d = txt ? JSON.parse(txt) : null; } catch (e) { d = null; }
-        if (!d || !Array.isArray(d.docs)) return;
-        n.docCount = d.docs.length;
-        var catSet = {};
-        d.docs.forEach(function (x) { catSet[String(x.category || '')] = 1; });
-        n.docCatN = Object.keys(catSet).length;
-        n.freshAt = d.docs.reduce(function (m, x) { return String(x.date || '') > m ? String(x.date || '') : m; }, '');
-      });
-    });
-    return Promise.all(loads.concat(projLoads)).then(function () {
-      // 1. 全体条目 DF → IDF（通用词自动降权）
-      var all = [];
-      areaNodes.forEach(function (n) { (n.entries || []).forEach(function (e) { all.push(e); }); });
-      var df = {};
-      all.forEach(function (e) { for (var g in e.g) df[g] = (df[g] || 0) + 1; });
-      var N = Math.max(1, all.length);
-      function idf(g) { return Math.log(N / (df[g] || 1)); }
-      // 2. 跨场景强命中：条目两两算重合分（sc ≥ 4 才留），并取最长公共子串当主题候选
-      var hits = [];
-      for (var i = 0; i < areaNodes.length; i++) {
-        for (var j = i + 1; j < areaNodes.length; j++) {
-          var A = areaNodes[i], B = areaNodes[j];
-          if (!(A.entries && A.entries.length && B.entries && B.entries.length)) continue;
-          A.entries.forEach(function (ea) {
-            B.entries.forEach(function (eb) {
-              var sc = 0, sh = [];
-              for (var g in ea.g) if (eb.g[g]) { sc += idf(g); sh.push(g); }
-              if (sc < 4) return;
-              hits.push({
-                a: A.id, b: B.id, sa: ea.title, sb: eb.title, sc: sc, sh: sh, label: lcsOf(ea.ct, eb.ct),
-                // 来源条目的绝对路径（主题不是文件，但它的两端是）
-                pa: (A.memDir && ea.rawPath) ? memFullPath(A.memDir, ea.rawPath) : '',
-                pb: (B.memDir && eb.rawPath) ? memFullPath(B.memDir, eb.rawPath) : ''
-              });
-            });
-          });
-        }
-      }
-      // 3. 按共享词聚类：一个主题 = 一组互相咬合的命中
-      //   这样「主题」才是枢纽节点：一个主题连到它出现的所有场景（1→N），一个场景连到多个主题（N→1）。
-      var parent = [];
-      for (var hi = 0; hi < hits.length; hi++) parent[hi] = hi;
-      function findRoot(x) { return parent[x] === x ? x : (parent[x] = findRoot(parent[x])); }
-      var gramOwner = {};
-      hits.forEach(function (h, k) {
-        h.sh.forEach(function (g) {
-          if (gramOwner[g] == null) { gramOwner[g] = k; return; }
-          var r1 = findRoot(k), r2 = findRoot(gramOwner[g]);
-          if (r1 !== r2) parent[r1] = r2;
-        });
-      });
-      var clusters = {};
-      hits.forEach(function (h, k) {
-        var r = findRoot(k);
-        (clusters[r] = clusters[r] || []).push(h);
-      });
-      var BADLABEL = { '写的是': 1, '用户当': 1, '第一': 1, '目记': 1, '共享记': 1, '场景记': 1 };
-      var topics = [];
-      Object.keys(clusters).forEach(function (r) {
-        var hs = clusters[r], sceneIds = [], score = 0, best = null;
-        hs.forEach(function (h) {
-          if (sceneIds.indexOf(h.a) < 0) sceneIds.push(h.a);
-          if (sceneIds.indexOf(h.b) < 0) sceneIds.push(h.b);
-          score += h.sc;
-          // 标签取簇里分最高、长度合适、不是碎词的那条
-          if (h.label && h.label.length >= 3 && h.label.length <= 14 && !BADLABEL[h.label] && (!best || h.sc > best.sc)) best = h;
-        });
-        if (sceneIds.length < 2 || score < 8 || !best) return;
-        topics.push({ label: best.label, scenes: sceneIds, score: score, sa: best.sa, sb: best.sb, pa: best.pa, pb: best.pb });
-      });
-      topics.sort(function (x, y) { return y.score - x.score; });
-      // 4. 主题节点 + 主题→场景边（度=场景数；场景侧的度=参与的主题数）
-      var added = 0;
-      topics.slice(0, 10).forEach(function (t, ti) {
-        var tid = 'topic-' + ti;
-        nodes.push({
-          id: tid, label: t.label, kind: 'topic', group: 'project', r: 7, path: '', size: 0,
-          text: '', topicScenes: t.scenes.length, score: t.score, sampleA: t.sa, sampleB: t.sb,
-          samplePathA: t.pa || '', samplePathB: t.pb || ''
-        });
-        var w = Math.min(3, 1 + t.score / 20);
-        t.scenes.forEach(function (sid) {
-          edges.push({ a: tid, b: sid, kind: 'assoc', score: t.score, w: w });
-          added++;
-        });
-      });
-      nAssoc = added;
-      nTopics = topics.slice(0, 10).length;
-      console.log('[neuron] 联想：主题 ' + nTopics + ' · 主题→场景边 ' + added + ' · 场景 ' + areaNodes.length + ' · 分条条目 ' + N);
-      // 4. 新鲜度：场景看最新一条记忆，项目看索引里最新一篇
-      nodes.forEach(function (n) {
-        if (n.kind === 'area' || n.kind === 'project') n.heat = n.freshAt ? heatOf(n.freshAt) : 0.45;
-        else if (n.kind === 'memory' || n.kind === 'skill' || n.kind === 'chain') n.heat = 0.5;
-        else n.heat = 0.55;
-      });
-    });
-  }
-
-  // 项目记忆入口（2026-11-30）：全局图原来只有「项目」点，`<项目>\memory\` 里有几篇记忆全靠双击撞。
-  //   现在有索引、有篇数的项目挂一枚卫星（像私有记忆挂场景），双击 = 进「项目 → 分类 → 文档」；
-  //   文档本身仍不铺全局（一个项目几十篇，铺上去就糊），下钻再看。
-  //   数据来自 buildAssociations 刚读到的 docCount / docCatN / freshAt，不额外读盘。
-  function attachProjectMemory() {
-    nodes.filter(function (n) { return n.kind === 'project' && n.memoryIndex && n.docCount > 0; })
-      .forEach(function (p) {
-        var id = 'promem-' + p.id;
-        nodes.push({
-          id: id, label: '项目记忆 ' + p.docCount, kind: 'promem', group: 'memory',
-          path: p.memoryIndex, size: 0, projId: p.id,
-          docCount: p.docCount, catCount: p.docCatN || 0, freshAt: p.freshAt || '',
-          heat: p.freshAt ? heatOf(p.freshAt) : 0.5
-        });
-        edges.push({ a: p.id, b: id, kind: 'promem' });
-      });
-  }
 
   // ---------- 载入数据 ----------
   var lastSceneGen = '';       // 场景目录的 generatedAt：变了说明后台写进了新记忆
@@ -530,8 +245,8 @@ renderers.neuron = (body, meta, head) => {
     stat.textContent = '正在读共享记忆…';
     lastProjSig = '';          // 重读后由下一次巡检重建基线，避免自己刚读的新数据又触发一轮重读
     // 重读 = 回到全局视图：页签与下钻状态一起清掉（否则会在旧的页签上重建全局图）
-    drill = null;
-    drillPages = []; drillPageKey = ''; drillScene = null; drillProfile = '';
+    DRILL_STATE.drill = null;
+    DRILL_STATE.drillPages = []; DRILL_STATE.drillPageKey = ''; DRILL_STATE.drillScene = null; DRILL_STATE.drillProfile = '';
     tabs.classList.remove('on'); tabs.innerHTML = '';
     legend.style.display = '';
     crumb.style.display = 'none';
@@ -563,7 +278,7 @@ renderers.neuron = (body, meta, head) => {
         return MEM_ROOT + '\\' + String(mp).replace(/^引擎[\\/]场景记忆[\\/]/, '');
       }
       var areas = (idx && idx.areas) || [];
-      nodes = []; edges = [];
+      nodes.length = 0; edges.length = 0;
       var core = { id: 'core', label: 'DSH 记忆', kind: 'core', group: 'core', r: 15, path: ROOT, size: 0 };
       nodes.push(core);
 
@@ -879,12 +594,13 @@ renderers.neuron = (body, meta, head) => {
       // 2026-11-14：不止报数 —— 把丢掉的每条都记下来（起点/终点/类型），点红标能逐条看、能处理
       var nDangling = 0;
       var danglingRows = [];
-      edges = edges.filter(function (e) {
-        if (byId[e.a] && byId[e.b]) return true;
+      for (var ei = edges.length - 1; ei >= 0; ei--) {
+        var ee = edges[ei];
+        if (byId[ee.a] && byId[ee.b]) continue;
         nDangling++;
-        danglingRows.push({ a: e.a, b: e.b, kind: e.kind });
-        return false;
-      });
+        danglingRows.push({ a: ee.a, b: ee.b, kind: ee.kind });
+        edges.splice(ei, 1);
+      }
       edges.forEach(function (e) { if (byId[e.b]) byId[e.b].deg++; if (byId[e.a]) byId[e.a].deg++; });
       layout();
       layoutPetals();                                          // 「核 + 瓣」的位置在这里定，不被力导向打散
@@ -1216,7 +932,7 @@ renderers.neuron = (body, meta, head) => {
     }
     // 只看记忆：留下的种类（内核/场景/私有记忆/提交链/共享文档）
     var MEM_KINDS = { core: 1, area: 1, memory: 1, promem: 1, project: 1, chain: 1, doc: 1, shareddoc: 1, topic: 1 };
-    function keep(n) { return drill ? true : (!onlyMem || !!MEM_KINDS[n.kind]); }
+    function keep(n) { return DRILL_STATE.drill ? true : (!onlyMem || !!MEM_KINDS[n.kind]); }
     function col(group) { return kcolor(group); }
     function safeR(n, ps) { var r = n.r * ps; return (isFinite(r) && r > 0) ? Math.max(1.6, r) : 1.6; }
 
@@ -1648,199 +1364,6 @@ renderers.neuron = (body, meta, head) => {
     zoom = Math.max(0.35, Math.min(9, zoom * (ev.deltaY > 0 ? 0.92 : 1.08)));
   }
   // 2026-10-27 审计⑤：点击/定位统一入口 —— 文件→预览面板，目录→资源管理器，失败退回系统打开
-  function openNode(n) {
-    var p = n && (n.path || (n.paths && n.paths[0]));
-    if (!p) { stat.textContent = '这个节点没有路径'; return; }
-    var APP = (window.app && window.app.app) || null;
-    var isDir = !!n.isDir || /[\\/]$/.test(p) || !/\.[A-Za-z0-9]{1,6}$/.test(p);
-    // 2026-11-14：路径已经不在时不再硬打开（会弹系统错误框），改为定位到它所在的目录，并留一句真原因
-    if (n.missing) {
-      var parent = String(p).replace(/[\\/][^\\/]*$/, '');
-      if (parent && parent !== p) openPathOf(parent, true);
-      anomToast('这个路径不存在（' + p + '）—— 已打开它所在的目录；要修去点顶部「⛔ 路径失效」', true, 9000);
-      return;
-    }
-    if (isDir) {
-      if (APP && APP.openPath) {
-        Promise.resolve(APP.openPath(p)).then(function (r) { if (r && r.ok === false) stat.textContent = '打不开：' + (r.error || ''); });
-        return;
-      }
-    }
-    if (OPEN) {
-      Promise.resolve(OPEN(p)).then(function (r) {
-        if (r && r.ok === false) {
-          if (APP && APP.openPath) Promise.resolve(APP.openPath(p)).then(function (r2) { if (r2 && r2.ok === false) stat.textContent = '打不开：' + (r2.error || ''); });
-          else stat.textContent = '打不开：' + (r.error || '');
-        }
-      });
-      return;
-    }
-    if (APP && APP.openPath) { Promise.resolve(APP.openPath(p)); return; }
-    stat.textContent = '这个版本没有打开通道';
-  }
-
-  function showDetail(n) {
-    if (!n) { detail.classList.remove('on'); return; }
-    detail.innerHTML = '';
-    var headText = (n.kind === 'memdoc' && (n.full || n.title))
-      ? String(n.full || n.title)
-      : (n.label + (n.title ? (' · ' + n.title) : ''));
-    var t = el('div', 'kneu-dt', headText);
-    detail.appendChild(t);
-    if (n.kind === 'petal') {
-      if (n.fixed) {
-        detail.appendChild(el('div', 'kneu-ds', '她是谁 = 设置.json 的人格卡（身份 / 性格 / 说话 / 反应 / 在意 / 绝不…）'));
-        detail.appendChild(el('div', 'kneu-ds', '只读摘要；要改去桌宠设置，图上不改正文'));
-      } else {
-        detail.appendChild(el('div', 'kneu-ds', '人格瓣：' + (n.base || n.label) + ' · ' + (n.count || 0) + ' 条'));
-        detail.appendChild(el('div', 'kneu-ds', '双击人格核进去，页签里逐条看'));
-      }
-    }
-    if (n.kind === 'area' && n.profile) {
-      detail.appendChild(el('div', 'kneu-ds', '记忆档型：' + (PROFILE_NAME[n.profile] || n.profile)
-        + (n.entryCount ? (' · ' + n.entryCount + ' 条') : '')));
-    }
-    if (n.region) detail.appendChild(el('div', 'kneu-ds', n.region));
-    if (n.owner) detail.appendChild(el('div', 'kneu-ds', '归属：' + n.owner + (n.status && n.status !== 'active' ? (' · 状态：' + n.status) : '')));
-    if (n.kind === 'memdoc') {
-      detail.appendChild(el('div', 'kneu-ds', '记忆分类：' + n.cat + (n.date ? (' · ' + n.date) : '')
-        + (n.status === 'open' ? ' · 未办' : '') + (n.archived ? ' · 留档' : '')));
-      if (n.person || n.channel) detail.appendChild(el('div', 'kneu-ds', '人物 / 通道：' + [n.person, n.channel].filter(Boolean).join(' · ')));
-      if (n.summary) detail.appendChild(el('div', 'kneu-dp', '摘要：' + n.summary));
-      if (n.theme) detail.appendChild(el('div', 'kneu-ds', '主题：' + n.theme));
-    }
-    if (n.kind === 'memdoc' && n.tags && n.tags.length) detail.appendChild(el('div', 'kneu-ds', '标签：' + n.tags.slice(0, 4).join(' / ')));
-    if (n.kind === 'topic') {
-      detail.appendChild(el('div', 'kneu-ds', '共享主题 · 挂在 ' + (n.topicScenes || 0) + ' 个场景上（分 ' + (n.score || 0).toFixed(1) + '）'));
-      if (n.sampleA) detail.appendChild(el('div', 'kneu-dp', '例 · ' + String(n.sampleA).slice(0, 46)));
-      if (n.sampleB) detail.appendChild(el('div', 'kneu-dp', '　　' + String(n.sampleB).slice(0, 46)));
-    }
-    if (n.kind === 'area') {
-      if (n.entryCount) detail.appendChild(el('div', 'kneu-ds', '分条记忆：' + n.entryCount + ' 条（双击下钻：页签 → 条目）'));
-      else if (n.hasIndex) detail.appendChild(el('div', 'kneu-ds', '索引已就绪 · 还没有条目（空白是真实状态，不是坏）'));
-      else {
-        // 2026-11-14：这里原来写「先 node 工具\scene-memory.mjs 索引 --场景 X」—— 在面板里教人敲命令，等于没入口
-        detail.appendChild(el('div', 'kneu-ds', '还没有分条索引（点下面的按钮就地建，不碰正文）'));
-        var bIdx = el('button', 'kneu-btn', '⚙ 建这个场景的分条索引');
-        bIdx.type = 'button';
-        bIdx.title = 'node 工具\\scene-memory.mjs 索引 --场景 "' + (n.scene || '') + '"';
-        bIdx.addEventListener('click', function (ev) {
-          ev.stopPropagation();
-          var api = (window.app && window.app.feature) || null;
-          if (!api || typeof api.run !== 'function') { anomToast('这个宿主没有功能台（重启一次工作台）', true, 8000); return; }
-          bIdx.disabled = true; bIdx.textContent = '建索引中…';
-          Promise.resolve(api.run('scene-mem-index', 'one', { scene: n.scene || '' })).then(function (r) {
-            bIdx.disabled = false;
-            if (r && r.ok) { bIdx.textContent = '✓ 已建，正在重读'; anomToast('分条索引已建好', false, 5000); setTimeout(function () { try { load(); } catch (e) { wbWarn(e, 'neuron.reload') } }, 400); }
-            else { bIdx.textContent = '⚙ 建这个场景的分条索引'; anomToast('建索引没成：' + ((r && (r.message || r.reason)) || '看功能台那张卡的输出'), true, 9000); }
-          }).catch(function (e) { bIdx.disabled = false; bIdx.textContent = '⚙ 建这个场景的分条索引'; wbWarn(e, 'neuron.index'); anomToast('建索引没成：' + ((e && e.message) || e), true, 9000) });
-        });
-        detail.appendChild(bIdx);
-      }
-    }
-    // 路径已失效的节点：给「打开所在目录 / 复制路径」，而不是只刷一行红字
-    if (n.missing && n.path) {
-      detail.appendChild(el('div', 'kneu-anom-why', '⛔ 这个路径已经不在：' + n.path));
-      var actsM = el('div', 'kneu-anom-acts');
-      var bDirM = el('button', 'kneu-btn', '📂 打开所在目录');
-      bDirM.type = 'button';
-      bDirM.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        openPathOf(String(n.path).replace(/[\\/][^\\/]*$/, ''), true);
-      });
-      var bCpM = el('button', 'kneu-btn', '⧉ 复制路径');
-      bCpM.type = 'button';
-      bCpM.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        try { navigator.clipboard.writeText(String(n.path)); bCpM.textContent = '✓ 已复制'; } catch (e) { wbWarn(e, 'neuron.copy') }
-      });
-      actsM.appendChild(bDirM); actsM.appendChild(bCpM);
-      detail.appendChild(actsM);
-    }
-    if (n.kind === 'project') {
-      detail.appendChild(el('div', 'kneu-ds', n.docCount
-        ? ('项目记忆 ' + n.docCount + ' 篇 · 分类 ' + (n.docCatN || 0) + ' 个'
-          + (n.freshAt ? (' · 最近 ' + n.freshAt) : '') + '（双击进入分类 → 文档）')
-        : '双击进入项目记忆（分类 → 文档）'));
-    }
-    if (n.kind === 'promem') {
-      detail.appendChild(el('div', 'kneu-ds', '项目记忆 ' + n.docCount + ' 篇 · 分类 ' + (n.catCount || 0) + ' 个'
-        + (n.freshAt ? (' · 最近 ' + n.freshAt) : '')));
-      detail.appendChild(el('div', 'kneu-ds', '双击进入「分类 → 文档」；全局只画这一枚入口，文档不铺开'));
-    }
-    (n.paths && n.paths.length ? n.paths : [n.path]).filter(Boolean).forEach(function (pp) {
-      detail.appendChild(el('div', 'kneu-dp', pp));
-    });
-    if (n.aliases && n.aliases.length) detail.appendChild(el('div', 'kneu-ds', '别名：' + n.aliases.join(' / ')));
-    if (n.kind === 'chain' && n.recent && n.recent.length) {
-      detail.appendChild(el('div', 'kneu-ds', '共 ' + n.total + ' 段 · 最近：'));
-      n.recent.forEach(function (e) {
-        detail.appendChild(el('div', 'kneu-dp', e.coord + '  ' + String(e.title || '').slice(0, 26)));
-      });
-    }
-    if (n.dsInfo) {
-      if (n.dsInfo.count) detail.appendChild(el('div', 'kneu-ds', '数量：' + n.dsInfo.count));
-      if (n.dsInfo.caveat) detail.appendChild(el('div', 'kneu-ds', '说明：' + n.dsInfo.caveat));
-      if (n.dsInfo.index) detail.appendChild(el('div', 'kneu-dp', n.dsInfo.index));
-    }
-    if (n.isDir) detail.appendChild(el('div', 'kneu-ds', '（目录 · 里面按主题分文件）'));
-    else if (n.size) detail.appendChild(el('div', 'kneu-ds', '约 ' + (n.size > 1024 ? (n.size / 1024).toFixed(1) + ' KB' : n.size + ' 字节')));
-    if (n.missing) detail.appendChild(el('div', 'kneu-ds', '⛔ 文件不存在（路径已失效）：' + (n.path || '')));
-    // 关系（2026-10-27 审计⑤：边原来只有颜色，这里写清"这条线是什么意思"）
-    var relMap = {};
-    var byIdD = {};
-    nodes.forEach(function (x) { byIdD[x.id] = x; });
-    edges.forEach(function (e2) {
-      if (e2.a !== n.id && e2.b !== n.id) return;
-      var o = byIdD[(e2.a === n.id) ? e2.b : e2.a];
-      if (!o) return;
-      var k = EDGE_LABEL[e2.kind] || e2.kind;
-      (relMap[k] = relMap[k] || []).push(o.label);
-    });
-    Object.keys(relMap).forEach(function (k) {
-      detail.appendChild(el('div', 'kneu-ds', k + '（' + relMap[k].length + '）：' + relMap[k].slice(0, 6).join('、') + (relMap[k].length > 6 ? ' …' : '')));
-    });
-    // 底部动作（2026-11-13 修）：主题 / 分类 / 核心是运行时派生节点，没有对应文件。
-    //   原来一律渲染「打开文件」，点了只提示"没有路径"——像在骗用户。现在按节点类型分流。
-    var p0 = n.path || (n.paths && n.paths[0]) || '';
-    var row = el('div', 'kneu-drow');
-    if (p0) {
-      var asDir = !!n.isDir || n.kind === 'area' || n.kind === 'core';
-      var bOpen = el('button', 'kneu-btn', asDir ? '📂 打开目录' : '📂 打开文件');
-      bOpen.type = 'button';
-      bOpen.addEventListener('click', function (ev) { ev.stopPropagation(); openNode(n); });
-      var bReveal = el('button', 'kneu-btn', '🗂 资源管理器定位');
-      bReveal.type = 'button';
-      bReveal.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        var APP = (window.app && window.app.app) || null;
-        if (APP && APP.revealPath) Promise.resolve(APP.revealPath(p0)).then(function (r) { if (r && r.ok === false) stat.textContent = '定位失败：' + (r.error || ''); });
-        else stat.textContent = '这个版本没有定位通道';
-      });
-      var bCopy = el('button', 'kneu-btn', '⧉ 复制路径');
-      bCopy.type = 'button';
-      bCopy.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        try { navigator.clipboard.writeText(p0); bCopy.textContent = '✓ 已复制'; } catch (e) { wbWarn(e) }
-      });
-      row.appendChild(bOpen); row.appendChild(bReveal); row.appendChild(bCopy);
-    } else {
-      detail.appendChild(el('div', 'kneu-ds', '运行时派生节点：没有对应文件（由图上的条目实时算出，不落盘）'));
-    }
-    // 主题节点没有文件，但它的两端条目是真实文件 ⇒ 给两个"来源条目"入口
-    if (n.kind === 'topic') {
-      [{ p: n.samplePathA, t: n.sampleA }, { p: n.samplePathB, t: n.sampleB }].forEach(function (s, si) {
-        if (!s.p) return;
-        var b = el('button', 'kneu-btn', '📄 来源条目 ' + (si + 1));
-        b.type = 'button';
-        b.title = String(s.t || '');
-        b.addEventListener('click', function (ev) { ev.stopPropagation(); openNode({ path: s.p, isDir: false }); });
-        row.appendChild(b);
-      });
-    }
-    if (row.childNodes.length) detail.appendChild(row);
-    detail.classList.add('on');
-  }
 
   // ---------- 项目记忆下钻（2026-11-11） ----------
   //   双击项目节点 → 读 <项目>\memory\_索引.json → 项目 / 分类 / 文档 三层；
@@ -1848,345 +1371,6 @@ renderers.neuron = (body, meta, head) => {
   // ---------- 人格核（2026-11-25） ----------
   //   人格场景不再画成普通绿点：核心 + 四枚瓣（她是谁 / 记得的事 / 聊过什么 / 答应没办）。
   //   瓣上的数是索引里的真实条数，不猜；一眼能看出「她记得多少、还欠几件」。
-  function decoratePersona() {
-    var p = nodes.filter(function (n) { return n.kind === 'area' && n.profile === 'persona'; })[0];
-    if (!p) return;
-    p.group = 'persona';
-    p.r = 15;
-    var rows = p.entries || [];
-    function cnt(k, onlyOpen) {
-      return rows.filter(function (e) {
-        if (e.kind !== k) return false;
-        return onlyOpen ? e.status === 'open' : !e.archived;
-      }).length;
-    }
-    var petals = [
-      { id: 'petal-who', label: '她是谁', n: 0, fixed: true },
-      { id: 'petal-long', label: '记得的事', n: cnt('记忆') },
-      { id: 'petal-talk', label: '聊过什么', n: cnt('对话') },
-      { id: 'petal-todo', label: '答应没办', n: cnt('待办', true) }
-    ];
-    var whoNode = null;
-    petals.forEach(function (x) {
-      var nd = {
-        id: x.id, label: x.fixed ? x.label : (x.label + ' ' + x.n), base: x.label, fixed: !!x.fixed,
-        kind: 'petal', group: 'persona', r: 7.5, path: '', size: 0, parent: p.id, count: x.n, heat: 0.6
-      };
-      nodes.push(nd);
-      if (x.fixed) whoNode = nd;
-      edges.push({ a: p.id, b: x.id, kind: 'petal' });
-    });
-    // 「她是谁」的块数不手写：向桌宠设置要真实的人格卡（身份/性格/说话/反应/在意/绝不…）
-    var PETA = (window.app && window.app.pet) || null;
-    if (whoNode && PETA && typeof PETA.settingsGet === 'function') {
-      Promise.resolve(PETA.settingsGet()).then(function (r) {
-        var pn = r && r.settings && r.settings.persona;
-        if (!pn) return;
-        var n = Object.keys(pn).filter(function (k) {
-          return typeof pn[k] === 'string' && pn[k] && !/^(name|selfName|proactive)$/.test(k);
-        }).length;
-        if (!n) return;
-        whoNode.count = n;
-        whoNode.label = '她是谁 ' + n;
-      }).catch(function () { /* 读不到就只显示「她是谁」，不猜数字 */ });
-    }
-    p.entryCount = rows.length;
-  }
-
-  // 瓣的位置：核在中间，四瓣均匀套在环上（力导向之后覆盖，保证是"核 + 瓣"）
-  function layoutPetals() {
-    var p = nodes.filter(function (n) { return n.kind === 'area' && n.profile === 'persona'; })[0];
-    if (!p) return;
-    var petals = nodes.filter(function (n) { return n.kind === 'petal'; });
-    petals.forEach(function (pt, i) {
-      var a = (i / Math.max(1, petals.length)) * Math.PI * 2 - Math.PI / 2;
-      var R = 62;
-      pt.x = p.x + Math.cos(a) * R;
-      pt.z = p.z + Math.sin(a) * R;
-      pt.y = p.y + (i % 2 ? -12 : 12);
-    });
-  }
-
-  function drillLayout() {
-    var proj = nodes.filter(function (n) { return n.kind === 'drillproj'; })[0];
-    var cats = nodes.filter(function (n) { return n.kind === 'memcat'; });
-    var docs = nodes.filter(function (n) { return n.kind === 'memdoc'; });
-    if (proj) { proj.x = 0; proj.y = 0; proj.z = 0; proj.r = 14; }
-    var R1 = 175, R2 = 300;
-    cats.forEach(function (c, i) {
-      var t = (i / Math.max(1, cats.length)) * Math.PI * 2 - Math.PI / 2;
-      c.x = Math.cos(t) * R1; c.z = Math.sin(t) * R1; c.y = (i % 2 ? 16 : -16); c.r = 9;
-    });
-    var per = {};
-    docs.forEach(function (d) {
-      var c = cats.filter(function (x) { return x.cat === d.cat; })[0];
-      if (!c) return;
-      var k = per[d.cat] = (per[d.cat] || 0);
-      per[d.cat]++;
-      // 扇形铺开：每圈 7 个，多了往外再排一圈（程序开发 40 篇时不再挤成一根线）
-      var ring = Math.floor(k / 7), slot = k % 7;
-      var ang = Math.atan2(c.z, c.x) + (slot - 3) * 0.16 + ring * 0.10;
-      var rad = R2 + ring * 30;
-      d.x = Math.cos(ang) * rad; d.z = Math.sin(ang) * rad;
-      d.y = c.y + (slot % 3 - 1) * 18;
-      d.r = 4.6;
-    });
-    refitZoom();          // 下钻视角也要铺满（全局的 fitZoom 是按全局图算的）
-  }
-
-  function enterDrill(p) {
-    if (!p || p.kind !== 'project') return;
-    var idxPath = p.memoryIndex || (p.memoryRoot ? (p.memoryRoot + '\\memory\\_索引.json') : '');
-    if (!idxPath) { stat.textContent = '这个项目没有登记记忆索引（项目.json 的 memoryIndex）'; return; }
-    stat.textContent = '读取项目记忆…';
-    readText(idxPath).then(function (txt) {
-      var data = null;
-      try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = null; }
-      if (!data || !Array.isArray(data.docs) || !data.docs.length) {
-        stat.textContent = '⚠ 没有记忆或索引为空：' + idxPath + '（先 node 工具\\memory.mjs init --project "<根>"）';
-        return;
-      }
-      var memRoot = p.memoryRoot || '';
-      var nd = [], ed = [];
-      nd.push({ id: 'drill-proj', label: p.label, kind: 'drillproj', group: 'project', r: 14, path: p.path, memoryRoot: memRoot, memoryIndex: idxPath, size: 0 });
-      var byCat = {};
-      data.docs.forEach(function (d) { (byCat[d.category] = byCat[d.category] || []).push(d); });
-      var cats = Object.keys(byCat).sort();
-      cats.forEach(function (cat, ci) {
-        var cid = 'drill-cat-' + cat;
-        nd.push({
-          id: cid, label: cat + ' ' + byCat[cat].length, kind: 'memcat', group: 'memory', r: 9,
-          path: memRoot ? (memRoot + '\\memory\\' + cat) : '', cat: cat, count: byCat[cat].length, size: 0
-        });
-        ed.push({ a: 'drill-proj', b: cid, kind: 'memory' });
-        byCat[cat].forEach(function (d, di) {
-          var did = 'drill-doc-' + ci + '-' + di;
-          nd.push({
-            id: did, label: String(d.title || d.path || '').slice(0, 22), kind: 'memdoc', group: 'doc', r: 4.6,
-            path: memRoot ? (memRoot + '\\memory\\' + String(d.path || '').replace(/\//g, '\\')) : '',
-            title: d.title, date: d.date, cat: cat, size: 0
-          });
-          ed.push({ a: cid, b: did, kind: 'doc' });
-        });
-      });
-      savedView = { ry: ry, rx: rx, zoom: zoom, sel: sel, hover: hover };
-      drill = p.id;
-      nodes = nd; edges = ed;
-      var deg = {};
-      edges.forEach(function (e) { deg[e.a] = (deg[e.a] || 0) + 1; deg[e.b] = (deg[e.b] || 0) + 1; });
-      nodes.forEach(function (n) { n.deg = deg[n.id] || 0; });
-      drillLayout();
-      sel = null; hover = null; detail.classList.remove('on');
-      crumbText.textContent = '记忆神经元 › ' + p.label + ' · ' + data.docs.length + ' 篇';
-      crumb.style.display = 'flex';
-      stat.textContent = '下钻 · ' + p.label + ' · 分类 ' + cats.length + ' · 文档 ' + data.docs.length + '（空白双击 / ESC 返回）';
-      bornAt = performance.now();
-    });
-  }
-
-  // ---------- 场景记忆下钻（2026-11-13） ----------
-  //   双击场景节点 → 读 <场景>\_索引.json → 场景 / 分类（决策·坑·通知·记忆）/ 条目；
-  //   条目就是「今天写的那几条」，全局视图只看得到场景，下钻才展开分条 —— 两级切换，别一次糊满屏。
-  // 记忆条目的真实路径：索引里的 path 可能是相对场景目录，也可能是 data\*.json 的绝对路径
-  function memFullPath(base, rel) {
-    var r = String(rel || '');
-    if (/^[A-Za-z]:[\\/]/.test(r) || r.charAt(0) === '\\') return r;
-    return base ? (base + '\\' + r.replace(/\//g, '\\')) : r;
-  }
-
-  // ---------- 场景记忆下钻（2026-11-25 重做） ----------
-  //   原来是三层「场景 → 分类 → 条目」，所有场景按 kind 字母序排（决策/坑/记忆/归档）。
-  //   现在按档型给「页签」：人格先看聊过什么 / 答应没办，复盘先看定论；一页只画当前类的条目，
-  //   条目卡片是「日期 + 关键词」，全文标题与摘要进详情卡。
-  function shortLabelOf(e) {
-    var t = cleanText(e.displayTitle || e.title || e.path || '');
-    // 通道自动落的对话，标题是「通道对话 · QQ · 日期 · 时间」——不如摘要好认
-    if (e.kind === '对话' && t.indexOf('通道对话') >= 0 && e.summary) t = cleanText(e.summary);
-    var kw = t.length > 10 ? (t.slice(0, 10) + '…') : t;
-    var d = String(e.date || '').slice(5, 10);
-    if (e.kind === '待办') return '待办 · ' + kw;
-    if (e.kind === '人物') return '人物 · ' + kw;
-    return (d ? d + ' · ' : '') + kw;
-  }
-
-  function pagesOfScene(profile, rows) {
-    function byKind(k) { return rows.filter(function (e) { return e.kind === k; }); }
-    var list = [];
-    function add(key, label, items) {
-      if (items && items.length) list.push({ key: key, label: label + ' ' + items.length, items: items });
-    }
-    if (profile === 'persona') {
-      add('talk', '聊过什么', byKind('对话'));
-      add('todo', '答应没办', byKind('待办'));
-      add('diary', '这一周', byKind('日记'));
-      add('long', '记得的事', byKind('记忆'));
-      add('decision', '决策', byKind('决策'));
-      add('pit', '坑', byKind('坑'));
-      add('archive', '留档', byKind('归档'));
-    } else if (profile === 'life') {
-      add('content', '看什么', byKind('内容'));
-      add('diary', '这一周', byKind('日记'));
-      add('todo', '答应没办', byKind('待办'));
-      add('decision', '决策', byKind('决策'));
-      add('pit', '坑', byKind('坑'));
-    } else if (profile === 'review') {
-      add('verdict', '定论', byKind('定论'));
-      add('lesson', '教训', byKind('决策'));
-      add('pit', '坑', byKind('坑'));
-      add('archive', '留档', byKind('归档'));
-    } else if (profile === 'channel') {
-      add('people', '人物', byKind('人物'));
-      add('decision', '决策', byKind('决策'));
-      add('pit', '坑', byKind('坑'));
-      add('archive', '留档', byKind('归档'));
-    } else if (profile === 'ops') {
-      add('record', '记录', byKind('记录'));
-      add('decision', '决策', byKind('决策'));
-      add('pit', '坑', byKind('坑'));
-      add('archive', '留档', byKind('归档'));
-    } else {
-      [['decision', '决策', '决策'], ['pit', '坑', '坑'], ['verdict', '定论', '定论'],
-      ['long', '记忆', '记忆'], ['archive', '留档', '归档']].forEach(function (x) { add(x[0], x[1], byKind(x[2])); });
-    }
-    return list;
-  }
-
-  function paintTabs() {
-    tabs.innerHTML = '';
-    if (drillPages.length <= 1) { tabs.classList.remove('on'); return; }
-    tabs.classList.add('on');
-    drillPages.forEach(function (pg) {
-      var b = el('button', 'kneu-tab', pg.label);
-      b.type = 'button';
-      b.addEventListener('click', function (ev) { ev.stopPropagation(); showPage(pg.key); });
-      pg.btn = b;
-      tabs.appendChild(b);
-    });
-  }
-
-  function showPage(key) {
-    drillPageKey = key;
-    drillPages.forEach(function (pg) { if (pg.btn) pg.btn.classList.toggle('on', pg.key === key); });
-    var pg = drillPages.filter(function (x) { return x.key === key; })[0];
-    var rows = pg ? pg.items : [];
-    var nd = [], ed = [];
-    nd.push({
-      id: 'drill-scene', label: drillScene.label, kind: 'drillproj',
-      group: drillScene.group || 'persona', r: 14,
-      path: drillScene.memDir, isDir: true, size: 0, heat: drillScene.heat,
-      profile: drillProfile, entryCount: drillScene.entryCount || 0
-    });
-    rows.forEach(function (e, i) {
-      var h = heatOf(String(e.date || ''));
-      var did = 'drill-doc-' + i;
-      var ttl = String(e.displayTitle || e.title || '');
-      var generic = e.kind === '对话' && ttl.indexOf('通道对话') >= 0 && e.summary;
-      nd.push({
-        id: did, label: shortLabelOf(e), kind: 'memdoc',
-        group: e.kind === '人物' ? 'content' : (e.kind === '记录' ? 'ops' : 'doc'), r: 4.2 + h * 2.2,
-        path: memFullPath(drillScene.memDir, e.rawPath || e.path),
-        full: generic ? String(e.summary) : ttl, title: String(e.title || ''),
-        date: String(e.date || ''), cat: String(e.kind || ''), tags: Array.isArray(e.tags) ? e.tags : [],
-        summary: generic ? '' : String(e.summary || ''), channel: String(e.channel || ''), person: String(e.person || ''),
-        status: String(e.status || ''), archived: !!e.archived, size: 0, heat: heatOf(String(e.date || '')),
-        theme: String(e.theme || '')
-      });
-      ed.push({ a: 'drill-scene', b: did, kind: 'doc' });
-    });
-    nodes = nd; edges = ed;
-    var deg = {};
-    edges.forEach(function (e) { deg[e.a] = (deg[e.a] || 0) + 1; deg[e.b] = (deg[e.b] || 0) + 1; });
-    nodes.forEach(function (n) { n.deg = deg[n.id] || 0; });
-    drillPageLayout();
-    sel = null; hover = null; detail.classList.remove('on');
-    crumbText.textContent = '记忆神经元 › ' + drillScene.label + ' › ' + (pg ? pg.label : '（还没有条目）');
-    crumb.style.display = 'flex';
-    stat.textContent = '下钻 · ' + drillScene.label + ' · ' + (PROFILE_NAME[drillProfile] || drillProfile)
-      + (pg ? (' · ' + pg.label) : ' · 还没有条目（空白双击 / ESC 返回）');
-    anom.classList.remove('on');
-    bornAt = performance.now();
-  }
-
-  function drillPageLayout() {
-    var c = nodes.filter(function (n) { return n.kind === 'drillproj'; })[0];
-    if (c) { c.x = 0; c.y = 0; c.z = 0; c.r = 14; }
-    var docs = nodes.filter(function (n) { return n.kind === 'memdoc'; });
-    var per = 8, R = 165;
-    docs.forEach(function (d, i) {
-      var ring = Math.floor(i / per), slot = i % per;
-      var inRing = Math.min(per, docs.length - ring * per);
-      var ang = (slot / Math.max(1, inRing)) * Math.PI * 2 + ring * 0.55 - Math.PI / 2;
-      var rad = R + ring * 58;
-      d.x = Math.cos(ang) * rad; d.z = Math.sin(ang) * rad;
-      d.y = (ring % 2 ? 24 : -24) + (slot % 3 - 1) * 8;
-    });
-    refitZoom();
-  }
-
-  function enterSceneDrill(p, keepKey) {
-    if (!p || p.kind !== 'area' || !p.sceneIndex) return;
-    stat.textContent = '读取场景记忆索引…';
-    readText(p.sceneIndex).then(function (txt) {
-      var data = null;
-      try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = null; }
-      if (!data || !Array.isArray(data.entries)) {
-        stat.textContent = '⚠ 这个场景还没有分条索引：' + p.sceneIndex
-          + '（先 node 工具\\scene-memory.mjs 索引 --场景 "' + (p.scene || p.label) + '"）';
-        return;
-      }
-      var profile = String(data.profile || p.profile || 'meta');
-      savedView = { ry: ry, rx: rx, zoom: zoom, sel: sel, hover: hover };
-      drill = p.id;
-      drillScene = p;
-      legend.style.display = 'none';        // 下钻时收窄：图上只留返回 / 页签 / 条目
-      drillProfile = profile;
-      drillPages = pagesOfScene(profile, data.entries);
-      paintTabs();
-      if (!drillPages.length) {
-        showPage('');
-        stat.textContent = '下钻 · ' + p.label + ' · ' + (PROFILE_NAME[profile] || profile)
-          + ' · 还没有条目（空白双击 / ESC 返回）';
-        return;
-      }
-      // 后台刷新后回到原来那一页；原来那页没了就回第一页
-      var keep = keepKey && drillPages.some(function (pg) { return pg.key === keepKey; }) ? keepKey : drillPages[0].key;
-      showPage(keep);
-    });
-  }
-
-  function exitDrill() {
-    if (!drill) return;
-    drill = null;
-    drillScene = null; drillProfile = ''; drillPageKey = ''; drillPages = [];
-    tabs.classList.remove('on'); tabs.innerHTML = '';
-    crumb.style.display = 'none';
-    legend.style.display = '';
-    if (savedView) { ry = savedView.ry; rx = savedView.rx; zoom = savedView.zoom; sel = savedView.sel; hover = savedView.hover; savedView = null; }
-    detail.classList.remove('on');
-    load();
-  }
-
-  function onDbl(ev) {
-    var p2 = pos(ev);
-    var n = pick(p2.x, p2.y);
-    if (drill) {
-      if (!n) { ev.stopPropagation(); exitDrill(); return; }
-      if (n.kind === 'memdoc') { openNode(n); return; }
-      if (n.kind === 'memcat') { stat.textContent = '分类 ' + n.cat + ' · ' + n.count + ' 篇（双击文档节点打开）'; return; }
-      return;
-    }
-    if (n && n.kind === 'area' && n.sceneIndex) { ev.stopPropagation(); enterSceneDrill(n); return; }
-    if (n && n.kind === 'promem') {
-      // 项目记忆卫星没有自己的下钻：借它挂的那个项目节点走同一套「项目 → 分类 → 文档」
-      var pj = nodes.filter(function (x) { return x.id === n.projId; })[0];
-      if (pj) { ev.stopPropagation(); enterDrill(pj); }
-      return;
-    }
-    if (n && n.kind === 'project') { ev.stopPropagation(); enterDrill(n); }
-  }
-
-  crumbBack.addEventListener('click', function (ev) { ev.stopPropagation(); exitDrill(); });
-  function onKey(ev) { if (ev.key === 'Escape' && drill) exitDrill(); }
   window.addEventListener('keydown', onKey);
 
   bRot.addEventListener('click', function () {
@@ -2206,159 +1390,6 @@ renderers.neuron = (body, meta, head) => {
   //   用户原话：「出现悬空边 12，但我完全不知道原因，也没法通过页面功能处理」。
   //   所以这里把三个红标做成按钮：点开逐条给「谁 → 谁 / 缺哪个 id / 为什么 / 去哪儿看 / 怎么修」。
   //   只做两件真事：打开对应文件（只读）、重建索引（可再生产物，二击确认）；其余一律指路，不代改正文。
-  function anomToast(msg, bad, ms) {
-    try {
-      if (typeof window.__tbsToast === 'function') window.__tbsToast(msg, !!bad, ms || (bad ? 9000 : 5000));
-      else stat.textContent = msg;
-    } catch (e) { wbWarn(e, 'neuron.toast') }
-  }
-  function anomClose() { anom.classList.remove('on'); anom.innerHTML = ''; }
-  function nodeById(id) {
-    var hit = nodes.filter(function (n) { return n.id === id; })[0];
-    return hit || null;
-    }
-  function openPathOf(p, asDir) {
-    if (!p) return;
-    var APP = (window.app && window.app.app) || null;
-    if (asDir && APP && APP.revealPath) { Promise.resolve(APP.revealPath(p)).catch(function (e) { wbWarn(e, 'neuron.reveal') }); return; }
-    openNode({ path: p, isDir: !!asDir });
-  }
-  // 一键修：重跑「场景记忆索引 --all」。_索引.json 是可再生产物，重写它不动任何正文
-  function anomRebuild(btn) {
-    var api = (window.app && window.app.feature) || null;
-    if (!api || typeof api.run !== 'function') { anomToast('这个宿主没有功能台（重启一次工作台）', true, 8000); return; }
-    var now = Date.now();
-    if (!btn._armed || now - btn._armed > 6000) {
-      btn._armed = now;
-      btn.textContent = '再点一次：重建索引';
-      anomToast('会重跑「场景记忆索引 --all」（重写 _索引.json，不动正文），6 秒内再点一次才执行', false, 8000);
-      setTimeout(function () { btn._armed = 0; btn.textContent = '⚙ 一键修：重建索引'; }, 6200);
-      return;
-    }
-    btn._armed = 0; btn.disabled = true; btn.textContent = '重建中…';
-    Promise.resolve(api.run('scene-mem-index', 'all', {})).then(function (r) {
-      btn.disabled = false;
-      if (r && r.ok) {
-        btn.textContent = '✓ 已重建';
-        anomToast('索引已重建，图上正在重读', false, 5000);
-        setTimeout(function () { try { load(); } catch (e) { wbWarn(e, 'neuron.reload') } }, 400);
-      } else {
-        btn.textContent = '重建失败（看输出）';
-        anomToast('重建没成：' + ((r && (r.message || r.reason)) || '去控制台看那张卡的输出'), true, 9000);
-      }
-    }).catch(function (e) {
-      btn.disabled = false; btn.textContent = '重建失败';
-      wbWarn(e, 'neuron.fix');
-      anomToast('重建没成：' + ((e && e.message) || e), true, 9000);
-    });
-  }
-  // 为什么这条边悬空：把「缺哪个 id / 该是哪个 id」直接说出来，而不是只报数
-  function whyDangling(r) {
-    var out = '';
-    if (String(r.b).indexOf('area-') === 0) {
-      var lbl = String(r.b).slice(5);
-      var real = anomData.areaIdByLabel[lbl];
-      out = real
-        ? '这条边把中文区域名当成了节点 id（写成 ' + r.b + '，图上真实 id 是 ' + real + '）'
-        : '图里没有「' + lbl + '」这个区域节点（登记表 owner 与目录扫描都没给出这个 id）';
-    } else {
-      out = (!nodeById(r.a) ? '起点 ' + r.a + ' 不在图上；' : '') + (!nodeById(r.b) ? '终点 ' + r.b + ' 不在图上' : '');
-    }
-    var k = EDGE_LABEL[r.kind] || r.kind;
-    return (k ? '[' + k + '] ' : '') + (out || '两端节点都已不在，或图被过滤');
-  }
-  function anomOpen(type) {
-    anom.innerHTML = '';
-    anom.classList.add('on');
-    var title = type === 'dangling' ? '悬空边：两端有一端不在图上，所以没画'
-      : type === 'missing' ? '路径失效：节点指向的文件/目录已不存在'
-        : '孤立：这些点一条连线都没有';
-    var top = el('div', 'kneu-anom-h');
-    top.appendChild(el('span', 'kneu-anom-t', title));
-    var close = el('button', 'kneu-btn', '✕ 关');
-    close.type = 'button';
-    close.addEventListener('click', function (ev) { ev.stopPropagation(); anomClose(); });
-    top.appendChild(close);
-    anom.appendChild(top);
-
-    var list = el('div', 'kneu-anom-list');
-    var rows = (type === 'dangling') ? anomData.dangling : (type === 'missing' ? anomData.missing : anomData.lone);
-    if (!rows.length) list.appendChild(el('div', 'kneu-anom-s', '这一项现在是 0 —— 没有可修的。'));
-    if (type === 'dangling') {
-      var bar = el('div', 'kneu-anom-bar');
-      var fix = el('button', 'kneu-btn', '⚙ 一键修：重建场景索引');
-      fix.type = 'button';
-      fix.title = '重跑 场景记忆索引 --all：重建各场景 _索引.json 与 场景目录.json（可再生产物，不动正文）';
-      fix.addEventListener('click', function (ev) { ev.stopPropagation(); anomRebuild(fix); });
-      bar.appendChild(fix);
-      var bReg = el('button', 'kneu-btn', '📂 打开区域登记表');
-      bReg.type = 'button';
-      bReg.title = ROOT + '\\索引.json —— 区域 owner（面板 id）写错了就在这里改';
-      bReg.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        var APP = (window.app && window.app.app) || null;
-        if (APP && APP.revealPath) Promise.resolve(APP.revealPath(ROOT + '\\索引.json')).catch(function (e) { wbWarn(e, 'neuron.reveal') });
-        else anomToast('这个宿主没有定位通道（重启一次工作台）', true, 6000);
-      });
-      bar.appendChild(bReg);
-      bar.appendChild(el('span', 'kneu-anom-s', '重建索引管「目录/场景清单过期」；若还报悬空，就是登记表里区域 owner 与场景面板 id 不一致 —— 点「打开区域登记表」按提示改'));
-      anom.appendChild(bar);
-    }
-    rows.slice(0, 60).forEach(function (r) {
-      var row = el('div', 'kneu-anom-r');
-      if (type === 'dangling') {
-        var from = nodeById(r.a);
-        row.appendChild(el('span', 'kneu-anom-n', (from ? from.label : r.a) + '  →  ' + r.b));
-        row.appendChild(el('div', 'kneu-anom-why', whyDangling(r)));
-        var acts = el('div', 'kneu-anom-acts');
-        if (from && from.path) {
-          var bOpen2 = el('button', 'kneu-btn', from.isDir ? '📂 打开目录' : '📂 打开来源文件');
-          bOpen2.type = 'button';
-          bOpen2.addEventListener('click', function (ev) { ev.stopPropagation(); openPathOf(from.path, from.isDir); });
-          acts.appendChild(bOpen2);
-        }
-        var bCopyId = el('button', 'kneu-btn', '⧉ 复制缺的 id');
-        bCopyId.type = 'button';
-        bCopyId.addEventListener('click', function (ev) {
-          ev.stopPropagation();
-          try { navigator.clipboard.writeText(String(r.b)); bCopyId.textContent = '✓ 已复制'; } catch (e) { wbWarn(e, 'neuron.copy') }
-        });
-        acts.appendChild(bCopyId);
-        row.appendChild(acts);
-      } else {
-        row.appendChild(el('span', 'kneu-anom-n', r.label + '（' + (r.kindName || r.kind) + '）'));
-        row.appendChild(el('div', 'kneu-anom-why', r.path || '（运行时派生节点，没有文件）'));
-        var acts2 = el('div', 'kneu-anom-acts');
-        if (r.path) {
-          var bOpen3 = el('button', 'kneu-btn', '📂 打开');
-          bOpen3.type = 'button';
-          bOpen3.addEventListener('click', function (ev) { ev.stopPropagation(); openPathOf(r.path, type === 'missing' ? false : false); });
-          acts2.appendChild(bOpen3);
-          var bDir = el('button', 'kneu-btn', '🗂 定位');
-          bDir.type = 'button';
-          bDir.addEventListener('click', function (ev) { ev.stopPropagation(); openPathOf(r.path, true); });
-          acts2.appendChild(bDir);
-          var bCp = el('button', 'kneu-btn', '⧉ 复制路径');
-          bCp.type = 'button';
-          bCp.addEventListener('click', function (ev) {
-            ev.stopPropagation();
-            try { navigator.clipboard.writeText(String(r.path)); bCp.textContent = '✓ 已复制'; } catch (e) { wbWarn(e, 'neuron.copy') }
-          });
-          acts2.appendChild(bCp);
-        }
-        row.appendChild(acts2);
-      }
-      list.appendChild(row);
-    });
-    if (rows.length > 60) list.appendChild(el('div', 'kneu-anom-s', '还有 ' + (rows.length - 60) + ' 条没列（同样的两条一行，先处理上面这些）'));
-    if (type === 'dangling' && anomData.depSkip && anomData.depSkip.length) {
-      list.appendChild(el('div', 'kneu-anom-h2', '另外 ' + anomData.depSkip.length + ' 处：区域正文提到了别的区域名，但图上没有那个区域 —— 按设计不连线'));
-      anomData.depSkip.slice(0, 20).forEach(function (d) {
-        list.appendChild(el('div', 'kneu-anom-s', '「' + d.fromLabel + '」提到了「' + d.toLabel + '」'));
-      });
-    }
-    anom.appendChild(list);
-  }
 
   var statAll = '';   // 全量统计文案（切回时还原）
   bMem.addEventListener('click', function () {
@@ -2416,7 +1447,7 @@ renderers.neuron = (body, meta, head) => {
   var memWatcher = setInterval(function () {
     if (disposed || refreshing) return;
     paintAutoHealth();
-    if (drill && !drillScene) return;   // 项目下钻不打断（它的数据不在 场景目录）
+    if (DRILL_STATE.drill && !DRILL_STATE.drillScene) return;   // 项目下钻不打断（它的数据不在 场景目录）
     // 项目记忆索引（memory\_索引.json）一重写体量就变：和场景目录一样静默重读，别让图上停在旧篇数
     var projIdx = projIdxPaths;
     var projChanged = false;
@@ -2432,8 +1463,8 @@ renderers.neuron = (body, meta, head) => {
       var gen = String((data && data.generatedAt) || '');
       var genChanged = !!(gen && gen !== lastSceneGen);
       if (!genChanged && !projChanged) return;
-      var keepId = drillScene ? drillScene.id : '';
-      var keepKey = keepId ? drillPageKey : '';
+      var keepId = DRILL_STATE.drillScene ? DRILL_STATE.drillScene.id : '';
+      var keepKey = keepId ? DRILL_STATE.drillPageKey : '';
       refreshing = true;
       var p = load();
       if (!p || !p.then) { refreshing = false; return; }
