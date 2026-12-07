@@ -29,7 +29,7 @@ const memoryRoot = process.env.WORKBENCH_MEMORY_ROOT
 const petSettings = process.env.WORKBENCH_PET_SETTINGS
   ?? 'D:\\codeData\\myself\\luanyujia-workbench\\12-源码照搬\\外壳\\data\\pet\\设置.json'
 
-const SCENES = ['胡闹的大肥鱼', '程序开发', '生活', '社交', '记忆', '本地电脑', '自我复盘']
+const SCENES = ['胡闹的大肥鱼', '程序开发', '生活', '社交', '记忆', '本地电脑', '自我复盘', '股市']
 
 let failures = 0
 const fail = (msg) => { failures += 1; console.log(`  ✗ ${msg}`) }
