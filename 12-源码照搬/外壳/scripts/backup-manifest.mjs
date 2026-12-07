@@ -5,7 +5,7 @@
 export const FILES = [
   // 顶层源码
   'main.js', 'preload.js', 'crash.js',
-  'qq-auto-inject.js', 'feature-console.js', 'feature-console-data.js', 'outbound-gate.js', 'wechat-channel.js',
+  'qq-auto-inject.js', 'feature-console.js', 'feature-console-data.js', 'outbound-gate.js', 'outbound-gate-policy.js', 'wechat-channel.js',
   'qq-session.js', 'qq-group.js', 'qq-capability.js', 'social-profile.js', 'social-profile-store.js',
   'pet-settings.js', 'pet-state.js', 'pet-body.js', 'social.js', 'social-reply.js', 'social-state.js', 'social-state-model.js', 'bridge.js',
   'project-switch.js', 'project-search.js', 'usage.js', 'tool-manifest.js', 'first-run-data.js', 'engine-bootstrap.js',

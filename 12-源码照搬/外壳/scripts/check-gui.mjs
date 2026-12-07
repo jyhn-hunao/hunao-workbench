@@ -486,6 +486,7 @@ const ALLOWED_FILES = [
   'social-reply.js',   // 2026-11-18：各通道回复策略与出站裁剪（wechat-channel.js require）
   'wechat-channel.js',   // 2026-11-18：微信鲸鲸通道进程（main.js require）
   'outbound-gate.js',   // 2026-11-18：出站内容安全闸门（微信通道 / 社交回复 require）
+  'outbound-gate-policy.js', // 2026-12-07：闸门的检测 / 打码 / 媒体白名单（outbound-gate.js require；超线拆分）
   'qq-auto-inject.js', // 2026-11-19：QQ 按号注入 SnowLuma（bridge.js 调用）
   'qq-session.js', 'qq-group.js', 'qq-capability.js', 'social-profile.js', 'social-profile-store.js',   // 2026-11-20：QQ 私聊/群聊/媒体/聊天档案数据面（main.js 或 社交档案 require）
   'feature-console.js',     // 2026-11-18：功能台动作登记表（功能台面板读）
