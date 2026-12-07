@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @功能台 {"name":"工位探针","group":"guard","freq":"weekly","plain":"检查一个 agent 多工位有没有接错：会话绑定 / 工位状态 / 八个工位各自注入什么","why":"绑错或注空都不报错，只会安静地记错桌子","label":"跑一遍"}
+// @功能台 {"name":"工位探针","group":"guard","freq":"weekly","plain":"检查一个 agent 多工位有没有接错：会话绑定 / 工位状态 / 各工位各自注入什么","why":"绑错或注空都不报错，只会安静地记错桌子","label":"跑一遍"}
 // 工位探针 —— 「一个 agent 多工位」的接线检查（2026-11-27）
 //
 // 为什么有它：改成 7 个面板共用一条会话以后，绑错 / 注空 / 注错工位**都不会报错**，
@@ -13,7 +13,7 @@
 //
 // 为什么不做「起引擎各发一句话」：那要第二个引擎共享同一份场景记忆根，并发写索引 / 会话落盘
 // 的风险大于收益。注入文本由插件纯函数算出（preview），引擎只负责搬进上下文；预演对了 +
-// 流水里有真实 scene 记录，就够判「注得对」。要看真机行为，重启整壳后在 8 个工位各说一句，
+// 流水里有真实 scene 记录，就够判「注得对」。要看真机行为，重启整壳后在各工位各说一句，
 // 再跑本脚本看 ④ 的流水即可。
 //
 // 用法：
@@ -52,7 +52,7 @@ const abil = require(path.join(ROOT, '外壳', 'scene-capability.js'))({
 const scenes = abil.all()
 const { preview, capOf, DEV_SCENES } = await import(pathToFileURL(path.join(ROOT, '插件', '记忆回响', 'index.js')).href)
 
-// 3. 主会话：7 个工位的 mainSessionId 里出现次数最多的那条
+// 3. 主会话：各工位 mainSessionId 里出现次数最多的那条
 //    ⛔ 不猜、不写死 id：换机器 / 换会话后自动跟上
 const counts = new Map()
 for (const s of scenes) {
@@ -277,5 +277,5 @@ else {
 console.log('')
 
 if (hard) console.log('✗ ' + hard + ' 处硬问题（会话绑错 / 状态对不上 / 注入为空 / 串味）——先修再重启整壳')
-else console.log('✓ 接线没问题：绑定、工位状态、七个工位的注入内容都对得上')
+else console.log('✓ 接线没问题：绑定、工位状态、各工位的注入内容都对得上')
 process.exit(hard ? 1 : 0)
