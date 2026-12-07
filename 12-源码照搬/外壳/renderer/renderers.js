@@ -1427,11 +1427,11 @@ function webAiToggle(key, forceShow) {
   webAiShow(key);
   return true;
 }
-// ★导出一份给画布节点复用★（用它的地方：本文件上面 renderers.flow 里的 openWebAi）。
-// 为什么多这一行：画布那节要的是"打开某个站点的窗口"，而站点表 / webview 分区 / 登录态 /
-//   ⏏ 释放内存全在这一节里管着 —— 画布只认这个入口，不碰里面的细节。
-// 为什么挂 window 而不是让画布直接调 webAiToggle：⟳ 会**重新求值整个文件**（页面上下文不变），
-//   挂 window 上每次重跑都会被新函数覆盖、不会留旧闭包；画布那边取不到时**当场出提示**，不会静默失败。
+// ★把浮动窗开关 webAiToggle 挂到全局名 window.__kunWebAiOpen★（供外部窗口 / 备用入口跨窗口调用；
+//   本文件顶栏站点图标在内部直调 webAiToggle，不走这个全局名）。
+// 为什么多这一行：站点表 / webview 分区 / 登录态 / ⏏ 释放内存全在这一节里管着，外部入口只认这个开关，不碰里面的细节。
+// 为什么挂 window 而不是让外部直接引用 webAiToggle：⟳ 会**重新求值整个文件**（页面上下文不变），
+//   挂 window 上每次重跑都会被新函数覆盖、不会留旧闭包；调用方取不到时**当场出提示**，不会静默失败。
 window.__kunWebAiOpen = webAiToggle;
 // ★模型平台控制台入口（2026-12-03）★
 // 「工具」弹窗 / 「模型与提供方」弹窗 / 底部余额悬浮卡共用：key 取 WEB_AI 里的 console 站点，
@@ -1570,7 +1570,7 @@ function decorateWebAi() {
         img.onerror = function () { try { btn.classList.add('noimg'); this.remove(); } catch (e) { wbWarn(e) } };
         btn.appendChild(img);
         btn.addEventListener('click', function () {
-          // 已开着 → 再点收起；否则打开。判定/动作都在 webAiToggle 里（画布节点走的是同一个函数）
+          // 已开着 → 再点收起；否则打开。判定/动作都在 webAiToggle 里（顶栏图标与外部入口走同一个函数）
           webAiToggle(site.key);
         });
         strip.appendChild(btn);
