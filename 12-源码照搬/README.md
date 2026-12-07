@@ -1,18 +1,18 @@
 # 胡闹的工作台 · 源码版
 
 > 这是**当前可跑的工作台本体**，不是 DSH 模板，也不是上游公开版的复刻。
-> 八个 UI 场景共用**一个 agent、一个 preset、一条主会话**；记忆、人格、关系、桌宠身体都在本仓里。
+> 九个 UI 场景共用**一个 agent、一个 preset、一条主会话**；记忆、人格、关系、桌宠身体都在本仓里。
 
 ## 它是什么
 
-- **外壳**：Electron 桌面端，负责窗口、顶栏、八块工作面、四十类面板、工具条、设置、桌宠进程、社交通道。
+- **外壳**：Electron 桌面端，负责窗口、顶栏、九块工作面、四十类面板、工具条、设置、桌宠进程、社交通道。
 - **引擎**：DSH agent runtime，负责会话、工具、技能、上下文和模型调用；外壳只经 HTTP + token 连接。
 - **定制层**：引擎侧 1 个 agent preset `pet` + 4 个零依赖插件；外壳侧 12 个客户端插件。
 - **数据层**：场景记忆、项目记忆、人格记忆、技能、配置、聊天档案、需求库，全部是本机文件。
 
 完整架构、与上游的差异、安装器状态见上级 [`README.md`](../README.md) 与 [`AGENTS.md`](../AGENTS.md)。
 
-## 八块工作面
+## 九块工作面
 
 | 场景 id | 名称 | 干什么 |
 |---|---|---|
@@ -24,6 +24,7 @@
 | `self-review` | **自我复盘** | 复盘预览 / 文档库（可新建·编辑·回收站） / 自动复盘（变化触发） / 网页版 AI（不挂 AI 对话面板） |
 | `pc-cleanup` | **本地电脑** | 分区容量 / 大户排行 / 可清理体检 / 清理台账 |
 | `console` | **工作台控制台** | 功能台 / 自动维护 / 工具策略 / 引擎引导与更新 |
+| `stock` | **股市** | 自选盯盘 / 持仓收益 / 模拟下单 / K线 / AI；模拟账户照 A 股规则，不连券商 |
 
 - 六块 AI 对话面板（`cd-ai` / `life-ai` / `mem-chat` / `pc-ai` / `pet-ai` / `st-ai`）全部指向同一条主会话「胡闹的大肥鱼」；`self-review` 不挂 AI 面板（只有预览 / 库 / 网页版）。
 - 切场景只改 `外壳\data\当前场景.json`，不换会话；人格、记忆、关系、好感不分家。
@@ -73,7 +74,7 @@ node 外壳\scripts\sessions.mjs --check
     preload.js          预加载桥
     ipc\                按域拆的 IPC：微信 / 社交 / OA / 场景 / 顶栏 / 行情 / 派发 / 窗口
     renderer\           渲染器主文件 + 15 组 renderers-*.js + 20 份 styles-*.css
-    scenarios\          8 份场景 JSON + 定位卡 + 身份索引 + 场景能力清单
+    scenarios\          9 份场景 JSON + 定位卡 + 身份索引 + 场景能力清单
     data\               场景能力、桌宠设置、社交状态、需求库、自动维护、聊天档案
     pet\                桌宠设置模板与运行时
     桌宠\dsh-pet\       dsh-pet 0.4.9 源码（壳托管独立模式）
@@ -112,7 +113,7 @@ node 外壳\scripts\sessions.mjs --check
 
 ## 引擎定制与插件
 
-- `引擎定制\profile\cordis.patch.yml` 只保留 **1 个 agent preset `pet`**；8 个 UI 场景共用它，不要再加回场景 preset。
+- `引擎定制\profile\cordis.patch.yml` 只保留 **1 个 agent preset `pet`**；9 个 UI 场景共用它，不要再加回场景 preset。
 - 4 个引擎插件：`workbench-capability` / `workbench-persona` / `workbench-memory` / `workbench-tool-policy`。
 - 12 个客户端插件：记忆回响 / 社交策略 / 回信路由 / 聊天档案 / 自动开口 / 工作台按钮 / 内容工具 / 技能进化 / 需求工具 / 省 token 守卫 / 命令护栏 / 上下文总线。
 - 装 / 重装插件：
