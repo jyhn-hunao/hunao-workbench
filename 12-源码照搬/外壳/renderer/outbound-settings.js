@@ -123,7 +123,7 @@
       unknownAction: String((c && c.unknownAction) || 'block') === 'pass' ? 'pass' : 'block',
       qq: {
         proxy: bool(qq.proxy, true),
-        listenPort: num(qq.listenPort, 3100, 1, 65535),
+        listenPort: num(qq.listenPort, 0, 1, 65535),
         upstream: String(qq.upstream || 'http://127.0.0.1:3000/')
       }
     };
@@ -144,7 +144,7 @@
       unknownAction: f.unknownAction === 'pass' ? 'pass' : 'block',
       qq: {
         proxy: !!f.qq.proxy,
-        listenPort: num(f.qq.listenPort, 3100, 1, 65535),
+        listenPort: num(f.qq.listenPort, 0, 0, 65535),
         upstream: String(f.qq.upstream || '').trim()
       }
     };

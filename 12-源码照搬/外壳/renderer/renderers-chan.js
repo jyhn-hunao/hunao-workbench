@@ -660,7 +660,7 @@ renderers.chan = function (body, meta) {
       var running = !!(c && c.running);
       var busy = !!st.action;
       acts.appendChild(chBtn(st.action === 'start' ? '启动中…' : (st.action === 'stop' ? '停止中…' : (running ? '■ 停止' : '▶ 启动')),
-        running ? '停止壳拉起的鲸鲸内核/桥接/适配器' : '启动鲸鲸内核/桥接/31241 适配器（需已装 whale_girl）',
+        running ? '停止壳拉起的鲸鲸内核/桥接/适配器' : '启动鲸鲸内核/桥接/适配器（需已装 whale_girl）',
         running ? stopWx : startWx, busy));
       acts.appendChild(chBtn(st.checking ? '自检中…' : '自检',
         '逐项检查：鲸鲸 / 内核 / 桥接 / UIA / 账号 / 插件 / 适配器 / DSH 会话 / 真实发送',

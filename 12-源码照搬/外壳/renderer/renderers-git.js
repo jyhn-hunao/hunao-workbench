@@ -3375,11 +3375,11 @@ window.openPetSettings = function (secKey) {
     bodyC.appendChild(bModeWrap);
 
     var bPortWrap = mk('div', 'psed-field');
-    bPortWrap.appendChild(mk('div', 'psed-fl', '独立模式端口（默认 3099，被占用会自动往后顺延）'));
+    bPortWrap.appendChild(mk('div', 'psed-fl', '独立模式端口（0 / 留空 = 机器配置默认口，被占用会自动往后顺延）'));
     var bPort = document.createElement('input');
     bPort.className = 'psed-input';
-    bPort.type = 'number'; bPort.min = '1'; bPort.max = '65535';
-    bPort.value = String(Number(bCfg.port) || 3099);
+    bPort.type = 'number'; bPort.min = '0'; bPort.max = '65535';
+    bPort.value = String(Number(bCfg.port) || 0);
     bPortWrap.appendChild(bPort);
     bodyC.appendChild(bPortWrap);
 
@@ -3522,7 +3522,7 @@ window.openPetSettings = function (secKey) {
       }).catch(function (e) { bStat.textContent = '桌面身体状态：探测失败 ' + String((e && e.message) || e); });
     });
     var bOpen = mk('button', 'psed-add', '打开设置页');
-    bOpen.title = '用带凭据的地址打开 dsh-pet 设置 / 对话；直接开 3099 的裸地址会报 chat HTTP 403';
+    bOpen.title = '用带凭据的地址打开 dsh-pet 设置 / 对话；直接开裸地址会报 chat HTTP 403';
     bOpen.addEventListener('click', function () {
       if (!api.bodyOpenSettings) { toast('主进程/preload 还是旧的，重启一次工作台', true); return; }
       bOpen.disabled = true;
@@ -3715,7 +3715,7 @@ window.openPetSettings = function (secKey) {
           mode: (bMode.value === 'engine' ? 'engine' : 'standalone'),
           pet: (bPet.value || 'main').trim() || 'main',
           base: (bBase.value || '').trim(),
-          port: Math.max(1, Math.min(65535, Number(bPort.value) || 3099)),
+          port: Math.max(0, Math.min(65535, Number(bPort.value) || 0)),
           autoRestart: !!bAuto.checked
         },
         socialEcho: {
@@ -3793,7 +3793,7 @@ window.openPetSettings = function (secKey) {
 /* ══════════════════════════════════════════════════════════════════
    桌宠形象（2026-11-27）· 右侧「形象」按钮
    目标：所有可观察到的形象 / 身体配置都在一张面板里摊开，不再只藏在
-   main-config.jsonc 或 dsh-pet 的 3099 设置页里；基础外观可直接改，
+   main-config.jsonc 或 dsh-pet 自己的设置页里；基础外观可直接改，
    高级字段 / 原始 JSON 全部只读展示，改不了的也让人看见值。
    数据面：window.app.pet.appearanceGet / appearanceSet（主进程 pet:appearance-*）。
    ══════════════════════════════════════════════════════════════════ */
