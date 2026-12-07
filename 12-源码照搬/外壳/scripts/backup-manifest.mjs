@@ -28,7 +28,7 @@ export const FILES = [
   'package.json', 'package-lock.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
   'start.vbs', 'icon.ico', 'icon.png', 'installer.nsh', 'engine-source.json',
   // 说明
-  '项目信息.md', '架构索引.md'
+  '架构索引.md'
 ];
 
 export const DIRS = ['renderer', 'scenarios', 'scripts', 'pet', 'ipc'];   // ipc = main.js 的 IPC 域模块（2026-11-27）
