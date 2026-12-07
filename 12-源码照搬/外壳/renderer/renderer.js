@@ -198,7 +198,7 @@ async function reloadRendererParts() {
 }
 async function hotReloadRenderers() {
   // 样式表同样带时间戳刷新，让样式改动热生效。
-  // ⚠ 2026-11-27 起样式拆成 21 份（styles.css + styles-<组>.css）：只刷 styles.css 会让分区里的改动
+  // ⚠ 2026-11-27 起样式拆成 styles.css + styles-<组>.css 多个分区：只刷 styles.css 会让分区里的改动
   //   看着「没变化」。这里一次刷全部，`href*="styles"` 不会误伤 vendor/codemirror.css。
   try {
     const stamp = Date.now();

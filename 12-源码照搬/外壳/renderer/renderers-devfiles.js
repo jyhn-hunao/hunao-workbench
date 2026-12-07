@@ -2322,7 +2322,7 @@ renderers['review-doc'] = function (body, meta, head) {
 // 2026-10-19（宿主：「看着没变化」）—— 样式表热重载
 //   根因：刷新面板只重载 webview + 重跑页面脚本，**不会重新拉样式表** ⇒ 改 CSS 以前必须整页刷新。
 //   做法：定时 stat 每份样式表的 mtime，任一变了就**全部**换查询串 ⇒ 浏览器重新拉文件。
-//   2026-11-27：样式拆成 21 份（styles.css + styles-<组>.css），只盯 styles.css 会让分区里的改动不生效。
+//   2026-11-27：样式拆成 styles.css + styles-<组>.css 多个分区，只盯 styles.css 会让分区里的改动不生效。
 //   纯渲染层（不碰 main/preload）；幂等：计时器挂在 window.__dshCssHot 上，⟳ 多次也只跑一个。
 // ==========================================================================================
 (function cssHotReload() {
@@ -2361,7 +2361,7 @@ renderers['review-doc'] = function (body, meta, head) {
       }).catch(function () { /* 读不到就算了 */ });
     }
     tick();
-    setInterval(tick, 3000);      // 21 份一起 stat，间隔从 2s 放到 3s
+    setInterval(tick, 3000);      // 各分区一起 stat，间隔从 2s 放到 3s
   } catch (e) { wbWarn(e) }
 })();
 
