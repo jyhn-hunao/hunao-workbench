@@ -44,7 +44,12 @@ const SOURCES = [
 
 // ---------- 1) 读与算 ----------
 function sha12(file) {
-  try { return createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 12); } catch (e) { return ''; }
+  try {
+    // 计算口径先把 CRLF / 单独 CR 折成 LF 再哈希：跨平台行尾抖动不被判成「原文变了」；
+    // 只归一哈希输入，不改写文件落盘行尾
+    const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    return createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 12);
+  } catch (e) { return ''; }
 }
 
 function readFingerprint(text) {
