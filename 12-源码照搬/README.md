@@ -73,7 +73,7 @@ node 外壳\scripts\sessions.mjs --check
     main.js             主进程装配层；启动、窗口、引擎、定时
     preload.js          预加载桥
     ipc\                按域拆的 IPC：微信 / 社交 / OA / 场景 / 顶栏 / 行情 / 派发 / 窗口
-    renderer\           渲染器主文件 + 15 组 renderers-*.js + 20 份 styles-*.css
+    renderer\           渲染器主文件 + 14 组 renderers-*.js + 23 份 styles-*.css
     scenarios\          9 份场景 JSON + 定位卡 + 身份索引 + 场景能力清单
     data\               场景能力、桌宠设置、社交状态、需求库、自动维护、聊天档案
     pet\                桌宠设置模板与运行时
