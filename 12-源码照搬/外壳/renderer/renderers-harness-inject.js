@@ -71,6 +71,9 @@ function harnessFixJs(widePinJs, nativeSide, pinJs) {
           for (let i = 0; i < kids.length; i++) {
             const c = kids[i];
             if (c === center) continue;
+            // 2026-12-07：右栏留给文件预览抽屉 —— 收起 / 展开由 CSS 按 frame[data-rightbar-collapsed] 控制，
+            //   这里再 display:none 就等于把「点文件看内容」整条路掐掉（用户反馈「点了没反应」的根因）。
+            if (c.hasAttribute && c.hasAttribute('data-rightbar-col')) continue;
             let pos = 'static';
             try { pos = getComputedStyle(c).position; } catch (e) { wbWarn(e) }
             if (pos === 'absolute') continue;
@@ -158,6 +161,16 @@ function harnessFixJs(widePinJs, nativeSide, pinJs) {
       hasPhase: document.querySelectorAll('[data-phase]').length,
       hasChatFlow: document.querySelectorAll('[data-chat-flow]').length,
       wide: WIDE,   // 铺满实测：「1列 1576/1592px」= 铺满几列 · 列宽/可用宽（宿主把它显示在面板标题行）
+      // 右栏（文件预览抽屉）状态：none = 容器不在（引擎换版，选择器漂了）/ collapsed = 收起 /
+      //   open = 抽屉展开 / fullscreen = 全屏展开。见 renderers-dev.js 的 HARNESS_RIGHTBAR_CSS。
+      rightbar: (function () {
+        try {
+          const col = document.querySelector('[data-rightbar-col]');
+          if (!col || !col.parentElement) return 'none';
+          if (col.parentElement.hasAttribute('data-rightbar-fullscreen')) return 'fullscreen';
+          return col.parentElement.hasAttribute('data-rightbar-collapsed') ? 'collapsed' : 'open';
+        } catch (e) { return 'err'; }
+      })(),
       rootKids: rootEl ? rootEl.children.length : -1,
       title: document.title,
       url: location.href

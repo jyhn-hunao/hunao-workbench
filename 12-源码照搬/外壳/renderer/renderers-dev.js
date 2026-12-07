@@ -208,18 +208,55 @@ renderers.harness = (body, meta, head) => {
   //   面板 json 写 `nativeSidebar: true` 才放开引擎左列；其余面板保持「只显示聊天框」，
   //   并且把那个会出灰罩的开关一起收掉（见下面 [data-shell-leading] / [data-sidebar-mask]）。
   const NATIVE_SIDE = !!(meta && meta.nativeSidebar);
+  // ★右侧抽屉（2026-12-07：会话里点文件链接 / 交付物卡片「没反应」）★
+  //   引擎 0.2.2-rc.5 的 DOM 契约（dsh-client-ui-layout/AppFrame + dsh-client-ui-sidebar-right）：
+  //     · 右栏容器 = frame 的直接子元素，带稳定属性 [data-rightbar-col]（class 是 CSS Module 哈希，不可依赖）；
+  //     · frame[data-rightbar-collapsed] = 收起（轨道宽 0）；frame[data-rightbar-fullscreen] = 全屏呈现；
+  //       面板自身 [data-sidebar-right-panel="push"|"fullscreen"]，宽度由引擎内联写在 panel 上。
+  //     · 会话里的文件链接、工具行引用都走 ctx.sidebarRight.openResource() ⇒ 右栏展开并挂 documentpreview。
+  //   以前这里无条件 display:none 右栏 ⇒ tab 其实已经打开了、容器被我们藏住，表现就是「点了没反应」。
+  //   现在：收起照旧不占位；展开时 overlay 抽屉贴右浮出，不挤压对话列；全屏呈现（窄面板 <768 引擎自动全屏）跨满整行。
+  //   ⚠ 只认 [data-rightbar-col]，别再按 [class*="rightbarCol"] 一刀切；老版 [data-side="details"] 兜底仍藏。
+  const HARNESS_RIGHTBAR_CSS = [
+    '[class*="frame"][data-rightbar-collapsed]:not([data-rightbar-fullscreen]) > [data-rightbar-col] { display: none !important; }',
+    // 层级压在 shell.overlay(20) 之下：菜单 / 弹层还得浮在抽屉上面
+    '[class*="frame"] > [data-rightbar-col] { z-index: 15; }',
+    // 引擎按面板宽算出的 panel 宽（约 45%）可能比抽屉容器大：限到 100%，别顶出容器外
+    '[class*="frame"] [data-rightbar-col] [data-sidebar-right-panel] { max-width: 100% !important; }',
+    // 全屏呈现：引擎此时给右栏的轨道宽是 0，不跨格就只剩 0 宽
+    '[class*="frame"][data-rightbar-fullscreen] > [data-rightbar-col] {' +
+      ' grid-area: 1 / 1 / 2 / -1 !important;' +
+      ' width: 100% !important;' +
+      ' }'
+  ].join('\n');
+  const HARNESS_RIGHTBAR_DRAWER_CSS = [
+    // 单列布局里右栏没有自己的列：与对话列同格、右对齐，等同一张从右边滑出的抽屉
+    '[class*="frame"][style*="grid-template-columns"]:not([data-rightbar-fullscreen]) > [data-rightbar-col] {' +
+      ' grid-area: 1 / 1 / 2 / -1 !important;' +
+      ' justify-self: end !important;' +
+      ' width: min(560px, 58%) !important;' +
+      ' max-width: 100% !important;' +
+      ' box-sizing: border-box !important;' +
+      ' background: var(--dsw-alias-bg-base, #fff);' +
+      ' border-left: 1px solid var(--dsw-alias-border-l3, rgba(127,127,127,.28));' +
+      ' box-shadow: -16px 0 40px rgba(0, 0, 0, .18);' +
+      ' }'
+  ].join('\n');
   const HARNESS_CHAT_CSS = NATIVE_SIDE ? [
-    // 只收右侧详情列与宽度拖条；左侧留给引擎自己（会话列表 / 项目切换都在里面）
-    '[class*="frame"][style*="grid-template-columns"] [class*="rightbarCol"], [class*="frame"][style*="grid-template-columns"] [data-side="details"] { display: none !important; }',
+    // 只收宽度拖条；左侧留引擎自己（会话列表 / 项目切换），右侧留给文件预览抽屉
+    '[class*="frame"][style*="grid-template-columns"] [data-side="details"] { display: none !important; }',
     '[class*="frame"][style*="grid-template-columns"] [data-width-handle] { display: none !important; }',
+    HARNESS_RIGHTBAR_CSS,
     HARNESS_WIDE_CSS
   ].join('\n') : [
     '[class*="frame"][style*="grid-template-columns"] { grid-template-columns: minmax(0, 1fr) !important; }',
     '[class*="frame"][style*="grid-template-columns"] > * { grid-column: 1 / -1 !important; }',
-    // 侧栏 / 详情列：0.2.2 用 CSS Module 的 sidebarCol / rightbarCol（`data-side` 只在宽度拖条上），
-    // 两套选择器都留 —— 老版靠 data-side，新版靠类名。
-    '[class*="frame"][style*="grid-template-columns"] [class*="sidebarCol"], [class*="frame"][style*="grid-template-columns"] [class*="rightbarCol"] { display: none !important; }',
+    // 侧栏：0.2.2 用 CSS Module 的 sidebarCol（`data-side` 只在宽度拖条上），两套选择器都留 —— 老版靠 data-side，新版靠类名。
+    '[class*="frame"][style*="grid-template-columns"] [class*="sidebarCol"] { display: none !important; }',
     '[class*="frame"][style*="grid-template-columns"] [data-side="sidebar"], [class*="frame"][style*="grid-template-columns"] [data-side="details"] { display: none !important; }',
+    // 2026-12-07：右栏不再整列藏掉 —— 文件预览抽屉要它（见 HARNESS_RIGHTBAR_CSS）
+    HARNESS_RIGHTBAR_CSS,
+    HARNESS_RIGHTBAR_DRAWER_CSS,
     // 2026-12-01：侧栏收掉之后，面板上还留着「抽屉开关」和一个抽屉遮罩（点开只有一层灰、列表不出来）
     //   —— 开关与遮罩一起藏掉，这里根本不给「展开」的入口。
     '[class*="frame"][style*="grid-template-columns"] [data-shell-leading], [class*="frame"][style*="grid-template-columns"] [data-sidebar-mask] { display: none !important; }',
@@ -1040,6 +1077,15 @@ renderers.harness = (body, meta, head) => {
       grid: c ? c.style.gridTemplateColumns : '',
       wide: window.__wideTxt || '',
       hasChatFlow: (function () { try { return document.querySelectorAll('[data-chat-flow]').length; } catch (e) { return -1; } })(),
+      // 右栏状态（文件预览抽屉）：none / collapsed / open / fullscreen —— 见 HARNESS_RIGHTBAR_CSS
+      rightbar: (function () {
+        try {
+          const col = document.querySelector('[data-rightbar-col]');
+          if (!col || !col.parentElement) return 'none';
+          if (col.parentElement.hasAttribute('data-rightbar-fullscreen')) return 'fullscreen';
+          return col.parentElement.hasAttribute('data-rightbar-collapsed') ? 'collapsed' : 'open';
+        } catch (e) { return 'err'; }
+      })(),
       title: document.title,
       url: location.href
     });
@@ -1211,6 +1257,7 @@ renderers.harness = (body, meta, head) => {
     }
     let simplify = '';
     let wideTxt = '';
+    let rbTxt = '';
     try {
       let r;
       if (!fixDone) {
@@ -1231,6 +1278,10 @@ renderers.harness = (body, meta, head) => {
       // 铺满实测（例 `铺满 1列 1576/1592px`）：两者只差十几像素（我们留的那 16px）就是铺开了；
       // 还差几百像素说明页面里没有 [data-chat-flow]（引擎换版了）——见文件上方「会话列铺满」。
       if (info && info.wide) { simplify += (simplify ? ' · ' : '') + '铺满 ' + info.wide; wideTxt = info.wide; }
+      // 右栏（文件预览抽屉）状态：none = 容器不在（引擎换版，选择器漂了）——以后「点文件没反应」先看这行
+      if (info && info.rightbar) {
+        rbTxt = ({ none: '没找到容器（引擎换版？选择器可能漂了）', collapsed: '收起（点会话里的文件名应自动展开）', open: '抽屉已展开', fullscreen: '全屏展开', err: '读取失败' })[info.rightbar] || info.rightbar;
+      }
     } catch (e) {
       // 首轮/换页首轮：guest 还没就绪，下一轮会重试 ⇒ 记 debug 不报 warn；
       // 连续 3 次都失败才按真错误报一次（之后不再刷）。
@@ -1313,6 +1364,7 @@ renderers.harness = (body, meta, head) => {
     diagDetail = '状态：' + pinTxt + (diag.title ? '\n' + diag.title : '');
     if (simplify) diagDetail += '\n布局：' + simplify;
     if (wideTxt) diagDetail += '\n铺满：' + wideTxt;
+    if (rbTxt) diagDetail += '\n右栏（文件预览抽屉）：' + rbTxt;
     const diagWarn = /^(⚠|未切到|○ 未绑定)/.test(pinTxt);
     diag.textContent = diagWarn ? pinTxt : '';
     diag.style.display = diagWarn ? '' : 'none';
