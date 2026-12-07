@@ -69,6 +69,11 @@ function scan(p) {
   }
 }
 
+// 汇总标题行不是独立问题：scene-memory 的「场景名：✗ N 个问题」与下面的明细 ✗ 是同一件事，
+// 计数时剔除标题行，避免一条问题被算成两处；正则匹配不上就原样保留计入，不漏红线。
+const SUMMARY_FAIL = /[:：]✗\s*\d+\s*个问题/
+const failLines = (raw) => String(raw || '').split(/\r?\n/).filter((l) => l.includes('✗') && !SUMMARY_FAIL.test(l))
+
 // ④ 可移植性提示（2026-11-12 跨机器移植补的第四类检查）
 //    白名单位置（场景 json / 项目.json）里的绝对路径是**设计上必须存在**的，红线规则管不到；
 //    但换机器换盘符后它们会指向不存在的目录 ⇒ 面板静默错位。这里只提示，**不阻断提交**。
@@ -150,7 +155,7 @@ portability()
     console.log('⚠ 找不到 scene-memory.mjs ⇒ 跳过记忆闸门')
   } else {
     const r = spawnSync(process.execPath, [tool, 'check', '--all'], { cwd: ROOT, encoding: 'utf8' })
-    const bad = String((r.stdout || '') + (r.stderr || '')).split(/\r?\n/).filter((l) => l.includes('✗'))
+    const bad = failLines(String((r.stdout || '') + (r.stderr || '')))
     if (r.status === 0) console.log('✓ 记忆闸门：场景记忆 check --all 通过')
     else {
       hits += bad.length || 1
@@ -169,7 +174,7 @@ portability()
     console.log('⚠ 找不到 pet-selfcheck.mjs ⇒ 跳过桌宠策略闸门')
   } else {
     const r = spawnSync(process.execPath, [t], { cwd: ROOT, encoding: 'utf8' })
-    const bad = String((r.stdout || '') + (r.stderr || '')).split(/\r?\n/).filter((l) => l.includes('✗'))
+    const bad = failLines(String((r.stdout || '') + (r.stderr || '')))
     if (r.status === 0) console.log('✓ 桌宠策略闸门：审批 / 主动 / 引用一致性 通过')
     else {
       hits += bad.length || 1
@@ -212,7 +217,7 @@ portability()
     console.log('⚠ 找不到 settings-selfcheck.mjs ⇒ 跳过设置闸门')
   } else {
     const r = spawnSync(process.execPath, [t], { cwd: ROOT, encoding: 'utf8', timeout: 120000 })
-    const bad = String((r.stdout || '') + (r.stderr || '')).split(/\r?\n/).filter((l) => l.includes('✗'))
+    const bad = failLines(String((r.stdout || '') + (r.stderr || '')))
     if (r.status === 0) console.log('✓ 设置闸门：字段表 / 校验 / 落盘 通过')
     else {
       hits += bad.length || 1
