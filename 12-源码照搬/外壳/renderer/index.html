@@ -43,6 +43,8 @@
   <!-- 股市场景（2026-12-03）：必须排在 styles-dialogs.css 之前，弹窗层仍要能压过面板 -->
   <link rel="stylesheet" href="styles-stock.css" />
   <link rel="stylesheet" href="styles-dialogs.css" />
+  <!-- 弹层样式续片（2026-12-07 超线拆分）：从 styles-dialogs.css 尾部搬出，必须紧跟原文件，覆盖顺序不变 -->
+  <link rel="stylesheet" href="styles-dialogs-panels.css" />
   <!-- 皮肤形态层（2026-12-03）：必须最后加载；圆角 / 密度 / 标签形状按 data-skin 整套换 -->
   <link rel="stylesheet" href="styles-skins.css" />
   <!-- 性能档（2026-12-04）：压过前面所有装饰规则，只在 html[data-perf="busy"] 下生效（真源见 perf-guard.js） -->
