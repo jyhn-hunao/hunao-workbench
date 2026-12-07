@@ -14,6 +14,8 @@
 
 const fs = require('fs');
 const path = require('path');
+// 端口默认值只在 工具\machine-config.mjs 的 DEFAULT_PORTS（2026-12-07 收敛）。
+const machineCfg = require('../工具/machine-config.mjs');
 
 const SHELL = __dirname;
 const ROOT = path.resolve(SHELL, '..');
@@ -29,7 +31,11 @@ function readJson(file) {
 function getSettings() {
   const def = readJson(DEFAULT_FILE) || {};
   const cur = readJson(DATA_FILE) || {};
-  return merge(def, cur);
+  const s = merge(def, cur);
+  // 1.1 身体端口 0 / 缺省 = 用机器默认口：默认值只在 工具\machine-config.mjs，这里回填成真实端口，
+  //     面板与 工具\pet.mjs 读到的始终是能用的数（写盘仍是用户填的那个值）。
+  if (s && s.body && !Number(s.body.port)) s.body.port = machineCfg.port('pet');
+  return s;
 }
 
 function merge(a, b) {

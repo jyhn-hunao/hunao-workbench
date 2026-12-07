@@ -27,8 +27,10 @@ const { spawn, spawnSync } = require('child_process');
 
 /** 与 dsh-pet src\shared\constants.ts 的 ROUTE_SEGMENT 对齐：服务端路由段，不带挂载前缀。 */
 const ROUTE_SEGMENT = '/dsh-pet-7340';
-/** dsh-pet 独立模式的默认端口（src\standalone\server\options.ts 的 DEFAULT_STANDALONE_PORT）。 */
-const DEFAULT_PORT = 3099;
+// 端口真源（2026-12-07 收敛）：默认值只在 工具\machine-config.mjs 的 DEFAULT_PORTS；env PET_PORT > 机器配置 ports.pet > 默认。
+const machineCfg = require('../工具/machine-config.mjs');
+/** dsh-pet 独立模式的默认端口（上游 options.ts 的 DEFAULT_STANDALONE_PORT，经机器配置统一收口）。 */
+const DEFAULT_PORT = machineCfg.port('pet');
 /** 启动等待上限：Electron helper 首次起来 + 配置读取，实测 1–3 秒，留足 20 秒。 */
 const START_TIMEOUT_MS = 20000;
 

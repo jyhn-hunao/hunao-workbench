@@ -48,6 +48,9 @@ process.env.DSH_HOME = DSH_HOME;
 const MACHINE_FILE_EARLY = process.env.DSH_MACHINE_FILE || (PACKAGED
   ? path.join(DSH_HOME, '机器配置.json')
   : path.join(__dirname, '..', '引擎数据', '.dsh', '机器配置.json'));
+// 工具\machine-config.mjs（ESM，外壳 require 它取端口真源）也按这个文件读；
+// 安装版数据根不在 resources 下，不写回 env 它会退回源码布局、把机器配置读成空。
+process.env.DSH_MACHINE_FILE = MACHINE_FILE_EARLY;
 
 const projectSwitch = require('./project-switch');   // 程序开发场景「项目下拉」的数据面（可单测：scripts\project-switch-selfcheck.mjs）
 const timerTasks = require('./cron-jobs');       // 定时.json 的唯一写入口：列表 / 增改删 / 历史（2026-11-30）
@@ -57,7 +60,8 @@ const qqChatSvc = require('./qq-session');         // QQ 私聊/群聊独立 DSH
 const qqMediaSvc = require('./qq-capability');        // QQ 媒体能力：语音转写 / 语音合成（不碰第三方插件）
 const qqGroupSvc = require('./qq-group');        // QQ 群旁听 + 随机接话（不抢 @ 原生路由）
 const bridgeSvc = require('./bridge');           // QQ 个人号桥接（SnowLuma）的进程面：随壳启动/退出、面板按钮按需打开
-const wechatSvc = require('./wechat-channel');       // 微信个人号通道（whale_girl）的进程面 + 31241 换脑适配器
+// 微信个人号通道（whale_girl）的进程面 + 换脑适配器
+const wechatSvc = require('./wechat-channel');
 const outGateSvc = require('./outbound-gate');       // 外发安全闸门：QQ 代理 + 正文判定 + 审计（唯一判据出处）
 const petSvc = require('./pet-settings');          // 桌宠层的机器可读设置 + 路由打分 + 派发日志（面板与 工具\pet.mjs 共用）
 const petBehavior = require('./pet-behavior');      // 动作导演：按情绪 / 作息 / 空闲态给 dsh-pet /anim 派一个动作（不碰工作状态）
@@ -66,10 +70,10 @@ const chatArchiveSvc = require('./social-profile');   // 聊天长期档案：Sn
 const socialStateSvc = require('./social-state');    // 关系 + 情绪：数据根下的 社交关系.json / 社交情绪.json（可观测、可配置）
 const projectSearchSvc = require('./project-search');   // 程序开发「全局搜索」：只读扫项目内容，返回文件 + 行号（可单测）
 
-// ---- 端口真源（2026-11-20）：env > 机器配置.json 的 ports > 默认 ----
-// 为什么补这一层：控制台的「机器层」展示的是 机器配置.json 的 ports，但主进程原来只认 env / 写死默认；
-//   改机器配置后，脚本（工具\machine-config.mjs）按新端口连，外壳还在老端口听 ⇒ 两边错位。
-// ⛔ 默认值只留在这里与 工具\machine-config.mjs 的 DEFAULT_PORTS；别处不许再写端口字面量。
+// ---- 端口真源（2026-11-20 起：env > 机器配置.json 的 ports > 默认）----
+// 2026-12-07 收敛：默认值只写 工具\machine-config.mjs 的 DEFAULT_PORTS，外壳 require 它取 port()；
+//   本文件不再留端口字面量（以前 webAi/site/dsh/preview 在这里各抄一份）。
+const machineCfg = require('../工具/machine-config.mjs');   // ESM：Node ≥22.12 / Electron 43 支持 require(esm)
 
 // 安装版首启：建数据目录 + 不覆盖地写机器配置 + 种入 skills / standards
 const firstRunData = require('./first-run-data');
@@ -80,22 +84,18 @@ if (PACKAGED) {
     seedDir: path.join(process.resourcesPath, '种子数据', '.dsh'),
   });
 }
-function machinePort(name, def) {
-  try {
-    const j = JSON.parse(fs.readFileSync(MACHINE_FILE_EARLY, 'utf8'));
-    const n = Number(j && j.ports && j.ports[name]);
-    return (Number.isFinite(n) && n > 0 && n < 65536) ? n : def;
-  } catch (e) { return def; }
+function machinePort(name) {
+  return machineCfg.port(name);
 }
 // 桌面身体「对话」输入框的本地桥地址：与 webAiServer 同端口，只走 127.0.0.1。
 // 2026-12-01：改成和 webAiServer 共用同一份启动快照。原来是每次现读机器配置 ——
 // 面板改完端口不重启，桥指向新端口、服务还在旧端口，桌宠对话直接连不上
 // （webAi 是四个端口里唯一"动态读"的那个，行为和另外三个不一致）。
-const WEB_AI_PORT_BOOT = Number(process.env.WEB_AI_PORT || machinePort('webAi', 31239));
+const WEB_AI_PORT_BOOT = machinePort('webAi');
 function petChatBridgeUrl() {
   return 'http://127.0.0.1:' + WEB_AI_PORT_BOOT + '/pet/chat';
 }
-const DSH_PORT = String(process.env.DSH_PORT || machinePort('dsh', 3083));
+const DSH_PORT = String(machinePort('dsh'));
 const BASE = 'http://127.0.0.1:' + DSH_PORT;
 // 客户包：把外壳目录暴露给 preload / renderer（读 data\boot-animation.json 用）
 process.env.DSH_SHELL_DIR = __dirname;
@@ -155,7 +155,7 @@ const projectSwitchSvc = projectSwitch.createService({
 //   这个端口只剩 `/chat`（用当前 token 跳引擎对话页）。2026-11-23 起桌宠 Live2D 面板也移除。
 //   删面板前先确认过：6 个场景 json 无一引用 personal-site，`code-urls` 只用 app.site.open/probe（不在此服务内）。
 // 2026-11-12 跨机器移植：端口统一可 env 覆盖（与 外壳\scripts\selfcheck.mjs、工具\machine-config.mjs 同源）
-const SITE_PORT = Number(process.env.SITE_PORT || machinePort('site', 31238));
+const SITE_PORT = machinePort('site');
 let siteServer = null;
 
 // 四态判定（复用 social.js 读人格会话 transcript）

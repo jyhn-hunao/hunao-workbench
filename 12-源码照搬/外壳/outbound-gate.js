@@ -39,6 +39,8 @@ const QQ_CONFIG_FILE = path.join(os.homedir(), '.dsh', 'qq-bridge.config.json');
 const WECHAT_CONFIG_FILE = path.join(DATA_DIR, '微信通道.json');
 const BRIDGE_CONFIG_FILE = path.join(DATA_DIR, '桥接.json');
 const DSH_HOME = process.env.DSH_HOME || process.env.DSH_CUSTOMER_HOME || path.join(ROOT, '引擎数据', '.dsh');
+// 端口真源（2026-12-07 收敛）：默认 QQ 代理端口只从 工具\machine-config.mjs 的 DEFAULT_PORTS 取。
+const machineCfg = require('../工具/machine-config.mjs');
 // 情绪联动：QQ 普通 @ / 私聊的正文也按当前心情收一次；缺失时完全不改原行为。
 let socialReply = null;
 try { socialReply = require('./social-reply'); } catch (e) { /* 没有回复策略层，闸门保持原样 */ }
@@ -107,7 +109,7 @@ const DEFAULT_CONFIG = {
   unknownAction: 'block',             // QQ 里出现没登记过的 send/upload 动作：默认拦
   qq: {
     proxy: true,                      // 是否接管 QQ 的 OneBot HTTP
-    listenPort: 3100,
+    listenPort: machineCfg.port('qqGate'),
     upstream: 'http://127.0.0.1:3000/',
     originalHttp: ''                  // 接管前的地址，关掉时原样还回去
   }
@@ -157,7 +159,7 @@ function normalizeConfig(raw) {
   c.unknownAction = c.unknownAction === 'pass' ? 'pass' : 'block';
   c.qq = {
     proxy: c.qq ? c.qq.proxy !== false : true,
-    listenPort: clampPort(c.qq && c.qq.listenPort, 3100),
+    listenPort: clampPort(c.qq && c.qq.listenPort, DEFAULT_CONFIG.qq.listenPort),
     upstream: typeof (c.qq && c.qq.upstream) === 'string' && /^https?:\/\//i.test(c.qq.upstream)
       ? c.qq.upstream : 'http://127.0.0.1:3000/',
     originalHttp: typeof (c.qq && c.qq.originalHttp) === 'string' ? c.qq.originalHttp : ''
@@ -1628,7 +1630,7 @@ const TEST_CASES = [
   { name: '邮箱', text: '发我 a@b.com', want: 'redact' },
   { name: '全角 IP', text: '１９２.１６８.１.２３', want: 'block' },
   { name: '空格拆 IP', text: '192.168 1.23', want: 'block' },
-  { name: 'localhost', text: 'localhost:3100 在听', want: 'block' },
+  { name: 'localhost', text: 'localhost:' + DEFAULT_CONFIG.qq.listenPort + ' 在听', want: 'block' },
   { name: '会话 id', text: 'session-' + '3b4debec-abf6-43a9-bbb6-737a265f3550', want: 'block' },
   { name: '微信号', text: 'wxid_mrqe7dl8oyc822_e787', want: 'redact' },
   { name: '资产 QQ 号', text: 'QQ 1000000001', want: 'redact' },

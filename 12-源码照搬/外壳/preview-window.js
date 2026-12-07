@@ -26,7 +26,7 @@ module.exports = function register(ctx) {
   //   为什么包装页：外部浏览器 --app= 窗口没有"往窗口里加按钮"的通道，只能往页面内容里注入；
   //   包装页同时保留独立配置目录（--user-data-dir 不变，登录照样记住）。
   const PREVIEW_ROOT = '<资料库>';
-  const PREVIEW_PORT = Number(process.env.PREVIEW_PORT || machinePort('preview', 31240));
+  const PREVIEW_PORT = machinePort('preview');
   const PREVIEW_APPS = {
     parent: { name: '家长端', url: 'http://example.com:8082/', x: 70, y: 60 },
     teacher: { name: '教师端', url: 'http://example.com:8081/', x: 510, y: 60 },

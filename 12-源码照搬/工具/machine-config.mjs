@@ -25,7 +25,9 @@ export const IS_WIN = process.platform === 'win32'
 export const MACHINE_FILE =
   process.env.DSH_MACHINE_FILE || path.join(WORKBENCH_ROOT, '引擎数据', '.dsh', '机器配置.json')
 
-const DEFAULT_PORTS = { dsh: 3083, site: 31238, preview: 31240, webAi: 31239, wechat: 31241 }
+// 端口默认值唯一真源（2026-12-07 收敛）：外壳（CJS）也 require 本文件取这张表，别处不再留字面量。
+// pet = 桌宠 dsh-pet 独立模式；qqGate = 外发闸门的 QQ OneBot 代理。
+export const DEFAULT_PORTS = { dsh: 3083, site: 31238, preview: 31240, webAi: 31239, wechat: 31241, pet: 3099, qqGate: 3100 }
 
 // 3. 读机器配置：缺失或坏 JSON 一律返回 {}（不抛）。
 //    它是「可选覆盖层」，缺了要退回相对推导；只有下游真的解析不到值时才抛。
@@ -48,16 +50,30 @@ export function sceneMemoryRoot() {
   return process.env.DSH_SCENE_MEMORY || path.join(dshHome(), '场景记忆')
 }
 
-// 5. 端口：env > 机器配置 > 默认。
-//    ⛔ 除这里与 启动.vbs / main.js 的默认值外，别处不许再写字面量端口。
+// 5. 端口：env > 机器配置 > 默认（默认只写在上面的 DEFAULT_PORTS）。
+//    ⛔ 别处不许再写字面量端口；外壳 main.js / outbound-gate.js / pet-process.js 也走这里。
+//    配错（非数字 / 越界）不静默当成功：跳过错值、落到下一档，并在 stderr 留一行能定位的提示。
+function badPort(name, raw, where) {
+  process.stderr.write('[端口] ' + name + ' 的 ' + where + ' 值不合法：' + JSON.stringify(raw) + '（要 1-65535），已忽略\n')
+}
 export function port(name) {
   const envKey = {
     dsh: 'DSH_PORT', site: 'SITE_PORT', preview: 'PREVIEW_PORT',
-    webAi: 'WEB_AI_PORT', wechat: 'WECHAT_PORT'
+    webAi: 'WEB_AI_PORT', wechat: 'WECHAT_PORT', pet: 'PET_PORT', qqGate: 'QQ_GATE_PORT'
   }[name]
-  if (envKey && process.env[envKey]) return Number(process.env[envKey])
+  const ok = (n) => Number.isFinite(n) && n >= 1 && n <= 65535
+  const rawEnv = envKey ? process.env[envKey] : ''
+  if (rawEnv !== undefined && String(rawEnv).trim() !== '') {
+    const n = Number(rawEnv)
+    if (ok(n)) return Math.round(n)
+    badPort(name, rawEnv, 'env ' + envKey)
+  }
   const fromFile = (MACHINE.ports || {})[name]
-  if (fromFile) return Number(fromFile)
+  if (fromFile !== undefined && fromFile !== null && String(fromFile).trim() !== '') {
+    const n = Number(fromFile)
+    if (ok(n)) return Math.round(n)
+    badPort(name, fromFile, MACHINE_FILE + ' 的 ports.' + name)
+  }
   if (DEFAULT_PORTS[name] === undefined) throw new Error('未知端口名：' + name + '（可用 ' + Object.keys(DEFAULT_PORTS).join(' / ') + '）')
   return DEFAULT_PORTS[name]
 }

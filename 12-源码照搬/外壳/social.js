@@ -26,6 +26,8 @@ const net = require('net');
 const socialReply = require('./social-reply');
 // 2026-12-04：B 站评论 @ 的入站状态（数据面在 工具\bili-inbox.mjs，这里只读它写的运行状态）
 const biliInbox = require('./bili-inbox');
+// 端口真源（2026-12-07 收敛）：闸门端口默认值只从 工具\machine-config.mjs 取，本文件不留字面量。
+const machineCfg = require('../工具/machine-config.mjs');
 const DATA_DIR = process.env.DSH_SHELL_DATA || path.join(__dirname, 'data');
 
 const ZSTD_MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd]);
@@ -277,7 +279,7 @@ async function channelStates(dshHome) {
   // 判据：桥接配置里的 onebotHttp 指向闸门端口 ⇒ 用闸门状态里的上游结论，别把闸门画成协议端。
   const gateSt = readJson(path.join(DATA_DIR, '安全闸门', '状态.json'));
   const gateCfg = readJson(path.join(DATA_DIR, '安全闸门.json')) || {};
-  const gatePort = Number((gateCfg.qq && gateCfg.qq.listenPort) || 3100) || 3100;
+  const gatePort = Number((gateCfg.qq && gateCfg.qq.listenPort) || 0) || machineCfg.port('qqGate');
   const gateFresh = !!(gateSt && gateSt.at && Date.now() - Number(gateSt.at) < 30000);
   const cfgHttpRaw = String((cfg && cfg.onebotHttp) || '');
   const viaGate = !!gatePort && new RegExp('127\\.0\\.0\\.1:' + gatePort + '\\b').test(cfgHttpRaw);

@@ -28,7 +28,7 @@
     "mode": "standalone",
     "pet": "main",
     "base": "",
-    "port": 3099,
+    "port": 0,
     "autoRestart": true
   },
   "socialEcho": {

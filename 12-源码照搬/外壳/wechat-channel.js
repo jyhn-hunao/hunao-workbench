@@ -58,7 +58,9 @@ const CHAT_MAP_FILE = path.join(WORK_DIR, '微信会话.json');
 // 群聊真正被叫到时，提示词从这里取最近上下文，而不是只取鲸鲸 store 的 12 条。
 const LISTEN_DIR = path.join(WORK_DIR, '旁听');
 const PERSONA_MAP_REL = path.join('场景记忆', '_共享记忆', '微信会话.json');
-const DEFAULT_ADAPTER_PORT = 31241;
+// 端口真源（2026-12-07 收敛）：默认适配器端口只在 工具\machine-config.mjs 的 DEFAULT_PORTS。
+const machineCfg = require('../工具/machine-config.mjs');
+const DEFAULT_ADAPTER_PORT = machineCfg.port('wechat');
 
 // native：鲸鲸原生功能的控制面。默认全开；真正生效还要求模型 Key / 贴纸素材到位，
 // 设置页会分别显示「已保存」和「实际生效」，不把开关当成功。

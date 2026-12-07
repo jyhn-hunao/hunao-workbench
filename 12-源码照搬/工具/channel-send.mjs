@@ -22,6 +22,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 // 发送动作只允许出现在闸门本体里（2026-11-25）：QQ 私聊从 外壳\outbound-gate.js 走，脚本不自己拼 OneBot 请求
 import gate from '../外壳/outbound-gate.js';
+// 端口真源（2026-12-07 收敛）：默认值只认 工具\machine-config.mjs 的 DEFAULT_PORTS（env > 机器配置 > 默认）
+import { port } from './machine-config.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -102,7 +104,7 @@ function wxCfg() { return readJson(WX_CFG, {}) || {}; }
 async function probeWechat() {
   const cfg = wxCfg();
   const kernel = Number(cfg.kernelPort) || 8787;
-  const adapter = Number(cfg.adapterPort) || 31241;
+  const adapter = Number(cfg.adapterPort) || port('wechat');
   if (!cfg.whaleHome) return { key: 'wechat', ok: false, why: '没配微信通道（外壳\\data\\微信通道.json 缺 whaleHome）' };
   try {
     const h = await getJson('http://127.0.0.1:' + kernel + '/healthz', 2000);
@@ -139,7 +141,7 @@ function qqCfg() {
 async function probeQQ() {
   const c = qqCfg();
   if (!c) return { key: 'qq', ok: false, why: '没找到 ~/.dsh/qq-bridge.config.json（QQ 桥接没配）' };
-  const base = String(c.onebotHttp || 'http://127.0.0.1:3100/').replace(/\/$/, '');
+  const base = String(c.onebotHttp || ('http://127.0.0.1:' + port('qqGate') + '/')).replace(/\/$/, '');
   const url = base + '/get_login_info?access_token=' + encodeURIComponent(c.token);
   // 桥接自己的 requestTimeoutMs 是 8 秒；这里原来写死 3 秒，SnowLuma 刚重启/QQ 忙时
   // 会误判「连不上」，于是顺位落到后面的 B站（2026-12-03 用户看到的就是这个）。

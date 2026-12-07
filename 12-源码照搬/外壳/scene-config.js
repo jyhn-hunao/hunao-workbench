@@ -6,6 +6,8 @@
 const path = require('path');
 const fs = require('fs');
 const { createDatabase } = require('./database');
+// 端口默认值只在 工具\machine-config.mjs 的 DEFAULT_PORTS（2026-12-07 收敛）：这里只拿来做表单默认值。
+const machineCfg = require('../工具/machine-config.mjs');
 
 // 0. 落盘走数据层（2026-12-01）：原来是 fs.writeFileSync 整份覆盖，没有原子写、没有备份、
 //    也没有「只改了声明字段」的自证。设置面板动的是 机器配置.json 这种全仓一百多处读、
@@ -281,7 +283,7 @@ function buildSpecs(ctx) {
           { p: 'ports.webAi', label: '网页版 AI 端口', t: 'num', min: 1024, max: 65535, group: '端口' },
           // 2026-12-01：微信适配器端口原来只认 微信通道.json 的 adapterPort（第二套账本），
           // 这里补上；键名与 工具\machine-config.mjs 的端口真源一致（wechat），微信那边已改成优先读这一格。
-          { p: 'ports.wechat', label: '微信适配器端口', t: 'num', min: 1024, max: 65535, dflt: 31241, group: '端口', hint: '微信桥接把消息 POST 到这里；改完重启整壳，微信面板的「启动」按新口来' }
+          { p: 'ports.wechat', label: '微信适配器端口', t: 'num', min: 1024, max: 65535, dflt: machineCfg.port('wechat'), group: '端口', hint: '微信桥接把消息 POST 到这里；改完重启整壳，微信面板的「启动」按新口来' }
         ]
       }
     ],
