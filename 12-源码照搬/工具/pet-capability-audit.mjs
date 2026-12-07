@@ -83,6 +83,11 @@ function walk(dir) {
 
 function scanPetRoutes() {
   const dir = path.join(PET, 'src', 'host', 'routes');
+  // dsh-pet 源码属本机外置 fork，不进公开仓；干净 clone / 分发包里目录可能缺失，
+  // 此时优雅降级返回空集合，不 readdirSync 崩栈，也不把整份 MAP 误报成「上游删除」
+  if (!fs.existsSync(dir)) {
+    return { routes: [], missing: ['dsh-pet 源码目录缺失，跳过路由对账：' + path.relative(ROOT, dir)] };
+  }
   const files = walk(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && path.relative(dir, f) !== 'index.ts' && path.basename(f) !== 'types.ts');
   const out = [];
   for (const f of files) {
@@ -101,7 +106,7 @@ function scanPetRoutes() {
     }
     for (const p of set) out.push({ file: path.relative(dir, f), path: p });
   }
-  return out;
+  return { routes: out, missing: [] };
 }
 
 function scanWrapped() {
@@ -119,15 +124,23 @@ function scanWrapped() {
 }
 
 function scanAi() {
-  const text = readText(path.join(PLUGIN, 'lib.js'));
+  const file = path.join(PLUGIN, 'lib.js');
+  if (!fs.existsSync(file)) {
+    return { set: new Set(), missing: ['工作台按钮插件 lib.js 缺失，跳过 AI 可达对账：' + path.relative(ROOT, file)] };
+  }
+  const text = readText(file);
   const set = new Set();
   for (const m of text.matchAll(/action === '([a-z_]+)'/g)) set.add(m[1]);
-  return set;
+  return { set, missing: [] };
 }
 
-const routes = scanPetRoutes();
+const petScan = scanPetRoutes();
 const wrapped = scanWrapped();
-const ai = scanAi();
+const aiScan = scanAi();
+const routes = petScan.routes;
+const ai = aiScan.set;
+const missingSources = [...petScan.missing, ...aiScan.missing];
+const petSourceMissing = petScan.missing.length > 0;
 const problems = [];
 const rows = [];
 
@@ -153,9 +166,12 @@ for (const r of routes) {
 }
 
 // 反向检查：MAP 里写了但 dsh-pet 路由里没有（dsh-pet 删了/改名了）
-for (const m of MAP) {
-  if (!routes.some((r) => r.path === m.route)) {
-    problems.push('映射表有、dsh-pet 源码里没有：/' + m.route + '（上游可能已删除或改名）');
+// 源码目录缺失时跳过：没读到源码，不能把整份 MAP 判成「上游删除」
+if (!petSourceMissing) {
+  for (const m of MAP) {
+    if (!routes.some((r) => r.path === m.route)) {
+      problems.push('映射表有、dsh-pet 源码里没有：/' + m.route + '（上游可能已删除或改名）');
+    }
   }
 }
 
@@ -163,9 +179,10 @@ const counts = {};
 for (const r of rows) counts[r.status] = (counts[r.status] || 0) + 1;
 
 if (JSON_OUT) {
-  console.log(JSON.stringify({ ok: problems.length === 0, counts, rows, problems }, null, 2));
+  console.log(JSON.stringify({ ok: problems.length === 0, counts, rows, problems, missingSources }, null, 2));
 } else {
   console.log('桌宠能力对账 · ' + new Date().toLocaleString('zh-CN'));
+  for (const m of missingSources) console.log('⚠ ' + m);
   console.log('路由 ' + routes.length + ' 条 · ' + Object.keys(counts).map((k) => k + ' ' + counts[k]).join(' · '));
   console.log('');
   const widths = [14, 22, 22, 26, 8];
@@ -182,9 +199,13 @@ if (JSON_OUT) {
   for (const p of problems) console.log('✗ ' + p);
   const pending = rows.filter((r) => r.status === '待接');
   for (const r of pending) console.log('… 待接：/' + r.route + ' — ' + r.note);
-  console.log(problems.length
-    ? '\n结论：✗ ' + problems.length + ' 个缺口'
-    : (pending.length ? '\n结论：✓ 已有能力全部对上（待接 ' + pending.length + ' 项见上）' : '\n结论：✓ 已有能力全部对上（无待接）'));
+  if (petSourceMissing) {
+    console.log('\n提示：dsh-pet 源码不在本仓，路由 / 封装 / AI 可达对账按空集跳过，不判定为缺口');
+  } else {
+    console.log(problems.length
+      ? '\n结论：✗ ' + problems.length + ' 个缺口'
+      : (pending.length ? '\n结论：✓ 已有能力全部对上（待接 ' + pending.length + ' 项见上）' : '\n结论：✓ 已有能力全部对上（无待接）'));
+  }
 }
 
 process.exit(problems.length || (STRICT && rows.some((r) => r.status === '待接')) ? 1 : 0);
