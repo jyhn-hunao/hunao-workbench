@@ -481,7 +481,7 @@ const ALLOWED_FILES = [
   'feature-console.js',     // 2026-11-18：功能台动作登记表（功能台面板读）
   'usage.js',       // 2026-11-13：用量统计数据面（main.js require）
   'tool-manifest.js',   // 2026-11-13：工具白名单元数据（渲染层取名字用）
-  '架构索引.md',  // 2026-11-13：外壳架构索引（改 main.js / renderers.js 前先查；文档，不进备份清单）
+  '架构索引.md',  // 2026-11-13：外壳架构索引（改 main.js / renderers.js 前先查；手写导航说明，随源码快照一起回退）
   'package.json', 'package-lock.json', 'start.vbs', 'icon.ico', 'icon.png',
   'server.log', 'server.log.prev', '.gitignore', '项目信息.md', 'GUI改造私有记忆.md', '官方能力搬迁计划.md', '迁移手册.md',
   'pnpm-lock.yaml', 'pnpm-workspace.yaml',   // 本机包管理器残留（入库与否看 .gitignore，别当源码收进来）
