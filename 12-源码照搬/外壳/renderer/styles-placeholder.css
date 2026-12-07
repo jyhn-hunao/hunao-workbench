@@ -34,6 +34,12 @@
   font-size: 12px; font-weight: 600; color: var(--text);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+/* 顶部的文件名 / 路径必须能拖选复制（body 是全局 user-select:none，这里按 styles-review.css 的先例覆盖回来）。
+   标题行里这段文字没有按钮，选中后 Ctrl+C 即可；wireHeadNoDrag 只 stopPropagation，不影响浏览器默认选词。 */
+.view-name,
+.panel-head.view-head > .view-head-name {
+  -webkit-user-select: text; user-select: text; cursor: text;
+}
 .view-acts { display: flex; align-items: center; gap: 4px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
 .view-acts .file-refresh { font-size: 11px; padding: 3px 7px; }
 .view-acts .file-refresh.primary { border-color: var(--accent); }

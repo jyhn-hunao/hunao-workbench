@@ -70,6 +70,12 @@ renderers['file'] = (body, meta, head) => {
   };
   // 显示 / 复制用的好看路径：盘根补一个反斜杠（E: → <盘根>:\）
   var nicePath = function (p) { var s = normWin(p); return /^[A-Za-z]:$/.test(s) ? s + '\\' : s; };
+  // 只取文件名（含扩展名）：右键「复制文件名称」用；路径末尾的斜杠先摘掉
+  var baseNameOf = function (p) {
+    var s = String(p || '').replace(/[\\/]+$/, '');
+    var i = Math.max(s.lastIndexOf('\\'), s.lastIndexOf('/'));
+    return i >= 0 ? s.slice(i + 1) : s;
+  };
   // ★ 单击文件 ⇒ 送到本场景的「预览」面板（2026-09-26 加，「设计杂活」场景要求"单击就能预览"）。
   //   预览面板（renderers.view）把自己的 API 注册在 window.__kunViews[面板id]，
   //   面板都在同一个文档里 ⇒ 直接调函数即可，**不需要任何新 IPC**（跟流程画布双击节点同一条路）。
@@ -265,6 +271,21 @@ renderers['file'] = (body, meta, head) => {
         try { navigator.clipboard.writeText(nicePath(full)); done = true; } catch (e) { wbWarn(e) }
         if (!done) { showTip('复制失败：剪贴板不可用', 4000); return; }
         showTip('✓ 已复制：' + nicePath(full), 2200);
+      }));
+      // 2026-12-07（用户）：只要文件名（含扩展名）时不用先复制整条路径再自己删
+      box.appendChild(ctxRow('复制文件名称', function () {
+        var txt = baseNameOf(full);
+        if (!txt) { showTip('复制失败：文件名为空', 4000); return; }
+        var done = false;
+        try {
+          var wr = navigator.clipboard.writeText(txt);
+          if (wr && typeof wr.catch === 'function') {
+            wr.catch(function (e) { wbWarn(e); showTip('复制失败：剪贴板不可用', 4000); });
+          }
+          done = true;
+        } catch (e) { wbWarn(e) }
+        if (!done) { showTip('复制失败：剪贴板不可用', 4000); return; }
+        showTip('✓ 已复制名称：' + txt, 2200);
       }));
       box.appendChild(mk('div', 'oa-file-menu-sep'));
       box.appendChild(ctxRow('删除' + (isDir ? '文件夹' : '文件') + '…', function () { askDelete(full, isDir, name, rowEl); }));
